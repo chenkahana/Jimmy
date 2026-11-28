@@ -93,7 +93,6 @@ struct EpisodeCard: View, Equatable {
                     HStack(spacing: 6) {
                         if episode.status == .playing {
                             Image(systemName: "waveform")
-                                .symbolEffect(.variableColor.iterative)
                                 .accessibilityLabel("Playing")
                         } else if isUnplayed {
                             Circle()

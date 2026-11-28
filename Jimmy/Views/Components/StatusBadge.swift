@@ -20,7 +20,6 @@ struct StatusBadge: View {
         Image(systemName: "waveform")
             .font(.system(size: 10, weight: .medium))
             .foregroundColor(.secondary)
-            .symbolEffect(.pulse.byLayer, options: .repeating)
             .frame(width: 16, height: 16)
             .background(
                 Circle()

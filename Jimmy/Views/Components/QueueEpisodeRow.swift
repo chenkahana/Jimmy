@@ -13,7 +13,6 @@ struct QueueEpisodeRow: View {
     let onPlay: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var scaledArtworkSide: CGFloat = 60
 
     var body: some View {
@@ -75,7 +74,6 @@ struct QueueEpisodeRow: View {
                 if isCurrent {
                     Image(systemName: "waveform")
                         .foregroundStyle(.tint)
-                        .symbolEffect(.variableColor.iterative, isActive: isPlaying && !reduceMotion)
                 }
                 Text(metadata.joined(separator: " · "))
                     .foregroundStyle(.secondary)
