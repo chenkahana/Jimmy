@@ -53,7 +53,7 @@ struct TranscriptView: View {
                     }
                     .onChange(of: viewModel.currentSegment?.startTime) { newStart in
                         if let start = newStart, viewModel.searchText.isEmpty {
-                            withAnimation(.easeInOut(duration: 0.3)) {
+                            Motion.animate(.easeInOut(duration: 0.3)) {
                                 proxy.scrollTo(start, anchor: .center)
                             }
                         }

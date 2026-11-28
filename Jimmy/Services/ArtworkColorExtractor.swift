@@ -26,7 +26,7 @@ final class ArtworkColorExtractor: ObservableObject {
         let key = url.absoluteString
 
         if let cached = cache[key] {
-            withAnimation(.easeInOut(duration: 0.6)) {
+            Motion.animate(.easeInOut(duration: 0.6)) {
                 dominantColor = cached.dominant
                 vibrantColor = cached.vibrant
                 mutedColor = cached.muted
@@ -51,7 +51,7 @@ final class ArtworkColorExtractor: ObservableObject {
         }
         cache[key] = colors
 
-        withAnimation(.easeInOut(duration: 0.6)) {
+        Motion.animate(.easeInOut(duration: 0.6)) {
             dominantColor = colors.dominant
             vibrantColor = colors.vibrant
             mutedColor = colors.muted

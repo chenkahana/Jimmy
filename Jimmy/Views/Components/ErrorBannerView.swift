@@ -43,7 +43,7 @@ struct ErrorBannerView: View {
                         if let retryAction = retryAction {
                             Button("Retry") {
                                 retryAction()
-                                withAnimation(.motionTransition) { // spring animation refactored
+                                Motion.animate(.motionTransition) { // spring animation refactored
                                     isVisible = false
                                 }
                                 Motion.mediumHaptic() // haptic feedback added
@@ -54,7 +54,7 @@ struct ErrorBannerView: View {
                         
                         // Dismiss button
                         Button(action: {
-                            withAnimation(.motionTransition) { // spring animation refactored
+                            Motion.animate(.motionTransition) { // spring animation refactored
                                 isVisible = false
                             }
                             Motion.lightHaptic() // haptic feedback added

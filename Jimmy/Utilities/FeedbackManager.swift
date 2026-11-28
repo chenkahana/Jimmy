@@ -135,7 +135,7 @@ struct ToastView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: isShowing)
+        .motionGated(.motionTransition, value: isShowing)
     }
 }
 

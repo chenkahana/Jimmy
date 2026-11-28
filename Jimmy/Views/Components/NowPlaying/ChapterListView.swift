@@ -37,7 +37,7 @@ struct ChapterListView: View {
                 }
                 .onChange(of: viewModel.currentChapter?.start) { _, newStart in
                     if let start = newStart {
-                        withAnimation {
+                        Motion.animate {
                             proxy.scrollTo(start, anchor: .center)
                         }
                     }
