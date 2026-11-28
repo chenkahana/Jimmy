@@ -232,7 +232,6 @@ struct ExpandedNowPlayingView: View {
             .font(scrubPosition == nil ? .caption : .subheadline.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(scrubPosition == nil ? AnyShapeStyle(secondaryText) : AnyShapeStyle(.primary))
-            .motionGated(.snappy(duration: 0.2), value: scrubPosition == nil)
             .accessibilityHidden(true)
         }
     }
@@ -248,7 +247,6 @@ struct ExpandedNowPlayingView: View {
             } label: {
                 Image(systemName: "gobackward.\(back)")
                     .font(.system(size: min(skipGlyph, 40), weight: .semibold))
-                    .symbolEffect(.bounce, value: skipsBack)
                     .frame(width: 56, height: 56)
             }
             .accessibilityLabel("Skip back \(back) seconds")
@@ -269,7 +267,6 @@ struct ExpandedNowPlayingView: View {
             } label: {
                 Image(systemName: "goforward.\(forward)")
                     .font(.system(size: min(skipGlyph, 40), weight: .semibold))
-                    .symbolEffect(.bounce, value: skipsForward)
                     .frame(width: 56, height: 56)
             }
             .accessibilityLabel("Skip forward \(forward) seconds")
