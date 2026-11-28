@@ -115,7 +115,7 @@ struct QueueView: View {
         }
         .listStyle(.plain)
         .safeAreaInset(edge: .bottom) { undoBar }
-        .animation(.snappy, value: lastRemoval?.episode.id)
+        .motionGated(.snappy, value: lastRemoval?.episode.id)
     }
 
     private var moreMenu: some View {
@@ -168,7 +168,7 @@ struct QueueView: View {
             .task(id: removal.episode.id) {
                 try? await Task.sleep(for: .seconds(5))
                 guard !Task.isCancelled else { return }
-                withAnimation(.snappy) { lastRemoval = nil }
+                Motion.animate(.snappy) { lastRemoval = nil }
             }
         }
     }

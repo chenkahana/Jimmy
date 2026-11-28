@@ -305,7 +305,7 @@ struct BulletproofAsyncImage<Content: View, Placeholder: View>: View {
         .task(id: url) {
             await loadImage()
         }
-        .animation(.easeInOut(duration: 0.2), value: image != nil)
+        .motionGated(.easeInOut(duration: 0.2), value: image != nil)
     }
     
     private func loadImage() async {

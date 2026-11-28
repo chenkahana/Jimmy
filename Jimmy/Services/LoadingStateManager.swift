@@ -298,6 +298,6 @@ struct LoadingStateView<Content: View>: View {
                 ))
             }
         }
-        .animation(.spring(response: 0.6, dampingFraction: 0.8), value: state)
+        .motionGated(.motionSettle, value: state)
     }
 } 

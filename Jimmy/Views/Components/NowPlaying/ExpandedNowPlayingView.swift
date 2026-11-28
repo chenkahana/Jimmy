@@ -232,7 +232,7 @@ struct ExpandedNowPlayingView: View {
             .font(scrubPosition == nil ? .caption : .subheadline.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(scrubPosition == nil ? AnyShapeStyle(secondaryText) : AnyShapeStyle(.primary))
-            .animation(.snappy(duration: 0.2), value: scrubPosition == nil)
+            .motionGated(.snappy(duration: 0.2), value: scrubPosition == nil)
             .accessibilityHidden(true)
         }
     }

@@ -70,7 +70,7 @@ struct AssistantView: View {
                 }
                 .onChange(of: viewModel.messages.last?.text) { _, _ in
                     guard let lastID = viewModel.messages.last?.id else { return }
-                    withAnimation { proxy.scrollTo(lastID, anchor: .bottom) }
+                    Motion.animate { proxy.scrollTo(lastID, anchor: .bottom) }
                 }
             }
 

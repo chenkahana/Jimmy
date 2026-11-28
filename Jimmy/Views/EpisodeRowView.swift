@@ -37,10 +37,10 @@ struct EpisodeRowView: View {
                 .offset(x: dragOffset)
                 .simultaneousGesture(swipeGesture)
         }
-        .animation(.motion, value: dragOffset) // spring animation refactored
+        .motionGated(.motion, value: dragOffset) // spring animation refactored
         .onChange(of: swipeStateManager.isShowingActions(for: episodeWithState.episode.id)) { isShowing in
             if !isShowing && dragOffset != 0 {
-                withAnimation(.motion) {
+                Motion.animate(.motion) {
                     dragOffset = 0
                 }
             }
@@ -258,7 +258,7 @@ struct EpisodeRowView: View {
                     // Require more deliberate action to show swipe actions
                     let shouldShowActions = abs(translation.width) > 100 || velocity.width < -800
                     
-                    withAnimation(.motion) { // spring animation refactored
+                    Motion.animate(.motion) { // spring animation refactored
                         if shouldShowActions {
                             // Close any other open swipe actions first
                             swipeStateManager.closeAllSwipeActions()
@@ -275,7 +275,7 @@ struct EpisodeRowView: View {
     }
     
     private func resetSwipe() {
-        withAnimation(.motion) { // spring animation refactored
+        Motion.animate(.motion) { // spring animation refactored
             dragOffset = 0
             swipeStateManager.closeSwipeActions(for: episodeWithState.episode.id)
         }
