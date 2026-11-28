@@ -30,6 +30,23 @@ Edison: extend docs/ui-style-guide.md instead of adding a new file.
 8. Hick's law. Fewer visible choices: Boaz menus and command bar grouped, Jimmy secondary actions in a More menu, Edison default four tools, site nav of three. Design review, no animation.
 9. Doherty threshold (under 400ms). Optimistic UI: Jimmy like/follow/queue update at once and roll back on failure, Boaz new tab appears at once, Edison thumbnail shows before processing, site placeholders for images. Measure with os_signpost on native and performance marks on web.
 
+## A3. Carry, don't cut (from Chen's third reel: Glide Studio, "Don't cut. Carry.")
+Three written rules. They apply to Boaz, Jimmy, Edison and the site.
+
+1. Shared element. The thing the user tapped is the thing that becomes the next screen. It morphs into the page it opens. No cut, no fade-swap.
+   Native: matchedGeometryEffect or navigationTransition(.zoom) with matchedTransitionSource. Web: one element animated with transform from its origin rect to its target rect (FLIP), never two elements cross-fading.
+2. Reverse symmetry. Back is the exact reverse of forward: same element, same path, same duration, symmetric easing (ease-in-out, or the same spring), shrinking into its original slot. The origin must still exist and be visible when it returns (lists that reorder must return to the right row).
+   Test: record forward and back, play the back clip reversed. It should match.
+3. Origin-anchored menus. A menu or popover grows from the control that opened it (transform-origin at that control) and closes back into it. Everything behind dims (stage the focus, tip 6). Never appear from screen center.
+
+Per app:
+- Boaz: tab to tab peek, command bar from its trigger, popups and menus from their button, Duo panels from the hinge. Rule 3 sharpening: "anchors to trigger" means transform-origin = trigger center, closing runs back into the same point, and the dim layer fades with it. Dismiss by tap-outside is also reverse-symmetric.
+- Jimmy: Now Playing zoom (rule 1, exists), back zoom to the same row (rule 2, check), sleep timer/speed/chapter sheets grow from their control (rule 3).
+- Edison: capture lifts into thumbnail, thumbnail grows into the editor and shrinks back to the same corner (1, 2). Shelf menus from their button (3).
+- Site: scenes (below), any future nav menu or dropdown from its nav item. Today the nav is plain links with no menu, so rule 3 has nothing to apply to yet.
+
+Acceptance checklist for every transition PR: names its shared element, shows forward and reverse frames, states its origin point, and notes Reduce Motion behavior.
+
 ## B. Boaz
 - Duo posture change (fold, open, rotate): layout follows the hardware. Rail and content split across both screens when open, one screen when folded, reorient on turn. SwiftUI matchedGeometryEffect for items that move between layouts, snappy spring, driven by size class and geometry, not timers. Boaz already has an unfolded portrait duo layout; this animates existing layouts.
 - Tab open/close/switch: tab grows from the tap point, closes by collapsing toward the sidebar.
