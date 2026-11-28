@@ -47,6 +47,28 @@ Per app:
 
 Acceptance checklist for every transition PR: names its shared element, shows forward and reverse frames, states its origin point, and notes Reduce Motion behavior.
 
+## A4. Ten niche visual hacks (Chen's fourth reel: "10 Niche Design Hacks", under 50 seconds)
+This reel is static visual craft, not motion. Rules for polish on every surface (SwiftUI and CSS). Reduced motion does not apply, but contrast and Dark Mode do.
+
+1. Concentric radius. A nested rounded shape uses outer radius = inner radius + the padding between them. SwiftUI: ConcentricRectangle / .containerShape where available, else compute it. CSS: border-radius: calc(var(--inner) + var(--pad)). Applies to cards inside cards, thumbnails in rows, the Duo bezel and screen, site phone and Mac mocks.
+2. Alpha borders. Borders and dividers are the foreground color at low opacity (about 8-15%), never a fixed grey, so they adapt to any background and to Dark Mode.
+3. OKLCH palettes. Define colors in OKLCH so equal lightness steps look equal. Web: oklch() custom properties. Native: keep asset colors, but derive tints and states by lightness only (Color(.displayP3)).
+4. OKLCH gradients. Interpolate gradients in oklch (CSS: linear-gradient in oklch, ...) to avoid the grey middle. Native has no equivalent switch: add a mid stop by hand to any two-hue gradient.
+5. Matched icon weight. Icon stroke weight matches the neighboring text weight at the same size. SwiftUI: Image(systemName:).font(...) / .imageScale with the same Font as the label; avoid mixing a bold icon with regular text.
+6. Masked edges. Scrolling carousels and lists fade at the edges with a mask gradient instead of hard-clipping. SwiftUI: .scrollEdgeEffectStyle or mask(LinearGradient). CSS: mask-image on the scroller.
+7. Blurred icon swaps. Icon changes crossfade with scale and blur (this is A2 tip 3, same rule).
+8. Dark Mode depth. In dark UI, raised surfaces are lighter, not darker or shadowed. Menus and cards sit one lightness step above the page.
+9. Dynamic viewport. Use svh/dvh, never 100vh, on mobile web (site already follows this for pinned scenes).
+10. Multiply blending. Product images on white backgrounds sit on tinted cards via mix-blend-mode: multiply, so the white drops out. Web only, for screenshots and app images on the site.
+
+## Mapping
+Boaz: 1 (Duo bezel/screen radii, tab pills inside sidebar), 2 (sidebar and popup dividers), 8 (popups, command bar), 5 (toolbar icons vs labels), 6 (tab strip edge fade). Needs Mac/Xcode and eyes.
+Jimmy: 1 (artwork inside rows), 5 (transport and queue icons), 6 (Discover carousels), 8 (Now Playing panel, sheets). Needs device.
+Edison: 1 (Hub cards, editor chrome), 2 (card borders), 5, 8 (shelf over dark). Needs Mac build.
+Site: 1 (phone and Mac mock bezels; check Jimmy scene, Edison scene), 2, 4 (Jimmy purple and Edison orange gradients), 6 (app/poster carousels), 9 (done), 10 (Mac screenshots on the Boaz page, Edison screenshots). Pure code, verifiable here.
+
+Caution: the site's dark mode is a whole-page invert filter, so OKLCH tuning and rule 8 do not work there as written: inverting makes raised surfaces darker. A real dark mode (own dark tokens) would be needed first. Flag, don't fix now.
+
 ## B. Boaz
 - Duo posture change (fold, open, rotate): layout follows the hardware. Rail and content split across both screens when open, one screen when folded, reorient on turn. SwiftUI matchedGeometryEffect for items that move between layouts, snappy spring, driven by size class and geometry, not timers. Boaz already has an unfolded portrait duo layout; this animates existing layouts.
 - Tab open/close/switch: tab grows from the tap point, closes by collapsing toward the sidebar.
