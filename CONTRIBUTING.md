@@ -24,6 +24,10 @@ Then open `Jimmy.xcodeproj`. Requirements, schemes and common commands are in th
 [README](README.md). The Xcode project is built from `project.yml` via XcodeGen: edit
 `project.yml`, never the generated project, and run `make project` afterwards.
 
+To sign and run on a physical device, copy `Local.xcconfig.example` to `Local.xcconfig` (git-ignored) and set your
+own `DEVELOPMENT_TEAM` and `JIMMY_BUNDLE_ID_PREFIX` instead of editing `project.yml`. `Config/Signing.xcconfig`
+includes it automatically when present.
+
 ## Branches and commits
 
 - `main` is always releasable. Work on a branch named `<type>/<short-description>`, e.g. `fix/playback-resume-time`.

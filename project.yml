@@ -11,12 +11,14 @@ packages:
     exactVersion: 7.12.0
   JimmyKit:
     path: Packages/JimmyKit
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
 settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     SWIFT_APPROACHABLE_CONCURRENCY: YES
-    DEVELOPMENT_TEAM: DPF8459C2J
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "7.2"
     CURRENT_PROJECT_VERSION: "7.2"
@@ -44,7 +46,7 @@ targets:
         embed: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy
+        PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).Jimmy
         # Client ID of a Spotify app with redirect URI jimmy://spotify-callback. Empty hides
         # "Sign In with Spotify"; the data-download import works either way.
         SPOTIFY_CLIENT_ID: ""
@@ -82,16 +84,17 @@ targets:
         CFBundleDisplayName: Jimmy
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        JIMMY_APP_GROUP: "$(JIMMY_APP_GROUP)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
       path: JimmyWidgets/JimmyWidgets.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.chenkahana.jimmy
+          - $(JIMMY_APP_GROUP)
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.Widgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).Jimmy.Widgets
         TARGETED_DEVICE_FAMILY: "1"
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
@@ -106,7 +109,7 @@ targets:
       - target: Jimmy
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.JimmyTests
+        PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).JimmyTests
         # XCTestCase's initializers and setUp/tearDown are nonisolated, so test classes can't default to MainActor.
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         GENERATE_INFOPLIST_FILE: YES
@@ -121,8 +124,7 @@ targets:
       - package: JimmyKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.watchkitapp
-        DEVELOPMENT_TEAM: DPF8459C2J
+        PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).Jimmy.watchkitapp
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -131,7 +133,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Jimmy
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_WKApplication: YES
-        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.chenkahana.Jimmy
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(JIMMY_BUNDLE_ID_PREFIX).Jimmy
 schemes:
   Jimmy:
     build:

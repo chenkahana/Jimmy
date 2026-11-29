@@ -115,8 +115,13 @@ make bootstrap   # checks the toolchain, installs XcodeGen, generates Jimmy.xcod
 make run         # builds, installs and launches Jimmy in the simulator
 ```
 
-The Xcode project is generated from [`project.yml`](project.yml) and isn't checked in. To run on your own device,
-set your team in Xcode's **Signing & Capabilities** (or `DEVELOPMENT_TEAM` in `project.yml`, locally).
+The Xcode project is generated from [`project.yml`](project.yml) and isn't checked in. To run on a physical device
+without editing `project.yml`, copy [`Local.xcconfig.example`](Local.xcconfig.example) to `Local.xcconfig`
+(git-ignored) and set your own `DEVELOPMENT_TEAM` and `JIMMY_BUNDLE_ID_PREFIX`:
+
+```bash
+cp Local.xcconfig.example Local.xcconfig
+```
 
 ### Common tasks
 

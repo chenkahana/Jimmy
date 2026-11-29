@@ -35,6 +35,8 @@
 	</array>
 	<key>SpotifyClientID</key>
 	<string>$(SPOTIFY_CLIENT_ID)</string>
+	<key>JIMMY_APP_GROUP</key>
+	<string>$(JIMMY_APP_GROUP)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

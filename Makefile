@@ -5,7 +5,7 @@ SCHEME   := Jimmy
 ARCHIVES := build/archives
 DERIVED  := build/DerivedData
 SIM      ?= iPhone 17 Pro
-# CI and local builds skip signing; archives are signed with the team in project.yml.
+# CI and local builds skip signing; archives are signed with the team in Config/Signing.xcconfig.
 UNSIGNED := CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 XCB      := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -quiet
 
