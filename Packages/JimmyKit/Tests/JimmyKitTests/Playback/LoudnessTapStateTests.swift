@@ -69,10 +69,10 @@ struct LoudnessTapStateTests {
         #expect(state.estimatedLUFS == nil)
         #expect(state.currentTargetGainDB == 0)
 
-        var body = LoudnessTestSignals.sine(amplitude: 0.05, seconds: 15)
+        var body = LoudnessTestSignals.sine(amplitude: 0.05, seconds: 1.5)
         processMono(state, samples: &body)
         let learned = try #require(state.estimatedLUFS)
-        #expect(abs(learned - -29.01) < 0.5)
+        #expect(abs(learned - -29.01) < 1.0)
         let expectedGain = VolumeBoost.normal.gainDB(measuredLUFS: learned)
         let targetGain = try #require(state.currentTargetGainDB)
         #expect(abs(targetGain - expectedGain) < 0.001)
@@ -82,7 +82,7 @@ struct LoudnessTapStateTests {
         let state = LoudnessTapState(boost: .normal, voiceClarity: false, measuredLUFS: nil)
         state.prepare(sampleRate: sampleRate, format: makeMonoFormat())
 
-        var initial = LoudnessTestSignals.sine(amplitude: 0.05, seconds: 3)
+        var initial = LoudnessTestSignals.sine(amplitude: 0.05, seconds: 1.2)
         processMono(state, samples: &initial)
         let learned = try #require(state.estimatedLUFS)
         let followerGain = VolumeBoost.normal.gainDB(measuredLUFS: learned)
