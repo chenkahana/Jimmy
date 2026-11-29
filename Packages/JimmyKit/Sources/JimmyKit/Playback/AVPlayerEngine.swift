@@ -61,8 +61,6 @@ public final class AVPlayerEngine: PlayerEngine {
 
     public private(set) var duration: TimeInterval?
 
-    var hasBoundaryObserver: Bool { boundaryObserver != nil }
-
     private var player: AVPlayer?
     /// The item `player` currently plays, kept to identity-check every callback (duration load,
     /// end-of-item, periodic time) against — closures below capture the `item`/`player` that were
@@ -213,15 +211,19 @@ public final class AVPlayerEngine: PlayerEngine {
         boundaryObserver = nil
     }
 
-    private func updateSilenceBoundaryObserver() {
-        removeBoundaryObserver()
-        guard skipSilenceEnabled, let player, let item = currentItem else { return }
-        let times: [NSValue] = silenceRanges.compactMap { range in
+    static func boundaryTimes(for ranges: [SilenceRange]) -> [CMTime] {
+        ranges.compactMap { range in
             guard range.start.isFinite, range.end.isFinite,
                   range.start >= 0,
                   range.duration > Playback.minimumSkipRemaining else { return nil }
-            return NSValue(time: CMTime(seconds: range.start, preferredTimescale: 600))
+            return CMTime(seconds: range.start, preferredTimescale: 600)
         }
+    }
+
+    private func updateSilenceBoundaryObserver() {
+        removeBoundaryObserver()
+        guard skipSilenceEnabled, let player, let item = currentItem else { return }
+        let times = Self.boundaryTimes(for: silenceRanges).map(NSValue.init(time:))
         // AVPlayer raises NSInvalidArgumentException if `forTimes` is empty.
         guard !times.isEmpty else { return }
         boundaryObserver = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self] in

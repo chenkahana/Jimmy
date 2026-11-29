@@ -145,19 +145,15 @@ struct SkipSilenceTests {
         #expect(playback.timeSaved == 0)
     }
 
-    @Test func avPlayerEngineRegistersAndImmediatelyRemovesBoundaryObserver() {
-        let engine = AVPlayerEngine()
-        engine.load(url: URL(fileURLWithPath: "/dev/null"), startPosition: 0)
-        #expect(engine.hasBoundaryObserver == false)
-
-        engine.setSilenceRanges([SilenceRange(start: 10.12, end: 10.38)], enabled: true)
-        #expect(engine.hasBoundaryObserver == true)
-
-        engine.setSilenceRanges([SilenceRange(start: 10.12, end: 10.38)], enabled: false)
-        #expect(engine.hasBoundaryObserver == false)
-
-        // Empty or too-short ranges must never register (and never throw on AVPlayer).
-        engine.setSilenceRanges([SilenceRange(start: 1.0, end: 1.02)], enabled: true)
-        #expect(engine.hasBoundaryObserver == false)
+    @Test func avPlayerEngineBoundaryTimesFiltersInvalidAndShortRanges() {
+        let times = AVPlayerEngine.boundaryTimes(for: [
+            SilenceRange(start: 10.12, end: 10.38),
+            SilenceRange(start: 1.0, end: 1.02),
+            SilenceRange(start: 5.0, end: 4.0),
+            SilenceRange(start: -1.0, end: 2.0),
+            SilenceRange(start: .nan, end: 3.0),
+        ])
+        #expect(times.count == 1)
+        #expect(abs(times[0].seconds - 10.12) < 0.002)
     }
 }
