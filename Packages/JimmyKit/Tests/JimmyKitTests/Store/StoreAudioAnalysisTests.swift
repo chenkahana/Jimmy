@@ -50,4 +50,36 @@ struct StoreAudioAnalysisTests {
         try await store.deleteAudioAnalysis(for: id)
         #expect(try await store.audioAnalysis(for: id) == nil)
     }
+
+    @Test func saveLearnedLoudnessCreatesStreamEstimateWithoutClobberingOfflineAnalysis() async throws {
+        let store = try makeStore()
+        let streamedID = UUID()
+        try await store.saveLearnedLoudness(-21.4, for: streamedID)
+        let first = try #require(try await store.audioAnalysis(for: streamedID))
+        #expect(first.integratedLUFS == -21.4)
+        #expect(first.samplePeak == 0)
+        #expect(first.silenceRanges.isEmpty)
+        #expect(first.isStreamEstimate == true)
+
+        // A newer stream estimate refines the earlier one.
+        try await store.saveLearnedLoudness(-20.2, for: streamedID)
+        let refined = try #require(try await store.audioAnalysis(for: streamedID))
+        #expect(refined.integratedLUFS == -20.2)
+        #expect(refined.isStreamEstimate == true)
+
+        // Once an offline analysis exists, a stream estimate must never overwrite it.
+        let offline = AudioAnalysis(
+            episodeID: streamedID,
+            integratedLUFS: -18.5,
+            samplePeak: 0.85,
+            silenceRanges: [SilenceRange(start: 3, end: 4)]
+        )
+        #expect(offline.isStreamEstimate == false)
+        try await store.saveAudioAnalysis(offline)
+        try await store.saveLearnedLoudness(-25.0, for: streamedID)
+        let preserved = try #require(try await store.audioAnalysis(for: streamedID))
+        #expect(preserved.integratedLUFS == -18.5)
+        #expect(preserved.samplePeak == 0.85)
+        #expect(preserved.silenceRanges == offline.silenceRanges)
+    }
 }

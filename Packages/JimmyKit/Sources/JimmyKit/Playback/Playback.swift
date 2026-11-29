@@ -70,12 +70,16 @@ public final class Playback {
     /// finds none, so skip silence does nothing until the app wires this to the store.
     public var silenceRangesProvider: (UUID) async -> [SilenceRange] = { _ in [] }
 
+    public var audioAnalysisProvider: (UUID) async -> AudioAnalysis? = { _ in nil }
+    public var saveLearnedLoudness: (UUID, Double) async -> Void = { _, _ in }
+
     /// UserDefaults key for the Skip silence setting (a Bool, off by default).
     public static let skipSilenceDefaultsKey = "skipSilence"
 
     /// A skip only fires this far before a range ends, so a tick that lands on the very end of a
     /// range does not seek for nothing.
     static let minimumSkipRemaining: TimeInterval = 0.05
+    static let boundaryLeadTolerance: TimeInterval = 0.02
 
     /// Minimum spacing between throttled position saves while playing.
     public static let saveInterval: TimeInterval = 5
@@ -94,6 +98,10 @@ public final class Playback {
 
     private var lastSaveAt: Date?
     private var sleepTimerEndDate: Date?
+    private var hasCompleteAnalysis = false
+    private var lastPersistedLearnedLUFS: Double?
+    private var pendingSkipEnd: TimeInterval?
+    private var lastSkippedRange: SilenceRange?
 
     public init(
         engine: PlayerEngine,
@@ -111,6 +119,7 @@ public final class Playback {
         self.skipBackwardInterval = skipBackwardInterval
 
         engine.onTimeUpdate = { [weak self] time in await self?.handleTimeUpdate(time) }
+        engine.onSilenceBoundary = { [weak self] time in self?.handleSilenceBoundary(time) }
         engine.onDurationAvailable = { [weak self] newDuration in self?.handleDurationAvailable(newDuration) }
         engine.onEndOfItem = { [weak self] in await self?.handleEndOfItem() }
     }
@@ -140,9 +149,24 @@ public final class Playback {
         lastSaveAt = nil
         updateCurrentChapter()
         silenceRanges = []
-        let ranges = await silenceRangesProvider(episode.id)
-        // A newer load may have started while the lookup ran; keep only this episode's ranges.
-        if currentEpisode?.id == episode.id { silenceRanges = ranges }
+        hasCompleteAnalysis = false
+        lastPersistedLearnedLUFS = nil
+        clearPendingSkip()
+        engine.measuredLUFS = nil
+        engine.setSilenceRanges([], enabled: skipSilenceEnabled)
+
+        let analysis = await audioAnalysisProvider(episode.id)
+        let ranges: [SilenceRange]
+        if let analysis {
+            ranges = analysis.silenceRanges
+        } else {
+            ranges = await silenceRangesProvider(episode.id)
+        }
+        // A newer load may have started while the lookup ran; keep only this episode's state.
+        guard currentEpisode?.id == episode.id else { return }
+        silenceRanges = ranges
+        hasCompleteAnalysis = analysis.map { !$0.isStreamEstimate } ?? false
+        engine.measuredLUFS = analysis?.integratedLUFS
 
         guard let url = resolveAudioURL(episode) else {
             isPlaying = false
@@ -155,6 +179,7 @@ public final class Playback {
         // as) position 0, overwriting the real saved position.
         engine.load(url: url, startPosition: position)
         engine.rate = rate
+        engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
 
         if startPlaying {
             play()
@@ -179,6 +204,7 @@ public final class Playback {
     }
 
     public func pause() async {
+        clearPendingSkip()
         engine.pause()
         isPlaying = false
         await flush()
@@ -205,10 +231,17 @@ public final class Playback {
         duration = nil
         chapters = []
         currentChapter = nil
+        silenceRanges = []
+        hasCompleteAnalysis = false
+        lastPersistedLearnedLUFS = nil
+        clearPendingSkip()
+        engine.measuredLUFS = nil
+        engine.setSilenceRanges([], enabled: skipSilenceEnabled)
         cancelSleepTimer()
     }
 
     public func seek(to time: TimeInterval) async {
+        clearPendingSkip()
         let clamped = clampedPosition(time)
         engine.seek(to: clamped)
         position = clamped
@@ -244,6 +277,8 @@ public final class Playback {
     /// Turn skip silence on or off.
     public func setSkipSilence(_ enabled: Bool) {
         skipSilenceEnabled = enabled
+        if !enabled { clearPendingSkip() }
+        engine.setSilenceRanges(silenceRanges, enabled: enabled)
     }
 
     /// Hand `Playback` the quiet stretches of the loaded episode, e.g. when analysis finishes
@@ -251,6 +286,17 @@ public final class Playback {
     public func setSilenceRanges(_ ranges: [SilenceRange], for episodeID: UUID) {
         guard currentEpisode?.id == episodeID else { return }
         silenceRanges = ranges
+        engine.setSilenceRanges(ranges, enabled: skipSilenceEnabled)
+    }
+
+    public func applyAudioAnalysis(_ analysis: AudioAnalysis) {
+        guard currentEpisode?.id == analysis.episodeID else { return }
+        silenceRanges = analysis.silenceRanges
+        if !analysis.isStreamEstimate {
+            hasCompleteAnalysis = true
+        }
+        engine.measuredLUFS = analysis.integratedLUFS
+        engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
     }
 
     /// UserDefaults key for the Voice clarity setting (a Bool, off by default).
@@ -270,6 +316,7 @@ public final class Playback {
         let now = clock.now()
         lastSaveAt = now
         await persist(episodeID: episode.id, at: now)
+        await persistLearnedLoudnessIfNeeded(for: episode.id)
     }
 
     // MARK: - Sleep timer
@@ -337,11 +384,18 @@ public final class Playback {
     // MARK: - Engine callbacks
 
     private func handleTimeUpdate(_ time: TimeInterval) async {
+        if shouldIgnoreDuringPendingSkip(at: time) { return }
         position = time
-        skipSilenceIfNeeded()
+        skipSilenceIfNeeded(at: time, tolerance: 0)
         updateCurrentChapter()
         await checkSleepTimer()
         await throttledSave()
+    }
+
+    private func handleSilenceBoundary(_ time: TimeInterval) {
+        guard skipSilenceEnabled, isPlaying else { return }
+        if shouldIgnoreDuringPendingSkip(at: time) { return }
+        skipSilenceIfNeeded(at: time, tolerance: Self.boundaryLeadTolerance)
     }
 
     private func handleDurationAvailable(_ newDuration: TimeInterval) {
@@ -366,6 +420,8 @@ public final class Playback {
 
     private func finishCurrentEpisode(thenAdvance advance: Bool) async {
         guard let episode = currentEpisode else { return }
+        clearPendingSkip()
+        await persistLearnedLoudnessIfNeeded(for: episode.id)
 
         // Matches the old service: a finished episode's saved position resets to 0, so it starts
         // over next time rather than reopening at the end.
@@ -400,17 +456,51 @@ public final class Playback {
         return clamped
     }
 
+    private func clearPendingSkip() {
+        pendingSkipEnd = nil
+        lastSkippedRange = nil
+    }
+
+    private func shouldIgnoreDuringPendingSkip(at time: TimeInterval) -> Bool {
+        guard let pendingSkipEnd else { return false }
+        if time >= pendingSkipEnd - Self.minimumSkipRemaining {
+            clearPendingSkip()
+            return false
+        }
+        if let skipped = lastSkippedRange, time >= skipped.start - Self.boundaryLeadTolerance {
+            return true
+        }
+        clearPendingSkip()
+        return false
+    }
+
     /// If the playhead sits inside a quiet stretch, jump to its end and count the saved time. Goes
     /// straight to the engine: it is not a user seek, so it does not bump `seekCount` or flush.
-    private func skipSilenceIfNeeded() {
+    private func skipSilenceIfNeeded(at time: TimeInterval, tolerance: TimeInterval) {
         guard skipSilenceEnabled, isPlaying else { return }
         guard let range = silenceRanges.first(where: {
-            $0.start <= position && position < $0.end - Self.minimumSkipRemaining
+            $0.start - tolerance <= time && time < $0.end - Self.minimumSkipRemaining
         }) else { return }
         let target = clampedPosition(range.end)
-        timeSaved += max(0, target - position)
+        let effectiveStart = max(time, range.start)
+        guard target > time, target - effectiveStart >= Self.minimumSkipRemaining else { return }
+        timeSaved += target - effectiveStart
+        pendingSkipEnd = target
+        lastSkippedRange = range
         engine.seek(to: target)
         position = target
+        updateCurrentChapter()
+    }
+
+    private func persistLearnedLoudnessIfNeeded(for episodeID: UUID) async {
+        guard !hasCompleteAnalysis,
+              engine.measuredLUFS == nil,
+              let learned = engine.learnedLUFS,
+              learned.isFinite,
+              lastPersistedLearnedLUFS != learned
+        else { return }
+        lastPersistedLearnedLUFS = learned
+        await saveLearnedLoudness(episodeID, learned)
     }
 
     private func updateCurrentChapter() {

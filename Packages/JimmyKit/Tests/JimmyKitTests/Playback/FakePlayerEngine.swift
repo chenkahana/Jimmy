@@ -5,6 +5,7 @@ import Foundation
 /// real `AVPlayer` timing.
 final class FakePlayerEngine: PlayerEngine {
     var onTimeUpdate: ((TimeInterval) async -> Void)?
+    var onSilenceBoundary: ((TimeInterval) -> Void)?
     var onDurationAvailable: ((TimeInterval) -> Void)?
     var onEndOfItem: (() async -> Void)?
 
@@ -12,15 +13,21 @@ final class FakePlayerEngine: PlayerEngine {
     var volume: Float = 1.0
     var volumeBoost: VolumeBoost = .off
     var voiceClarity = false
+    var measuredLUFS: Double?
+    var learnedLUFS: Double?
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval?
 
     private(set) var loadedURLs: [URL] = []
     private(set) var loadedStartPositions: [TimeInterval] = []
+    private(set) var loadedMeasuredLUFS: [Double?] = []
     private(set) var playCallCount = 0
     private(set) var pauseCallCount = 0
     private(set) var seekedTimes: [TimeInterval] = []
     private(set) var isPlaying = false
+    private(set) var configuredSilenceRanges: [SilenceRange] = []
+    private(set) var skipSilenceConfiguredEnabled = false
+    private(set) var silenceConfigCalls: [(ranges: [SilenceRange], enabled: Bool)] = []
 
     /// When true, a `load` leaves the engine not-ready until a test calls `simulateBecomesReady()`,
     /// instead of becoming ready immediately — mirroring `AVPlayerEngine` deferring the restore
@@ -37,6 +44,7 @@ final class FakePlayerEngine: PlayerEngine {
     func load(url: URL, startPosition: TimeInterval) {
         loadedURLs.append(url)
         loadedStartPositions.append(startPosition)
+        loadedMeasuredLUFS.append(measuredLUFS)
         currentTime = 0
         duration = nil
         pendingStartPosition = startPosition
@@ -87,12 +95,24 @@ final class FakePlayerEngine: PlayerEngine {
         currentTime = time
     }
 
+    func setSilenceRanges(_ ranges: [SilenceRange], enabled: Bool) {
+        configuredSilenceRanges = ranges
+        skipSilenceConfiguredEnabled = enabled
+        silenceConfigCalls.append((ranges: ranges, enabled: enabled))
+    }
+
     // MARK: - Test driving
 
     func simulateTimeUpdate(_ time: TimeInterval) async {
         guard isReady else { return }
         currentTime = time
         await onTimeUpdate?(time)
+    }
+
+    func simulateSilenceBoundary(_ time: TimeInterval) {
+        guard isReady, skipSilenceConfiguredEnabled, !configuredSilenceRanges.isEmpty else { return }
+        currentTime = time
+        onSilenceBoundary?(time)
     }
 
     func simulateDurationAvailable(_ duration: TimeInterval) {

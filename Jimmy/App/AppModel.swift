@@ -73,6 +73,7 @@ final class AppModel: Sendable {
     /// 5-second polling `Timer` the old listening-stats service used for the same purpose.
     var listeningSessionStartedAt: Date?
     var listeningSessionPodcastID: UUID?
+    var activeAnalysisIDs: Set<UUID> = []
 
     /// Old singletons that can't read the environment (episode rows, `AppDataDocument`'s iCloud
     /// sync, ...) reach the queue and `playback` through this until
@@ -176,8 +177,11 @@ final class AppModel: Sendable {
                 queueSource: NotifyingQueueSource(store: store)
             )
             playback.setSkipSilence(UserDefaults.standard.bool(forKey: Playback.skipSilenceDefaultsKey))
-            playback.silenceRangesProvider = { episodeID in
-                (try? await store.audioAnalysis(for: episodeID))?.silenceRanges ?? []
+            playback.audioAnalysisProvider = { episodeID in
+                try? await store.audioAnalysis(for: episodeID)
+            }
+            playback.saveLearnedLoudness = { episodeID, lufs in
+                try? await store.saveLearnedLoudness(lufs, for: episodeID)
             }
             // A downloaded episode plays from disk no matter how playback reaches it — a direct
             // `AppModel.play`, auto-advance, or the remote "next track" command.

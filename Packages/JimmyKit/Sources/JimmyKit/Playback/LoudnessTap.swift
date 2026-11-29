@@ -17,42 +17,74 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
         case interleaved(channels: Int)
     }
 
-    private let targetLUFSBits: Atomic<UInt64>
-    private let compressor: Atomic<Bool>
-    private let leveling: Atomic<Bool>
+    private let boostCode: Atomic<UInt8>
     private let voiceClarity: Atomic<Bool>
+    private let hasKnownLUFS: Atomic<Bool>
+    private let knownLUFSBits: Atomic<UInt64>
+    private let hasEstimatedLUFS: Atomic<Bool>
+    private let estimatedLUFSBits: Atomic<UInt64>
     private var voiceEQ: VoiceEQ?
     private var processor: LoudnessProcessor?
     private var follower: LoudnessFollower?
     private var layout: Layout?
 
-    init(boost: VolumeBoost, voiceClarity: Bool) {
-        targetLUFSBits = Atomic((boost.targetLUFS ?? -16).bitPattern)
-        compressor = Atomic(boost.usesCompressor)
-        leveling = Atomic(boost != .off)
+    init(boost: VolumeBoost, voiceClarity: Bool, measuredLUFS: Double? = nil) {
+        boostCode = Atomic(Self.encode(boost))
         self.voiceClarity = Atomic(voiceClarity)
+        if let measuredLUFS, measuredLUFS.isFinite {
+            knownLUFSBits = Atomic(measuredLUFS.bitPattern)
+            hasKnownLUFS = Atomic(true)
+        } else {
+            knownLUFSBits = Atomic(0)
+            hasKnownLUFS = Atomic(false)
+        }
+        hasEstimatedLUFS = Atomic(false)
+        estimatedLUFSBits = Atomic(0)
     }
 
-    /// Safe to call from any thread while audio is playing.
-    func update(boost: VolumeBoost, voiceClarity: Bool) {
-        targetLUFSBits.store((boost.targetLUFS ?? -16).bitPattern, ordering: .relaxed)
-        compressor.store(boost.usesCompressor, ordering: .relaxed)
-        leveling.store(boost != .off, ordering: .relaxed)
+    var estimatedLUFS: Double? {
+        guard hasEstimatedLUFS.load(ordering: .acquiring) else { return nil }
+        let value = Double(bitPattern: estimatedLUFSBits.load(ordering: .relaxed))
+        return value.isFinite ? value : nil
+    }
+
+    var currentTargetGainDB: Double? {
+        processor?.targetGainDB
+    }
+
+    func update(boost: VolumeBoost, voiceClarity: Bool, measuredLUFS: Double?) {
+        boostCode.store(Self.encode(boost), ordering: .relaxed)
         self.voiceClarity.store(voiceClarity, ordering: .relaxed)
+        if let measuredLUFS, measuredLUFS.isFinite {
+            knownLUFSBits.store(measuredLUFS.bitPattern, ordering: .relaxed)
+            hasKnownLUFS.store(true, ordering: .releasing)
+        } else {
+            hasKnownLUFS.store(false, ordering: .releasing)
+        }
     }
 
     func prepare(sampleRate: Double, format: AudioStreamBasicDescription) {
         let channels = Int(format.mChannelsPerFrame)
         let isFloat32 = format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32
         guard isFloat32, (1...2).contains(channels), sampleRate > 0 else {
-            // A format the DSP doesn't handle: leave the audio untouched rather than risk garbage.
             layout = nil
             return
         }
         let planar = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0
         layout = planar ? .planar(channels: channels) : .interleaved(channels: channels)
+        let boost = Self.decode(boostCode.load(ordering: .relaxed))
+        let initialLUFS: Double? = if hasKnownLUFS.load(ordering: .acquiring) {
+            Double(bitPattern: knownLUFSBits.load(ordering: .relaxed))
+        } else {
+            nil
+        }
         voiceEQ = VoiceEQ(sampleRate: sampleRate)
-        processor = LoudnessProcessor(sampleRate: sampleRate, gainTimeConstant: 1.0)
+        processor = LoudnessProcessor(
+            sampleRate: sampleRate,
+            gainDB: boost.gainDB(measuredLUFS: initialLUFS),
+            compressorEnabled: boost.usesCompressor,
+            gainTimeConstant: 1.0
+        )
         follower = LoudnessFollower(sampleRate: sampleRate, channelCount: channels)
     }
 
@@ -65,8 +97,8 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
 
     func process(_ bufferList: UnsafeMutablePointer<AudioBufferList>, frameCount: Int) {
         guard let processor, let follower, let voiceEQ, let layout, frameCount > 0 else { return }
-        let target = Double(bitPattern: targetLUFSBits.load(ordering: .relaxed))
-        processor.compressorEnabled = compressor.load(ordering: .relaxed)
+        let boost = Self.decode(boostCode.load(ordering: .relaxed))
+        processor.compressorEnabled = boost.usesCompressor
 
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         let left: UnsafeMutablePointer<Float>
@@ -88,7 +120,6 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
             stride = channels
         }
 
-        // Measure the untouched signal first, then ease the gain toward what the estimate asks.
         follower.process(
             left: UnsafePointer(left),
             right: right.map { UnsafePointer($0) },
@@ -96,17 +127,36 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
             leftStride: stride,
             rightStride: stride
         )
-        if !leveling.load(ordering: .relaxed) {
-            processor.targetGainDB = 0
-        } else if let estimate = follower.estimatedLUFS {
-            let gain = min(VolumeBoost.maxGainDB, max(-VolumeBoost.maxGainDB, target - estimate))
-            processor.targetGainDB = gain
+        if let estimate = follower.estimatedLUFS, estimate.isFinite {
+            estimatedLUFSBits.store(estimate.bitPattern, ordering: .relaxed)
+            hasEstimatedLUFS.store(true, ordering: .releasing)
         }
-        // The EQ runs before the limiter, which catches the few dB of peak the presence lift adds.
+        let effectiveLUFS: Double? = if hasKnownLUFS.load(ordering: .acquiring) {
+            Double(bitPattern: knownLUFSBits.load(ordering: .relaxed))
+        } else {
+            follower.estimatedLUFS
+        }
+        processor.targetGainDB = boost.gainDB(measuredLUFS: effectiveLUFS)
         if voiceClarity.load(ordering: .relaxed) {
             voiceEQ.process(left: left, right: right, frameCount: frameCount, leftStride: stride, rightStride: stride)
         }
         processor.process(left: left, right: right, frameCount: frameCount, leftStride: stride, rightStride: stride)
+    }
+
+    private static func encode(_ boost: VolumeBoost) -> UInt8 {
+        switch boost {
+        case .off: 0
+        case .normal: 1
+        case .high: 2
+        }
+    }
+
+    private static func decode(_ code: UInt8) -> VolumeBoost {
+        switch code {
+        case 1: .normal
+        case 2: .high
+        default: .off
+        }
     }
 }
 
