@@ -19,26 +19,34 @@ extension AppModel {
         await ensureEpisodeIsSaved(episode)
         await playback.load(episode: episode, startPlaying: startPlaying)
         await enqueue(episode.id, at: 1)
-        analyzeInBackgroundIfNeeded(episode)
+        if let fileURL = downloads?.fileURL(for: episode.id) {
+            analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
+        }
     }
 
-    /// Measures a downloaded episode the first time it is played, and keeps the result. Skip
-    /// silence and exact volume leveling both read it. Runs off the main actor; a failure just
-    /// leaves the episode unanalyzed, so it plays as before.
-    private func analyzeInBackgroundIfNeeded(_ episode: JimmyKit.Episode) {
-        guard let readyStore, let fileURL = downloads?.fileURL(for: episode.id) else { return }
-        let episodeID = episode.id
-        Task.detached(priority: .utility) { [weak self] in
-            if (try? await readyStore.audioAnalysis(for: episodeID)) != nil { return }
-            guard let result = try? await AudioAnalyzer.analyze(fileURL: fileURL) else { return }
-            let analysis = AudioAnalysis(
-                episodeID: episodeID,
-                integratedLUFS: result.integratedLUFS,
-                samplePeak: result.samplePeak,
-                silenceRanges: result.silenceRanges
-            )
-            try? await readyStore.saveAudioAnalysis(analysis)
-            await MainActor.run { self?.playback?.setSilenceRanges(analysis.silenceRanges, for: episodeID) }
+    func analyzeInBackgroundIfNeeded(episodeID: UUID, fileURL: URL) {
+        guard let readyStore else { return }
+        guard activeAnalysisIDs.insert(episodeID).inserted else { return }
+        Task { [weak self] in
+            defer { self?.activeAnalysisIDs.remove(episodeID) }
+            let analysis = await Task.detached(priority: .utility) { () -> AudioAnalysis? in
+                if let existing = try? await readyStore.audioAnalysis(for: episodeID),
+                   !existing.isStreamEstimate {
+                    return nil
+                }
+                guard let result = try? await AudioAnalyzer.analyze(fileURL: fileURL) else { return nil }
+                let analysis = AudioAnalysis(
+                    episodeID: episodeID,
+                    integratedLUFS: result.integratedLUFS,
+                    samplePeak: result.samplePeak,
+                    silenceRanges: result.silenceRanges
+                )
+                try? await readyStore.saveAudioAnalysis(analysis)
+                return analysis
+            }.value
+            if let analysis {
+                self?.playback?.applyAudioAnalysis(analysis)
+            }
         }
     }
 
@@ -98,6 +106,9 @@ extension AppModel {
         // a next one to advance to — instead of leaving it pointing at an already-finished episode
         // until something else happens to overwrite it (which is what let a finished last-in-queue
         // episode get re-enqueued by `restoreLastEpisodeIfEnabled` on the next launch).
+        ready.downloads.onDownloadFinished = { [weak self] episodeID, fileURL in
+            self?.analyzeInBackgroundIfNeeded(episodeID: episodeID, fileURL: fileURL)
+        }
         ready.remoteCommands.nextTrack = { [weak self] in await self?.skipToNextInQueue() }
         ready.remoteCommands.changeRate = { rate in
             // Through Settings, so Now Playing, the saved speed and playback all agree.

@@ -46,11 +46,16 @@ struct DownloadsTests {
         DownloadStubURLProtocol.stub(url: episode.audioURL!, data: data)
         defer { DownloadStubURLProtocol.removeStub(url: episode.audioURL!) }
 
+        var finishedCallback: (UUID, URL)?
+        downloads.onDownloadFinished = { id, url in finishedCallback = (id, url) }
+
         downloads.download(episode)
         await waitUntil { downloads.states[episode.id] == .done }
         await downloads.pendingWritesFinished()
 
         #expect(downloads.states[episode.id] == .done)
+        #expect(finishedCallback?.0 == episode.id)
+        #expect(finishedCallback?.1 == baseDirectory.appendingPathComponent("Downloads/\(episode.id.uuidString).mp3"))
         #expect(downloads.progress[episode.id] == 1)
 
         let record = await store.record(for: episode.id)

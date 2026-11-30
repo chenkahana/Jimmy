@@ -66,4 +66,94 @@ struct SkipSilenceTests {
         playback.setSilenceRanges([SilenceRange(start: 1, end: 2)], for: UUID())
         #expect(playback.silenceRanges.isEmpty)
     }
+
+    @Test func boundaryObserverSkipsSubSecondPausesWithAccurateTimeSaved() async {
+        // 0.5 s pause at 10.0...10.5 trimmed by SilenceDetector's 0.12 s padding on each end.
+        let subSecondRange = SilenceRange(start: 10.12, end: 10.38)
+        let (playback, engine, _) = await makePlayback(ranges: [subSecondRange], enabled: true)
+        let seekCountBefore = playback.seekCount
+
+        #expect(engine.skipSilenceConfiguredEnabled == true)
+        #expect(engine.configuredSilenceRanges == [subSecondRange])
+
+        await engine.simulateTimeUpdate(10.0)
+        #expect(engine.seekedTimes.isEmpty)
+
+        engine.simulateSilenceBoundary(10.12)
+        #expect(engine.seekedTimes == [10.38])
+        #expect(playback.position == 10.38)
+        #expect(abs(playback.timeSaved - 0.26) < 0.0001)
+        #expect(playback.seekCount == seekCountBefore)
+    }
+
+    @Test func boundarySlightlyBeforeRangeStartStillSkipsWithoutOvercounting() async {
+        let range = SilenceRange(start: 10.12, end: 10.38)
+        let (playback, engine, _) = await makePlayback(ranges: [range], enabled: true)
+
+        engine.simulateSilenceBoundary(10.11)
+        #expect(engine.seekedTimes == [10.38])
+        #expect(playback.position == 10.38)
+        #expect(abs(playback.timeSaved - 0.26) < 0.0001)
+    }
+
+    @Test func guardsAgainstDuplicateBoundaryTriggersAndStaleTicks() async {
+        let range = SilenceRange(start: 10.12, end: 10.38)
+        let (playback, engine, _) = await makePlayback(ranges: [range], enabled: true)
+
+        engine.simulateSilenceBoundary(10.12)
+        // Duplicate boundary and stale periodic tick while seek is still settling.
+        engine.simulateSilenceBoundary(10.12)
+        await engine.simulateTimeUpdate(10.20)
+
+        #expect(engine.seekedTimes == [10.38])
+        #expect(playback.position == 10.38)
+        #expect(abs(playback.timeSaved - 0.26) < 0.0001)
+
+        // Once the seek lands, a later scrub back before the range skips again cleanly.
+        await engine.simulateTimeUpdate(11.0)
+        await playback.seek(to: 9.0)
+        engine.simulateSilenceBoundary(10.12)
+        #expect(engine.seekedTimes.last == 10.38)
+        #expect(abs(playback.timeSaved - 0.52) < 0.0001)
+    }
+
+    @Test func ignoresBackwardOrTooShortRanges() async {
+        let badRanges = [
+            SilenceRange(start: 12.0, end: 10.0),
+            SilenceRange(start: 20.0, end: 20.03),
+        ]
+        let (playback, engine, _) = await makePlayback(ranges: badRanges, enabled: true)
+
+        engine.simulateSilenceBoundary(12.0)
+        engine.simulateSilenceBoundary(20.0)
+        await engine.simulateTimeUpdate(20.01)
+
+        #expect(engine.seekedTimes.isEmpty)
+        #expect(playback.timeSaved == 0)
+    }
+
+    @Test func disablingSkipSilenceClearsEngineBoundaryRegistrationImmediately() async {
+        let range = SilenceRange(start: 10.12, end: 10.38)
+        let (playback, engine, _) = await makePlayback(ranges: [range], enabled: true)
+        #expect(engine.skipSilenceConfiguredEnabled == true)
+
+        playback.setSkipSilence(false)
+        #expect(engine.skipSilenceConfiguredEnabled == false)
+
+        engine.simulateSilenceBoundary(10.12)
+        #expect(engine.seekedTimes.isEmpty)
+        #expect(playback.timeSaved == 0)
+    }
+
+    @Test func avPlayerEngineBoundaryTimesFiltersInvalidAndShortRanges() {
+        let times = AVPlayerEngine.boundaryTimes(for: [
+            SilenceRange(start: 10.12, end: 10.38),
+            SilenceRange(start: 1.0, end: 1.02),
+            SilenceRange(start: 5.0, end: 4.0),
+            SilenceRange(start: -1.0, end: 2.0),
+            SilenceRange(start: .nan, end: 3.0),
+        ])
+        #expect(times.count == 1)
+        #expect(abs(times[0].seconds - 10.12) < 0.002)
+    }
 }

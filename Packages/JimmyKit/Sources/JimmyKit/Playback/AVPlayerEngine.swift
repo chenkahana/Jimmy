@@ -6,6 +6,7 @@ import AVFoundation
 /// the lock-screen/remote-command/audio-session integrations, which are iOS/MediaPlayer-only.
 public final class AVPlayerEngine: PlayerEngine {
     public var onTimeUpdate: ((TimeInterval) async -> Void)?
+    public var onSilenceBoundary: ((TimeInterval) -> Void)?
     public var onDurationAvailable: ((TimeInterval) -> Void)?
     public var onEndOfItem: (() async -> Void)?
 
@@ -37,6 +38,23 @@ public final class AVPlayerEngine: PlayerEngine {
         }
     }
 
+    public var measuredLUFS: Double? {
+        didSet {
+            guard measuredLUFS != oldValue else { return }
+            #if canImport(MediaToolbox)
+            loudnessState?.update(boost: volumeBoost, voiceClarity: voiceClarity, measuredLUFS: measuredLUFS)
+            #endif
+        }
+    }
+
+    public var learnedLUFS: Double? {
+        #if canImport(MediaToolbox)
+        loudnessState?.estimatedLUFS
+        #else
+        nil
+        #endif
+    }
+
     public var currentTime: TimeInterval {
         player?.currentTime().seconds ?? 0
     }
@@ -50,6 +68,9 @@ public final class AVPlayerEngine: PlayerEngine {
     /// fast `load(next)` right after this one) can't leak a reading into the new item's state.
     private var currentItem: AVPlayerItem?
     private var timeObserver: Any?
+    private var boundaryObserver: Any?
+    private var silenceRanges: [SilenceRange] = []
+    private var skipSilenceEnabled = false
     private var endOfItemObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
     private var isPlayingFlag = false
@@ -73,6 +94,9 @@ public final class AVPlayerEngine: PlayerEngine {
     isolated deinit {
         if let timeObserver, let player {
             player.removeTimeObserver(timeObserver)
+        }
+        if let boundaryObserver, let player {
+            player.removeTimeObserver(boundaryObserver)
         }
         if let endOfItemObserver {
             NotificationCenter.default.removeObserver(endOfItemObserver)
@@ -103,6 +127,7 @@ public final class AVPlayerEngine: PlayerEngine {
         currentItem = item
 
         applyVolumeBoost()
+        updateSilenceBoundaryObserver()
 
         durationLoadTask = Task { @MainActor [weak self] in
             guard let loadedDuration = try? await item.asset.load(.duration) else { return }
@@ -169,7 +194,45 @@ public final class AVPlayerEngine: PlayerEngine {
     }
 
     public func seek(to time: TimeInterval) {
-        player?.seek(to: CMTime(seconds: time, preferredTimescale: 1))
+        let target = CMTime(seconds: time, preferredTimescale: 600)
+        player?.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    public func setSilenceRanges(_ ranges: [SilenceRange], enabled: Bool) {
+        silenceRanges = ranges
+        skipSilenceEnabled = enabled
+        updateSilenceBoundaryObserver()
+    }
+
+    private func removeBoundaryObserver() {
+        if let boundaryObserver, let player {
+            player.removeTimeObserver(boundaryObserver)
+        }
+        boundaryObserver = nil
+    }
+
+    static func boundaryTimes(for ranges: [SilenceRange]) -> [CMTime] {
+        ranges.compactMap { range in
+            guard range.start.isFinite, range.end.isFinite,
+                  range.start >= 0,
+                  range.duration > Playback.minimumSkipRemaining else { return nil }
+            return CMTime(seconds: range.start, preferredTimescale: 600)
+        }
+    }
+
+    private func updateSilenceBoundaryObserver() {
+        removeBoundaryObserver()
+        guard skipSilenceEnabled, let player, let item = currentItem else { return }
+        let times = Self.boundaryTimes(for: silenceRanges).map(NSValue.init(time:))
+        // AVPlayer raises NSInvalidArgumentException if `forTimes` is empty.
+        guard !times.isEmpty else { return }
+        boundaryObserver = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.currentItem === item, self.isItemReady, self.isPlayingFlag,
+                      let seconds = self.player?.currentTime().seconds, seconds.isFinite else { return }
+                self.onSilenceBoundary?(seconds)
+            }
+        }
     }
 
     /// Attaches, retunes or removes the loudness processing on the current item to match
@@ -186,7 +249,7 @@ public final class AVPlayerEngine: PlayerEngine {
             return
         }
         if let loudnessState {
-            loudnessState.update(boost: volumeBoost, voiceClarity: voiceClarity)
+            loudnessState.update(boost: volumeBoost, voiceClarity: voiceClarity, measuredLUFS: measuredLUFS)
             return
         }
         guard loudnessTask == nil else { return }
@@ -195,7 +258,11 @@ public final class AVPlayerEngine: PlayerEngine {
                   let track = tracks.first else { return }
             // The item, or the setting, may have changed while the track list loaded.
             guard let self, !Task.isCancelled, self.currentItem === item, (self.volumeBoost != .off || self.voiceClarity) else { return }
-            let state = LoudnessTapState(boost: self.volumeBoost, voiceClarity: self.voiceClarity)
+            let state = LoudnessTapState(
+                boost: self.volumeBoost,
+                voiceClarity: self.voiceClarity,
+                measuredLUFS: self.measuredLUFS
+            )
             guard let mix = LoudnessTap.audioMix(for: track, state: state) else { return }
             item.audioMix = mix
             self.loudnessState = state
@@ -220,6 +287,7 @@ public final class AVPlayerEngine: PlayerEngine {
         loudnessTask = nil
         loudnessState = nil
         #endif
+        removeBoundaryObserver()
         if let timeObserver, let player {
             player.removeTimeObserver(timeObserver)
         }

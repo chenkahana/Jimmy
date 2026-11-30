@@ -31,4 +31,9 @@ public nonisolated struct AudioAnalysis: Sendable, Hashable, Codable, Identifiab
     public var skippableDuration: TimeInterval {
         silenceRanges.reduce(0) { $0 + $1.duration }
     }
+
+    // Stream-learned rows have a learned LUFS with no offline peak or silence pass.
+    public var isStreamEstimate: Bool {
+        samplePeak == 0 && silenceRanges.isEmpty && integratedLUFS != nil
+    }
 }
