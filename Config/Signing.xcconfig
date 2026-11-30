@@ -1,0 +1,5 @@
+DEVELOPMENT_TEAM = DPF8459C2J
+JIMMY_BUNDLE_ID_PREFIX = com.chenkahana
+JIMMY_APP_GROUP = group.$(JIMMY_BUNDLE_ID_PREFIX).jimmy
+
+#include? "../Local.xcconfig"
