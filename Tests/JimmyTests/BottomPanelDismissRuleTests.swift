@@ -2,6 +2,7 @@ import XCTest
 @testable import Jimmy
 
 /// The release decision for the panel's drag: distance, flick speed, and the exit time.
+@MainActor
 final class BottomPanelDismissRuleTests: XCTestCase {
     func testALongSlowDragCloses() {
         XCTAssertTrue(BottomPanelDismissRule.shouldDismiss(translation: 120, velocity: 50))
