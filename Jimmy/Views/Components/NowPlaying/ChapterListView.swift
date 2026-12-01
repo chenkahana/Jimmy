@@ -48,6 +48,10 @@ struct ChapterListView: View {
 }
 
 struct ChapterRow: View {
+    /// The current chapter's highlight sits `Spacing.md` in from the panel's edge, so its corner is the panel's
+    /// radius minus that inset (outer radius minus padding), which keeps the two curves concentric.
+    static let highlightRadius = BottomPanelStyle.cornerRadius - JimmyDesign.Spacing.md
+
     let chapter: Chapter
     let length: TimeInterval?
     let isCurrent: Bool
@@ -69,7 +73,7 @@ struct ChapterRow: View {
             .padding(.horizontal, JimmyDesign.Spacing.md)
             .padding(.vertical, JimmyDesign.Spacing.sm)
             .background(isCurrent ? Color.primary.opacity(0.08) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: JimmyDesign.Radius.md, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: ChapterRow.highlightRadius, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
