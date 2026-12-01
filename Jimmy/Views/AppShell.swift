@@ -32,6 +32,7 @@ struct AppShell: View {
             }
         }
         .modifier(OutcomeAnnouncements())
+        .toastHost(bottomInset: appModel.playback?.currentEpisode != nil ? 148 : 96)
         .sheet(isPresented: Binding(
             get: { shell.presentation == .nowPlaying },
             set: { isPresented in if !isPresented { shell.clearPresentation() } }

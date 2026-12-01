@@ -9,7 +9,6 @@ struct EpisodeDetailView: View {
     @StateObject private var bookmarkViewModel: BookmarkViewModel
     @Environment(AppModel.self) private var appModel
     @State private var isTitleVisible = true
-    @State private var showingCopiedMessage = false
 
     /// Show notes with tappable links and timestamps; `nil` when the feed has none.
     private let showNotes: AttributedString?
@@ -49,11 +48,6 @@ struct EpisodeDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Copy Apple Podcasts Link", systemImage: "square.and.arrow.up", action: copyApplePodcastsURL)
             }
-        }
-        .alert("Link Copied", isPresented: $showingCopiedMessage) {
-            Button("OK") { }
-        } message: {
-            Text("Apple Podcasts link has been copied to your clipboard.")
         }
     }
 
@@ -276,7 +270,7 @@ struct EpisodeDetailView: View {
         } else {
             UIPasteboard.general.string = "https://podcasts.apple.com/search?term=\(episodeTitle)"
         }
-        showingCopiedMessage = true
+        ToastCenter.shared.show("Link copied")
     }
 }
 
