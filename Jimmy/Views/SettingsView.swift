@@ -360,7 +360,6 @@ struct ManualImportView: View {
     @State private var urlText = ""
     @State private var isImporting = false
     @State private var resultMessage = ""
-    @State private var didImport = false
     @State private var showingResult = false
 
     var body: some View {
@@ -398,12 +397,8 @@ struct ManualImportView: View {
                 }
             }
         }
-        .alert(didImport ? "Podcast Added" : "Couldn't Add Podcast", isPresented: $showingResult) {
-            Button("OK") {
-                if didImport {
-                    dismiss()
-                }
-            }
+        .alert("Couldn't Add Podcast", isPresented: $showingResult) {
+            Button("OK") { }
         } message: {
             Text(resultMessage)
         }
@@ -448,9 +443,14 @@ struct ManualImportView: View {
     }
 
     private func finish(success: Bool, message: String) {
-        didImport = success
-        resultMessage = message
         isImporting = false
-        showingResult = true
+        if success {
+            // A quiet "done": close the sheet and let the toast say it.
+            ToastCenter.shared.show(message)
+            dismiss()
+        } else {
+            resultMessage = message
+            showingResult = true
+        }
     }
 }

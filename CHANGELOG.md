@@ -14,6 +14,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Changed
 
+- Copying an episode's Apple Podcasts link and adding a podcast by URL now say so with a quiet message at the bottom instead of a pop-up you have to dismiss. Errors still use an alert.
 - Sped-up speech sounds cleaner: above 1x, playback uses Apple's higher-quality pitch correction. The Watch and Low Power Mode keep the lighter one to save battery.
 
 ### Fixed
