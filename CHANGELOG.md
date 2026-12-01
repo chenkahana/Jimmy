@@ -18,6 +18,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
+- Now Playing's speed, sleep and chapters panel follows your finger from the first point, closes on a quick flick even when short, and keeps sliding away from where you let go instead of jumping back first.
 - A queue row is one VoiceOver stop, with Play/Pause as a custom action, instead of two (the row, then its own Play button again); Now Playing's More button is one stop instead of two (one named, one silent).
 - Watch: queue rows are buttons VoiceOver can activate, skip buttons have names, and "Nothing Is Playing" matches the phone.
 - Library's first load no longer replaces the page with a spinner.
