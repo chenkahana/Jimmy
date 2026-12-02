@@ -11,7 +11,7 @@ struct SmartPlaylistDetailView: View {
     var body: some View {
         Group {
             if viewModel.isLoading {
-                ProgressView()
+                DelayedProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.episodes.isEmpty {
                 VStack(spacing: 12) {
