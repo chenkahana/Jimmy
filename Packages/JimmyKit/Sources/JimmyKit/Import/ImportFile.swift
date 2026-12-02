@@ -2,13 +2,15 @@ import Foundation
 
 /// Any file a podcast app exports, read without asking which app it came from: OPML (Overcast,
 /// Pocket Casts, Castro and most others), Spotify's account data download, a Google Takeout
-/// subscriptions file, an Apple bulk JSON, or plain text with feed and show links in it.
+/// subscriptions file, an Apple bulk JSON, Podcast Export's listening history (Apple Podcasts,
+/// with played state and progress), or plain text with feed and show links in it.
 public nonisolated enum ImportFile {
     public enum Kind: Sendable, Equatable {
         case opml
         case spotifyDataExport
         case googleTakeout
         case appleBulkJSON
+        case podcastExportHistory
         case links
     }
 
@@ -16,6 +18,7 @@ public nonisolated enum ImportFile {
         let head = String(decoding: data.prefix(2048), as: UTF8.self).lowercased()
         if head.contains("<opml") { return .opml }
         if SpotifyDataExportParser.recognizes(data) { return .spotifyDataExport }
+        if PodcastExportParser.recognizes(data) { return .podcastExportHistory }
         if let json = try? JSONSerialization.jsonObject(with: data) {
             if let object = json as? [String: Any], object["subscriptions"] != nil { return .googleTakeout }
             if let array = json as? [[String: Any]], array.first?["feedUrl"] != nil { return .appleBulkJSON }
@@ -31,6 +34,7 @@ public nonisolated enum ImportFile {
         case .spotifyDataExport: return try SpotifyDataExportParser.parse(data: data)
         case .googleTakeout: return try GoogleTakeoutParser.parse(data: data)
         case .appleBulkJSON: return try AppleBulkImportParser.parse(data: data)
+        case .podcastExportHistory: return try PodcastExportParser.parse(data: data)
         case .links: return LinkTextParser.parse(String(decoding: data, as: UTF8.self))
         case nil: throw ImportError.malformed
         }
