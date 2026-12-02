@@ -12,7 +12,6 @@ struct SettingsView: View {
     @State private var showingBackupImport = false
     @State private var backupFileURL: URL?
     @State private var showingAssistant = false
-    @State private var showingImport = false
 
     private static let playbackSpeeds: [Double] = [0.75, 1.0, 1.25, 1.5, 2.0]
     private static let skipBackIntervals: [Double] = [10, 15, 30, 45]
@@ -81,9 +80,6 @@ struct SettingsView: View {
             if case .failure(let error) = result {
                 viewModel.importError = error.localizedDescription
             }
-        }
-        .sheet(isPresented: $showingImport) {
-            OnboardingView()
         }
         .sheet(isPresented: $showingAssistant) {
             NavigationStack {
@@ -195,7 +191,7 @@ struct SettingsView: View {
     private var importSection: some View {
         Section {
             Button("Import from Another App") {
-                showingImport = true
+                ShellStore.shared.presentImport()
             }
             Button("Add Podcast by URL") {
                 viewModel.showingManualImport = true
