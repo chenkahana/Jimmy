@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Writes the unsigned "Move Podcasts to Jimmy" shortcut.
 
-Get Podcasts from Library -> Repeat with Each: Text "<Feed URL><tab><Name>" -> Combine Text (new
-lines) -> URL Encode -> Open jimmy://import?text=<lines>. Jimmy subscribes to each feed and searches
-by name for a show whose feed is empty (see LinkTextParser and LibraryImportSession). The show's
-properties are read the way Shortcuts' own editor writes them: property aggrandizements on the Repeat
-Item ("Feed URL"; "Name" with WFItemName), as in shortcuts exported from Shortcuts on iOS 27. Sign
-the output with `shortcuts sign --mode anyone` (Tools/shortcut/build.sh) before shipping it.
+Get Podcasts from Library -> Combine Text (new lines) -> URL Encode -> Open
+jimmy://import?text=<lines>. The first two steps are the ones Shortcuts' own "Get Podcasts from
+Library" shortcut uses, which works on an iPhone (iOS 27): a Podcast combined as text is
+"Name by Author (https://podcasts.apple.com/...id...)", or just the name for a show with no Apple
+Podcasts page. Its "Feed URL" property comes out empty there, so no property is read. Jimmy reads
+the lines with LinkTextParser.parse(_:oneShowPerLine:). Sign the output with
+`shortcuts sign --mode anyone` (Tools/shortcut/build.sh) before shipping it.
 """
 import plistlib
 import sys
@@ -25,32 +26,13 @@ def ref(output_uuid, name):
     return {"Value": output(output_uuid, name), "WFSerializationType": "WFTextTokenAttachment"}
 
 
-def repeat_item(property_name, **extra):
-    return {"Type": "Variable", "VariableName": "Repeat Item",
-            "Aggrandizements": [{"Type": "WFPropertyVariableAggrandizement",
-                                 "PropertyName": property_name, **extra}]}
-
-
-def text(parts):
-    """A text field from literal strings and variable attachments, in order."""
-    string, attachments = "", {}
-    for part in parts:
-        if isinstance(part, str):
-            string += part
-        else:
-            attachments[f"{{{len(string)}, 1}}"] = part
-            string += "\ufffc"
-    return {"Value": {"string": string, "attachmentsByRange": attachments},
-            "WFSerializationType": "WFTextTokenString"}
-
-
-def action(identifier, uid=None, **parameters):
+def action(identifier, uid, **parameters):
     return {"WFWorkflowActionIdentifier": identifier,
-            "WFWorkflowActionParameters": {**({"UUID": uid} if uid else {}), **parameters}}
+            "WFWorkflowActionParameters": {"UUID": uid, **parameters}}
 
 
-podcasts, line, repeat_results, combined, encoded = (new_uuid() for _ in range(5))
-repeat_group = new_uuid()
+podcasts, combined, encoded = (new_uuid() for _ in range(3))
+prefix = "jimmy://import?text="
 
 shortcut = {
     "WFWorkflowClientVersion": "2607.0.2",
@@ -63,19 +45,14 @@ shortcut = {
     "WFWorkflowHasShortcutInputVariables": False,
     "WFWorkflowActions": [
         action("is.workflow.actions.getpodcastsfromlibrary", podcasts),
-        action("is.workflow.actions.repeat.each", None, GroupingIdentifier=repeat_group,
-               WFControlFlowMode=0, WFInput=ref(podcasts, "Podcasts")),
-        action("is.workflow.actions.gettext", line,
-               WFTextActionText=text([repeat_item("Feed URL"), "\t",
-                                      repeat_item("Name", PropertyUserInfo="WFItemName")])),
-        action("is.workflow.actions.repeat.each", repeat_results, GroupingIdentifier=repeat_group,
-               WFControlFlowMode=2),
         action("is.workflow.actions.text.combine", combined,
-               text=ref(repeat_results, "Repeat Results"), WFTextSeparator="New Lines"),
+               text=ref(podcasts, "Podcasts"), WFTextSeparator="New Lines"),
         action("is.workflow.actions.urlencode", encoded,
                WFInput=ref(combined, "Combined Text"), WFEncodeMode="Encode"),
         action("is.workflow.actions.openurl", new_uuid(),
-               WFInput=text(["jimmy://import?text=", output(encoded, "URL Encoded Text")])),
+               WFInput={"Value": {"string": prefix + "\ufffc",
+                                  "attachmentsByRange": {f"{{{len(prefix)}, 1}}": output(encoded, "URL Encoded Text")}},
+                        "WFSerializationType": "WFTextTokenString"}),
     ],
 }
 

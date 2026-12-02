@@ -244,6 +244,25 @@ struct ImportFileTests {
         #expect(result.showNames == [ImportedShowName(title: "Private Show", publisher: nil)])
     }
 
+    /// What Shortcuts writes for Podcasts combined as text (fake shows, real shape).
+    @Test func shortcutPodcastLines() throws {
+        let text = [
+            "\u{2068}\u{2068}פודקאסט בדיוני\u{2069} by \u{2068}רשת בדיונית\u{2069}\u{2069} (\u{2068}https://podcasts.apple.com/us/podcast/%D7%A4%D7%95%D7%93/id1000000001?uo=4\u{2069})",
+            "\u{2068}\u{2068}Made Up Show\u{2069} by \u{2068}Nobody Media\u{2069}\u{2069} (\u{2068}https://podcasts.apple.com/us/podcast/made-up-show/id1000000002?uo=4\u{2069})",
+            "תוכנית פרטית",
+        ].joined(separator: "\n")
+        var components = try #require(URLComponents(string: "jimmy://import"))
+        components.queryItems = [URLQueryItem(name: "text", value: text)]
+        let handedOver = try #require(components.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first?.value })
+
+        let result = LinkTextParser.parse(handedOver, oneShowPerLine: true)
+        #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_000_000_001), .apple(id: 1_000_000_002)])
+        #expect(result.feeds.map(\.title) == ["פודקאסט בדיוני", "Made Up Show"])
+        #expect(result.showNames == [ImportedShowName(title: "תוכנית פרטית", publisher: nil)])
+        // Pasted text keeps reading links only.
+        #expect(LinkTextParser.parse(handedOver).showNames.isEmpty)
+    }
+
     @Test func mergeDeduplicates() throws {
         let a = ImportResult(feeds: [ImportedFeed(feedURL: URL(string: "https://e.com/a.xml")!, title: "A")], skipped: [], showNames: [ImportedShowName(title: "S", publisher: nil)])
         let b = ImportResult(feeds: [ImportedFeed(feedURL: URL(string: "https://E.com/a.xml/")!, title: "A")], skipped: [], showNames: [ImportedShowName(title: "s", publisher: "P")])
