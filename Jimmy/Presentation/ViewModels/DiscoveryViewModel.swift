@@ -85,11 +85,20 @@ class DiscoveryViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            // Add timeout protection to prevent hanging
-            let (entries, lookedUp): ([PodcastDirectoryChartEntry], [PodcastDirectoryResult]) = try await withTimeout(seconds: 15) {
-                let entries = try await self.directory.topChartEntries(limit: 50)
-                let lookedUp = try await self.directory.lookup(ids: entries.map(\.id))
-                return (entries, lookedUp)
+            // The chart list is one small request; its shows are then looked up in parallel chunks,
+            // each painted as it lands. Each request has its own 8 s limit and one retry, so there is
+            // no single all-or-nothing timer.
+            let entries = try await directory.topChartEntries(limit: 50)
+            let rank = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.id, $0) })
+            let lookedUp = try await directory.lookup(ids: entries.map(\.id)) { [weak self] partial in
+                await MainActor.run {
+                    guard let self, self.charts.isEmpty || !self.hasLoadedCharts else { return }
+                    // Paint early only when there is nothing from the cache on screen yet.
+                    if self.charts.isEmpty {
+                        self.charts = partial.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
+                            .map(Self.podcastSearchResult(from:))
+                    }
+                }
             }
 
             // The lookup doesn't promise the chart's order; put the shows back in rank order.
