@@ -44,10 +44,10 @@ struct OnboardingView: View {
                     Text("You can import later from Settings.")
                 }
             }
-            .navigationTitle("Welcome to Jimmy")
+            .navigationTitle(onboarding.isFirstRun ? "Welcome to Jimmy" : "Import Your Shows")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(appModel.podcasts.isEmpty ? "Skip" : "Close") { finish(to: .library) }
+                    Button(onboarding.isFirstRun && appModel.podcasts.isEmpty ? "Skip" : "Close") { finish(to: .library) }
                 }
             }
             .safeAreaInset(edge: .bottom) { primaryButton }

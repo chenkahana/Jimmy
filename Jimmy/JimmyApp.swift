@@ -229,7 +229,7 @@ struct JimmyApp: App {
         // The shortcut's hand-off always answers on screen: progress when it sent shows, a plain
         // "nothing came through" when it sent none.
         if Onboarding.isImportLink(url) {
-            Onboarding.shared.present(text: Onboarding.importText(from: url) ?? "")
+            ShellStore.shared.presentImport(text: Onboarding.importText(from: url) ?? "")
             return
         }
 

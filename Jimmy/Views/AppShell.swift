@@ -95,7 +95,7 @@ struct ShellMenu: View {
     var body: some View {
         Menu("More", systemImage: "ellipsis.circle") {
             Button("Settings", systemImage: "gearshape") { shell.sheet = .settings }
-            Button("Import from Another App", systemImage: "square.and.arrow.down") { Onboarding.shared.present() }
+            Button("Import from Another App", systemImage: "square.and.arrow.down") { shell.presentImport() }
             Button("Add Podcast by URL", systemImage: "link") { shell.sheet = .addByURL }
             Button("Listening Stats", systemImage: "chart.bar") { shell.sheet = .stats }
             Button("Send Feedback", systemImage: "envelope") { shell.sheet = .feedback }
