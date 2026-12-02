@@ -114,7 +114,7 @@ struct OnboardingView: View {
         if let text = onboarding.pendingText {
             onboarding.pendingText = nil
             landsInLibrary = true
-            start { session, model in await session.run(pastedText: text, model: model) }
+            start { session, model in await session.run(pastedText: text, fromShortcut: true, model: model) }
         } else if !onboarding.pendingFiles.isEmpty {
             let files = onboarding.pendingFiles
             onboarding.pendingFiles = []

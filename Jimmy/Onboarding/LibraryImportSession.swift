@@ -92,8 +92,9 @@ final class LibraryImportSession {
     }
 
     /// Imports feed and show links pasted from Shortcuts, Apple Podcasts or anywhere else.
-    func run(pastedText: String, model: AppModel) async {
-        let result = LinkTextParser.parse(pastedText)
+    /// `fromShortcut`: the Apple Podcasts shortcut's hand-off, one show per line (see `LinkTextParser`).
+    func run(pastedText: String, fromShortcut: Bool = false, model: AppModel) async {
+        let result = LinkTextParser.parse(pastedText, oneShowPerLine: fromShortcut)
         guard !result.isEmpty else {
             phase = .failed(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? "The shortcut didn't send any shows. In Shortcuts, run Move Podcasts to Jimmy again and allow it to use Podcasts, or import with a Mac instead."
