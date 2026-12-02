@@ -205,6 +205,19 @@ struct ImportSourceView: View {
                 }
             }
 
+            if source == .applePodcasts {
+                Section {
+                    Button("Choose Files") { isChoosingFile = true }
+                } header: {
+                    Text("With a Mac")
+                } footer: {
+                    Text("On any Mac signed in with your Apple ID, the free Podcast Export app reads "
+                        + "your Apple Podcasts library, played episodes included. Share its OPML and "
+                        + "Listening History.json to Jimmy, and your shows, played episodes and "
+                        + "progress all come over.")
+                }
+            }
+
             if let startURL = source.startURL, source.isInstalled || source == .overcast || source == .applePodcasts {
                 Section {
                     Button(source.startTitle) { openURL(startURL) }
