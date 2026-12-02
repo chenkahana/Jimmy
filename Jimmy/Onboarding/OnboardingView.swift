@@ -47,7 +47,7 @@ struct OnboardingView: View {
             .navigationTitle("Welcome to Jimmy")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Skip") { finish(to: .library) }
+                    Button(appModel.podcasts.isEmpty ? "Skip" : "Close") { finish(to: .library) }
                 }
             }
             .safeAreaInset(edge: .bottom) { primaryButton }

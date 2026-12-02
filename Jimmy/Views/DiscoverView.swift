@@ -17,6 +17,9 @@ struct DiscoverView: View {
     var body: some View {
         content
             .navigationTitle("Discover")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { ShellMenu() }
+            }
             .navigationBarTitleDisplayMode(.large)
             .searchable(
                 text: Binding(
