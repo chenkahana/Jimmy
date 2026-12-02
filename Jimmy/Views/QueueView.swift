@@ -35,6 +35,9 @@ struct QueueView: View {
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    ShellMenu()
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showingSuggestions = true
                     } label: {
