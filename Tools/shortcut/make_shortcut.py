@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Writes the unsigned "Move Podcasts to Jimmy" shortcut.
 
-Get Podcasts from Library -> Repeat with Each: Get Details of Podcast (Store ID), Get Details of
-Podcast (Name), Text "<Store ID><tab><Name>" -> Combine Text (new lines) -> URL Encode -> Open
-jimmy://import?text=<lines>. Jimmy resolves the ids in one batched lookup and searches by name for
-a show with no id (see LinkTextParser and LibraryImportSession). Sign the output with
-`shortcuts sign --mode anyone` (Tools/shortcut/build.sh) before shipping it.
+Get Podcasts from Library -> Repeat with Each: Text "<Feed URL><tab><Name>" -> Combine Text (new
+lines) -> URL Encode -> Open jimmy://import?text=<lines>. Jimmy subscribes to each feed and searches
+by name for a show whose feed is empty (see LinkTextParser and LibraryImportSession). The show's
+properties are read the way Shortcuts' own editor writes them: property aggrandizements on the Repeat
+Item ("Feed URL"; "Name" with WFItemName), as in shortcuts exported from Shortcuts on iOS 27. Sign
+the output with `shortcuts sign --mode anyone` (Tools/shortcut/build.sh) before shipping it.
 """
 import plistlib
 import sys
@@ -22,6 +23,12 @@ def output(output_uuid, name):
 
 def ref(output_uuid, name):
     return {"Value": output(output_uuid, name), "WFSerializationType": "WFTextTokenAttachment"}
+
+
+def repeat_item(property_name, **extra):
+    return {"Type": "Variable", "VariableName": "Repeat Item",
+            "Aggrandizements": [{"Type": "WFPropertyVariableAggrandizement",
+                                 "PropertyName": property_name, **extra}]}
 
 
 def text(parts):
@@ -42,10 +49,8 @@ def action(identifier, uid=None, **parameters):
             "WFWorkflowActionParameters": {**({"UUID": uid} if uid else {}), **parameters}}
 
 
-podcasts, store_id, name, line, repeat_results, combined, encoded = (new_uuid() for _ in range(7))
+podcasts, line, repeat_results, combined, encoded = (new_uuid() for _ in range(5))
 repeat_group = new_uuid()
-repeat_item = {"Value": {"Type": "Variable", "VariableName": "Repeat Item"},
-               "WFSerializationType": "WFTextTokenAttachment"}
 
 shortcut = {
     "WFWorkflowClientVersion": "2607.0.2",
@@ -60,12 +65,9 @@ shortcut = {
         action("is.workflow.actions.getpodcastsfromlibrary", podcasts),
         action("is.workflow.actions.repeat.each", None, GroupingIdentifier=repeat_group,
                WFControlFlowMode=0, WFInput=ref(podcasts, "Podcasts")),
-        action("is.workflow.actions.properties.podcastshow", store_id,
-               WFInput=repeat_item, WFContentItemPropertyName="Store ID"),
-        action("is.workflow.actions.properties.podcastshow", name,
-               WFInput=repeat_item, WFContentItemPropertyName="Name"),
         action("is.workflow.actions.gettext", line,
-               WFTextActionText=text([output(store_id, "Store ID"), "\t", output(name, "Name")])),
+               WFTextActionText=text([repeat_item("Feed URL"), "\t",
+                                      repeat_item("Name", PropertyUserInfo="WFItemName")])),
         action("is.workflow.actions.repeat.each", repeat_results, GroupingIdentifier=repeat_group,
                WFControlFlowMode=2),
         action("is.workflow.actions.text.combine", combined,

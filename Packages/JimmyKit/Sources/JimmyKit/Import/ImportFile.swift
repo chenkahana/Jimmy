@@ -45,9 +45,9 @@ public nonisolated enum ImportFile {
 
 /// Every link in a block of text: RSS feeds, Apple Podcasts show pages and Spotify show pages,
 /// one per line or mixed into prose (a Shortcuts result, a note, a message). A line that is only
-/// an Apple Podcasts id (what Shortcuts' Store ID gives) counts as that show's page. The shortcut
-/// sends `<id>\t<name>` per show: the name is the fallback search when the id doesn't resolve, and
-/// a show with no id at all arrives as `\t<name>`.
+/// an Apple Podcasts id counts as that show's page. The shortcut sends `<feed URL>\t<name>` per
+/// show (`<id>\t<name>` from older copies): the name is the fallback search when the first column
+/// is empty or doesn't resolve, and a show with neither arrives as `\t<name>`.
 public nonisolated enum LinkTextParser {
     public static func parse(_ text: String) -> ImportResult {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
@@ -58,16 +58,18 @@ public nonisolated enum LinkTextParser {
         let prose = lines.filter { !$0.contains("\t") }.joined(separator: "\n")
         let range = NSRange(prose.startIndex..., in: prose)
         var candidates = detector.matches(in: prose, range: range).compactMap { match -> ImportedFeed? in
-            guard let url = match.url, let scheme = url.scheme?.lowercased(),
-                  ["http", "https", "feed", "itpc", "pcast"].contains(scheme), url.host != nil else { return nil }
-            return ImportedFeed(feedURL: url, title: nil)
+            match.url.flatMap(feedLink).map { ImportedFeed(feedURL: $0, title: nil) }
         }
         candidates += prose.components(separatedBy: CharacterSet(charactersIn: "\n,;")).compactMap { appleFeed(id: $0, title: nil) }
         var showNames: [ImportedShowName] = []
         for line in shortcutLines {
             let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
             let name = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
-            if let feed = appleFeed(id: String(parts[0]), title: name.isEmpty ? nil : name) {
+            let title = name.isEmpty ? nil : name
+            let first = parts[0].trimmingCharacters(in: .whitespaces)
+            if let url = URL(string: first).flatMap(feedLink) {
+                candidates.append(ImportedFeed(feedURL: url, title: title))
+            } else if let feed = appleFeed(id: first, title: title) {
                 candidates.append(feed)
             } else if !name.isEmpty {
                 showNames.append(ImportedShowName(title: name, publisher: nil))
@@ -75,6 +77,12 @@ public nonisolated enum LinkTextParser {
         }
         let (feeds, skipped) = FeedDeduplicator.deduplicate(candidates)
         return ImportResult(feeds: feeds, skipped: skipped, showNames: showNames)
+    }
+
+    private static func feedLink(_ url: URL) -> URL? {
+        guard let scheme = url.scheme?.lowercased(), ["http", "https", "feed", "itpc", "pcast"].contains(scheme),
+              url.host != nil else { return nil }
+        return url
     }
 
     private static func appleFeed(id: String, title: String?) -> ImportedFeed? {
