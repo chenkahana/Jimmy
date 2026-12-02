@@ -184,7 +184,9 @@ struct DownloadsTests {
         let baseDirectory = makeTempDirectory()
         let downloads = Downloads(store: store, baseDirectory: baseDirectory, sessionConfiguration: stubbedConfiguration())
 
-        await waitUntil { downloads.states[episodeID] == .failed }
+        // Await the reconcile itself rather than polling state: a loaded CI runner could
+        // otherwise outrun the 5s polling window and flake (seen on four runs in one day).
+        await downloads.pendingWritesFinished()
 
         #expect(downloads.states[episodeID] == .failed)
         let updated = await store.record(for: episodeID)
@@ -198,9 +200,8 @@ struct DownloadsTests {
         let baseDirectory = makeTempDirectory()
         let downloads = Downloads(store: store, baseDirectory: baseDirectory, sessionConfiguration: stubbedConfiguration())
 
-        // `states[episodeID]` starts out `nil` (the key is simply absent) before the async
-        // reconcile pass has even run, so wait on the store — which starts non-empty — instead.
-        await waitUntil { await store.record(for: episodeID) == nil }
+        // Await the reconcile itself; `states[episodeID]` starts out nil before it runs.
+        await downloads.pendingWritesFinished()
 
         #expect(downloads.states[episodeID] == nil)
         let updated = await store.record(for: episodeID)
@@ -219,10 +220,8 @@ struct DownloadsTests {
 
         let downloads = Downloads(store: store, baseDirectory: baseDirectory, sessionConfiguration: stubbedConfiguration())
 
-        await waitUntil { downloads.states[episodeID] != nil }
-        // Give the async reconcile pass a further moment to run (it would, incorrectly, remove
-        // this record if it mis-detected the file as missing).
-        try? await Task.sleep(nanoseconds: 150_000_000)
+        // Awaiting the reconcile also proves it did not wrongly remove this record.
+        await downloads.pendingWritesFinished()
 
         #expect(downloads.states[episodeID] == .done)
         let stillThere = await store.record(for: episodeID)
