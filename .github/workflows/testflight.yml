@@ -38,7 +38,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          KEY="build/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          KEY="$PWD/build/private_keys/AuthKey_${ASC_KEY_ID}.p8"
           BUILD_NUMBER=$(date -u +%Y%m%d%H%M)
           echo "Uploading build $BUILD_NUMBER"
           xcodebuild archive -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
