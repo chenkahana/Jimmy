@@ -229,6 +229,13 @@ struct ImportFileTests {
         #expect(feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_200_361_736), .apple(id: 917_918_570)])
     }
 
+    @Test func shortcutLinesCarryNames() {
+        let result = LinkTextParser.parse("1200361736\tThe Daily\n\tPrivate Feed Show\n917918570\t\n")
+        #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_200_361_736), .apple(id: 917_918_570)])
+        #expect(result.feeds.map(\.title) == ["The Daily", nil])
+        #expect(result.showNames == [ImportedShowName(title: "Private Feed Show", publisher: nil)])
+    }
+
     @Test func mergeDeduplicates() throws {
         let a = ImportResult(feeds: [ImportedFeed(feedURL: URL(string: "https://e.com/a.xml")!, title: "A")], skipped: [], showNames: [ImportedShowName(title: "S", publisher: nil)])
         let b = ImportResult(feeds: [ImportedFeed(feedURL: URL(string: "https://E.com/a.xml/")!, title: "A")], skipped: [], showNames: [ImportedShowName(title: "s", publisher: "P")])

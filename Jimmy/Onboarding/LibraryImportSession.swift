@@ -162,6 +162,7 @@ final class LibraryImportSession {
     /// key now points at.
     private func addShows(_ pending: [PendingShow], model: AppModel) async -> [String: UUID] {
         var podcastIDs: [String: UUID] = [:]
+        let appleFeeds = await lookUpAppleIDs(in: pending)
 
         await withTaskGroup(of: (PendingShow, JimmyKit.Podcast?).self) { group in
             var nextIndex = 0
@@ -172,7 +173,7 @@ final class LibraryImportSession {
                     nextIndex += 1
                     running += 1
                     setState(.adding, for: show.id)
-                    group.addTask { await self.subscribe(show, model: model) }
+                    group.addTask { await self.subscribe(show, appleFeeds: appleFeeds, model: model) }
                 }
                 guard let (show, podcast) = await group.next() else { break }
                 running -= 1
@@ -197,8 +198,23 @@ final class LibraryImportSession {
         rows[index].state = state
     }
 
-    private func subscribe(_ show: PendingShow, model: AppModel) async -> (PendingShow, JimmyKit.Podcast?) {
-        guard let feedURL = await resolveFeedURL(show) else { return (show, nil) }
+    /// Every Apple Podcasts id in the import resolved to its feed up front, in a few batched
+    /// lookups rather than one request per show (Apple throttles bursts of single lookups).
+    private func lookUpAppleIDs(in pending: [PendingShow]) async -> [Int: URL] {
+        let ids = pending.compactMap { show -> Int? in
+            guard case .link(let feed) = show.source, case .apple(let id) = ShowLink(feed.feedURL) else { return nil }
+            return id
+        }
+        let results = (try? await directory.lookup(ids: ids)) ?? []
+        return Dictionary(results.map { ($0.id, $0.feedURL) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func subscribe(
+        _ show: PendingShow,
+        appleFeeds: [Int: URL],
+        model: AppModel
+    ) async -> (PendingShow, JimmyKit.Podcast?) {
+        guard let feedURL = await resolveFeedURL(show, appleFeeds: appleFeeds) else { return (show, nil) }
         do {
             return (show, try await model.subscribe(feedURL: feedURL))
         } catch {
@@ -207,9 +223,9 @@ final class LibraryImportSession {
         }
     }
 
-    /// The RSS feed behind a pending show: the link itself, an Apple Podcasts id looked up in
-    /// the directory, or a name (from Spotify) searched for.
-    private func resolveFeedURL(_ show: PendingShow) async -> URL? {
+    /// The RSS feed behind a pending show: the link itself, an Apple Podcasts id from the batched
+    /// lookup, or a name (from Spotify, or the shortcut's fallback) searched for.
+    private func resolveFeedURL(_ show: PendingShow, appleFeeds: [Int: URL]) async -> URL? {
         switch show.source {
         case .name(let name):
             return await search(name)
@@ -218,7 +234,7 @@ final class LibraryImportSession {
             case .feed(let url):
                 return url
             case .apple(let id):
-                if let url = try? await directory.lookup(ids: [id]).first?.feedURL { return url }
+                if let url = appleFeeds[id] { return url }
                 return await feed.title.asyncFlatMap { await self.search(ImportedShowName(title: $0, publisher: nil)) }
             case .spotify(let url):
                 guard let title = await Self.spotifyShowTitle(url) ?? feed.title else { return nil }
