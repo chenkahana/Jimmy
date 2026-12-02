@@ -16,6 +16,8 @@ struct OnboardingView: View {
     @Bindable private var onboarding = Onboarding.shared
     @State private var path: [OnboardingRoute] = []
     @State private var sources = ImportSource.ordered()
+    /// True for an import handed over by the shortcut: when it finishes, Jimmy shows the Library itself.
+    @State private var landsInLibrary = false
     @State private var isChoosingFile = false
 
     var body: some View {
@@ -62,6 +64,15 @@ struct OnboardingView: View {
                     ImportSourceView(source: source, onStart: start)
                 case .progress:
                     ImportProgressView(session: onboarding.session, onFinish: finish, onRetry: retry)
+                        .task(id: onboarding.session.phase) {
+                            guard landsInLibrary, onboarding.session.phase == .finished,
+                                  onboarding.session.addedCount > 0 else { return }
+                            // Long enough to read "Added 23 shows", then the Library.
+                            try? await Task.sleep(for: .seconds(2.5))
+                            guard !Task.isCancelled else { return }
+                            landsInLibrary = false
+                            finish(to: onboarding.session.queuedCount > 0 ? .queue : .library)
+                        }
                 }
             }
         }
@@ -102,6 +113,7 @@ struct OnboardingView: View {
         guard !onboarding.session.isRunning else { return }
         if let text = onboarding.pendingText {
             onboarding.pendingText = nil
+            landsInLibrary = true
             start { session, model in await session.run(pastedText: text, model: model) }
         } else if !onboarding.pendingFiles.isEmpty {
             let files = onboarding.pendingFiles
