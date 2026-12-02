@@ -109,6 +109,35 @@ nonisolated public struct PodcastDirectory: Sendable {
     /// Fetches the first `limit` entries of Apple's "top podcasts" chart (US store), in rank
     /// order, ahead of the richer `lookup(ids:)` metadata.
     public func topChartEntries(limit: Int = 50) async throws -> [PodcastDirectoryChartEntry] {
+        // iTunes' own chart feed answers in well under a second. The marketing-tools host this
+        // used to call first redirects to a second host that can hang until the timeout, which
+        // is what made Discover time out; it stays as the fallback.
+        if let entries = try? await iTunesChartEntries(limit: limit), !entries.isEmpty {
+            return entries
+        }
+        return try await marketingToolsChartEntries(limit: limit)
+    }
+
+    private func iTunesChartEntries(limit: Int) async throws -> [PodcastDirectoryChartEntry] {
+        guard let url = URL(string: "https://itunes.apple.com/us/rss/toppodcasts/limit=\(limit)/json") else {
+            throw PodcastDirectoryError.invalidResponse
+        }
+        let (data, response) = try await fetch(url)
+        try Self.validate(response)
+        let decoded = try JSONDecoder().decode(ITunesChartResponse.self, from: data)
+        return decoded.feed.entry.compactMap { entry in
+            guard let id = Int(entry.id.attributes.id) else { return nil }
+            let artwork = entry.images.last?.label.replacingOccurrences(of: "170x170bb", with: "600x600bb")
+            return PodcastDirectoryChartEntry(
+                id: id,
+                name: entry.name.label,
+                artistName: entry.artist.label,
+                artworkURL: Self.highResArtworkURL(from: artwork)
+            )
+        }
+    }
+
+    private func marketingToolsChartEntries(limit: Int) async throws -> [PodcastDirectoryChartEntry] {
         guard let url = URL(string: "\(Self.chartsBaseURL)/top/\(limit)/podcasts.json") else {
             throw PodcastDirectoryError.invalidResponse
         }
@@ -248,6 +277,28 @@ private nonisolated struct ITunesPodcastResult: Codable {
     let trackCount: Int
     let primaryGenreName: String
     let description: String?
+}
+
+private nonisolated struct ITunesChartResponse: Decodable {
+    let feed: Feed
+    struct Feed: Decodable { let entry: [Entry] }
+    struct Entry: Decodable {
+        let name: Label
+        let artist: Label
+        let images: [Label]
+        let id: ID
+        enum CodingKeys: String, CodingKey {
+            case name = "im:name", artist = "im:artist", images = "im:image", id
+        }
+    }
+    struct Label: Decodable { let label: String }
+    struct ID: Decodable {
+        let attributes: Attributes
+        struct Attributes: Decodable {
+            let id: String
+            enum CodingKeys: String, CodingKey { case id = "im:id" }
+        }
+    }
 }
 
 private nonisolated struct AppleTopChartResponse: Codable {
