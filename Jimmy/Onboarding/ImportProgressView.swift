@@ -6,6 +6,8 @@ struct ImportProgressView: View {
     let session: LibraryImportSession
     let onFinish: (ShellDestination) -> Void
     let onRetry: () -> Void
+    /// Offered when an import fails: the export-file route doesn't depend on the shortcut.
+    var onChooseFile: (() -> Void)?
 
     var body: some View {
         List {
@@ -114,8 +116,14 @@ struct ImportProgressView: View {
                         .buttonStyle(.glassProminent)
                 }
             case .failed:
-                Button("Try Again", action: onRetry)
-                    .buttonStyle(.glassProminent)
+                VStack(spacing: JimmyDesign.Spacing.sm) {
+                    Button("Try Again", action: onRetry)
+                        .buttonStyle(.glassProminent)
+                    if let onChooseFile {
+                        Button("Choose an Export File", action: onChooseFile)
+                            .buttonStyle(.glass)
+                    }
+                }
             default:
                 Button("Continue in Background") { onFinish(.library) }
                     .buttonStyle(.glass)
