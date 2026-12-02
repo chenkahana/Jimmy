@@ -95,7 +95,9 @@ final class LibraryImportSession {
     func run(pastedText: String, model: AppModel) async {
         let result = LinkTextParser.parse(pastedText)
         guard !result.isEmpty else {
-            phase = .failed("There are no show links on the clipboard.")
+            phase = .failed(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "The shortcut didn't send any shows. In Shortcuts, run Move Podcasts to Jimmy again and allow it to use Podcasts, or import with a Mac instead."
+                : "There are no show links in what came through.")
             return
         }
         await run(result, model: model)

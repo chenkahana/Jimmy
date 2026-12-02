@@ -195,12 +195,23 @@ struct JimmyApp: App {
     
     // MARK: - Scene Phase Handling
 
+    private final class RefreshClock: @unchecked Sendable { var value = Date() }
+    private static let lastForegroundRefresh = RefreshClock()
+
     private func handleScenePhaseChange(from oldPhase: ScenePhase, to newPhase: ScenePhase) {
         guard !isRunningUnitTests else {
             return
         }
 
         switch newPhase {
+        case .active:
+            // Coming back to Jimmy after a while: pick up new episodes, so the Library is current
+            // without a pull to refresh.
+            let now = Date()
+            if oldPhase != .active, now.timeIntervalSince(Self.lastForegroundRefresh.value) > 600 {
+                Self.lastForegroundRefresh.value = now
+                Task { await appModel.refreshAll() }
+            }
         case .background:
             appModel.flushPlaybackForBackground()
             Task(priority: .background) {
@@ -215,8 +226,10 @@ struct JimmyApp: App {
     // MARK: - URL Handling
     
     private func handleURL(_ url: URL) {
-        if let text = Onboarding.importText(from: url) {
-            Onboarding.shared.present(text: text)
+        // The shortcut's hand-off always answers on screen: progress when it sent shows, a plain
+        // "nothing came through" when it sent none.
+        if Onboarding.isImportLink(url) {
+            Onboarding.shared.present(text: Onboarding.importText(from: url) ?? "")
             return
         }
 

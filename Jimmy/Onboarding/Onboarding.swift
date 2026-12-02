@@ -69,6 +69,11 @@ final class Onboarding {
         return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
     }
 
+    /// Whether `url` is the shortcut's hand-off link, even when it carries no shows.
+    static func isImportLink(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "jimmy" && url.host?.lowercased() == "import"
+    }
+
     func finish() {
         defaults.set(true, forKey: Self.completedKey)
         isPresented = false

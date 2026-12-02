@@ -71,7 +71,7 @@ struct ImportProgressView: View {
         switch session.phase {
         case .idle, .reading: "Looking for your shows…"
         case .addingShows, .importingHistory: "Found \(Self.count(session.rows.count, "show"))"
-        case .finished: session.addedCount == 0 ? "No shows added" : "\(Self.count(session.addedCount, "show")) added"
+        case .finished: session.addedCount == 0 ? "No shows added" : "Added \(Self.count(session.addedCount, "show"))"
         case .failed: "Nothing imported"
         }
     }
