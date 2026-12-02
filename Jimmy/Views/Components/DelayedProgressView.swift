@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Perceived-speed rule 18 (chenkahana/design, craft-rules.md): skip the spinner on a fast load.
-enum SpinnerDelay {
+nonisolated enum SpinnerDelay {
     /// How long a load must run before a spinner appears. Under this, the screen stays quiet.
-    static let seconds: Double = 0.25
+    nonisolated static let seconds: Double = 0.25
 }
 
 /// A spinner that only shows if the work is still going after `SpinnerDelay.seconds`.
