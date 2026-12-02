@@ -27,7 +27,7 @@ enum ImportSource: String, CaseIterable, Identifiable, Hashable {
     /// What comes over, for the source list.
     var carries: String {
         switch self {
-        case .applePodcasts: "Shows"
+        case .applePodcasts: "Shows on iPhone; played episodes and progress too, with a Mac"
         case .spotify: "Shows, saved episodes and progress"
         case .overcast: "Shows, played episodes and progress"
         case .pocketCasts: "Shows"
@@ -41,7 +41,8 @@ enum ImportSource: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .applePodcasts:
             "Apple Podcasts has no export, so Jimmy brings a shortcut that reads the shows you follow "
-                + "and hands them back here."
+                + "and hands them back here. With any Mac signed in with your Apple ID, played "
+                + "episodes and progress can come too."
         case .spotify where SpotifyConfig.isConfigured:
             "Sign in once and Jimmy adds your saved shows, then puts your saved episodes in the Queue "
                 + "where you left off."
