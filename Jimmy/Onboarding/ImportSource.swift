@@ -151,8 +151,8 @@ enum ImportSource: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// "Move Podcasts to Jimmy": Get Podcasts from Library, then each show's Store ID, opened as
-/// `jimmy://import?text=…`. Built and signed by `Tools/shortcut/build.sh`.
+/// "Move Podcasts to Jimmy": Get Podcasts from Library, then each show's feed URL and name, opened
+/// as `jimmy://import?text=…`. Built and signed by `Tools/shortcut/build.sh`.
 enum ApplePodcastsShortcut {
     static let name = "Move Podcasts to Jimmy"
 

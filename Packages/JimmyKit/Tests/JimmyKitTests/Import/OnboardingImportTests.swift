@@ -236,6 +236,14 @@ struct ImportFileTests {
         #expect(result.showNames == [ImportedShowName(title: "Private Feed Show", publisher: nil)])
     }
 
+    @Test func shortcutFeedLines() {
+        let text = "https://feeds.simplecast.com/54nAGcIl\tThe Daily\n\tPrivate Show\nhttps://feeds.npr.org/510289/podcast.xml\t\n"
+        let result = LinkTextParser.parse(text)
+        #expect(result.feeds.map(\.feedURL.absoluteString) == ["https://feeds.simplecast.com/54nAGcIl", "https://feeds.npr.org/510289/podcast.xml"])
+        #expect(result.feeds.map(\.title) == ["The Daily", nil])
+        #expect(result.showNames == [ImportedShowName(title: "Private Show", publisher: nil)])
+    }
+
     @Test func mergeDeduplicates() throws {
         let a = ImportResult(feeds: [ImportedFeed(feedURL: URL(string: "https://e.com/a.xml")!, title: "A")], skipped: [], showNames: [ImportedShowName(title: "S", publisher: nil)])
         let b = ImportResult(feeds: [ImportedFeed(feedURL: URL(string: "https://E.com/a.xml/")!, title: "A")], skipped: [], showNames: [ImportedShowName(title: "s", publisher: "P")])
