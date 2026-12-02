@@ -2,6 +2,12 @@
 
 Needs a Mac with Shortcuts signed in to iCloud and Chen's iPhone with the TestFlight build. Nothing else can do this: the shortcut must be built, signed (`shortcuts sign`) and run on a real device.
 
+## Where to work
+- Open the PR against the public repo `chenkahana/Jimmy` (base `main`), not the private Jimmy-archive remote. If your worktree's remote is Jimmy-archive, add `https://github.com/chenkahana/Jimmy` as a remote and push your branch there.
+- Your existing branch `apple-podcasts-shortcut` is the shortcut work to continue. Rebase it on current `chenkahana/Jimmy` main first (main now has the Podcast Export parser, the import screen, and an import hand-off that shows an error when the shortcut sends nothing).
+- Your two hypotheses stand: (a) some followed shows have no Store ID, so the list comes out empty or short; (b) Apple's lookup throttles when Jimmy resolves many shows one by one. Fix ideas: have the shortcut send show titles as well as ids, and have Jimmy resolve them with one batched lookup (the iTunes lookup accepts a comma-separated id list; Discover now does the same in chunks of 10, see `PodcastDirectory.lookup`).
+- Chen's iPhone is "Billy". You can install the Jimmy TestFlight build there, but only Chen can run the shortcut on it, so ask him to run it and report what Jimmy shows.
+
 ## What is wrong
 Build 202612020723 on Chen's iPhone (screen recording reviewed 2 Dec): tapping "Move Podcasts to Jimmy" asks "Allow to open Jimmy?", Jimmy opens back on the Apple Podcasts import page and nothing is added. A hand-off with shows would have shown progress, so the shortcut very likely sent an empty list. The shortcut has never been run on a real device.
 
