@@ -63,7 +63,7 @@ struct OnboardingView: View {
                 case .source(let source):
                     ImportSourceView(source: source, onStart: start)
                 case .progress:
-                    ImportProgressView(session: onboarding.session, onFinish: finish, onRetry: retry)
+                    ImportProgressView(session: onboarding.session, onFinish: finish, onRetry: retry, onChooseFile: chooseFile)
                         .task(id: onboarding.session.phase) {
                             guard landsInLibrary, onboarding.session.phase == .finished,
                                   onboarding.session.addedCount > 0 else { return }
@@ -139,6 +139,11 @@ struct OnboardingView: View {
         let model = appModel
         path = [.progress]
         Task { await work(session, model) }
+    }
+
+    private func chooseFile() {
+        retry()
+        isChoosingFile = true
     }
 
     private func retry() {
