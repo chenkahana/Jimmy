@@ -17,8 +17,10 @@ public nonisolated enum ImportFile {
     public static func kind(of data: Data) -> Kind? {
         let head = String(decoding: data.prefix(2048), as: UTF8.self).lowercased()
         if head.contains("<opml") { return .opml }
-        if SpotifyDataExportParser.recognizes(data) { return .spotifyDataExport }
+        // Podcast Export's marker check is exact; Spotify's shape check ("shows"/"episodes"
+        // arrays) would claim the history file, so the marker wins.
         if PodcastExportParser.recognizes(data) { return .podcastExportHistory }
+        if SpotifyDataExportParser.recognizes(data) { return .spotifyDataExport }
         if let json = try? JSONSerialization.jsonObject(with: data) {
             if let object = json as? [String: Any], object["subscriptions"] != nil { return .googleTakeout }
             if let array = json as? [[String: Any]], array.first?["feedUrl"] != nil { return .appleBulkJSON }
