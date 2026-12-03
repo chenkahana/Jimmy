@@ -12,8 +12,10 @@ struct PodcastExportParserTests {
                  "following": true, "episodes_played": 40, "seconds_listened": 119160},
                 {"id": "SHOW-B", "title": "Heard Once", "feed_url": "https://feeds.example.com/heard.xml",
                  "following": false, "episodes_played": 1, "seconds_listened": 1800},
-                {"id": "SHOW-C", "title": "Members Only", "private_feed": true,
-                 "following": true, "episodes_played": 3, "seconds_listened": 5400}
+                {"id": "SHOW-C", "title": "Members Only", "author": "Fake Studio", "private_feed": true,
+                 "following": true, "episodes_played": 3, "seconds_listened": 5400},
+                {"id": "SHOW-D", "title": "Apple Only Fake", "apple_id": 1000000009, "private_feed": true,
+                 "following": true, "episodes_played": 0, "seconds_listened": 0}
             ],
             "episodes": [
                 {"podcast_id": "SHOW-A", "show": "Synapse After Dark", "title": "How memories stick",
@@ -42,13 +44,31 @@ struct PodcastExportParserTests {
 
     @Test func followedShowsBecomeFeeds() throws {
         let result = try PodcastExportParser.parse(data: fixture())
-        #expect(result.feeds.map(\.feedURL.absoluteString) == ["https://feeds.example.com/synapse.xml"])
-        #expect(result.feeds.first?.title == "Synapse After Dark")
+        #expect(result.feeds.map(\.feedURL.absoluteString)
+            == ["https://feeds.example.com/synapse.xml", "https://podcasts.apple.com/podcast/id1000000009"])
+        #expect(result.feeds.map(\.title) == ["Synapse After Dark", "Apple Only Fake"])
     }
 
-    @Test func followedShowWithoutPublicFeedIsSkippedWithReason() throws {
+    /// No feed and no Apple id: searched for by name, like the shortcut's name-only shows.
+    @Test func followedShowWithNeitherIsSearchedByName() throws {
         let result = try PodcastExportParser.parse(data: fixture())
-        #expect(result.skipped.contains { $0.reason.contains("Members Only") })
+        #expect(result.showNames == [ImportedShowName(title: "Members Only", publisher: "Fake Studio")])
+    }
+
+    /// The exporter sorts its keys, so "format" sits between the episodes and the shows, far from
+    /// either end of the file.
+    @Test func recognizesTheMarkerMidFile() throws {
+        var object = try #require(try JSONSerialization.jsonObject(with: fixture()) as? [String: Any])
+        let episode: [String: Any] = ["podcast_id": "SHOW-A", "title": "Filler", "position_seconds": 0,
+                                      "finished": true, "saved": false]
+        let show: [String: Any] = ["id": "SHOW-F", "title": "Filler Show", "following": false]
+        object["episodes"] = Array(repeating: episode, count: 200)
+        object["shows"] = (object["shows"] as? [Any] ?? []) + Array(repeating: show, count: 200)
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted])
+        let marker = try #require(data.range(of: Data("podcast-export history".utf8)))
+        #expect(marker.lowerBound > 4096 && data.count - marker.upperBound > 4096)
+        #expect(ImportFile.kind(of: data) == .podcastExportHistory)
+        #expect(try ImportFile.parse(data: data).history.count == 200)
     }
 
     @Test func episodesBecomeHistoryWithProgress() throws {
@@ -83,7 +103,7 @@ struct PodcastExportParserTests {
     @Test func importFileRoutesTheHistoryFile() throws {
         #expect(ImportFile.kind(of: fixture()) == .podcastExportHistory)
         let result = try ImportFile.parse(data: fixture())
-        #expect(result.feeds.count == 1)
+        #expect(result.feeds.count == 2)
         #expect(result.history.count == 3)
     }
 }
