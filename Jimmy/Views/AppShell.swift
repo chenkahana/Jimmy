@@ -89,11 +89,18 @@ struct AppShell: View {
 }
 
 /// Library's `ellipsis.circle` menu: everything that isn't a tab.
-struct ShellMenu: View {
+struct ShellMenu<Extra: View>: View {
     @Environment(ShellStore.self) private var shell
+    private let extra: Extra
+
+    /// `extra` is a screen's own actions, shown first in the same menu, so a screen never has two "More" buttons.
+    init(@ViewBuilder extra: () -> Extra) {
+        self.extra = extra()
+    }
 
     var body: some View {
         Menu("More", systemImage: "ellipsis.circle") {
+            extra
             Button("Settings", systemImage: "gearshape") { shell.sheet = .settings }
             Button("Import from Another App", systemImage: "square.and.arrow.down") { shell.presentImport() }
             Button("Add Podcast by URL", systemImage: "link") { shell.sheet = .addByURL }
@@ -101,4 +108,8 @@ struct ShellMenu: View {
             Button("Send Feedback", systemImage: "envelope") { shell.sheet = .feedback }
         }
     }
+}
+
+extension ShellMenu where Extra == EmptyView {
+    init() { self.init { EmptyView() } }
 }

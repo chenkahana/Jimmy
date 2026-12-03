@@ -23,11 +23,6 @@ struct QueueView: View {
             .navigationTitle("Queue")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    if !episodes.isEmpty {
-                        moreMenu
-                    }
-                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if !episodes.isEmpty {
                         EditButton()
@@ -35,7 +30,9 @@ struct QueueView: View {
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    ShellMenu()
+                    ShellMenu {
+                        if !episodes.isEmpty { queueActions }
+                    }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -44,6 +41,13 @@ struct QueueView: View {
                         Label("Suggestions", systemImage: "lightbulb")
                     }
                 }
+            }
+            .confirmationDialog("Clear the Queue?", isPresented: $isConfirmingClearAll, titleVisibility: .visible) {
+                Button("Clear All", role: .destructive) {
+                    Task { await appModel.clearQueue() }
+                }
+            } message: {
+                Text("Every episode leaves the queue. Your shows and progress stay.")
             }
             .sheet(isPresented: $showingSuggestions) {
                 NavigationStack {
@@ -121,8 +125,10 @@ struct QueueView: View {
         .motionGated(.snappy, value: lastRemoval?.episode.id)
     }
 
-    private var moreMenu: some View {
-        Menu {
+    /// The queue's own actions, first in the one More menu (Settings and the rest follow).
+    @ViewBuilder
+    private var queueActions: some View {
+        Section {
             Button {
                 Task { await clearPlayedEpisodes() }
             } label: {
@@ -138,15 +144,6 @@ struct QueueView: View {
             } label: {
                 Label("Clear All", systemImage: "trash")
             }
-        } label: {
-            Label("More", systemImage: "ellipsis.circle")
-        }
-        .confirmationDialog("Clear the Queue?", isPresented: $isConfirmingClearAll, titleVisibility: .visible) {
-            Button("Clear All", role: .destructive) {
-                Task { await appModel.clearQueue() }
-            }
-        } message: {
-            Text("Every episode leaves the queue. Your shows and progress stay.")
         }
     }
 
