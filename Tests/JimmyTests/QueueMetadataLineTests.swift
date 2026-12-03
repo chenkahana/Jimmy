@@ -1,6 +1,7 @@
 import XCTest
 @testable import Jimmy
 
+@MainActor
 final class QueueMetadataLineTests: XCTestCase {
     func testEachPartIsIsolatedSoRightToLeftTitlesCannotReorderNumbers() {
         let line = QueueTimeFormat.line(["לוינסון על הבוקר", "7 min left", "1d"])
