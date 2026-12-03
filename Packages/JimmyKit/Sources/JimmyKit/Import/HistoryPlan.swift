@@ -123,3 +123,15 @@ public nonisolated extension HistoryPlan {
         return plan
     }
 }
+
+public nonisolated extension HistoryPlan {
+    /// Which shows get the back-catalog fallback: shows this import added, that were not already
+    /// in the library before it started, and that came with no history of their own.
+    static func backCatalogShows(
+        added: Set<UUID>,
+        alreadyInLibrary: Set<UUID>,
+        withHistory: Set<UUID>
+    ) -> Set<UUID> {
+        added.subtracting(alreadyInLibrary).subtracting(withHistory)
+    }
+}

@@ -112,10 +112,14 @@ final class LibraryImportSession {
         queuedCount = 0
         phase = .addingShows
 
+        let alreadyInLibrary = Set(model.podcasts.map(\.id))
         let podcastIDs = await addShows(pending, model: model)
         phase = .importingHistory
         let withHistory = await importHistory(result.history, podcastIDs: podcastIDs, model: model)
-        await markBackCatalogPlayed(Set(podcastIDs.values).subtracting(withHistory), model: model)
+        await markBackCatalogPlayed(
+            HistoryPlan.backCatalogShows(added: Set(podcastIDs.values), alreadyInLibrary: alreadyInLibrary, withHistory: withHistory),
+            model: model
+        )
         phase = .finished
         Self.logger.info("Import: \(self.addedCount) added, \(self.notFoundCount) not found")
         Self.logger.info("Import: \(self.playedCount) played, \(self.queuedCount) queued")

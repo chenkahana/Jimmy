@@ -26,4 +26,14 @@ final class BackCatalogPlanTests: XCTestCase {
         let plan = HistoryPlan.backCatalog(episodes: [old], existing: [old.id: progress], now: now)
         XCTAssertTrue(plan.actions.isEmpty)
     }
+
+    func testShowsAlreadyInTheLibraryAreNeverTouched() {
+        let fresh = UUID(), known = UUID(), withHistory = UUID()
+        let shows = HistoryPlan.backCatalogShows(
+            added: [fresh, known, withHistory],
+            alreadyInLibrary: [known],
+            withHistory: [withHistory]
+        )
+        XCTAssertEqual(shows, [fresh])
+    }
 }
