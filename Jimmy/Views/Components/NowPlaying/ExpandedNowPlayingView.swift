@@ -17,6 +17,7 @@ struct ExpandedNowPlayingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ScaledMetric(relativeTo: .title) private var skipGlyph: CGFloat = 28
     @ScaledMetric(relativeTo: .title) private var playGlyph: CGFloat = 30
 
@@ -162,10 +163,11 @@ struct ExpandedNowPlayingView: View {
 
     private func artwork(for episode: Episode) -> some View {
         let podcastName = viewModel.getPodcast(for: episode)?.title ?? ""
+        let url = artworkURL(for: episode)
         return Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                BulletproofAsyncImage(url: artworkURL(for: episode)) { image in
+                BulletproofAsyncImage(url: url) { image in
                     image
                         .resizable()
                         .scaledToFill()
@@ -174,8 +176,7 @@ struct ExpandedNowPlayingView: View {
                 }
             }
             .clipShape(ArtworkShape())
-            .shadow(color: JimmyDesign.Shadow.artworkColor, radius: JimmyDesign.Shadow.artworkRadius,
-                    x: 0, y: JimmyDesign.Shadow.artworkY)
+            .background { artworkGlow(url: url) }
             .frame(maxWidth: 400)
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
@@ -183,6 +184,35 @@ struct ExpandedNowPlayingView: View {
                 ? "Artwork for \(episode.title)"
                 : "Artwork for \(episode.title) from \(podcastName)")
             .accessibilityAddTraits(.isImage)
+    }
+
+    /// The glow is the cover itself, blurred, pushed in saturation and scaled a little past the edges, behind
+    /// the cover. It follows any artwork with no color extraction (craft rule 23). It is one static image, so
+    /// it costs one blur when the artwork changes and nothing per frame. With Reduce Transparency it is the
+    /// plain shadow instead.
+    @ViewBuilder
+    private func artworkGlow(url: URL?) -> some View {
+        if reduceTransparency {
+            ArtworkShape()
+                .fill(Color.black)
+                .shadow(color: JimmyDesign.Shadow.artworkColor, radius: JimmyDesign.Shadow.artworkRadius,
+                        x: 0, y: JimmyDesign.Shadow.artworkY)
+        } else {
+            BulletproofAsyncImage(url: url) { image in
+                image
+                    .resizable()
+                    .scaledToFill()
+            } placeholder: {
+                Color.clear
+            }
+            .clipShape(ArtworkShape())
+            .saturation(JimmyDesign.ArtworkGlow.saturation)
+            .blur(radius: JimmyDesign.ArtworkGlow.blur)
+            .scaleEffect(JimmyDesign.ArtworkGlow.scale)
+            .opacity(JimmyDesign.ArtworkGlow.opacity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     private var scrubber: some View {

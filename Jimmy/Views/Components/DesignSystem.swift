@@ -45,6 +45,14 @@ enum JimmyDesign {
         static let artworkY: CGFloat = 8
     }
 
+    /// The blurred copy of the cover behind Now Playing artwork (craft rule 23).
+    enum ArtworkGlow {
+        static let blur: CGFloat = 40
+        static let saturation: Double = 1.8
+        static let scale: CGFloat = 1.1
+        static let opacity: Double = 0.85
+    }
+
     enum Typography {
         static let largeTitle = Font.title2.weight(.semibold)
         static let title = Font.headline
