@@ -30,7 +30,7 @@ struct AssistantView: View {
                 unavailableView(reason: reason)
             }
         } else {
-            ProgressView()
+            DelayedProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -84,8 +84,16 @@ struct AssistantView: View {
                     .onSubmit { send(using: viewModel) }
 
                 if viewModel.isResponding {
-                    ProgressView()
-                        .frame(width: 32, height: 32)
+                    // Rule 19: say what is happening, not just a bare spinner.
+                    HStack(spacing: JimmyDesign.Spacing.xs) {
+                        ProgressView()
+                        Text("Thinking…")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 32)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Thinking")
                 } else {
                     Button {
                         send(using: viewModel)
