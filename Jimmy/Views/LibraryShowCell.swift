@@ -75,19 +75,21 @@ struct LibraryShowCell: View {
         }
     }
 
-    /// Per show, the episodes published after it was followed that haven't been started or
+    /// Per show, the episodes published after it was followed, or in the last 7 days, whichever reaches further back, that haven't been started or
     /// finished. A show's back catalog never counts, so a newly followed show starts at zero.
     nonisolated static func newEpisodeCounts(
         episodes: [JimmyKit.EpisodeListItem],
-        podcasts: [JimmyKit.Podcast]
+        podcasts: [JimmyKit.Podcast],
+        now: Date = Date()
     ) -> [UUID: Int] {
+        // A show followed or imported just now still shows its last 7 days as new, never the back catalog.
+        let recentCutoff = now.addingTimeInterval(-7 * 86_400)
         let followedAt = Dictionary(podcasts.map { ($0.id, $0.createdAt) }, uniquingKeysWith: { first, _ in first })
         var counts: [UUID: Int] = [:]
         for item in episodes {
             guard let podcastID = item.episode.podcastID,
-                  let followed = followedAt[podcastID],
                   let published = item.episode.publishedDate,
-                  published > followed,
+                  published > min(followedAt[podcastID] ?? recentCutoff, recentCutoff),
                   item.progress?.isFinished != true,
                   (item.progress?.position ?? 0) == 0 else { continue }
             counts[podcastID, default: 0] += 1
