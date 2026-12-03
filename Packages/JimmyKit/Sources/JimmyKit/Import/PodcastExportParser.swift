@@ -9,7 +9,8 @@ import Foundation
 /// Format: an object marked `"format": "podcast-export history 1"` with `shows` and
 /// `episodes` arrays. Private feed addresses are left out of the JSON by the exporter (they
 /// only appear in its OPML), so a followed show whose feed has a personal key arrives here
-/// without a feed URL and is noted as skipped; importing the OPML alongside covers it.
+/// without a feed URL. Like the shortcut's hand-off, such a show is looked up by its Apple id, or
+/// searched for by name when it has none; importing the OPML alongside covers private feeds.
 public nonisolated enum PodcastExportParser {
     /// The exporter's own format marker, present since its first release.
     static let formatMarker = "podcast-export history"
@@ -19,12 +20,17 @@ public nonisolated enum PodcastExportParser {
             var id: String
             var title: String
             var feedURL: String?
+            var appleID: Int?
+            var author: String?
             var following: Bool
 
             enum CodingKeys: String, CodingKey {
-                case id, title, following
+                case id, title, following, author
                 case feedURL = "feed_url"
+                case appleID = "apple_id"
             }
+
+            var appleLink: URL? { appleID.flatMap { URL(string: "https://podcasts.apple.com/podcast/id\($0)") } }
         }
 
         struct EpisodeEntry: Decodable {
@@ -50,9 +56,10 @@ public nonisolated enum PodcastExportParser {
         var episodes: [EpisodeEntry]
     }
 
-    /// Cheap pre-parse check for `ImportFile.kind(of:)`: the marker sits at the top of the file.
+    /// Cheap pre-parse check for `ImportFile.kind(of:)`. The exporter sorts its keys, so the marker
+    /// sits between the episodes and the shows, megabytes into the file; a byte search finds it.
     public static func recognizes(_ data: Data) -> Bool {
-        String(decoding: data.prefix(4096), as: UTF8.self).contains("\"\(formatMarker)")
+        data.range(of: Data("\"\(formatMarker)".utf8)) != nil
     }
 
     /// - Throws: `ImportError.malformed` if the JSON cannot be decoded at all.
@@ -66,6 +73,7 @@ public nonisolated enum PodcastExportParser {
 
         var candidates: [ImportedFeed] = []
         var skipped: [Skipped] = []
+        var showNames: [ImportedShowName] = []
         var feedByShowID: [String: URL] = [:]
         var titleByShowID: [String: String] = [:]
 
@@ -73,8 +81,10 @@ public nonisolated enum PodcastExportParser {
             titleByShowID[show.id] = show.title
             guard let feedString = show.feedURL,
                   let url = URL(string: feedString), url.scheme != nil, url.host != nil else {
-                if show.following {
-                    skipped.append(Skipped(reason: "no public feed in history file (private or Apple-hosted): \(show.title)"))
+                if show.following, let apple = show.appleLink {
+                    candidates.append(ImportedFeed(feedURL: apple, title: show.title))
+                } else if show.following {
+                    showNames.append(ImportedShowName(title: show.title, publisher: show.author))
                 }
                 continue
             }
@@ -108,6 +118,6 @@ public nonisolated enum PodcastExportParser {
         }
 
         let (feeds, duplicateSkips) = FeedDeduplicator.deduplicate(candidates)
-        return ImportResult(feeds: feeds, skipped: skipped + duplicateSkips, history: history)
+        return ImportResult(feeds: feeds, skipped: skipped + duplicateSkips, showNames: showNames, history: history)
     }
 }
