@@ -114,7 +114,8 @@ final class LibraryImportSession {
 
         let podcastIDs = await addShows(pending, model: model)
         phase = .importingHistory
-        await importHistory(result.history, podcastIDs: podcastIDs, model: model)
+        let withHistory = await importHistory(result.history, podcastIDs: podcastIDs, model: model)
+        await markBackCatalogPlayed(Set(podcastIDs.values).subtracting(withHistory), model: model)
         phase = .finished
         Self.logger.info("Import: \(self.addedCount) added, \(self.notFoundCount) not found")
         Self.logger.info("Import: \(self.playedCount) played, \(self.queuedCount) queued")
@@ -261,8 +262,22 @@ final class LibraryImportSession {
 
     // MARK: - History
 
-    private func importHistory(_ history: [ImportedEpisodeState], podcastIDs: [String: UUID], model: AppModel) async {
-        guard let store = model.readyStore, !history.isEmpty else { return }
+    /// Imported shows that came with no history get their back catalog marked played, so the
+    /// Library is not a wall of unplayed episodes. Episodes from the last 7 days stay new.
+    private func markBackCatalogPlayed(_ podcastIDs: Set<UUID>, model: AppModel) async {
+        guard let store = model.readyStore else { return }
+        for podcastID in podcastIDs {
+            let episodes = (try? await store.episodes(podcastID: podcastID)) ?? []
+            let existing = await Self.progress(of: episodes, in: store)
+            let plan = HistoryPlan.backCatalog(episodes: episodes, existing: existing)
+            for case .markPlayed(let id) in plan.actions { try? await store.markPlayed(id) }
+        }
+    }
+
+    /// - Returns: the shows that had history entries, so the caller can treat the rest as history-less.
+    @discardableResult
+    private func importHistory(_ history: [ImportedEpisodeState], podcastIDs: [String: UUID], model: AppModel) async -> Set<UUID> {
+        guard let store = model.readyStore, !history.isEmpty else { return [] }
 
         let podcastIDs = Self.withLibrary(podcastIDs, podcasts: model.podcasts)
 
@@ -295,6 +310,7 @@ final class LibraryImportSession {
             await model.enqueue(candidate.episodeID)
             queuedCount += 1
         }
+        return Set(statesByPodcast.keys)
     }
 }
 

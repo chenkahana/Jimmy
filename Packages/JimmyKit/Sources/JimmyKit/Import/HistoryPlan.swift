@@ -101,3 +101,25 @@ nonisolated extension ImportedEpisodeState {
         return result
     }
 }
+
+public nonisolated extension HistoryPlan {
+    /// The fallback for a show imported with no listening history (an iPhone-only import):
+    /// episodes published more than `days` days ago are marked played, so the Library does not
+    /// show a whole back catalog as unplayed. Newer episodes, and anything Jimmy already has
+    /// progress for, are left alone. Episodes with no publish date are left alone too.
+    static func backCatalog(
+        episodes: [Episode],
+        existing: [UUID: Progress] = [:],
+        days: Int = 7,
+        now: Date = Date()
+    ) -> HistoryPlan {
+        var plan = HistoryPlan()
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        for episode in episodes {
+            guard let published = episode.publishedDate, published < cutoff, existing[episode.id] == nil else { continue }
+            plan.actions.append(.markPlayed(episode.id))
+            plan.playedCount += 1
+        }
+        return plan
+    }
+}
