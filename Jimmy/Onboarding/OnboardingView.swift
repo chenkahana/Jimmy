@@ -63,10 +63,14 @@ struct OnboardingView: View {
                 case .source(let source):
                     ImportSourceView(source: source, onStart: start)
                 case .progress:
-                    ImportProgressView(session: onboarding.session, onFinish: finish, onRetry: retry, onChooseFile: chooseFile)
+                    ImportProgressView(
+                        session: onboarding.session, onFinish: finish, onRetry: retry,
+                        onChooseFile: chooseFile, onAddByURL: addByURL
+                    )
                         .task(id: onboarding.session.phase) {
+                            // Shows that weren't found keep the result on screen, with what to do about them.
                             guard landsInLibrary, onboarding.session.phase == .finished,
-                                  onboarding.session.addedCount > 0 else { return }
+                                  onboarding.session.addedCount > 0, onboarding.session.notFoundCount == 0 else { return }
                             // Long enough to read "Added 23 shows", then the Library.
                             try? await Task.sleep(for: .seconds(2.5))
                             guard !Task.isCancelled else { return }
@@ -144,6 +148,15 @@ struct OnboardingView: View {
     private func chooseFile() {
         retry()
         isChoosingFile = true
+    }
+
+    /// Closes the import, then opens Add Podcast by URL: a sheet can't open over the import's cover.
+    private func addByURL() {
+        finish(to: .library)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            ShellStore.shared.sheet = .addByURL
+        }
     }
 
     private func retry() {

@@ -8,6 +8,8 @@ struct ImportProgressView: View {
     let onRetry: () -> Void
     /// Offered when an import fails: the export-file route doesn't depend on the shortcut.
     var onChooseFile: (() -> Void)?
+    /// Offered when shows weren't found: their feed URL can be added by hand.
+    var onAddByURL: (() -> Void)?
 
     var body: some View {
         List {
@@ -44,7 +46,13 @@ struct ImportProgressView: View {
                     }
                 } footer: {
                     if session.notFoundCount > 0, session.phase == .finished {
-                        Text("Tap a show that wasn't found to search for it.")
+                        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
+                            Text("Private, paid and removed shows have no public feed in Apple's directory. Tap one to search for it, or add it by its feed URL.")
+                            if let onAddByURL {
+                                Button("Add by Feed URL", systemImage: "link", action: onAddByURL)
+                                    .font(.body)
+                            }
+                        }
                     }
                 }
             }
@@ -97,7 +105,9 @@ struct ImportProgressView: View {
                 lines.append("\(Self.count(session.queuedCount, "episode")) to pick up, now in your Queue.")
             }
             if session.notFoundCount > 0 {
-                lines.append("\(Self.count(session.notFoundCount, "show")) couldn't be found.")
+                lines.append(session.notFoundCount == 1
+                    ? "1 show has no public feed we could find."
+                    : "\(session.notFoundCount.formatted()) shows have no public feed we could find.")
             }
             return lines
         }
@@ -170,7 +180,7 @@ private struct ImportShowRow: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Added")
             case .notFound:
-                Text("Not Found")
+                Text("No Public Feed")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
