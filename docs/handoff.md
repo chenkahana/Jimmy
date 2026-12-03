@@ -11,9 +11,16 @@ Status as of 2026-12-03. Update this after each landed step and before any usage
 | #90 | One import screen for every entry (Settings no longer swallows the hand-off); "Import Your Shows" with Close | Simulator, recorded | — |
 | #91 | Shortcut read Feed URL / Name properties | Unit tests; runs on macOS | Superseded: on iOS 27 these properties come out empty |
 | #92 | "Choose an Export File" offered when the shortcut brings nothing | CI | On the phone |
-| #93 | Shortcut = Get Podcasts from Library → Combine Text (new lines) → URL Encode → Open `jimmy://import?text=…`; the hand-off is parsed one show per line (`Name by Author (apple link)` or a bare name) | Unit tests; a real library's output parses fully; a 42 KB hand-off works in the simulator; on a real iPhone, "Get Podcasts from Library" returns the shows in this shape | The full shortcut → Jimmy run on the phone |
+| #93 | Shortcut = Get Podcasts from Library → Combine Text (new lines) → URL Encode → Open `jimmy://import?text=…`; the hand-off is parsed one show per line (`Name by Author (apple link)` or a bare name) | Unit tests; a real library's output parses fully; a 42 KB hand-off works in the simulator | Broken on the phone: URL Encode got no input (fixed by #98) |
+| #97 | This handoff note | — | — |
 
 TestFlight build 202612021438 (commit 2a3398e) has #93 and #92, and is installed on Chen's iPhone.
+
+Phone proof on that build, 2026-12-03 (iPhone Mirroring):
+- Shortcut as shipped: Jimmy opens with "Nothing imported". In the Shortcuts editor, URL Encode's Text field is empty, so `text=` arrives blank.
+- Same shortcut with URL Encode set to Combined Text (the #98 file, installed from iCloud Drive with no hand edits): iOS asks to send 87 podcasts to Jimmy, then Jimmy shows Found 87, Added 75 shows, 12 couldn't be found. This matches the simulator. The build then lands in the Library after a moment (#96 keeps the result up).
+- Choose an Export File with the Get Podcasts from Library text file: Added 73 shows, with no not-found line. File mode reads only lines with an Apple link, so the 14 name-only shows are skipped without a word.
+- Paste: this build has no paste control. The Paste button only shows when the build has no bundled shortcut.
 
 Findings that shaped the fix:
 - On macOS, "Get Podcasts from Library" returns 0 items even with a synced library. Use the Mac only to check that a shortcut runs; it can't show the action's output.
@@ -22,18 +29,20 @@ Findings that shaped the fix:
 
 ## 2. In flight
 
-- **#96 `fix/name-matching`** (CI running; Chen merges). Careful name fallbacks (`| Premium`, `- Network` only when the author is that network), leading "The" ignored, search terms encode `&` and `+`. The result screen stays up when shows weren't found, shows "No Public Feed", and offers Add by Feed URL.
+- **#98 `fix/shortcut-encode-input`** (Chen merges). URL Encode's input is now a text token (`WFTextTokenString`) like Open URL's; a bare attachment came out empty on iOS 27. Verified on the phone as above.
+- **#96 `fix/name-matching`** (CI rerun after a simulator-boot timeout; Chen merges). Careful name fallbacks (`| Premium`, `- Network` only when the author is that network), leading "The" ignored, search terms encode `&` and `+`. The result screen stays up when shows weren't found, shows "No Public Feed", and offers Add by Feed URL.
 
 ## 3. Next steps, in order
 
-1. When #96 is green, Chen merges it. Check what landed: `git fetch && git log --oneline origin/main -3`.
+1. When #98 and #96 are green, Chen merges them. Check what landed: `git fetch public && git log --oneline public/main -3`.
 2. Wait for the TestFlight build from that merge (the TestFlight workflow runs on main): `gh run list --workflow TestFlight --limit 3`.
-3. Phone proof (needs Chen; see section 5): delete the old "Move Podcasts to Jimmy", then in Jimmy go to Import Your Shows → Apple Podcasts → Add Shortcut, run it and allow Podcasts. Expect "Added N shows" with the unfound shows listed as No Public Feed. Open Library.
-4. On the phone, also try "Choose an Export File" with an OPML, and pasting links.
+3. Phone re-check on that build: delete the old "Move Podcasts to Jimmy", then in Jimmy go to Import Your Shows → Apple Podcasts → Add Shortcut. In the share sheet, Shortcuts is past Mail; scroll the app row, don't drag. Run it and allow sending. Expect at least the 75 from before, with the rest listed as No Public Feed and the screen staying up.
+4. Open questions for Chen: should file mode also try name-only lines, as the shortcut does? Should Apple Podcasts get a Paste button next to Add Shortcut?
 5. If a step fails, note the exact on-screen text and step, then fix on a branch off main with a PR.
 
 ## 4. Open PRs and issues that matter
 
+- #98: the shortcut fix (above).
 - #96: name matching and the honest result screen (above).
 - #40 and #57: older docs PRs, not part of this work.
 
@@ -55,6 +64,9 @@ Findings that shaped the fix:
 
 ## 6. Known traps
 
+- A text parameter (URL Encode's Text, Open URL's URL) needs a `WFTextTokenString`; a bare `WFTextTokenAttachment` there shows as an empty field on the phone. Variable parameters (Combine Text's input) take the attachment.
+- On the phone, open the shortcut in the editor: an empty grey field means it isn't wired.
+- iPhone Mirroring turns a mouse drag into a tap. Scroll with a scroll-wheel event instead.
 - A hand-built shortcut plist that decodes fine can still yield nothing on iOS. Copy the shape of a shortcut that works on the phone; property reads (`Feed URL`, `Store ID`) were empty there.
 - Jimmy trims the hand-off text, so a shortcut that sends only tabs or newlines looks like "sent no shows".
 - `make test` with the default simulator fails on this machine (iOS 26.5 is below the 27.0 deployment target).
