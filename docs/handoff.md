@@ -31,7 +31,7 @@ Findings that shaped the fix:
 
 ## 2. In flight
 
-- **TestFlight from main 784b325 (#96 + #98)**: run 47073175656, dispatched 2026-12-03 11:09 local. The `xcode-27` runner takes one job at a time, so it waits behind queued PR CI. The build number is printed by the "Archive and upload" step ("Uploading build N").
+- **TestFlight build 202612030926** (main 784b325: #96 + #98), uploaded 2026-12-03 11:37 local, run 47073175656. Not yet installed on Chen's iPhone or re-checked there. That needs Chen to lock the phone and leave the Mac idle, since iPhone Mirroring and the Mac share the keyboard.
 - **#103 `feat/import-names-and-paste`**: a saved Podcasts list (new lines or a custom separator like `--//--`) is read show by show from a file or paste, so name-only shows are searched and counted; Paste button next to Add Shortcut. Local: JimmyKit + app tests pass; the real export file goes from 73 links to 73 links + 14 names; simulator paste gives "Added 3 shows". Its CI was cancelled to let TestFlight go first; re-run it.
 - **#106 `fix/podcast-export-marker`**: a real Podcast Export `Listening History.json` failed detection (its sorted keys put `format` between `episodes` and `shows`, megabytes in) and was read as a Spotify download. Now a whole-file byte search; followed shows without `feed_url` come in by `apple_id` or by name. On the real file: 80 feeds + 4 names, 3,598 history entries (3,119 played, 346 in progress).
 
