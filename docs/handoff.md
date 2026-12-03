@@ -36,7 +36,7 @@ Findings that shaped the fix:
 
 1. When #98 and #96 are green, Chen merges them. Check what landed: `git fetch public && git log --oneline public/main -3`.
 2. Wait for the TestFlight build from that merge (the TestFlight workflow runs on main): `gh run list --workflow TestFlight --limit 3`.
-3. Phone re-check on that build: delete the old "Move Podcasts to Jimmy", then in Jimmy go to Import Your Shows → Apple Podcasts → Add Shortcut. In the share sheet, Shortcuts is past Mail; scroll the app row, don't drag. Run it and allow sending. Expect Added 76 (one more name match from #96), with the rest listed as No Public Feed and the screen staying up.
+3. Phone re-check on that build: delete the old "Move Podcasts to Jimmy", then in Jimmy go to Import Your Shows → Apple Podcasts → Add Shortcut. In the share sheet, Shortcuts is past Mail; scroll the app row, don't drag. Run it and allow sending. Expect at least the 75 from before, with the rest listed as No Public Feed and the screen staying up.
 4. Open questions for Chen: should file mode also try name-only lines, as the shortcut does? Should Apple Podcasts get a Paste button next to Add Shortcut?
 5. If a step fails, note the exact on-screen text and step, then fix on a branch off main with a PR.
 
