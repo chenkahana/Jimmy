@@ -85,7 +85,7 @@ nonisolated public struct PodcastDirectory: Sendable {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
 
-        let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
+        let encoded = Self.encodedTerm(trimmed)
         let containsHebrew = trimmed.unicodeScalars.contains { (0x0590...0x05FF).contains($0.value) }
 
         var urlStrings = ["https://itunes.apple.com/search?term=\(encoded)&media=podcast&entity=podcast&limit=50"]
@@ -104,6 +104,14 @@ nonisolated public struct PodcastDirectory: Sendable {
             }
         }
         return []
+    }
+
+    /// `term` as a query value: `&`, `+`, `=` and `#` would otherwise end the term or turn into a
+    /// space ("Fake & Co" searched as "Fake ").
+    static func encodedTerm(_ term: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=#?/")
+        return term.addingPercentEncoding(withAllowedCharacters: allowed) ?? term
     }
 
     /// Fetches the first `limit` entries of Apple's "top podcasts" chart (US store), in rank

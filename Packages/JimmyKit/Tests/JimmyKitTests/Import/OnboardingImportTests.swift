@@ -120,6 +120,44 @@ struct DirectoryMatcherTests {
         #expect(DirectoryMatcher.bestMatch(for: ImportedShowName(title: "Hard Fork", publisher: "The New York Times"), in: results)?.id == 1)
         #expect(DirectoryMatcher.bestMatch(for: ImportedShowName(title: "Hard Fork", publisher: nil), in: results) == nil)
     }
+
+    /// The fallback names below are made up, in the shapes paid and network-suffixed feeds take.
+    func fallbackMatch(_ title: String, in results: [PodcastDirectoryResult]) -> PodcastDirectoryResult? {
+        let name = ImportedShowName(title: title, publisher: nil)
+        if let match = DirectoryMatcher.bestMatch(for: name, in: results) { return match }
+        guard let fallback = DirectoryMatcher.fallback(for: name) else { return nil }
+        return DirectoryMatcher.bestMatch(for: fallback.name, in: results, publisherRequired: fallback.publisherRequired)
+    }
+
+    @Test func paidTierSuffixFindsThePublicShow() {
+        let results = [result(1, "Imaginary Hour", "Pretend Media"), result(2, "Imaginary Hours", "Someone")]
+        #expect(fallbackMatch("Imaginary Hour | Premium", in: results)?.id == 1)
+        #expect(fallbackMatch("Imaginary Hour - Ad-Free", in: results)?.id == 1)
+    }
+
+    @Test func suffixCountsOnlyAsThePublisher() {
+        let results = [result(1, "Imaginary Hour", "Pretend Media"), result(2, "תוכנית בדיונית", "מגישים אחרים")]
+        #expect(fallbackMatch("Imaginary Hour - Pretend Media", in: results)?.id == 1)
+        // A same-titled show by someone else, or a suffix that names a different feed, is not a match.
+        #expect(fallbackMatch("Imaginary Hour - Classics", in: results) == nil)
+        #expect(fallbackMatch("תוכנית בדיונית - רשת בדיונית", in: results) == nil)
+        #expect(fallbackMatch("Imaginary Hour: Bonus Episodes", in: results) == nil)
+    }
+
+    @Test func leadingTheIsIgnored() {
+        #expect(fallbackMatch("The Imaginary Hour", in: [result(1, "Imaginary Hour", "Pretend Media")])?.id == 1)
+        #expect(fallbackMatch("Imaginary Hour", in: [result(1, "The Imaginary Hour", "Pretend Media")])?.id == 1)
+    }
+
+    @Test func emptyAuthorIsNotTheSamePublisher() {
+        let results = [result(1, "Imaginary Hour Extra", "")]
+        #expect(DirectoryMatcher.bestMatch(for: ImportedShowName(title: "Imaginary Hour", publisher: "Pretend Media"), in: results) == nil)
+    }
+
+    @Test func searchTermKeepsAmpersandAndPlus() {
+        let term = PodcastDirectory.encodedTerm("Fake & Co + Friends")
+        #expect(term.contains("%26") && term.contains("%2B") && !term.contains("&") && !term.contains("+"))
+    }
 }
 
 struct SpotifyImportTests {

@@ -244,9 +244,17 @@ final class LibraryImportSession {
         }
     }
 
+    /// The show's feed from a directory search by name, then by the name without a tier or
+    /// publisher suffix (see `DirectoryMatcher.fallback(for:)`).
     private func search(_ name: ImportedShowName) async -> URL? {
+        if let url = await search(name, publisherRequired: false) { return url }
+        guard let fallback = DirectoryMatcher.fallback(for: name) else { return nil }
+        return await search(fallback.name, publisherRequired: fallback.publisherRequired)
+    }
+
+    private func search(_ name: ImportedShowName, publisherRequired: Bool) async -> URL? {
         let results = (try? await directory.search(query: name.title)) ?? []
-        return DirectoryMatcher.bestMatch(for: name, in: results)?.feedURL
+        return DirectoryMatcher.bestMatch(for: name, in: results, publisherRequired: publisherRequired)?.feedURL
     }
 
     /// A Spotify show link's title, from Spotify's public oEmbed endpoint (no sign-in).
