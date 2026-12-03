@@ -2,7 +2,7 @@ import Foundation
 
 /// The "Updated 5h ago" line under a show in the Library. It tells the age of the show's latest
 /// episode (not when Jimmy last refreshed), so it stays true. Nil when the date is unknown.
-public enum ShowUpdatedLabel {
+public nonisolated enum ShowUpdatedLabel {
     public static func text(
         for date: Date?,
         now: Date = Date(),
