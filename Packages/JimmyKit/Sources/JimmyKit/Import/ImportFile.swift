@@ -50,7 +50,8 @@ public nonisolated enum ImportFile {
 ///
 /// `oneShowPerLine` reads the shortcut's hand-off, where every line is one show as Shortcuts writes a
 /// Podcast as text: `Name by Author (https://podcasts.apple.com/…/id…)`, or only the name for a show
-/// with no Apple Podcasts page, which Jimmy then searches for by name.
+/// with no Apple Podcasts page, which Jimmy then searches for by name. A file or paste of such a
+/// list (see `showList`) is read the same way.
 public nonisolated enum LinkTextParser {
     public static func parse(_ text: String, oneShowPerLine: Bool = false) -> ImportResult {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
@@ -65,6 +66,8 @@ public nonisolated enum LinkTextParser {
         }
         if oneShowPerLine {
             lines.map(withoutDirectionMarks).filter { !$0.isEmpty }.forEach { add(showLine($0, detector: detector)) }
+        } else if let shows = showList(text) {
+            shows.forEach { add(showLine($0, detector: detector)) }
         } else {
             lines.filter { $0.contains("\t") }.forEach { add(tabLine($0)) }
             let prose = lines.filter { !$0.contains("\t") }.joined(separator: "\n")
@@ -76,6 +79,27 @@ public nonisolated enum LinkTextParser {
         }
         let (feeds, skipped) = FeedDeduplicator.deduplicate(candidates)
         return ImportResult(feeds: feeds, skipped: skipped, showNames: showNames)
+    }
+
+    /// The shows in a list of Podcasts that Shortcuts combined into text, as a "Get Podcasts from
+    /// Library" shortcut saves it: `Name by Author (https://podcasts.apple.com/…)` items, or bare
+    /// names, joined by new lines or a custom separator such as `--//--`. The separator is what
+    /// follows every Apple link in common, up to the first letter or digit. Nil unless at least
+    /// half the items have that shape, so a note with a few links in it stays prose.
+    static func showList(_ text: String) -> [String]? {
+        let plain = withoutDirectionMarks(text)
+        let following = plain.matches(of: #/\(https://podcasts\.apple\.com/[^\s)]+\)/#)
+            .map { plain[$0.range.upperBound...] }
+            .filter { !$0.isEmpty }
+        guard var separator = following.first.map(String.init) else { return nil }
+        for rest in following.dropFirst() { separator = String(separator.commonPrefix(with: rest)) }
+        separator = String(separator.prefix { !$0.isLetter && !$0.isNumber })
+        guard !separator.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let items = plain.components(separatedBy: separator)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let shaped = items.filter { $0.wholeMatch(of: #/.+ by .+\(https://podcasts\.apple\.com/[^\s)]+\)/#) != nil }
+        return shaped.count >= 2 && shaped.count * 2 >= items.count ? items : nil
     }
 
     /// One show from the shortcut: a tab line, a link with the show's name in front of it, an id,
