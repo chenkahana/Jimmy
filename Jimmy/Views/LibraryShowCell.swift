@@ -27,13 +27,15 @@ struct LibraryShowCell: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
-            if newEpisodeCount > 0 {
-                Text("\(newEpisodeCount) new")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.tint)
-                    .accessibilityLabel("^[\(newEpisodeCount) new episode](inflect: true)")
+            if let updated = ShowUpdatedLabel.text(for: podcast.lastEpisodeDate) {
+                Text(updated)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(newEpisodeCount > 0 ? Text("^[\(newEpisodeCount) new episode](inflect: true)") : Text(""))
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(.rect)
     }
@@ -51,8 +53,26 @@ struct LibraryShowCell: View {
                 }
             }
             .clipShape(ArtworkShape())
+            .overlay(alignment: .topLeading) { newBadge }
             .matchedTransitionSource(id: transitionID, in: namespace)
             .accessibilityHidden(true)
+    }
+
+    /// Solid accent dot (a number pill past one) on the artwork's leading corner. A thin ring keeps it
+    /// readable on any cover. It sits on the leading side, so it flips with right-to-left layouts.
+    @ViewBuilder
+    private var newBadge: some View {
+        if let text = ShowUpdatedLabel.badgeText(count: newEpisodeCount) {
+            Text(newEpisodeCount > 1 ? text : "")
+                .font(.caption2.weight(.bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, newEpisodeCount > 1 ? 6 : 0)
+                .frame(minWidth: 12, minHeight: 12)
+                .background(.tint, in: Capsule())
+                .overlay(Capsule().strokeBorder(.black.opacity(0.35), lineWidth: 1.5))
+                .padding(6)
+                .accessibilityHidden(true)
+        }
     }
 
     /// Per show, the episodes published after it was followed that haven't been started or
