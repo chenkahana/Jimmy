@@ -27,7 +27,7 @@ struct TranscriptView: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
             if viewModel.isLoading {
-                ProgressView()
+                DelayedProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.filteredSegments.isEmpty {
                 Text(viewModel.searchText.isEmpty ? "No transcript available" : "No matches")

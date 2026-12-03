@@ -42,7 +42,7 @@ struct LibraryView: View {
             .toolbar {
                 if isLoadingEpisodes {
                     ToolbarItem(placement: .topBarTrailing) {
-                        ProgressView()
+                        DelayedProgressView()
                             .accessibilityLabel("Loading episodes")
                     }
                 }

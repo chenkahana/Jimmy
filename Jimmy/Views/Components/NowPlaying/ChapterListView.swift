@@ -11,7 +11,7 @@ struct ChapterListView: View {
     var body: some View {
         if viewModel.chapters.isEmpty {
             if viewModel.isLoading {
-                ProgressView()
+                DelayedProgressView()
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
             } else {
