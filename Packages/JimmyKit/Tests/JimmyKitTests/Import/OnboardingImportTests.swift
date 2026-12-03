@@ -259,8 +259,39 @@ struct ImportFileTests {
         #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_000_000_001), .apple(id: 1_000_000_002)])
         #expect(result.feeds.map(\.title) == ["פודקאסט בדיוני", "Made Up Show"])
         #expect(result.showNames == [ImportedShowName(title: "תוכנית פרטית", publisher: nil)])
-        // Pasted text keeps reading links only.
-        #expect(LinkTextParser.parse(handedOver).showNames.isEmpty)
+        // The same list pasted or opened as a file reads the same way.
+        #expect(LinkTextParser.parse(handedOver) == result)
+    }
+
+    /// A "Get Podcasts from Library" shortcut that combines the Podcasts with its own separator
+    /// and saves them to a file.
+    @Test func savedListWithCustomSeparator() throws {
+        let text = [
+            "\u{2068}\u{2068}Made Up Show\u{2069} by \u{2068}Nobody Media\u{2069}\u{2069} "
+                + "(\u{2068}https://podcasts.apple.com/us/podcast/made-up-show/id1000000002?uo=4\u{2069})",
+            "\u{2068}Invented Private Feed\u{2069}",
+            "Another Fake by Fake Network (https://podcasts.apple.com/us/podcast/another-fake/id1000000003?uo=4)"
+        ].joined(separator: "--//--")
+
+        let result = try ImportFile.parse(data: Data(text.utf8))
+        #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_000_000_002), .apple(id: 1_000_000_003)])
+        #expect(result.feeds.map(\.title) == ["Made Up Show", "Another Fake"])
+        #expect(result.showNames == [ImportedShowName(title: "Invented Private Feed", publisher: nil)])
+    }
+
+    @Test func showLinksInANoteStayLinks() {
+        let note = "Two I like: Made Up Show by Nobody (https://podcasts.apple.com/us/podcast/a/id1000000004), "
+            + "and Another Fake by Fake Network (https://podcasts.apple.com/us/podcast/b/id1000000005). Enjoy"
+        let lines = [
+            "Made Up Show by Nobody (https://podcasts.apple.com/us/podcast/a/id1000000004)",
+            "shopping list", "milk", "eggs",
+            "Another Fake by Fake Network (https://podcasts.apple.com/us/podcast/b/id1000000005)", "bread"
+        ].joined(separator: "\n")
+        for text in [note, lines] {
+            let result = LinkTextParser.parse(text)
+            #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_000_000_004), .apple(id: 1_000_000_005)])
+            #expect(result.showNames.isEmpty)
+        }
     }
 
     @Test func mergeDeduplicates() throws {

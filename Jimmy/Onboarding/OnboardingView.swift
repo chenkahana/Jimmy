@@ -268,10 +268,13 @@ struct ImportSourceView: View {
     private var primaryAction: some View {
         Group {
             if source == .applePodcasts, let shortcut = ApplePodcastsShortcut.fileURL {
-                ShareLink(item: shortcut, preview: SharePreview(ApplePodcastsShortcut.name)) {
-                    Text("Add Shortcut")
+                HStack {
+                    ShareLink(item: shortcut, preview: SharePreview(ApplePodcastsShortcut.name)) {
+                        Text("Add Shortcut")
+                    }
+                    .buttonStyle(.glassProminent)
+                    pasteButton
                 }
-                .buttonStyle(.glassProminent)
             } else if source == .applePodcasts {
                 pasteButton
             } else if source == .spotify, SpotifyConfig.isConfigured {
@@ -288,7 +291,8 @@ struct ImportSourceView: View {
         .padding(.bottom, JimmyDesign.Spacing.sm)
     }
 
-    /// For show links copied from Apple Podcasts (Share > Copy Link) or anywhere else.
+    /// For show links copied from Apple Podcasts (Share > Copy Link) or anywhere else, or a
+    /// copied list of Podcasts from a Library shortcut.
     private var pasteButton: some View {
         PasteButton(payloadType: String.self) { strings in
             let text = strings.joined(separator: "\n")
