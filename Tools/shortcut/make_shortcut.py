@@ -26,13 +26,20 @@ def ref(output_uuid, name):
     return {"Value": output(output_uuid, name), "WFSerializationType": "WFTextTokenAttachment"}
 
 
+def text(prefix, output_uuid, name):
+    """A text field holding `prefix` then the output: the shape a text parameter needs; iOS 27
+    leaves a text parameter given a bare attachment (`ref`) empty."""
+    return {"Value": {"string": prefix + "\ufffc",
+                      "attachmentsByRange": {f"{{{len(prefix)}, 1}}": output(output_uuid, name)}},
+            "WFSerializationType": "WFTextTokenString"}
+
+
 def action(identifier, uid, **parameters):
     return {"WFWorkflowActionIdentifier": identifier,
             "WFWorkflowActionParameters": {"UUID": uid, **parameters}}
 
 
 podcasts, combined, encoded = (new_uuid() for _ in range(3))
-prefix = "jimmy://import?text="
 
 shortcut = {
     "WFWorkflowClientVersion": "2607.0.2",
@@ -48,11 +55,9 @@ shortcut = {
         action("is.workflow.actions.text.combine", combined,
                text=ref(podcasts, "Podcasts"), WFTextSeparator="New Lines"),
         action("is.workflow.actions.urlencode", encoded,
-               WFInput=ref(combined, "Combined Text"), WFEncodeMode="Encode"),
+               WFInput=text("", combined, "Combined Text"), WFEncodeMode="Encode"),
         action("is.workflow.actions.openurl", new_uuid(),
-               WFInput={"Value": {"string": prefix + "\ufffc",
-                                  "attachmentsByRange": {f"{{{len(prefix)}, 1}}": output(encoded, "URL Encoded Text")}},
-                        "WFSerializationType": "WFTextTokenString"}),
+               WFInput=text("jimmy://import?text=", encoded, "URL Encoded Text")),
     ],
 }
 
