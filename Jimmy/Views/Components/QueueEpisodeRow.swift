@@ -75,7 +75,7 @@ struct QueueEpisodeRow: View {
                     Image(systemName: "waveform")
                         .foregroundStyle(.tint)
                 }
-                Text(metadata.joined(separator: " · "))
+                Text(QueueTimeFormat.line(metadata))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
@@ -137,6 +137,12 @@ struct QueueEpisodeRow: View {
 /// Every episode time string in the app: "42 min", "2 h 14 min" (rounded up, so never "0 min"), and
 /// episode ages like "Today", "3d" or "Oct 2", so one episode reads the same on every screen.
 enum QueueTimeFormat {
+    /// Joins the parts of a metadata line. Each part is wrapped in a Unicode isolate, so a Hebrew or
+    /// Arabic show title can't reorder the numbers next to it ("7 min left" must not lose its 7).
+    static func line(_ parts: [String]) -> String {
+        parts.map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · ")
+    }
+
     static func duration(_ seconds: TimeInterval) -> String {
         let totalMinutes = max(1, Int((seconds / 60).rounded(.up)))
         let hours = totalMinutes / 60
