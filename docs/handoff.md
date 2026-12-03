@@ -13,6 +13,8 @@ Status as of 2026-12-03. Update this after each landed step and before any usage
 | #92 | "Choose an Export File" offered when the shortcut brings nothing | CI | On the phone |
 | #93 | Shortcut = Get Podcasts from Library → Combine Text (new lines) → URL Encode → Open `jimmy://import?text=…`; the hand-off is parsed one show per line (`Name by Author (apple link)` or a bare name) | Unit tests; a real library's output parses fully; a 42 KB hand-off works in the simulator | Broken on the phone: URL Encode got no input (fixed by #98) |
 | #97 | This handoff note | — | — |
+| #96 | Name fallbacks (`\| Premium`, `- Network`), leading "The", `&`/`+` in search; result screen stays up with "No Public Feed" and Add by Feed URL | Unit + app tests; simulator | On the phone (next build) |
+| #98 | URL Encode's input is a text token (`WFTextTokenString`); a bare attachment came out empty on iOS 27 | Real iPhone: Found 87, Added 75, 12 not found | — |
 
 TestFlight build 202612021438 (commit 2a3398e) has #93 and #92, and is installed on Chen's iPhone.
 
@@ -29,21 +31,55 @@ Findings that shaped the fix:
 
 ## 2. In flight
 
-- **#98 `fix/shortcut-encode-input`** (Chen merges). URL Encode's input is now a text token (`WFTextTokenString`) like Open URL's; a bare attachment came out empty on iOS 27. Verified on the phone as above.
-- **#96 `fix/name-matching`** (CI rerun after a simulator-boot timeout; Chen merges). Careful name fallbacks (`| Premium`, `- Network` only when the author is that network), leading "The" ignored, search terms encode `&` and `+`. The result screen stays up when shows weren't found, shows "No Public Feed", and offers Add by Feed URL.
+- **TestFlight from main 784b325 (#96 + #98)**: run 47073175656, dispatched 2026-12-03 11:09 local. The `xcode-27` runner takes one job at a time, so it waits behind queued PR CI. The build number is printed by the "Archive and upload" step ("Uploading build N").
+- **#103 `feat/import-names-and-paste`**: a saved Podcasts list (new lines or a custom separator like `--//--`) is read show by show from a file or paste, so name-only shows are searched and counted; Paste button next to Add Shortcut. Local: JimmyKit + app tests pass; the real export file goes from 73 links to 73 links + 14 names; simulator paste gives "Added 3 shows". Its CI was cancelled to let TestFlight go first; re-run it.
+- **#106 `fix/podcast-export-marker`**: a real Podcast Export `Listening History.json` failed detection (its sorted keys put `format` between `episodes` and `shows`, megabytes in) and was read as a Spotify download. Now a whole-file byte search; followed shows without `feed_url` come in by `apple_id` or by name. On the real file: 80 feeds + 4 names, 3,598 history entries (3,119 played, 346 in progress).
+
+### Podcast Export (Mac) findings, 2026-12-03
+
+- Built 0.1.0 from source (github.com/stanczykwyatt/podcast-export) after reading it: no network, no process launching; it copies `MTLibrary.sqlite` and its WAL to the export folder and opens only that copy.
+- `podcast-export export <folder> --json` ran from the shell without any macOS prompt; no Full Disk Access or other security setting was changed.
+- Output: `Podcasts.opml` (holds private feeds with tokens; never copy it anywhere shared), `Podcasts.md`, `Shows/`, `Listening History.csv`, `Listening History.json`.
+- `Listening History.json` shape, keys sorted (fake values):
+
+```json
+{
+  "episodes": [
+    {"apple_podcasts_url": "https://podcasts.apple.com/podcast/id1000000001?i=1000000000001",
+     "duration_seconds": 2880, "episode_number": 12, "finished": false, "guid": "fake-guid-1",
+     "id": "EP-1", "last_played": "2026-04-29T22:01:00Z", "play_count": 1, "podcast_id": "SHOW-A",
+     "position_seconds": 1296, "progress_percent": 45, "published": "2026-04-21T10:00:00Z",
+     "saved": true, "saved_date": "2026-04-22T08:00:00Z", "season": 1, "show": "Made Up Show",
+     "title": "A fake episode", "website": "https://example.com/ep1"}
+  ],
+  "format": "podcast-export history 1",
+  "shows": [
+    {"apple_id": 1000000001, "apple_podcasts_url": "https://podcasts.apple.com/podcast/id1000000001",
+     "author": "Nobody Media", "episodes_played": 40, "feed_url": "https://feeds.example.com/show.xml",
+     "following": true, "following_since": "2025-01-01T00:00:00Z", "id": "SHOW-A",
+     "last_played": "2026-04-30T21:12:00Z", "private_feed": false, "seconds_listened": 119160,
+     "title": "Made Up Show", "website": "https://example.com"}
+  ]
+}
+```
+
+- Optional keys: a field can be missing when it's empty (for example `feed_url` for private feeds, `last_played` for unplayed episodes).
+- Counts in Chen's library (counts only): 131 shows (84 followed: 58 with `feed_url`, 22 with only `apple_id`, 4 with neither); 3,598 episodes, of which 3,119 are finished, 346 are in progress (position > 0, not finished), 673 have `last_played` and 19 are saved.
 
 ## 3. Next steps, in order
 
-1. When #98 and #96 are green, Chen merges them. Check what landed: `git fetch public && git log --oneline public/main -3`.
-2. Wait for the TestFlight build from that merge (the TestFlight workflow runs on main): `gh run list --workflow TestFlight --limit 3`.
+1. Done: #96 and #98 are on main (784b325).
+2. TestFlight is manual: `gh workflow run TestFlight -R chenkahana/Jimmy --ref main`, then `gh run list -R chenkahana/Jimmy --workflow TestFlight --limit 3`. Get the number from the upload step's log ("Uploading build N").
 3. Phone re-check on that build: delete the old "Move Podcasts to Jimmy", then in Jimmy go to Import Your Shows → Apple Podcasts → Add Shortcut. In the share sheet, Shortcuts is past Mail; scroll the app row, don't drag. Run it and allow sending. Expect at least the 75 from before, with the rest listed as No Public Feed and the screen staying up.
-4. Open questions for Chen: should file mode also try name-only lines, as the shortcut does? Should Apple Podcasts get a Paste button next to Add Shortcut?
-5. If a step fails, note the exact on-screen text and step, then fix on a branch off main with a PR.
+4. Chen said yes to both name-only lines in files and the Paste button: that's #103. Re-run its CI, then Chen merges it.
+5. Progress import proof, after #106 is merged and in a build: put `Listening History.json` in iCloud Drive and import it on the phone with Choose an Export File. Report the played and in-progress counts and what the Library and Unplayed look like. Keep the file and screenshots out of repos.
+6. Still to do: list the properties of Shortcuts' "Get Details of Podcast Episode" (names only). The macOS Podcasts app's App Intents metadata is empty, so it has to be read in the Shortcuts editor (add the action to a temporary shortcut on the phone, tap its Detail field, then delete the shortcut).
+7. If a step fails, note the exact on-screen text and step, then fix on a branch off main with a PR.
 
 ## 4. Open PRs and issues that matter
 
-- #98: the shortcut fix (above).
-- #96: name matching and the honest result screen (above).
+- #103: file and paste read name-only shows; Paste button.
+- #106: Podcast Export history detection and feedless followed shows.
 - #40 and #57: older docs PRs, not part of this work.
 
 ## 5. How to resume
