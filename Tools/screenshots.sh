@@ -125,7 +125,7 @@ xcrun simctl status_bar "$SIM_UDID" override \
 # them; every later launch just navigates.
 DEMO_DB_ID=$(uuidgen)
 SEED_WAIT_SECONDS=25
-NAV_WAIT_SECONDS=4
+NAV_WAIT_SECONDS=8
 FIRST_LAUNCH=true
 
 launch_and_navigate() {
@@ -145,6 +145,11 @@ launch_and_navigate() {
     # Discover's charts load over the network, separately from the demo library's own seeding;
     # give it longer than an already-seeded, local screen needs.
     if [ "$route" = "jimmy://discover" ]; then
+        sleep 5
+    fi
+    # The podcast page builds from the seeded feed; a short first paint can still catch it
+    # mid-navigation (observed as a black capture in dark mode), so give it the same room.
+    if [[ "$route" == jimmy://podcast/* ]]; then
         sleep 5
     fi
 }
