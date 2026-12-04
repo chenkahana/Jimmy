@@ -80,6 +80,9 @@ struct SettingsView: View {
             destructiveSection
         }
         .navigationTitle("Settings")
+        #if DEBUG
+        .task { await runImportPillDemoIfRequested() }
+        #endif
         .safeAreaInset(edge: .bottom) {
             if let importPill {
                 ImportPill(state: importPill)
@@ -203,6 +206,26 @@ struct SettingsView: View {
             Text("A full backup also includes playback state and bookmarks.")
         }
     }
+
+    #if DEBUG
+    /// Proof hook for screenshots and video (craft rule 24). `JIMMY_IMPORT_PILL_DEMO` is
+    /// working, done, failed or cycle; the first three hold that state, cycle walks through them.
+    private func runImportPillDemoIfRequested() async {
+        guard let mode = ProcessInfo.processInfo.environment["JIMMY_IMPORT_PILL_DEMO"] else { return }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        switch mode {
+        case "working": importPill = .working(name: "JimmyBackup.json")
+        case "done": importPill = .done(text: "Restored 12 podcasts")
+        case "failed": importPill = .failed(text: "Import failed")
+        default:
+            importPill = .working(name: "JimmyBackup.json")
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            importPill = .done(text: "Restored 12 podcasts")
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            importPill = nil
+        }
+    }
+    #endif
 
     private func showImportPill(_ state: ImportPillState) {
         withAnimation { importPill = state }
