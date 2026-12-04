@@ -3,6 +3,8 @@
 Thanks for helping make Jimmy better. This guide covers how to report problems, propose changes and get a pull
 request merged.
 
+AI coding agents and reviewers: read [docs/agent-guide.md](docs/agent-guide.md) too.
+
 ## Before you start
 
 - **Bugs and ideas** go in [GitHub Issues](https://github.com/chenkahana/Jimmy/issues/new/choose). Search first; add

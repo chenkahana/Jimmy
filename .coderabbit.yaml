@@ -39,5 +39,10 @@ reviews:
       instructions: "Check for secrets in logs, pinned action versions, and permissions broader than needed."
     - path: "**/*.md"
       instructions: "Only flag wrong facts or personal data. Skip wording."
+  pre_merge_checks:
+    description:
+      mode: off
+    title:
+      mode: off
 chat:
   auto_reply: true
