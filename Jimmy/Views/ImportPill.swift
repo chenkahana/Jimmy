@@ -33,7 +33,7 @@ struct ImportPill: View {
         return .green
     }
 
-    var body: some View {
+    private var content: some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.subheadline.weight(.semibold))
@@ -43,25 +43,41 @@ struct ImportPill: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
-        .foregroundStyle(isFilled ? Color.white : tint)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background {
-            Capsule().fill(tint.opacity(0.14))
-                .overlay(alignment: .leading) {
-                    GeometryReader { geo in
+    }
+
+    private var progress: CGFloat { isFilled ? 1 : fill }
+
+    var body: some View {
+        // Tinted text on the pale pill, the same text in white on the green fill, so the name stays
+        // readable while the fill grows.
+        content
+            .foregroundStyle(tint)
+            .background {
+                Capsule().fill(.regularMaterial)
+                Capsule().fill(tint.opacity(0.14))
+            }
+            .overlay(alignment: .leading) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
                         Capsule().fill(tint)
-                            .frame(width: geo.size.width * (isFilled ? 1 : fill))
+                        content.foregroundStyle(.white)
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+                    .mask(alignment: .leading) {
+                        Rectangle().frame(width: geo.size.width * progress)
                     }
                 }
                 .clipShape(Capsule())
-        }
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.35), value: state)
-        .onAppear { startFill() }
-        .onChange(of: state) { _, _ in startFill() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(.updatesFrequently)
+            }
+            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.35), value: state)
+            .onAppear { startFill() }
+            .onChange(of: state) { _, _ in startFill() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 
     private var isFilled: Bool {
