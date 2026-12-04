@@ -10,6 +10,7 @@ struct SettingsView: View {
     @StateObject private var viewModel = SettingsViewModel.shared
     @State private var showingBackupShare = false
     @State private var showingBackupImport = false
+    @State private var importPill: ImportPillState?
     @State private var backupFileURL: URL?
     @State private var showingAssistant = false
 
@@ -36,11 +37,12 @@ struct SettingsView: View {
                     switch result {
                     case .success(let url):
                         Task {
+                            importPill = .working(name: url.lastPathComponent)
                             do {
                                 let counts = try await BackupService.shared.importBackup(from: url)
-                                let message = "Restored \(counts.podcasts) podcasts and \(counts.episodes) episodes."
-                                viewModel.showAlert(.jsonImport(message))
+                                showImportPill(.done(text: "Restored \(counts.podcasts) podcasts"))
                             } catch {
+                                showImportPill(.failed(text: "Import failed"))
                                 viewModel.showAlert(.jsonImport("Import failed: \(error.localizedDescription)"))
                             }
                         }
@@ -56,7 +58,14 @@ struct SettingsView: View {
                     switch result {
                     case .success(let url):
                         Task {
+                            importPill = .working(name: url.lastPathComponent)
                             await viewModel.importFromJSON(fileURL: url)
+                            let message = viewModel.jsonImportMessage ?? ""
+                            if message.hasPrefix("Successfully") {
+                                showImportPill(.done(text: "Imported"))
+                            } else {
+                                showImportPill(.failed(text: "Nothing imported"))
+                            }
                         }
                     case .failure(let error):
                         viewModel.jsonImportMessage = "Error selecting file: \(error.localizedDescription)"
@@ -71,6 +80,13 @@ struct SettingsView: View {
             destructiveSection
         }
         .navigationTitle("Settings")
+        .safeAreaInset(edge: .bottom) {
+            if let importPill {
+                ImportPill(state: importPill)
+                    .padding(.bottom, 8)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
+        }
         .fileExporter(
             isPresented: $viewModel.isExporting,
             document: AppDataDocument(),
@@ -185,6 +201,14 @@ struct SettingsView: View {
             Text("Sync & Backup")
         } footer: {
             Text("A full backup also includes playback state and bookmarks.")
+        }
+    }
+
+    private func showImportPill(_ state: ImportPillState) {
+        withAnimation { importPill = state }
+        Task {
+            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            withAnimation { importPill = nil }
         }
     }
 
