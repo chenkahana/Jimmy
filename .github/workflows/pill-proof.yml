@@ -41,7 +41,7 @@ jobs:
           APP=$(find build/DD/Build/Products/Debug-iphonesimulator -name Jimmy.app -maxdepth 1 | head -1)
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100
-          OUT="$RUNNER_TEMP/pill"; mkdir -p "$OUT"
+          OUT="$RUNNER_TEMP/pill"; mkdir -p "$OUT"; echo "OUT=$OUT" >> "$GITHUB_ENV"
           DB=$(uuidgen)
           shot() { xcrun simctl io "$UDID" screenshot "$1" 2>/dev/null || xcrun simctl io "$UDID" screenshot --display=1 "$1"; }
           run() { # mode appearance wait
@@ -59,12 +59,12 @@ jobs:
           done
           # Video of the full cycle (light)
           xcrun simctl ui "$UDID" appearance light
-          xcrun simctl io "$UDID" recordVideo --codec h264 "$OUT/pill-cycle.mp4" & REC=$!
+          xcrun simctl io "$UDID" recordVideo --display=1 --codec h264 "$OUT/pill-cycle.mp4" & REC=$!
           sleep 2
           SIMCTL_CHILD_JIMMY_DEMO_DB_ID="$DB" SIMCTL_CHILD_JIMMY_SCREENSHOT_ROUTE="jimmy://settings" SIMCTL_CHILD_JIMMY_IMPORT_PILL_DEMO=cycle \
             xcrun simctl launch --terminate-running-process "$UDID" com.chenkahana.Jimmy -demoLibrary
           sleep 14
-          kill -INT $REC; wait $REC || true
+          kill -INT $REC || true; wait $REC || true
           ls -la "$OUT"
           echo "OUT=$OUT" >> "$GITHUB_ENV"
       - name: Upload
