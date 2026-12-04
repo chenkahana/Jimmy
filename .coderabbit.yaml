@@ -1,0 +1,43 @@
+# CodeRabbit: advice only. A human decides to merge. Never a required check.
+language: en-US
+tone_instructions: "Short and plain. Lead with the real risk. Skip praise, summaries of the diff and style nits."
+early_access: false
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: false
+  poem: false
+  review_status: false
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: [main, "release/.*"]
+  path_filters:
+    - "!**/*.xcodeproj/**"
+    - "!**/*.pbxproj"
+    - "!**/Package.resolved"
+    - "!**/*.lock"
+    - "!**/*.lock.json"
+    - "!**/*.xcstrings"
+    - "!**/Assets.xcassets/**"
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!CHANGELOG.md"
+  path_instructions:
+    - path: "**/*.swift"
+      instructions: |
+        Flag only real problems, in this order:
+        1. Crashes: force unwraps, unchecked indices, try!, fatalError on user paths.
+        2. Concurrency: main-actor violations, data races, unstructured Tasks that outlive their view, missing cancellation.
+        3. Perceived speed: network awaited before first paint, spinners without a short delay, no local-first render, work on the main thread.
+        4. Accessibility: missing VoiceOver labels, fixed font sizes, motion without a Reduce Motion path.
+        5. Privacy: anything new that is logged, stored or sent off device, personal data in code or fixtures.
+        Do not comment on formatting, naming taste or missing doc comments.
+    - path: ".github/workflows/**"
+      instructions: "Check for secrets in logs, pinned action versions, and permissions broader than needed."
+    - path: "**/*.md"
+      instructions: "Only flag wrong facts or personal data. Skip wording."
+chat:
+  auto_reply: true
