@@ -28,3 +28,5 @@ Work is tracked in Linear: workspace **Edison**, team **EDI**, projects **Boaz**
 3. Link the pull request on the issue and move it to **In Review** when it is open.
 4. Set **Done** only with proof: merged, CI green, and for UI work screenshots or a recording. If something was not verified, say so on the issue and leave it In Review.
 5. Stuck or waiting on a person? Comment what you need, and leave the status honest.
+6. Update Linear on every move: status changes, PR links, and proof comments (what was checked, on what, and what was not).
+7. Every ticket carries a version label (Boaz 0.5.0 or 0.5.1, Jimmy 7.2 or 7.3, Edison, Site). Put one on every new ticket before you start it.
