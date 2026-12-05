@@ -8,8 +8,6 @@ struct AppShell: View {
     @Bindable private var onboarding = Onboarding.shared
     /// The last tab open, so a relaunch comes back to it even after the app was quit.
     @AppStorage("selectedTab") private var savedTab = ShellTab.queue.rawValue
-    /// Morphs the mini player's artwork into Now Playing's on open, and back on an interactive dismiss.
-    @Namespace private var nowPlayingNamespace
 
     var body: some View {
         TabView(selection: Binding(get: { shell.selectedTab }, set: { shell.handleUserSelectedTab($0) })) {
@@ -26,7 +24,7 @@ struct AppShell: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory(isEnabled: appModel.playback?.currentEpisode != nil) {
-            NativeMiniPlayerView(namespace: nowPlayingNamespace) {
+            NativeMiniPlayerView {
                 Task { await MiniPlayerTip.openedNowPlaying.donate() }
                 shell.present(.nowPlaying)
             }
@@ -40,7 +38,8 @@ struct AppShell: View {
             ExpandedNowPlayingView {
                 shell.clearPresentation()
             }
-            .navigationTransition(.zoom(sourceID: NowPlayingGeometryID.artwork, in: nowPlayingNamespace))
+            // The native tab accessory can move as the sheet closes. Use the standard
+            // sheet transition rather than zooming toward that moving source.
             .environment(ShellStore.shared)
             .environment(InteractionLatencyTracker.shared)
             .environment(appModel)
