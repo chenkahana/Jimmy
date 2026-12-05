@@ -1,0 +1,85 @@
+name: Cold start on bad internet
+
+# Time from process start to first content in the iOS Simulator, with the network normal, slow and offline.
+# Manual. Numbers go to the job summary and an artifact; nothing is committed or sent anywhere.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["work/cold-start"]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Build, seed, measure
+        run: |
+          set -uo pipefail
+          SIM=$(python3 -I -c '
+          import json, subprocess, sys
+          d = json.loads(subprocess.run(["xcrun","simctl","list","devices","available","--json"], capture_output=True, text=True, check=True).stdout)["devices"]
+          for rt in sorted(d, reverse=True):
+              if "iOS-27" not in rt: continue
+              for x in d[rt]:
+                  if "iphone" in x.get("deviceTypeIdentifier","").lower(): print(x["name"]); sys.exit(0)
+          sys.exit(1)')
+          echo "Simulator: $SIM"
+          make project
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DD -quiet -destination "platform=iOS Simulator,name=$SIM" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build || exit 1
+          UDID=$(xcrun simctl list devices available | grep -F "$SIM (" | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          APP=$(find build/DD/Build/Products/Debug-iphonesimulator -name Jimmy.app -maxdepth 1 | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          OUT="$RUNNER_TEMP/cold"; mkdir -p "$OUT"; echo "OUT=$OUT" >> "$GITHUB_ENV"
+          DB=$(uuidgen)
+          shot() { xcrun simctl io "$UDID" screenshot "$1" 2>/dev/null || xcrun simctl io "$UDID" screenshot --display=1 "$1"; }
+          net_clear() { sudo pfctl -d >/dev/null 2>&1; sudo dnctl -q flush >/dev/null 2>&1; sudo pfctl -f /etc/pf.conf >/dev/null 2>&1; }
+          trap net_clear EXIT
+          net_set() {
+            case "$1" in
+              slow)    sudo dnctl pipe 1 config bw 40Kbit/s delay 1000 && printf 'dummynet out proto {tcp,udp} from any to any pipe 1\n' | sudo pfctl -f - && sudo pfctl -E ;;
+              offline) printf 'block drop out quick proto {tcp,udp} from any to any port {53,80,443}\n' | sudo pfctl -f - && sudo pfctl -E ;;
+              *) true ;;
+            esac
+          }
+          launch() { # profile
+            xcrun simctl terminate "$UDID" com.chenkahana.Jimmy 2>/dev/null || true
+            DATA=$(xcrun simctl get_app_container "$UDID" com.chenkahana.Jimmy data)
+            rm -f "$DATA/tmp/probe-$1.txt"
+            SIMCTL_CHILD_JIMMY_DEMO_DB_ID="$DB" SIMCTL_CHILD_JIMMY_SCREENSHOT_ROUTE="jimmy://queue" SIMCTL_CHILD_JIMMY_COLD_START_PROBE="$DATA/tmp/probe-$1.txt" \
+              xcrun simctl launch "$UDID" com.chenkahana.Jimmy -demoLibrary
+          }
+          # 1. Seed the demo library once, with the network on.
+          launch seed; sleep 40
+          # 2. Measure each profile, three cold launches each.
+          : > "$OUT/summary.txt"
+          for profile in normal slow offline; do
+            for i in 1 2 3; do
+              net_set "$profile"
+              launch "$profile-$i"
+              sleep 12
+              [ "$i" = 1 ] && shot "$OUT/queue-$profile.png"
+              net_clear
+              DATA=$(xcrun simctl get_app_container "$UDID" com.chenkahana.Jimmy data)
+              echo "== $profile run $i" | tee -a "$OUT/summary.txt"
+              cat "$DATA/tmp/probe-$profile-$i.txt" 2>&1 | tee -a "$OUT/summary.txt"
+            done
+          done
+          { echo '### Cold start (ms since process start)'; echo '```'; cat "$OUT/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cold-start
+          path: ${{ env.OUT }}

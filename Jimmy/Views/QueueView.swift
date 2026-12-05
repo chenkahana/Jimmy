@@ -63,6 +63,7 @@ struct QueueView: View {
                     // The observation already returns queue order, so it is the list's only source.
                     for try await items in stream {
                         episodes = items.map { $0.asLegacyEpisode() }
+                        if !hasLoaded { ColdStartProbe.mark("queue-first-content-\(items.count)") }
                         hasLoaded = true
                     }
                 } catch {

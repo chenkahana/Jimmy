@@ -44,6 +44,7 @@ struct JimmyApp: App {
     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "JimmyApp")
 
     init() {
+        ColdStartProbe.mark("app-init")
         let isDemoLibrary = DemoLibrary.isRequested()
         let databasePath = AppModel.launchDatabasePath(isRunningUnitTests: isRunningUnitTests)
         let model = AppModel(

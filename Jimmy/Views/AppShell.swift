@@ -24,6 +24,7 @@ struct AppShell: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .onAppear { ColdStartProbe.mark("shell-appeared") }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory(isEnabled: appModel.playback?.currentEpisode != nil) {
             NativeMiniPlayerView(namespace: nowPlayingNamespace) {
