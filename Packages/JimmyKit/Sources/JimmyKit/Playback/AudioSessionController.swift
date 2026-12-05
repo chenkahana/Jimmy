@@ -2,10 +2,7 @@
 import Foundation
 import AVFoundation
 
-/// Configures the audio session for spoken-word playback and translates `AVAudioSession`
-/// notifications into `AudioSessionLogic` events, applying the resulting action to a `Playback`.
-/// The decision logic itself lives in `AudioSessionLogic`, which has no `AVAudioSession`
-/// dependency and is tested directly.
+/// Configures the spoken-word audio session and forwards interruptions and route loss to Playback.
 public final class AudioSessionController {
     private weak var playback: Playback?
     private var interruptionObserver: NSObjectProtocol?
@@ -39,9 +36,8 @@ public final class AudioSessionController {
             queue: nil
         ) { [weak self] notification in
             guard let event = Self.interruptionEvent(from: notification) else { return }
-            let action = AudioSessionLogic.action(for: event)
             Task { @MainActor [weak self] in
-                await self?.apply(action)
+                await self?.playback?.handleInterruption(event)
             }
         }
 
@@ -61,7 +57,6 @@ public final class AudioSessionController {
     private func apply(_ action: AudioSessionLogic.Action) async {
         switch action {
         case .pause: await playback?.pause()
-        case .resume: playback?.play()
         case .none: break
         }
     }

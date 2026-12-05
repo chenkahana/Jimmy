@@ -96,6 +96,9 @@ public final class Playback {
 
     // MARK: - Private state
 
+    // Set only by an interruption that actually paused playback; consumed by its end event.
+    @ObservationIgnored private var interruptedEpisodeID: UUID?
+    @ObservationIgnored private var pendingEpisodeChanges = 0
     private var lastSaveAt: Date?
     private var sleepTimerEndDate: Date?
     private var hasCompleteAnalysis = false
@@ -138,6 +141,9 @@ public final class Playback {
         chapters: [Chapter] = [],
         startPlaying: Bool = false
     ) async {
+        interruptedEpisodeID = nil
+        pendingEpisodeChanges += 1
+        defer { pendingEpisodeChanges -= 1 }
         await flush()
 
         let progress = await progressStore.loadProgress(for: episode.id)
@@ -191,6 +197,7 @@ public final class Playback {
     // MARK: - Transport
 
     public func play() {
+        interruptedEpisodeID = nil
         guard currentEpisode != nil else { return }
         // A `.duration` timer that elapsed while paused shouldn't immediately re-pause what the
         // user just explicitly resumed; quietly drop it instead; the end-of-episode variant has no
@@ -204,6 +211,29 @@ public final class Playback {
     }
 
     public func pause() async {
+        interruptedEpisodeID = nil
+        await pauseEngineAndSave()
+    }
+
+    func handleInterruption(_ event: AudioSessionLogic.InterruptionEvent) async {
+        switch event {
+        case .began:
+            guard isPlaying else { return }
+            interruptedEpisodeID = pendingEpisodeChanges == 0 ? currentEpisode?.id : nil
+            await pauseEngineAndSave()
+        case .ended(let shouldResume):
+            let wasPlaying = interruptedEpisodeID != nil && interruptedEpisodeID == currentEpisode?.id
+            interruptedEpisodeID = nil
+            guard shouldResume, wasPlaying else { return }
+            if let sleepTimerEndDate, sleepTimerEndDate <= clock.now() {
+                cancelSleepTimer()
+                return
+            }
+            play()
+        }
+    }
+
+    private func pauseEngineAndSave() async {
         clearPendingSkip()
         engine.pause()
         isPlaying = false
@@ -223,6 +253,9 @@ public final class Playback {
     /// playing is no longer available (e.g. its podcast was unsubscribed) — unlike `pause()`,
     /// which keeps `currentEpisode` so playback can resume.
     public func stop() async {
+        interruptedEpisodeID = nil
+        pendingEpisodeChanges += 1
+        defer { pendingEpisodeChanges -= 1 }
         await flush()
         engine.pause()
         isPlaying = false
@@ -404,6 +437,7 @@ public final class Playback {
 
     private func handleEndOfItem() async {
         guard currentEpisode != nil else { return }
+        interruptedEpisodeID = nil
 
         isPlaying = false
         if sleepTimerMode == .endOfEpisode {

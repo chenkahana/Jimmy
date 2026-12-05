@@ -65,6 +65,89 @@ struct PlaybackTests {
         #expect(playback.isPlaying == false)
     }
 
+    @Test func interruptionEndDoesNotRestartAnAlreadyPausedEpisode() async {
+        let (playback, engine) = makeSUT()
+        let episode = makeEpisode()
+        await playback.load(episode: episode, startPlaying: true)
+        await playback.pause()
+
+        await playback.handleInterruption(.began)
+        await playback.handleInterruption(.ended(shouldResume: true))
+
+        #expect(playback.currentEpisode == episode)
+        #expect(!playback.isPlaying)
+        #expect(engine.playCallCount == 1)
+    }
+
+    @Test func interruptionResumesAnEpisodeThatWasPlayingOnlyOnce() async {
+        let (playback, engine) = makeSUT()
+        await playback.load(episode: makeEpisode(), startPlaying: true)
+
+        await playback.handleInterruption(.began)
+        await playback.handleInterruption(.began)
+        #expect(!playback.isPlaying)
+        await playback.handleInterruption(.ended(shouldResume: true))
+        await playback.handleInterruption(.ended(shouldResume: true))
+
+        #expect(playback.isPlaying)
+        #expect(engine.pauseCallCount == 1)
+        #expect(engine.playCallCount == 2)
+    }
+
+    @Test func interruptionEndWithoutPermissionOrMatchingBeginDoesNotResume() async {
+        let (playback, engine) = makeSUT()
+        await playback.load(episode: makeEpisode(), startPlaying: true)
+
+        await playback.handleInterruption(.ended(shouldResume: true))
+        #expect(engine.playCallCount == 1)
+        await playback.handleInterruption(.began)
+        await playback.handleInterruption(.ended(shouldResume: false))
+        await playback.handleInterruption(.ended(shouldResume: true))
+
+        #expect(!playback.isPlaying)
+        #expect(engine.playCallCount == 1)
+    }
+
+    @Test func interruptionEndHonorsPauseDuringTheInterruption() async {
+        let (playback, engine) = makeSUT()
+        await playback.load(episode: makeEpisode(), startPlaying: true)
+
+        await playback.handleInterruption(.began)
+        await playback.pause()
+        await playback.handleInterruption(.ended(shouldResume: true))
+
+        #expect(!playback.isPlaying)
+        #expect(engine.playCallCount == 1)
+    }
+
+    @Test func interruptionEndDoesNotRestartAReloadedEpisode() async {
+        let (playback, engine) = makeSUT()
+        let episode = makeEpisode()
+        await playback.load(episode: episode, startPlaying: true)
+        await playback.handleInterruption(.began)
+        // Reload the same ID to ensure the resume intent is tied to a load, not just an ID.
+        await playback.load(episode: episode)
+        await playback.handleInterruption(.ended(shouldResume: true))
+
+        #expect(playback.currentEpisode == episode)
+        #expect(!playback.isPlaying)
+        #expect(engine.playCallCount == 1)
+    }
+
+    @Test func interruptionEndDoesNotResumeAfterSleepTimerExpires() async {
+        let clock = FakeClock()
+        let (playback, engine) = makeSUT(clock: clock)
+        await playback.load(episode: makeEpisode(), startPlaying: true)
+        playback.startSleepTimer(.duration(60))
+        await playback.handleInterruption(.began)
+        clock.advance(by: 61)
+        await playback.handleInterruption(.ended(shouldResume: true))
+
+        #expect(!playback.isPlaying)
+        #expect(playback.sleepTimerMode == nil)
+        #expect(engine.playCallCount == 1)
+    }
+
     @Test func seekMovesEngineAndPosition() async {
         let (playback, engine) = makeSUT()
         await playback.load(episode: makeEpisode())

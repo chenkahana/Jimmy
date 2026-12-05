@@ -1,9 +1,7 @@
 import Foundation
 
-/// Pure decision logic for audio-session interruptions and route changes, kept separate from
-/// `AVAudioSession` so it can be unit tested on any host without touching real audio hardware.
-/// `AudioSessionController` (iOS-only) translates real `AVAudioSession` notifications into these
-/// events and applies the resulting action to a `Playback`.
+/// Audio-session events and route-change policy, independent of real audio hardware.
+/// Playback decides whether an interruption may resume the current episode.
 public nonisolated enum AudioSessionLogic {
     public enum InterruptionEvent: Sendable, Equatable {
         /// Audio was interrupted (phone call, alarm, another app's audio, etc).
@@ -21,18 +19,7 @@ public nonisolated enum AudioSessionLogic {
 
     public enum Action: Sendable, Equatable {
         case pause
-        case resume
         case none
-    }
-
-    /// What to do in response to an interruption.
-    public static func action(for event: InterruptionEvent) -> Action {
-        switch event {
-        case .began:
-            return .pause
-        case .ended(let shouldResume):
-            return shouldResume ? .resume : .none
-        }
     }
 
     /// What to do in response to a route change.
