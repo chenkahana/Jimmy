@@ -40,12 +40,11 @@ jobs:
               version=tuple(int(n) for n in re.match(r"27(-[0-9]+)+", rt.split(".iOS-")[-1]).group().split("-"))
               for d in devices:
                   if d["isAvailable"] and d["name"].startswith("iPhone"):
-                      rows.append((version, "17 Pro" in d["name"] and "Max" not in d["name"], rt, d["udid"]))
+                      rows.append((version, d["name"] == "iPhone 18 Pro Max", rt, d["udid"]))
           if not rows: sys.exit("No installed iOS 27 iPhone simulators")
           print(*max(rows)[2:])
           ')
           sim="$(xcrun simctl clone "$device" EDI42-Disposable)"
-          xcrun simctl erase "$sim"
           server=
           cleanup() {
             xcrun simctl io "$sim" screenshot "$out/final.png" 2>/dev/null || true
@@ -63,8 +62,15 @@ jobs:
             if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
           }
           trap cleanup EXIT
+          export EDI42_FEEDS="$RUNNER_TEMP/edi42-feeds"
+          mkdir -p "$EDI42_FEEDS"
+          (cd "$EDI42_FEEDS"; exec python3 -u -m http.server 18764 --bind 127.0.0.1) >"$out/fixture-http.log" 2>&1 & server="$!"
+          for i in {1..30}; do if curl --connect-timeout 1 -fsS http://127.0.0.1:18764/ >/dev/null 2>&1; then break; fi; sleep 0.3; done
+          curl --connect-timeout 2 --max-time 4 -fsS http://127.0.0.1:18764/ >/dev/null
+          xcrun simctl erase "$sim"
+          echo "Booting compatible test clone: $runtime, $sim"
           xcrun simctl boot "$sim"
-          xcrun simctl bootstatus "$sim" -b
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=230,check=True)' "$sim"
           echo "Hosted simulator: $runtime, $sim"
           xcrun simctl status_bar "$sim" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100 || true
           cat > HostedFiles/App.swift <<'SWIFT'
@@ -278,7 +284,9 @@ jobs:
           PY
           "$tool/xcodegen/bin/xcodegen" generate --quiet
           base=(xcodebuild -project Jimmy.xcodeproj -scheme HostedImport -configuration Release -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/edi42-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+          echo "Building Release for simulator QA (unsigned)"
           "${base[@]}" -quiet build-for-testing
+          echo "Simulator build-for-testing complete"
           helper="$(find "$RUNNER_TEMP/edi42-build/Build/Products" -path '*/Release-iphonesimulator/HostedFiles.app' -type d | head -1)"
           test -n "$helper"
           xcrun simctl install "$sim" "$helper"
@@ -306,9 +314,7 @@ jobs:
           history={"episodes":[{"podcast_id":"qa-show","guid":"history-finished","title":"Finished Sample","finished": True,"saved":False,"position_seconds":300,"duration_seconds":300,"last_played":stamp},{"podcast_id":"qa-show","guid":"history-resume","title":"Resume Point","finished":False,"saved":True,"position_seconds":111,"duration_seconds":300,"last_played":stamp}],"format":"podcast-export history 1","shows":[{"id":"qa-show","title":"EDI42 History","feed_url":url+"/history.xml","following":True}]}
           (docs/"EDI42-History.json").write_text(json.dumps(history,sort_keys=True))
           PY
-          (cd "$EDI42_FEEDS"; exec python3 -u -m http.server 18764 --bind 127.0.0.1) >"$out/fixture-http.log" 2>&1 & server="$!"
-          for i in {1..12}; do if curl -fsS http://127.0.0.1:18764/history.xml >/dev/null 2>&1; then break; fi; sleep 0.3; done
-          curl -fsS http://127.0.0.1:18764/history.xml >/dev/null
+          curl --connect-timeout 2 --max-time 4 -fsS http://127.0.0.1:18764/history.xml >/dev/null
           "${base[@]}" -resultBundlePath "$out/JimmyImport.xcresult" test-without-building
       - name: Preserve simulator QA screenshots and logs
         if: always()
