@@ -13,14 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          ref: 1cbf94bfb4735ddd77b532d940926986de1c94e3
           persist-credentials: false
       - name: Build, run and record unmodified Release
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          test "$(git rev-parse HEAD)" = 1cbf94bfb4735ddd77b532d940926986de1c94e3
           out="$RUNNER_TEMP/jimmy-edi43-proof"
           root="$(mktemp -d "$RUNNER_TEMP/jimmy-edi43.XXXXXX")"
           mkdir -p "$out" "$root/Tests"
