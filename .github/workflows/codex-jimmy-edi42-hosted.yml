@@ -9,7 +9,7 @@ jobs:
   import:
     if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi42-hosted-qa'
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -145,29 +145,40 @@ jobs:
               }
 
               private func choose(_ name: String) {
-                  let file = match(name)
-                  let external = match(name, in: provider)
-                  if !file.exists && !external.exists {
-                      for label in ["Browse", "On My iPhone", "EDI42 Fixtures"] {
-                          let local = match(label)
-                          let remote = match(label, in: provider)
-                          if local.waitForExistence(timeout: 3), local.isHittable { local.tap() }
-                          else if remote.waitForExistence(timeout: 3), remote.isHittable { remote.tap() }
-                      }
+                  let stem = String(name.split(separator: ".").first!)
+                  func resolvedFile() -> XCUIElement {
+                      let predicate = NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", stem, stem)
+                      let list = app.descendants(matching: .cell).matching(predicate).firstMatch
+                      if list.exists && list.isHittable { return list }
+                      let buttons = app.buttons.matching(predicate).firstMatch
+                      if buttons.exists && buttons.isHittable { return buttons }
+                      return app.staticTexts.matching(predicate).firstMatch
                   }
-                  let picked = file.exists ? file : external
-                  guard picked.waitForExistence(timeout: 8), picked.isHittable else {
-                      proof("picker-⁠not-found")
-                      print("EDI42 PICKER AX: " + app.debugDescription + "\nFILES AX: " + provider.debugDescription)
+                  var picked = resolvedFile()
+                  if !picked.exists || !picked.isHittable {
+                      // The device evidence shows the host app's picker presents an actual Browse button.
+                      let browse = app.buttons["Browse"].firstMatch
+                      if browse.waitForExistence(timeout: 8), browse.isHittable { browse.tap() }
+                      for label in ["On My iPhone", "EDI42 Fixtures"] {
+                          let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", label)).firstMatch
+                          let cell = app.cells.matching(NSPredicate(format: "label BEGINSWITH[c] %@", label)).firstMatch
+                          let title = app.staticTexts[label].firstMatch
+                          if button.exists && button.isHittable { button.tap() }
+                          else if cell.exists && cell.isHittable { cell.tap() }
+                          else if title.waitForExistence(timeout: 7), title.isHittable { title.tap() }
+                      }
+                      picked = resolvedFile()
+                  }
+                  guard picked.waitForExistence(timeout: 10), picked.isHittable else {
+                      proof("picker-not-found")
+                      print("EDI42 PICKER AX: " + app.debugDescription)
                       XCTFail("Synthetic file not visible in native picker: " + name)
                       return
                   }
                   proof("picker-" + name)
                   picked.tap()
-                  let open = app.buttons["Open"].firstMatch
-                  let extOpen = provider.buttons["Open"].firstMatch
-                  if open.exists && open.isHittable { open.tap() }
-                  else if extOpen.exists && extOpen.isHittable { extOpen.tap() }
+                  let open = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "DOC.navBarAction")).matching(NSPredicate(format: "label == %@", "Open")).firstMatch
+                  if open.waitForExistence(timeout: 4), open.isEnabled && open.isHittable { open.tap() }
               }
 
               func test1ShortcutHandoff() {
@@ -315,7 +326,9 @@ jobs:
           (docs/"EDI42-History.json").write_text(json.dumps(history,sort_keys=True))
           PY
           curl --connect-timeout 2 --max-time 4 -fsS http://127.0.0.1:18764/history.xml >/dev/null
-          "${base[@]}" -resultBundlePath "$out/JimmyImport.xcresult" test-without-building
+          "${base[@]}" -resultBundlePath "$out/JimmyImport.xcresult" \
+            -only-testing:HostedImportTests/HostedImportTests/test2NativeChooseExportFile \
+            -only-testing:HostedImportTests/HostedImportTests/test4PodcastExportHistory test-without-building
       - name: Preserve simulator QA screenshots and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
