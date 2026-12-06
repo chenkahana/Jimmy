@@ -9,7 +9,7 @@ jobs:
   checklist:
     if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-hosted-qa'
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -119,37 +119,37 @@ jobs:
           PY
           python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
           server=$!
-          for attempt in {1..20}; do curl -fsS http://127.0.0.1:18761/checklist.xml >/dev/null && break; sleep .5; done
-          curl -fsS http://127.0.0.1:18761/checklist.xml >/dev/null
+          for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null && break; sleep .5; done
+          curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null
           cat > QASimulatorTests/ReleaseChecklist.swift <<'SWIFT'
           import XCTest
 
           final class ReleaseChecklist: XCTestCase {
-              private let app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
-              private func snapshot(_ name: String) {
+              @MainActor private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              @MainActor private func snapshot(_ name: String) {
                   let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
                   attachment.name = name
                   attachment.lifetime = .keepAlways
                   add(attachment)
               }
-              private func need(_ element: XCUIElement, _ label: String, seconds: TimeInterval = 8) throws {
+              @MainActor private func need(_ element: XCUIElement, _ label: String, seconds: TimeInterval = 8) throws {
                   guard element.waitForExistence(timeout: seconds) else {
                       snapshot("Missing " + label)
                       print("QA UI " + app.debugDescription)
                       throw NSError(domain: "JimmyChecklist", code: 1, userInfo: [NSLocalizedDescriptionKey: label])
                   }
               }
-              private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
-              private func title(_ name: String) -> XCUIElement { app.staticTexts[name].firstMatch }
-              private func queueRow(_ name: String) -> XCUIElement {
+              @MainActor private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+              @MainActor private func title(_ name: String) -> XCUIElement { app.staticTexts[name].firstMatch }
+              @MainActor private func queueRow(_ name: String) -> XCUIElement {
                   app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch
               }
-              private func tab(_ name: String) throws {
+              @MainActor private func tab(_ name: String) throws {
                   let tab = app.tabBars.buttons[name].firstMatch
                   try need(tab, "Tab " + name)
                   tab.tap()
               }
-              func test01FreshQueueAndLibrary() throws {
+              @MainActor func test01FreshQueueAndLibrary() throws {
                   app.launch()
                   try need(title("Welcome to Jimmy"), "First-run onboarding")
                   snapshot("01 onboarding")
@@ -168,7 +168,7 @@ jobs:
                   try need(title("Queue Is Empty"), "Queue remains selectable after clean process restart")
                   XCTAssertFalse(title("Welcome to Jimmy").exists)
               }
-              func test02LibraryAddAndQueue() throws {
+              @MainActor func test02LibraryAddAndQueue() throws {
                   app.launch()
                   if button("Skip").exists { button("Skip").tap() }
                   try tab("Library")
@@ -237,7 +237,7 @@ jobs:
                   print("QA_PASS Queue Clear All leaves library show")
                   snapshot("07 library survives clear")
               }
-              func test03SettingsAndDarkAppearance() throws {
+              @MainActor func test03SettingsAndDarkAppearance() throws {
                   app.launch()
                   if button("Skip").exists { button("Skip").tap() }
                   try tab("Library")
