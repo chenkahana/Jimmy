@@ -26,10 +26,19 @@ jobs:
           exec > >(tee -a "$out/run.log") 2>&1
           xcodebuild -version
           git log -1 --format='SOURCE %H %s'
-          runtime="$(xcrun simctl list runtimes -j | jq -r '.runtimes | map(select(.isAvailable and (.version|startswith("27.")) and (.identifier|contains("SimRuntime.iOS-")))) | last | .identifier // empty')"
-          device="$(xcrun simctl list devicetypes -j | jq -r '.devicetypes | map(select(.name == "iPhone 17 Pro")) | first | .identifier // empty')"
-          test -n "$runtime" && test -n "$device"
-          sim="$(xcrun simctl create "Jimmy Release QA $GITHUB_RUN_ID" "$device" "$runtime")"
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          selection="$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key|contains("SimRuntime.iOS-27-"))) | sort_by(.key) | reverse |
+            [.[] as $entry | $entry.value[] | select(.isAvailable and (.name|startswith("iPhone"))) |
+            {runtime:$entry.key,name,udid}] | (map(select(.name =="iPhone 17 Pro")) + .) | first |
+            [.runtime,.name,.udid] | @tsv')"
+          IFS=$'	' read -r runtime device template <<< "$selection"
+          test -n "$runtime" && test -n "$device" && test -n "$template"
+          sim="$(xcrun simctl clone "$template" "Jimmy Release QA $GITHUB_RUN_ID")"
+          xcrun simctl erase "$sim"
           server=
           cleanup() {
             xcrun simctl shutdown "$sim" || true
@@ -72,7 +81,7 @@ jobs:
                 config: Release
                 targets:
                   - ChecklistUITests
-          """).replace("\n  Jimmy:\n    build:\n", "\n  Jimmy:\n    build:\n",1))
+          """))
           PY
           cat > .qa-scratch/feed.py <<'PY'
           import base64, http.server, io, math, struct, wave
