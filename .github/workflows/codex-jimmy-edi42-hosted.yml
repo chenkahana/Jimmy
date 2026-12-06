@@ -1,0 +1,295 @@
+name: Jimmy EDI-42 isolated iOS Simulator QA
+on:
+  push:
+    branches: [codex/jimmy-edi42-hosted-qa]
+    paths: [.github/workflows/codex-jimmy-edi42-hosted.yml]
+permissions:
+  contents: read
+jobs:
+  import:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi42-hosted-qa'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise native import surfaces
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          git diff --quiet 723f8b7e89207cfcb7175711bf699be7d90fd3db HEAD -- . ':!.github/workflows/codex-jimmy-edi42-hosted.yml'
+          xcodebuild -version
+          out="$RUNNER_TEMP/edi42-evidence"
+          mkdir -p "$out" HostedImportTests HostedFiles
+          exec > >(tee -a "$out/test.log") 2>&1
+          tool="$RUNNER_TEMP/edi42-xcodegen"
+          mkdir -p "$tool"
+          curl -fsSL --retry 2 --max-time 60 -o "$tool/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          (cd "$tool"; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
+          runtime="$(xcrun simctl list -j runtimes | python3 -c 'import json,sys; a=[r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-")]; print(max(a,key=lambda r:tuple(map(int,r["version"].split("."))))["identifier"])')"
+          sim="$(xcrun simctl create EDI42-Disposable com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")"
+          server=
+          cleanup() {
+            xcrun simctl io "$sim" screenshot "$out/final.png" 2>/dev/null || true
+            xcrun simctl spawn "$sim" log show --last 10m --style compact --predicate 'subsystem == "com.chenkahana.Jimmy" AND category == "LibraryImport"' >"$out/import.log" 2>&1 || true
+            xcrun simctl shutdown "$sim" 2>/dev/null || true
+            xcrun simctl delete "$sim" 2>/dev/null || true
+            if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          echo "Hosted simulator: $runtime, $sim"
+          xcrun simctl status_bar "$sim" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100 || true
+          cat > HostedFiles/App.swift <<'SWIFT'
+          import UIKit
+          @main final class FixtureProvider: UIResponder, UIApplicationDelegate {
+              var window: UIWindow?
+              func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+                  let view = UIViewController()
+                  view.view.backgroundColor = .systemBackground
+                  let window = UIWindow(frame: UIScreen.main.bounds)
+                  window.rootViewController = view
+                  window.makeKeyAndVisible()
+                  self.window = window
+                  return true
+              }
+          }
+          SWIFT
+          cat > HostedImportTests/Import.swift <<'SWIFT'
+          import XCTest
+          import UIKit
+
+          @MainActor
+          final class HostedImportTests: XCTestCase {
+              private let app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+              private let provider = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+              private let root = "http://127.0.0.1:18764"
+
+              private func start() {
+                  continueAfterFailure = false
+                  app.launch()
+              }
+
+              private func proof(_ name: String) {
+                  let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  screenshot.name = name
+                  screenshot.lifetime = .keepAlways
+                  add(screenshot)
+              }
+
+              private func match(_ label: String, in process: XCUIApplication? = nil) -> XCUIElement {
+                  (process ?? app).descendants(matching: .any)
+                    .matching(NSPredicate(format: "label == %@", label)).firstMatch
+              }
+
+              private func result(_ text: String) -> XCUIElement {
+                  app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+              }
+
+              private func openImport() {
+                  if app.navigationBars["Welcome to Jimmy"].exists || app.navigationBars["Import Your Shows"].exists { return }
+                  let menu = app.buttons["More"].firstMatch
+                  XCTAssertTrue(menu.waitForExistence(timeout: 10))
+                  menu.tap()
+                  let route = app.buttons["Import from Another App"].firstMatch
+                  XCTAssertTrue(route.waitForExistence(timeout: 5))
+                  route.tap()
+              }
+
+              private func applePage() {
+                  openImport()
+                  let primary = app.buttons["Import from Apple Podcasts"].firstMatch
+                  if primary.exists && primary.isHittable { primary.tap(); return }
+                  let apple = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Apple Podcasts")).firstMatch
+                  if apple.waitForExistence(timeout: 3) { apple.tap() }
+                  else {
+                      let label = app.staticTexts["Apple Podcasts"].firstMatch
+                      XCTAssertTrue(label.waitForExistence(timeout: 3))
+                      label.tap()
+                  }
+                  XCTAssertTrue(app.navigationBars["Apple Podcasts"].waitForExistence(timeout: 5))
+              }
+
+              private func choose(_ name: String) {
+                  let file = match(name)
+                  let external = match(name, in: provider)
+                  if !file.exists && !external.exists {
+                      for label in ["Browse", "On My iPhone", "EDI42 Fixtures"] {
+                          let local = match(label)
+                          let remote = match(label, in: provider)
+                          if local.waitForExistence(timeout: 3), local.isHittable { local.tap() }
+                          else if remote.waitForExistence(timeout: 3), remote.isHittable { remote.tap() }
+                      }
+                  }
+                  let picked = file.exists ? file : external
+                  guard picked.waitForExistence(timeout: 8), picked.isHittable else {
+                      proof("picker-⁠not-found")
+                      print("EDI42 PICKER AX: " + app.debugDescription + "\nFILES AX: " + provider.debugDescription)
+                      XCTFail("Synthetic file not visible in native picker: " + name)
+                      return
+                  }
+                  proof("picker-" + name)
+                  picked.tap()
+                  let open = app.buttons["Open"].firstMatch
+                  let extOpen = provider.buttons["Open"].firstMatch
+                  if open.exists && open.isHittable { open.tap() }
+                  else if extOpen.exists && extOpen.isHittable { extOpen.tap() }
+              }
+
+              func test1ShortcutHandoff() {
+                  start()
+                  var url = URLComponents(string: "jimmy://import")!
+                  url.queryItems = [URLQueryItem(name: "text", value: "\(root)/shortcut.xml\tEDI42 Shortcut")]
+                  app.open(url.url!)
+                  let permission = system.buttons["Open"].firstMatch
+                  if permission.waitForExistence(timeout: 2) { permission.tap() }
+                  let row = result("EDI42 Shortcut")
+                  guard row.waitForExistence(timeout: 22) else {
+                      proof("shortcut-no-result"); print("EDI42 SHORTCUT AX: " + app.debugDescription)
+                      XCTFail("Synthetic Shortcuts URL did not reach the runtime import")
+                      return
+                  }
+                  proof("shortcut-runtime")
+                  let completed = result("Added 1 show")
+                  let library = app.navigationBars["Library"].firstMatch
+                  XCTAssertTrue(completed.waitForExistence(timeout: 16) || (library.exists && result("EDI42 Shortcut").exists),
+                                "Shortcut handoff did not finish adding the synthetic show: " + app.debugDescription)
+                  proof("shortcut-import-complete")
+                  print("EDI42 SHORTCUT_HANDOFF added synthetic show; signed Shortcuts action not asserted")
+              }
+
+              func test2NativeChooseExportFile() {
+                  start()
+                  var empty = URLComponents(string: "jimmy://import")!
+                  empty.queryItems = [URLQueryItem(name: "text", value: "")]
+                  app.open(empty.url!)
+                  let permission = system.buttons["Open"].firstMatch
+                  if permission.waitForExistence(timeout: 2) { permission.tap() }
+                  let fallback = app.buttons["Choose an Export File"].firstMatch
+                  XCTAssertTrue(fallback.waitForExistence(timeout: 12), "Blank shortcut should show the file fallback")
+                  proof("empty-shortcut-file-fallback")
+                  fallback.tap()
+                  choose("EDI42-Choose.opml")
+                  let done = app.buttons["Open Library"].firstMatch
+                  XCTAssertTrue(done.waitForExistence(timeout: 25), app.debugDescription)
+                  XCTAssertTrue(result("EDI42 File").exists && result("Added 1 show").exists, app.debugDescription)
+                  proof("native-file-choose-complete")
+                  print("EDI42 CHOOSE_EXPORT_FILE completed EDI42-Choose.opml")
+              }
+
+              func test3Paste() {
+                  start()
+                  UIPasteboard.general.string = root + "/paste.xml"
+                  applePage()
+                  let paste = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Paste")).firstMatch
+                  XCTAssertTrue(paste.waitForExistence(timeout: 10))
+                  XCTAssertTrue(paste.isEnabled && paste.isHittable)
+                  proof("native-paste-button")
+                  paste.tap()
+                  let done = app.buttons["Open Library"].firstMatch
+                  XCTAssertTrue(done.waitForExistence(timeout: 25), app.debugDescription)
+                  XCTAssertTrue(result("EDI42 Paste").exists && result("Added 1 show").exists)
+                  proof("paste-import-complete")
+                  print("EDI42 NATIVE_PASTE completed synthetic RSS")
+              }
+
+              func test4PodcastExportHistory() {
+                  start()
+                  applePage()
+                  let files = app.buttons["Choose Files"].firstMatch
+                  if !files.isHittable { app.swipeUp() }
+                  XCTAssertTrue(files.waitForExistence(timeout: 8) && files.isHittable)
+                  files.tap()
+                  choose("EDI42-History.json")
+                  let queue = app.buttons["Open Queue"].firstMatch
+                  XCTAssertTrue(queue.waitForExistence(timeout: 25), app.debugDescription)
+                  XCTAssertTrue(result("1 episode marked played").exists, app.debugDescription)
+                  XCTAssertTrue(result("1 episode to pick up").exists, app.debugDescription)
+                  proof("podcast-export-history-complete")
+                  queue.tap()
+                  XCTAssertTrue(result("Resume Point").waitForExistence(timeout: 10), app.debugDescription)
+                  proof("podcast-export-queue")
+                  print("EDI42 PODCAST_EXPORT_HISTORY one played, one in progress in Queue")
+              }
+          }
+          SWIFT
+          # Generate an auxiliary app solely to expose synthetic fixtures in On My iPhone.
+          # UI test and helper targets are added to this ephemeral checkout, never committed as product changes.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("project.yml")
+          s=p.read_text()
+          insertion="""  HostedFiles:
+              type: application
+              platform: iOS
+              sources: [HostedFiles]
+              info:
+                path: HostedFiles/Info.plist
+                properties:
+                  CFBundleDisplayName: EDI42 Fixtures
+                  UIFileSharingEnabled: true
+                  LSSupportsOpeningDocumentsInPlace: true
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.example.jimmy.edi42-fixtures
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+            HostedImportTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [HostedImportTests]
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.example.jimmy.edi42-tests
+                  GENERATE_INFOPLIST_FILE: YES
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+          """
+          s=s.replace("schemes:\n", insertion+"schemes:\n  HostedImport:\n    build:\n      targets:\n        Jimmy: all\n        HostedFiles: all\n        HostedImportTests: [test]\n    test:\n      targets: [HostedImportTests]\n",1)
+          p.write_text(s)
+          PY
+          "$tool/xcodegen/bin/xcodegen" generate --quiet
+          base=(xcodebuild -project Jimmy.xcodeproj -scheme HostedImport -configuration Release -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/edi42-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+          "${base[@]}" -quiet build-for-testing
+          helper="$(find "$RUNNER_TEMP/edi42-build/Build/Products" -path '*/Release-iphonesimulator/HostedFiles.app' -type d | head -1)"
+          test -n "$helper"
+          xcrun simctl install "$sim" "$helper"
+          xcrun simctl launch "$sim" com.example.jimmy.edi42-fixtures
+          docs="$(xcrun simctl get_app_container "$sim" com.example.jimmy.edi42-fixtures data)/Documents"
+          mkdir -p "$docs" "$RUNNER_TEMP/edi42-feeds"
+          export EDI42_DOCS="$docs" EDI42_FEEDS="$RUNNER_TEMP/edi42-feeds"
+          python3 - <<'PY'
+          import datetime, html, json, os, pathlib
+          from email.utils import format_datetime
+          docs=pathlib.Path(os.environ["EDI42_DOCS"])
+          feeds=pathlib.Path(os.environ["EDI42_FEEDS"])
+          url="http://127.0.0.1:18764"
+          now=datetime.datetime.now(datetime.timezone.utc)
+          date=format_datetime(now-datetime.timedelta(days=1),usegmt=True)
+          stamp=now.isoformat(timespec="seconds").replace("+00:00","Z")
+          def feed(slug,title):
+              episodes=[]
+              for guid,name in [("finished","Finished Sample"),("resume","Resume Point")]:
+                  episodes.append(f"<item><title>{html.escape(name)}</title><guid isPermaLink='false'>{slug}-{guid}</guid><pubDate>{date}</pubDate><description>Synthetic test clip</description><enclosure url='{url}/{slug}-{guid}.mp3' length='1024' type='audio/mpeg'/><itunes:duration>300</itunes:duration></item>")
+              (feeds/f"{slug}.xml").write_text(f"""<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>{html.escape(title)}</title><link>{url}/{slug}.xml</link><description>EDI42 synthetic feed</description>{"".join(episodes)}</channel></rss>""")
+          for slug,title in [("shortcut","EDI42 Shortcut"),("choose","EDI42 File"),("paste","EDI42 Paste"),("history","EDI42 History")]:
+              feed(slug,title)
+          (docs/"EDI42-Choose.opml").write_text(f"""<?xml version="1.0"?><opml version="2.0"><head><title>EDI42</title></head><body><outline text="EDI42 File" title="EDI42 File" type="rss" xmlUrl="{url}/choose.xml"/></body></opml>""")
+          history={"episodes":[{"podcast_id":"qa-show","guid":"history-finished","title":"Finished Sample","finished": True,"position_seconds":300,"duration_seconds":300,"last_played":stamp},{"podcast_id":"qa-show","guid":"history-resume","title":"Resume Point","finished":False,"position_seconds":111,"duration_seconds":300,"last_played":stamp}],"format":"podcast-export history 1","shows":[{"id":"qa-show","title":"EDI42 History","feed_url":url+"/history.xml","following":True}]}
+          (docs/"EDI42-History.json").write_text(json.dumps(history,sort_keys=True))
+          PY
+          (cd "$EDI42_FEEDS"; exec python3 -u -m http.server 18764 --bind 127.0.0.1) >"$out/fixture-http.log" 2>&1 & server="$!"
+          for i in {1..12}; do if curl -fsS http://127.0.0.1:18764/history.xml >/dev/null 2>&1; then break; fi; sleep 0.3; done
+          curl -fsS http://127.0.0.1:18764/history.xml >/dev/null
+          "${base[@]}" -resultBundlePath "$out/JimmyImport.xcresult" test-without-building
+      - name: Preserve simulator QA screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: jimmy-edi42-simulator-evidence
+          path: ${{ runner.temp }}/edi42-evidence
+          retention-days: 7
