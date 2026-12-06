@@ -96,8 +96,8 @@ jobs:
           xcrun simctl install "$phone" "$phoneapp"
           xcrun simctl launch "$phone" "$phonebid"
           sleep 5
-          xcrun simctl io "$phone" screenshot "$out/phone-jimmy.png"
-          xcrun simctl spawn "$phone" launchctl list > "$out/phone-processes.txt"
+          xcrun simctl io "$phone" screenshot --display=1 "$out/phone-jimmy.png" || true
+          xcrun simctl spawn "$phone" launchctl list > "$out/phone-processes.txt" || true
           xcrun simctl io "$phone" enumerate | tee "$out/displays-before.txt"
           display="$(awk '/Screen ID:/{id=$3} /Screen Type: CarPlay/{print id; exit}' "$out/displays-before.txt")"
           if [ "$LANE" = carplay ] && [ -n "$display" ]; then
@@ -141,7 +141,7 @@ jobs:
             xcrun simctl launch "$watch" "$bid"
             sleep 12
             xcrun simctl io "$watch" screenshot "$out/watch-phone-online.png"
-            xcrun simctl spawn "$watch" launchctl list > "$out/watch-processes.txt"
+            xcrun simctl spawn "$watch" launchctl list > "$out/watch-processes.txt" || true
             xcrun simctl shutdown "$phone"
             sleep 12
             xcrun simctl terminate "$watch" "$bid" || true
