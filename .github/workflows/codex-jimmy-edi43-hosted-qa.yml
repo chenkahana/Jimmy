@@ -31,7 +31,7 @@ jobs:
           xcodebuild -version
           command -v xcodegen || brew install xcodegen
           make project
-          cat > "$root/select.py" <<'PY'
+          cat > "$root/pick_iphone_sim.py" <<'PY'
           import json, subprocess, shlex
           d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
           for r in sorted(d, reverse=True):
@@ -44,7 +44,7 @@ jobs:
                   break
           else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
           PY
-          eval "$(python3 "$root/select.py")"
+          eval "$(python3 "$root/pick_iphone_sim.py")"
           sim="$(xcrun simctl create 'EDI-43 disposable iPhone' "$device_type" "$runtime")"
           recorder=
           server=
