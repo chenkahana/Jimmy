@@ -1,4 +1,4 @@
-name: Jimmy download and natural advance QA
+name: Jimmy row 41 severed-transport QA
 on:
   push:
     branches: ["codex/jimmy-qa-download-advance"]
@@ -10,17 +10,13 @@ concurrency:
 jobs:
   ui:
     runs-on: xcode-27
-    timeout-minutes: 58
+    timeout-minutes: 62
     strategy:
       fail-fast: false
       matrix:
         include:
-          - lane: download-15-38
-            test: test15And38DownloadProgressThenComplete
           - lane: interrupted-41
             test: test41InterruptedDownload
-          - lane: natural-advance-33
-            test: test33NaturalAutoAdvance
     name: ${{ matrix.lane }}
     env:
       QA_CASE: ${{ matrix.test }}
@@ -96,11 +92,12 @@ jobs:
           """))
           PY
           cat > .qa-scratch/feed.py <<'PY'
-          import datetime as dt, email.utils, io, math, os, re, sqlite3, struct, subprocess, time, wave, zlib
+          import datetime as dt, email.utils, hashlib, io, math, os, re, socket, sqlite3, struct, subprocess, threading, time, wave, zlib
           from pathlib import Path
           from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
           port = 18761
           media_off = False
+          sever_requested, severed = threading.Event(), threading.Event()
           def tone(sec):
               f = io.BytesIO()
               with wave.open(f,"wb") as w:
@@ -122,6 +119,18 @@ jobs:
                       media_off=self.path=='/off'
                       body,typ=b'ok','text/plain'
                   elif self.path=='/count' or self.path.startswith('/event/'):
+                      if self.path=='/event/drop':
+                          media_off=True
+                          sever_requested.set()
+                          if not severed.wait(timeout=12):
+                              print('SEVER_NOT_CONFIRMED',flush=True)
+                              self.send_error(409);return
+                      elif self.path=='/event/origin-on':
+                          if not severed.is_set():
+                              self.send_error(409);return
+                          sever_requested.clear()
+                          media_off=False
+                          print(f"ORIGIN_ON {dt.datetime.now(dt.timezone.utc).isoformat()}",flush=True)
                       try:
                           stdout = subprocess.check_output(['xcrun','simctl','get_app_container',os.environ['QA_SIM'],'com.chenkahana.Jimmy','data'], text=True, timeout=8).strip()
                           container = Path(stdout) / 'Documents'
@@ -134,6 +143,16 @@ jobs:
                                   rows=conn.execute("SELECT e.title, d.state, d.relativePath, d.byteCount FROM episodes e LEFT JOIN downloads d ON d.episodeID=e.id WHERE e.title IN ('Dogwood QA Episode','Alder QA Episode','Birch QA Episode')").fetchall()
                                   files=[(p.name,p.stat().st_size) for p in (container/'Downloads').glob('*') if p.is_file()]
                                   print('SNAPSHOT',self.path,rows,files,flush=True)
+                                  if self.path=='/event/assert-completed':
+                                      target=next((r for r in rows if r[0]=='Birch QA Episode'),None)
+                                      expected=audio['birch']
+                                      if not target or target[1]!='done' or not target[2] or target[3]!=len(expected):
+                                          self.send_error(409);return
+                                      p=container/target[2]
+                                      match=p.is_file() and p.stat().st_size==len(expected) and hashlib.sha256(p.read_bytes()).digest()==hashlib.sha256(expected).digest()
+                                      print('FINAL_BYTES_AND_SHA',len(expected),hashlib.sha256(expected).hexdigest(),match,flush=True)
+                                      if not match:
+                                          self.send_error(409);return
                                   body=b'ok'
                           typ='text/plain'
                       except (OSError, sqlite3.Error, subprocess.SubprocessError) as e:
@@ -152,8 +171,11 @@ jobs:
                       typ='application/rss+xml'
                   elif self.path.endswith('.wav') and self.path[1:-4] in audio:
                       if media_off:
-                          print(f'OFFLINE_REFUSED {self.path}',flush=True)
-                          self.send_error(503); return
+                          print(f'OFFLINE_SOCKET_REFUSED {dt.datetime.now(dt.timezone.utc).isoformat()} {self.path} range={self.headers.get("Range","")}',flush=True)
+                          self.close_connection=True
+                          try: self.connection.shutdown(socket.SHUT_RDWR)
+                          except OSError: pass
+                          return
                       body,typ=audio[self.path[1:-4]],'audio/wav'
                   else:
                       self.send_error(404); return
@@ -181,6 +203,19 @@ jobs:
                   try:
                       if self.path in ['/birch.wav','/dogwood.wav']:
                           for i in range(a,b+1,65536):
+                              if self.path=='/birch.wav' and sever_requested.is_set():
+                                  end=a+sent
+                                  if not 0 < end < len(body):
+                                      print('SEVER_INVALID_OFFSET',end,flush=True)
+                                      break
+                                  self.close_connection=True
+                                  try: self.connection.shutdown(socket.SHUT_RDWR)
+                                  except OSError as exc:
+                                      print("ACTIVE_SHUTDOWN_FAILED",repr(exc),flush=True)
+                                      return
+                                  print(f"ACTIVE_SOCKET_CUT {dt.datetime.now(dt.timezone.utc).isoformat()} {self.path} request_start={a} bytes_sent={sent} next_offset={end} expected_bytes={len(body)}",flush=True)
+                                  severed.set()
+                                  return
                               v=body[i:min(i+65536,b+1)]
                               self.wfile.write(v);self.wfile.flush()
                               sent+=len(v)
@@ -297,21 +332,26 @@ jobs:
                       throw fail("No 8–70% interruption window within 145 seconds")
                   }
                   print("QA_ROW 41 PRE_TERMINATE progress=\(progress(item) ?? -1) time=\(Date().timeIntervalSince1970)")
+                  try await signal("drop")
+                  shot("41 after real transport cut and before termination")
                   try await signal("before-terminate")
                   app.terminate()
                   print("QA_ROW 41 TERMINATED WHEN=\(Date().timeIntervalSince1970)")
                   try await signal("after-terminate")
-                  try await Task.sleep(for: .seconds(4))
+                  try await Task.sleep(for: .seconds(9))
                   try await signal("before-relaunch")
                   launch()
                   try await signal("after-relaunch")
-                  try library("Downloads")
-                  guard eventually(175,{ label("On This iPhone").exists && row(birch).exists && progress(row(birch))==nil }) else {
+                  try await Task.sleep(for: .seconds(7))
+                  try await signal("origin-on")
+                  let downloads = button("Downloads")
+                  if !(downloads.exists && downloads.isSelected) { try library("Downloads") }
+                  guard eventually(245,{ label("On This iPhone").exists && row(birch).exists && progress(row(birch))==nil }) else {
                       throw fail("No completed Birch row after relaunch")
                   }
-                  try await signal("after-relaunch-complete")
+                  try await signal("assert-completed")
                   shot("41 completed Birch after relaunch")
-                  print("QA_ROW 41 UI_COMPLETE; classify in-flight continuity or Range offset from server trace")
+                  print("QA_ROW 41 UI_DB_FILE_SHA_COMPLETE; classify explicit positive Range versus restart from zero")
               }
               private func dismissTip() {
                   let close = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@","xmark.circle.fill","Close")).firstMatch
@@ -392,7 +432,7 @@ jobs:
             echo "CASE_START $test $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
             mkdir -p "$out/$test"
             rc=0
-            xcodebuild "${opts[@]}" -test-timeouts-enabled YES -default-test-execution-time-allowance 580 -maximum-test-execution-time-allowance 620 -only-testing:"ChecklistUITests/NextPriority/$test" -resultBundlePath "$out/$test/result.xcresult" test-without-building | tee "$out/$test/xctest.log" || rc=$?
+            xcodebuild "${opts[@]}" -test-timeouts-enabled YES -default-test-execution-time-allowance 650 -maximum-test-execution-time-allowance 690 -only-testing:"ChecklistUITests/NextPriority/$test" -resultBundlePath "$out/$test/result.xcresult" test-without-building | tee "$out/$test/xctest.log" || rc=$?
             if [ -d "$out/$test/result.xcresult" ]; then
               xcrun xcresulttool export attachments --path "$out/$test/result.xcresult" --output-path "$out/$test/attachments" || true
               xcrun xcresulttool get test-results summary --path "$out/$test/result.xcresult" --compact > "$out/$test/summary.json" || true
