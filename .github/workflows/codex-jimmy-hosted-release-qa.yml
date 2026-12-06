@@ -1,15 +1,22 @@
-name: Jimmy six remaining core acceptance steps
+name: Jimmy QA playback settings and populated accessibility
 on:
   push:
-    branches: [codex/jimmy-qa-b]
+    branches: [codex/jimmy-qa-settings-access]
     paths: [.github/workflows/codex-jimmy-hosted-release-qa.yml]
 permissions:
   contents: read
 jobs:
   release-motion:
-    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-qa-b'
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-qa-settings-access'
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 48
+    name: ${{ matrix.lane }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [playback-54-55, type-70, contrast-71, dark-72]
+    env:
+      QA_LANE: ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -21,8 +28,8 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = 1cbf94bfb4735ddd77b532d940926986de1c94e3
-          out="$RUNNER_TEMP/jimmy-qa-b-proof"
-          root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-b.XXXXXX")"
+          out="$RUNNER_TEMP/jimmy-qa-settings-proof"
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-settings.XXXXXX")"
           mkdir -p "$out" "$root/Tests"
           exec > >(tee -a "$out/run.log") 2>&1
           printf 'Unmodified Jimmy source: %s\n' "$(git rev-parse HEAD)"
@@ -63,6 +70,22 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
           xcrun simctl bootstatus "$sim" -b
           xcrun simctl ui "$sim" appearance light
+          cases=()
+          case "$QA_LANE" in
+            playback-54-55) cases=(-only-testing:MotionTests/Motion/test01DefaultRate -only-testing:MotionTests/Motion/test02ConfiguredSkip) ;;
+            type-70)
+              xcrun simctl ui "$sim" content_size accessibility-extra-extra-extra-large
+              xcrun simctl ui "$sim" content_size | tee "$out/environment.log"
+              grep -q accessibility-extra-extra-extra-large "$out/environment.log"
+              cases=(-only-testing:MotionTests/Motion/test03LargestType) ;;
+            contrast-71) cases=(-only-testing:MotionTests/Motion/test04IncreaseContrast) ;;
+            dark-72)
+              xcrun simctl ui "$sim" appearance dark
+              xcrun simctl ui "$sim" appearance | tee "$out/environment.log"
+              grep -qi dark "$out/environment.log"
+              cases=(-only-testing:MotionTests/Motion/test05DarkMode) ;;
+            *) exit 2 ;;
+          esac
           xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active \
             --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
           app="$root/JimmyBuild/Build/Products/Release-iphonesimulator/Jimmy.app"
@@ -93,8 +116,14 @@ jobs:
           served.joinpath("cover.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", 480, 480, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
           with wave.open(str(dbfile.parent / "EDI43.wav"), "wb") as w:
               w.setparams((1, 2, 8000, 0, "NONE", "NONE"))
-              second = b"".join(struct.pack("<h", round(math.sin(2 * math.pi * 220 * i / 8000) * 600)) for i in range(8000))
-              w.writeframes(second * 450)
+              # Each second has a distinct bit pattern from its absolute index so audio offsets can be checked independently on a signed-device follow-up.
+              base = b"".join(struct.pack("<h", round(math.sin(2 * math.pi * 220 * i / 8000) * 600)) for i in range(8000))
+              symbols = []
+              for freq in (420,850):
+                  symbols.append(b"".join(struct.pack("<h", round(math.sin(2 * math.pi * freq * i / 8000) * 850)) for i in range(480)))
+              for second in range(450):
+                  encoded = b"".join(symbols[(second >> k) & 1] for k in range(8,-1,-1))
+                  w.writeframesraw(encoded + base[len(encoded):])
           served.joinpath("fixture.rss").write_text('<?xml version="1.0"?><rss version="2.0"><channel><title>Motion Fixture</title><description>QA only</description><link>http://127.0.0.1:8914/</link></channel></rss>')
           with sqlite3.connect(dbfile) as db:
               assert db.execute("select count(*) from podcasts").fetchone() == (0,), "expected fresh simulator"
@@ -110,6 +139,7 @@ jobs:
           print("Real Store database initialized by Jimmy; only synthetic queue row, artwork and local audio added.")
           PY
           python3 "$root/seed.py" "$db" "$root/fixture"
+          shasum -a 256 "$db" "$container/Documents/EDI43.wav" | tee "$out/synthetic-fixture-sha256.txt"
           python3 -m http.server 8914 --bind 127.0.0.1 --directory "$root/fixture" > "$out/fixture-http.log" 2>&1 &
           server=$!
           cd "$root"
@@ -226,132 +256,129 @@ jobs:
               private func order() -> String {
                   [initial,birch,alder].filter{qrow($0).exists}.sorted{qrow($0).frame.minY < qrow($1).frame.minY}.joined(separator:" | ")
               }
-              func test01PlayPauseResume() throws {
-                  launch(); defer { shot("play pause end") }
-                  try openPlayer(); pauseIfPlaying()
-                  try get(button("Play"),"expanded Play").tap()
-                  let initialPosition = try pos()
-                  Thread.sleep(forTimeInterval:4)
-                  let playing = try pos()
-                  evidence("24 clock \(initialPosition) -> \(playing); audio track not captured")
-                  try get(button("Pause"),"expanded Pause").tap()
-                  let paused = try pos()
-                  Thread.sleep(forTimeInterval:3)
-                  let held = try pos()
-                  try get(button("Play"),"resume from held position").tap()
-                  let resumeStart = try pos()
-                  Thread.sleep(forTimeInterval:3)
-                  let continued = try pos()
-                  pauseIfPlaying()
-                  evidence("25 paused at \(paused), held \(held), resume started \(resumeStart), advanced \(continued); audio track not captured")
-                  XCTAssertGreaterThan(playing,initialPosition)
-                  XCTAssertLessThanOrEqual(abs(held-paused),1)
-                  XCTAssertLessThanOrEqual(abs(resumeStart-held),2)
-                  XCTAssertGreaterThan(continued,resumeStart)
+              private func routeTab(_ label:String) throws {
+                  let id = label == "Queue" ? "list.bullet" : "music.note.list"
+                  let tile = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@",id,label)).firstMatch
+                  try get(tile,"Duo tab "+label).tap()
               }
-              func test02SeekAndSkip() throws {
-                  launch(); defer { shot("seek skip end") }
-                  try openPlayer(); pauseIfPlaying(); Thread.sleep(forTimeInterval:2)
-                  let slide=try get(clock,"scrubber")
-                  func drag(to target: CGFloat) throws {
-                      let current=CGFloat(try pos())/450
-                      let anchor=slide.coordinate(withNormalizedOffset:CGVector(dx:0,dy:0.5))
-                      let inset:CGFloat=16, travel=slide.frame.width - inset*2
-                      let origin=anchor.withOffset(CGVector(dx:inset+travel*current,dy:0))
-                      let destination=anchor.withOffset(CGVector(dx:inset+travel*target,dy:0))
-                      origin.press(forDuration:0.1,thenDragTo:destination)
-                      Thread.sleep(forTimeInterval:2)
-                  }
-                  let start=try pos()
-                  try drag(to:0.65); let forward=try pos()
-                  try drag(to:0.28); let back=try pos()
-                  evidence("26 physical slider drag clock \(start) -> \(forward) -> \(back); audio continuity not captured")
-                  let f=try get(named("Skip forward"),"skip forward")
-                  let b=try get(named("Skip back"),"skip back")
-                  // Each comparison has settled samples; untouched fixture remains more than 15s from ends.
-                  f.tap(); Thread.sleep(forTimeInterval:2); let afterF=try pos()
-                  b.tap(); Thread.sleep(forTimeInterval:2); let afterB=try pos()
-                  evidence("27 PAUSED_AFTER_DRAG forward=\(afterF-back) back=\(afterB-afterF), \(back) -> \(afterF) -> \(afterB)")
+              private func settings() throws {
                   try closePlayer()
+                  try routeTab("Library")
+                  try get(button("More"),"Library More").tap()
+                  try get(button("Settings"),"native Settings menu").tap()
+                  _=try get(app.staticTexts["Playback"].firstMatch,"Playback settings")
+              }
+              private func assign(_ row:String,_ option:String) throws {
+                  let cell=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@",row)).firstMatch
+                  for _ in 0..<3 where !cell.isHittable { app.swipeUp() }
+                  try get(cell,"Settings "+row).tap()
+                  try get(button(option),"native menu choice "+option).tap()
+                  Thread.sleep(forTimeInterval:0.7)
+                  evidence("Settings \(row) selected \(option); AX row \(cell.label)")
+              }
+              private func newEpisode(_ which:String) throws {
+                  try closePlayer()
+                  try routeTab("Queue")
+                  let target=try get(qrow(which),"fresh queue row "+which)
+                  target.coordinate(withNormalizedOffset:CGVector(dx:0.34,dy:0.5)).press(forDuration:1)
+                  let menuItem = app.buttons.matching(NSPredicate(format:"label == 'Play'")).allElementsBoundByIndex.last(where:{$0.isHittable})
+                  guard let menuItem else { throw fail("native queue Play for "+which) }
+                  menuItem.tap()
+                  let mini = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",which))
+                  for _ in 0..<12 {
+                      dismissTip()
+                      if let match=mini.allElementsBoundByIndex.first(where:{ $0.isHittable && $0.frame.midY > app.frame.height*0.74 }) {
+                          match.tap()
+                          if chevron.waitForExistence(timeout:4) { break }
+                      }
+                      Thread.sleep(forTimeInterval:0.4)
+                  }
+                  _=try get(chevron,"new episode Now Playing")
+                  _=try get(app.staticTexts[which].firstMatch,"new episode title in player")
+              }
+              func test01DefaultRate() throws {
+                  launch(); defer{shot("playback default final")}
+                  try settings()
+                  try assign("Playback Speed","1.5×")
+                  app.terminate(); launch()
+                  try newEpisode(birch)
+                  let speed = try get(named("Playback speed,"),"new episode rate label").label
+                  let t=Date(); let from=try pos()
+                  Thread.sleep(forTimeInterval:7)
+                  let until=try pos(); let wall=Date().timeIntervalSince(t)
+                  pauseIfPlaying()
+                  let rate=Double(until-from)/wall
+                  evidence("54 new Birch episode after Settings default and restart: \(speed); clock \(from) -> \(until), wall \(wall), rate \(rate)")
+                  XCTAssertTrue(speed.contains("1.5×"))
+                  XCTAssertGreaterThan(rate,1.25)
+                  XCTAssertLessThan(rate,1.75)
+              }
+              func test02ConfiguredSkip() throws {
+                  launch(); defer{shot("configured skip final")}
+                  try settings()
+                  try assign("Skip Back","10 seconds")
+                  try assign("Skip Forward","30 seconds")
+                  app.terminate(); launch()
                   try openPlayer()
-                  let reopened=try pos()
-                  try get(named("Skip forward"),"freshly opened paused forward").tap()
-                  Thread.sleep(forTimeInterval:2); let reopenedF=try pos()
-                  try get(named("Skip back"),"freshly opened paused back").tap()
-                  Thread.sleep(forTimeInterval:2); let reopenedB=try pos()
-                  evidence("27 PAUSED_REOPEN delta \(reopenedF-reopened), \(reopenedB-reopenedF), \(reopened) -> \(reopenedF) -> \(reopenedB)")
-                  try get(button("Play"),"start live playback").tap()
-                  Thread.sleep(forTimeInterval:2)
-                  let live=try pos()
-                  try get(named("Skip forward"),"playing skip forward").tap()
-                  Thread.sleep(forTimeInterval:1); let liveF=try pos()
-                  try get(named("Skip back"),"playing skip back").tap()
-                  Thread.sleep(forTimeInterval:1); let liveB=try pos()
                   pauseIfPlaying()
-                  evidence("27 PLAYING delta \(liveF-live), \(liveB-liveF), \(live) -> \(liveF) -> \(liveB); elapsed playback included")
-                  XCTAssertGreaterThan(forward,start)
-                  XCTAssertLessThan(back,forward)
-                  XCTAssertLessThanOrEqual(abs(afterF-back-15),1)
-                  XCTAssertLessThanOrEqual(abs(afterB-afterF+15),1)
-                  XCTAssertLessThanOrEqual(abs(reopenedF-reopened-15),1)
-                  XCTAssertLessThanOrEqual(abs(reopenedB-reopenedF+15),1)
-                  XCTAssertGreaterThanOrEqual(liveF-live,15)
-                  XCTAssertLessThanOrEqual(liveB-liveF,-9)
+                  let f=try get(button("Skip forward 30 seconds"),"configured +30 control")
+                  let b=try get(button("Skip back 10 seconds"),"configured −10 control")
+                  let from=try pos()
+                  f.tap(); Thread.sleep(forTimeInterval:2); let ahead=try pos()
+                  b.tap(); Thread.sleep(forTimeInterval:2); let back=try pos()
+                  evidence("55 Settings +30/−10 after restart, no prior scrub; \(from) -> \(ahead) -> \(back), deltas \(ahead-from), \(back-ahead)")
+                  XCTAssertEqual(ahead-from,30)
+                  XCTAssertEqual(back-ahead,-10)
               }
-              func test03QueueReorderRelaunch() throws {
-                  launch(); defer { shot("Queue reorder end") }
+              private func populatedSurfaces(_ tag:String) throws {
                   try closePlayer()
-                  _=try get(qrow(initial),"Queue ready")
-                  let before=order()
-                  try get(button("Edit"),"Queue Edit").tap()
-                  func handle(_ row: String) -> XCUIElement {
-                      app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@", "Reorder "+row)).firstMatch
-                  }
-                  let source=try get(handle(alder),"Alder reorder handle")
-                  let target=try get(handle(birch),"Birch reorder handle")
-                  let dragOrigin=source.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
-                  let dest=target.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.08))
-                  shot("Native Edit-mode AX reorder controls")
-                  dragOrigin.press(forDuration:0.65,thenDragTo:dest)
-                  Thread.sleep(forTimeInterval:1)
-                  try get(button("Done"),"finish Queue editing").tap()
-                  let changed=order(); shot("Queue after drag")
-                  app.terminate(); launch(); try closePlayer()
-                  _=try get(qrow(initial),"Queue after full relaunch")
-                  let restored=order()
-                  evidence("20 before \(before); after handle drag \(changed); restored \(restored)")
-                  XCTAssertNotEqual(before,changed)
-                  XCTAssertEqual(changed,restored)
+                  try routeTab("Queue"); _=try get(qrow(initial),"populated Queue fixture")
+                  evidence("\(tag) populated Queue; episode frame \(qrow(initial).frame)")
+                  try openPlayer()
+                  _=try get(clock,"visible Now Playing scrubber")
+                  _=try get(named("Skip forward"),"visible Now Playing transport")
+                  evidence("\(tag) populated Now Playing and transport")
+                  try closePlayer();try routeTab("Library")
+                  let show=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@", "Motion Fixture")).firstMatch
+                  _=try get(show,"populated Library show")
+                  evidence("\(tag) populated Library; title frame \(show.frame)")
+                  show.tap()
+                  _=try get(app.staticTexts["Synthetic Motion Episode"].firstMatch,"podcast detail episode")
+                  evidence("\(tag) podcast detail and episode")
+                  // The detail navigation stack is not a stable path to Settings; relaunch preserves the OS trait.
+                  app.terminate(); launch(); try settings()
+                  _=try get(named("Playback Speed"),"Settings playback preference in layout")
+                  evidence("\(tag) populated-session Settings")
               }
-              func test04QueueRemoveUndoAndPersistence() throws {
-                  launch(); defer { shot("Queue removal end") }
-                  try closePlayer()
-                  let before=order()
-                  func removeBirch() throws -> Bool {
-                      let target=try get(qrow(birch),"Birch queued before swipe")
-                      let start=target.coordinate(withNormalizedOffset:CGVector(dx:0.90,dy:0.50))
-                      let end=target.coordinate(withNormalizedOffset:CGVector(dx:0.50,dy:0.50))
-                      start.press(forDuration:0.06,thenDragTo:end)
-                      try get(button("Remove"),"revealed Remove action").tap()
-                      Thread.sleep(forTimeInterval:0.5)
-                      let confirm=app.alerts.buttons["Remove"].firstMatch
-                      if confirm.isHittable { confirm.tap(); return true }
-                      return false
+              func test03LargestType() throws {
+                  launch(); defer{shot("largest type final")}
+                  try populatedSurfaces("70 accessibility-extra-extra-extra-large (shell readback in environment log)")
+              }
+              func test04IncreaseContrast() throws {
+                  let prefs=XCUIApplication(bundleIdentifier:"com.apple.Preferences")
+                  prefs.launch()
+                  let accessibility=prefs.staticTexts["Accessibility"].firstMatch
+                  guard accessibility.waitForExistence(timeout:12) else {
+                      shot("iOS Settings root before accessibility category")
+                      print("QA_HARNESS SpringBoard Settings AX "+prefs.debugDescription)
+                      throw fail("OS Accessibility menu not visible")
                   }
-                  let confirmed=try removeBirch()
-                  let gone = !qrow(birch).exists
-                  shot("Destructive swipe result and Undo")
-                  try get(button("Undo"),"Undo banner after native remove",4).tap()
-                  _=try get(qrow(birch),"Birch restored by Undo")
-                  let undone=order(); shot("Undo restored Queue order")
-                  _=try removeBirch()
-                  app.terminate(); launch(); try closePlayer()
-                  _=try get(qrow(initial),"Queue loaded to verify persisted removal")
-                  let goneAfterRelaunch = !qrow(birch).exists
-                  evidence("21 first removed \(gone), extra confirmation \(confirmed); order before \(before); after Undo \(undone); after relaunch removed=\(goneAfterRelaunch); library DB captured separately")
-                  XCTAssertTrue(gone)
-                  XCTAssertEqual(before,undone)
-                  XCTAssertTrue(goneAfterRelaunch)
+                  accessibility.tap()
+                  let display=prefs.staticTexts["Display & Text Size"].firstMatch
+                  guard display.waitForExistence(timeout:12) else { throw fail("OS Display & Text Size not visible") }
+                  display.tap()
+                  let c=prefs.switches["Increase Contrast"].firstMatch
+                  for _ in 0..<3 where !c.isHittable { prefs.swipeUp() }
+                  guard c.waitForExistence(timeout:10), c.isHittable else { throw fail("OS Increase Contrast switch not visible") }
+                  if c.value as? String != "1" { c.tap() }
+                  guard c.value as? String == "1" else { throw fail("OS Increase Contrast toggle readback not on") }
+                  evidence("71 system Increase Contrast switch on")
+                  launch(); defer{shot("increase contrast final")}
+                  try populatedSurfaces("71 system Increase Contrast on")
+              }
+              func test05DarkMode() throws {
+                  launch(); defer{shot("dark final")}
+                  try populatedSurfaces("72 system Dark (shell readback in environment log)")
               }
           }
           SWIFT
@@ -359,14 +386,15 @@ jobs:
           xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
           printf 'RECORDING_STARTED_UNIX %s\n' "$(python3 -c 'import time;print(time.time())')"
-          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/jimmy-qa-b-queue-player.mp4" &
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/jimmy-qa-settings-queue-player.mp4" &
           recorder=$!
           sleep 2
           kill -0 "$recorder"
           status=0
           xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
-            -parallel-testing-enabled NO -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO || status=$?
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 150 -maximum-test-execution-time-allowance 180 \
+            -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO "${cases[@]}" || status=$?
           xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
           finalContainer="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
           sqlite3 "$finalContainer/Documents/jimmy.db" 'SELECT title FROM episodes ORDER BY title; SELECT episodes.title,queue.position FROM episodes JOIN queue ON episodes.id=queue.episodeID ORDER BY queue.position;' | tee "$out/final-fixture-state.txt"
@@ -375,12 +403,12 @@ jobs:
           wait "$recorder" 2>/dev/null || true
           recorder=
           ls -lh "$out"
-          test -s "$out/jimmy-qa-b-queue-player.mp4"
+          test -s "$out/jimmy-qa-settings-queue-player.mp4"
           exit "$status"
       - name: Upload simulator recording, logs and XCResult
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: jimmy-qa-b-motion-proof
-          path: ${{ runner.temp }}/jimmy-qa-b-proof
+          name: jimmy-qa-settings-${{ matrix.lane }}-proof
+          path: ${{ runner.temp }}/jimmy-qa-settings-proof
           retention-days: 7
