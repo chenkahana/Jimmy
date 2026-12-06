@@ -9,7 +9,7 @@ jobs:
   probe:
     if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-companion-qa'
     runs-on: xcode-27
-    timeout-minutes: 28
+    timeout-minutes: 38
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,44 +78,33 @@ jobs:
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl io "$phone" enumerate | tee "$out/displays-before.txt"
-          open -a "$xcode/Contents/Developer/Applications/Simulator.app" --args -CurrentDeviceUDID "$phone"
-          # CarPlay was formerly in the Simulator I/O > External Displays menu.
-          # Probe the normal GUI; never change Accessibility/TCC or enter a password.
-          cat > "$RUNNER_TEMP/carplay-menu.applescript" <<'SCRIPT'
-          with timeout of 10 seconds
-            tell application "System Events"
-              tell process "Simulator"
-                set topMenus to name of every menu bar item of menu bar 1
-                if "I/O" is not in topMenus then return "NO_IO_MENU " & (topMenus as text)
-                set ioNames to name of every menu item of menu 1 of menu bar item "I/O" of menu bar 1
-                if "External Displays" is not in ioNames then return "NO_EXTERNAL_DISPLAYS_MENU " & (ioNames as text)
-                set ext to menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1
-                set extNames to name of every menu item of menu 1 of ext
-                if "CarPlay" is not in extNames then return "NO_CARPLAY_MENU " & (extNames as text)
-                set car to menu item "CarPlay" of menu 1 of ext
-                if not enabled of car then return "CARPLAY_MENU_DISABLED"
-                click car
-                return "CARPLAY_MENU_SELECTED"
-              end tell
-            end tell
-          end timeout
-          SCRIPT
-          python3 - "$RUNNER_TEMP/carplay-menu.applescript" "$out" <<'PY'
+          display="$(awk '/Screen ID:/{id=$3} /Screen Type: CarPlay/{print id; exit}' "$out/displays-before.txt")"
+          if [ -n "$display" ]; then
+            echo "CARPLAY_DESCRIPTOR $display"
+            xcrun simctl io "$phone" screenConfig --display="$display" power on > "$out/carplay-power.txt" 2>&1 || true
+            cat "$out/carplay-power.txt"
+            python3 - "$phone" "$display" "$out" <<'PY'
           import subprocess,sys
           from pathlib import Path
+          out=Path(sys.argv[3])
           try:
-              r=subprocess.run(["osascript",sys.argv[1]],capture_output=True,text=True,timeout=20)
+              r=subprocess.run(["xcrun","simctl","io",sys.argv[1],"screenshot","--display="+sys.argv[2],str(out/"carplay-display.png")],capture_output=True,text=True,timeout=30)
               s=f"exit={r.returncode}\n"+r.stdout+r.stderr
           except subprocess.TimeoutExpired:
-              s="Simulator CarPlay menu probe timed out (no TCC request was accepted)."
+              s="CarPlay framebuffer did not respond within 30 seconds."
           print(s)
-          (Path(sys.argv[2])/"carplay-menu.txt").write_text(s)
+          (out/"carplay-capture.txt").write_text(s)
           PY
-          xcrun simctl io "$phone" enumerate | tee "$out/displays-after.txt"
+          else
+            echo NO_CARPLAY_DISPLAY_DESCRIPTOR
+          fi
+          find "$xcode/Contents" -maxdepth 5 -type d \( -name 'Simulator.app' -o -name 'Device Hub.app' \) > "$out/gui-app-paths.txt"
+          cat "$out/gui-app-paths.txt"
+          xcrun simctl io "$phone" enumerate > "$out/displays-after.txt"
           if [ -n "$watch" ] && [ -n "$pair" ]; then
             xcrun simctl boot "$watch" || true
             xcrun simctl bootstatus "$watch" -b
-            xcrun simctl io "$watch" screenshot "$out/watch-home.png"
+            xcrun simctl io "$watch" screenshot "$out/watch-home.png" || true
             if ! command -v xcodegen >/dev/null; then
               curl -fsSL --max-time 60 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
               (cd "$RUNNER_TEMP"; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
