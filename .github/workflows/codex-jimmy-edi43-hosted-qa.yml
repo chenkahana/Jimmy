@@ -197,18 +197,20 @@ jobs:
           xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
           printf 'RECORDING_STARTED_UNIX %s\n' "$(python3 -c 'import time;print(time.time())')"
-          xcrun simctl io "$sim" recordVideo --codec=h264 --force "$out/jimmy-main-chevron-collapse.mp4" &
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/jimmy-main-chevron-collapse.mp4" &
           recorder=$!
-          sleep 1
+          sleep 2
+          kill -0 "$recorder"
           status=0
           xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
             -parallel-testing-enabled NO -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO || status=$?
-          xcrun simctl io "$sim" screenshot "$out/final.png" || true
+          xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
           kill -INT "$recorder" 2>/dev/null || true
           wait "$recorder" 2>/dev/null || true
           recorder=
           ls -lh "$out"
+          test -s "$out/jimmy-main-chevron-collapse.mp4"
           exit "$status"
       - name: Upload simulator recording, logs and XCResult
         if: always()
