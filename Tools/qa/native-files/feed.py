@@ -1,0 +1,32 @@
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from email.utils import formatdate
+
+titles = {"/opml.xml": "QA OPML Orchard", "/takeout.xml": "QA Takeout Orchard"}
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        route = self.path.split("?")[0]
+        title = titles.get(route)
+        if route == "/health":
+            body, ctype = b"ok", "text/plain"
+        elif title:
+            base = "http://127.0.0.1:18761"
+            body = f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel><title>{title}</title><link>{base}</link><description>Disposable QA import source</description>
+<itunes:author>Fixture Owner</itunes:author><language>en</language>
+<item><title>Fixture Episode</title><description>One episode</description><guid>{base}{route}/one</guid>
+<pubDate>{formatdate(usegmt=True)}</pubDate><enclosure url="{base}/fixture.mp3" length="42" type="audio/mpeg"/></item>
+</channel></rss>""".encode()
+            ctype = "application/rss+xml"
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        print(route, len(body), flush=True)
+
+ThreadingHTTPServer(("127.0.0.1", 18761), Handler).serve_forever()

@@ -1,0 +1,40 @@
+name: EDI-41 Hosted native Files import
+on:
+  push:
+    branches: [codex/jimmy-qa-native-files-edi41]
+permissions:
+  contents: read
+jobs:
+  native-files:
+    name: Native Files ${{ matrix.kind }}
+    runs-on: xcode-27
+    timeout-minutes: 62
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        kind: [OPML, Spotify, Google]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 1cbf94bfb4735ddd77b532d940926986de1c94e3
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: harness
+          persist-credentials: false
+      - name: Run bounded native picker QA
+        timeout-minutes: 54
+        working-directory: product
+        env:
+          CASE: ${{ matrix.kind }}
+        shell: bash
+        run: bash ../harness/Tools/qa/native-files/run.sh "$CASE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-native-files-${{ matrix.kind }}
+          path: ${{ runner.temp }}/native-files
+          retention-days: 14
+          if-no-files-found: warn
