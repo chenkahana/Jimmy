@@ -84,10 +84,14 @@ jobs:
           """))
           PY
           cat > .qa-scratch/feed.py <<'PY'
-          import base64, datetime, email.utils, http.server, io, math, struct, wave
+          import base64, datetime, email.utils, http.server, io, math, struct, time, wave, zlib
           from pathlib import Path
           port=18761
-          png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/aOx//wAAAABJRU5ErkJggg==")
+          def art(r,g,b):
+              def chunk(k,v): return struct.pack(">I",len(v))+k+v+struct.pack(">I",zlib.crc32(k+v))
+              width=128
+              lines=b"".join(b"\0"+b"".join(bytes((r,g,b) if ((x//16+y//16)%2==0) else (255-r,255-g,255-b)) for x in range(width)) for y in range(width))
+              return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,width,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(lines))+chunk(b"IEND",b"")
           audio=io.BytesIO()
           with wave.open(audio,"wb") as w:
               w.setparams((1,2,16000,60*16000,"NONE","not compressed"))
@@ -96,16 +100,19 @@ jobs:
           class Fixture(http.server.BaseHTTPRequestHandler):
               def do_GET(self):
                   origin=f"http://127.0.0.1:{port}"
-                  if self.path=="/fixture.png":
-                      data,ctype=png,"image/png"
+                  if self.path in ("/fixture.png","/acorn.png","/zenith.png"):
+                      tones={"/fixture.png":(25,140,60),"/acorn.png":(210,80,30),"/zenith.png":(10,80,220)}
+                      data,ctype=art(*tones[self.path]),"image/png"
                   elif self.path=="/tone.wav":
                       data,ctype=audio,"audio/wav"
                   elif self.path in ("/checklist.xml", "/acorn.xml", "/zenith.xml"):
                       feed_name={"/checklist.xml":"Orchard Checklist QA","/acorn.xml":"Acorn Checklist QA","/zenith.xml":"Zenith Checklist QA"}[self.path]
                       items=[]
+                      day_offset={"/checklist.xml":0,"/acorn.xml":-1,"/zenith.xml":2}[self.path]
+                      art_path=self.path.replace(".xml",".png").replace("checklist.png","fixture.png")
                       for i,name in [(3,"Cedar QA Episode"),(2,"Birch QA Episode"),(1,"Alder QA Episode")]:
-                          items.append(f"<item><title>{name}</title><guid>{feed_name}-qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime(datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
-                      data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>{feed_name}</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}/fixture.png'/>"+ "".join(items)+"</channel></rss>").encode()
+                          items.append(f"<item><title>{name}</title><guid>{feed_name}-qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime((datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc)+datetime.timedelta(days=day_offset)), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
+                      data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>{feed_name}</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}{art_path}'/>"+ "".join(items)+"</channel></rss>").encode()
                       ctype="application/rss+xml"
                   elif self.path.startswith("/tone.wav?"):
                       data,ctype=audio,"audio/wav"
@@ -116,7 +123,13 @@ jobs:
                   self.send_header("Content-Type",ctype)
                   self.send_header("Content-Length",str(len(data)))
                   self.end_headers()
-                  self.wfile.write(data)
+                  if self.path.startswith("/tone.wav?"):
+                      for start in range(0,len(data),65536):
+                          self.wfile.write(data[start:start+65536])
+                          self.wfile.flush()
+                          time.sleep(.2)
+                  else:
+                      self.wfile.write(data)
           http.server.ThreadingHTTPServer(("127.0.0.1",port),Fixture).serve_forever()
           PY
           python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
@@ -326,12 +339,14 @@ jobs:
                             cedar.tap()
                             snapshot("ROW 16 episode tap result")
                             if button("Done").isHittable { button("Done").tap() }
+                            else if app.navigationBars.buttons["Back"].firstMatch.isHittable { app.navigationBars.buttons["Back"].firstMatch.tap() }
+                            else if button("Close").isHittable { button("Close").tap() }
                             if !cedar.isHittable { try tab("Library"); has("Orchard Checklist QA").tap(); try need(cedar, "return to fixture detail") }
                             var queued = false
                             if cedar.isHittable {
                                 cedar.press(forDuration: 1)
                                 snapshot("ROWS 13 14 15 episode context options")
-                                let markPlayed = has("Mark as Played")
+                                let markPlayed = button("Mark Played")
                                 if markPlayed.isHittable {
                                     markPlayed.tap()
                                     snapshot("ROW 13 state after mark played")
@@ -340,19 +355,19 @@ jobs:
                                     has("Orchard Checklist QA").tap()
                                     try need(cedar, "played episode row")
                                     cedar.press(forDuration: 1)
-                                    let markUnplayed = has("Mark as Unplayed")
+                                    let markUnplayed = button("Mark Unplayed")
                                     if markUnplayed.isHittable { markUnplayed.tap(); snapshot("ROW 14 state after marking unplayed"); try tab("Library"); snapshot("ROW 14 subscription count after marking unplayed"); has("Orchard Checklist QA").tap(); try need(cedar, "unplayed episode row"); cedar.press(forDuration: 1) }
                                 }
-                                let download = has("Download")
+                                let download = button("Download")
                                 if download.isHittable { download.tap(); snapshot("ROW 15 download immediately after tapping"); Thread.sleep(forTimeInterval: 8); snapshot("ROW 15 download after eight seconds"); cedar.press(forDuration: 1) }
                                 if button("Add to Queue").isHittable { button("Add to Queue").tap(); queued = true }
                             }
                             if queued { try tab("Queue"); try need(queueRow("Cedar QA Episode"), "Queue before unsubscribe"); snapshot("ROW 08 queue before unsubscribe"); try tab("Library"); has("Orchard Checklist QA").tap() }
-                            let following = has("Following")
+                            let following = button("Following")
                             if following.isHittable {
                                 following.tap()
                                 snapshot("ROW 08 following button result")
-                                let unfollow = has("Unfollow")
+                                let unfollow = button("Unfollow")
                                 if unfollow.isHittable { unfollow.tap() }
                                 let confirm = app.alerts.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Unfollow")).firstMatch
                                 if confirm.isHittable { confirm.tap() }
@@ -382,7 +397,7 @@ jobs:
                                 if candidate.waitForExistence(timeout: 25) && candidate.isHittable {
                                     snapshot("ROW 07 NPR search results")
                                     candidate.tap()
-                                    let follow = has("Follow")
+                                    let follow = button("Follow")
                                     if follow.waitForExistence(timeout: 6) && follow.isHittable { follow.tap(); _ = has("Following").waitForExistence(timeout: 15) }
                                 }
                             }
