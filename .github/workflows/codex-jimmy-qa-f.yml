@@ -2,7 +2,6 @@ name: Jimmy QA F accessibility and localization
 on:
   push:
     branches: [codex/jimmy-qa-f]
-    paths: [.github/workflows/codex-jimmy-qa-f.yml]
 permissions:
   contents: read
 jobs:
