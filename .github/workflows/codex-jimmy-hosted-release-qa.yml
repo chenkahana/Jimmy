@@ -49,7 +49,6 @@ jobs:
           echo "SIMULATOR $runtime $device"
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" -b
-          xcrun simctl status_bar "$sim" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100
           curl -fsSL --max-time 60 -o .qa-scratch/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
           (cd .qa-scratch; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
           mkdir -p QASimulatorTests
@@ -84,7 +83,7 @@ jobs:
           """))
           PY
           cat > .qa-scratch/feed.py <<'PY'
-          import base64, http.server, io, math, struct, wave
+          import base64, datetime, email.utils, http.server, io, math, struct, wave
           from pathlib import Path
           port=18761
           png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/aOx//wAAAABJRU5ErkJggg==")
@@ -103,7 +102,7 @@ jobs:
                   elif self.path=="/checklist.xml":
                       items=[]
                       for i,name in [(3,"Cedar QA Episode"),(2,"Birch QA Episode"),(1,"Alder QA Episode")]:
-                          items.append(f"<item><title>{name}</title><guid>qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>Wed, 0{i} Jul 2026 12:00:00 GMT</pubDate><enclosure url='{origin}/tone.wav?q={i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
+                          items.append(f"<item><title>{name}</title><guid>qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime(datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
                       data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>Orchard Checklist QA</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}/fixture.png'/>"+ "".join(items)+"</channel></rss>").encode()
                       ctype="application/rss+xml"
                   elif self.path.startswith("/tone.wav?"):
@@ -142,6 +141,9 @@ jobs:
               }
               private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
               private func title(_ name: String) -> XCUIElement { app.staticTexts[name].firstMatch }
+              private func queueRow(_ name: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch
+              }
               private func tab(_ name: String) throws {
                   let tab = app.tabBars.buttons[name].firstMatch
                   try need(tab, "Tab " + name)
@@ -192,7 +194,9 @@ jobs:
                   try need(cedar, "Cedar episode")
                   try need(birch, "Birch episode")
                   try need(alder, "Alder episode")
-                  XCTAssertTrue(cedar.frame.minY < birch.frame.minY && birch.frame.minY < alder.frame.minY)
+                  guard cedar.frame.minY < birch.frame.minY && birch.frame.minY < alder.frame.minY else {
+                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong episode order"])
+                  }
                   print("QA_PASS Library URL subscribe elapsed=\(elapsed) and three dated episodes descending")
                   snapshot("05 populated show")
                   cedar.press(forDuration: 1)
@@ -202,17 +206,23 @@ jobs:
                   try need(button("Add to Queue"), "Second episode Add to Queue")
                   button("Add to Queue").tap()
                   try tab("Queue")
-                  try need(cedar, "Cedar queued")
-                  try need(birch, "Birch queued")
-                  XCTAssertLessThan(cedar.frame.minY, birch.frame.minY)
+                  let queuedCedar = queueRow("Cedar QA Episode")
+                  let queuedBirch = queueRow("Birch QA Episode")
+                  try need(queuedCedar, "Cedar queued")
+                  try need(queuedBirch, "Birch queued")
+                  guard queuedCedar.frame.minY < queuedBirch.frame.minY else {
+                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong queue order"])
+                  }
                   print("QA_PASS Queue append/order Cedar then Birch")
                   snapshot("06 populated queue")
                   app.terminate()
                   app.launch()
                   try tab("Queue")
-                  try need(cedar, "Cedar persisted")
-                  try need(birch, "Birch persisted")
-                  XCTAssertLessThan(cedar.frame.minY, birch.frame.minY)
+                  try need(queuedCedar, "Cedar persisted")
+                  try need(queuedBirch, "Birch persisted")
+                  guard queuedCedar.frame.minY < queuedBirch.frame.minY else {
+                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong persisted queue order"])
+                  }
                   print("QA_PASS Queue order persisted after full restart")
                   try need(button("More"), "Queue More")
                   button("More").tap()
@@ -260,6 +270,11 @@ jobs:
             -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" -resultBundlePath "$out/JimmyChecklist.xcresult" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test || status=$?
           xcrun simctl io "$sim" screenshot "$out/simulator-end.png" || true
+          binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
+          if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
+          if [ -d "$out/JimmyChecklist.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$out/JimmyChecklist.xcresult" --output-path "$out/screenshots" || true
+          fi
           exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
