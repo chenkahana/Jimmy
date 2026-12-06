@@ -13,14 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          ref: 1cbf94bfb4735ddd77b532d940926986de1c94e3
           persist-credentials: false
       - name: Run clean and populated release UI checks
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          test "$(git rev-parse HEAD)" = 1cbf94bfb4735ddd77b532d940926986de1c94e3
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
@@ -194,12 +194,19 @@ jobs:
                   let alder = title("Alder QA Episode")
                   try need(cedar, "Cedar episode")
                   try need(birch, "Birch episode")
-                  try need(alder, "Alder episode")
-                  guard cedar.frame.minY < birch.frame.minY && birch.frame.minY < alder.frame.minY else {
+                  guard cedar.frame.minY < birch.frame.minY else {
+                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong initial episode order"])
+                  }
+                  snapshot("05a initial episode order")
+                  app.swipeUp()
+                  try need(alder, "Alder episode after scrolling")
+                  guard birch.exists && birch.frame.minY < alder.frame.minY else {
                       throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong episode order"])
                   }
                   print("QA_PASS Library URL subscribe elapsed=\(elapsed) and three dated episodes descending")
                   snapshot("05 populated show")
+                  for _ in 0..<3 where !cedar.isHittable { app.swipeDown() }
+                  try need(cedar, "Cedar episode after scrolling back")
                   cedar.press(forDuration: 1)
                   try need(button("Add to Queue"), "First episode Add to Queue")
                   button("Add to Queue").tap()
@@ -259,7 +266,7 @@ jobs:
                   print("QA_OBSERVED Dark color scheme selected; screenshots require visual review")
                   for _ in 0..<4 where !title("Version").exists { app.swipeUp() }
                   try need(title("Version"), "About Version row")
-                  try need(title("7.2"), "Expected release version 7.2")
+                  try need(title("Version, 7.2"), "Expected combined About label Version, 7.2")
                   snapshot("10 About version")
                   print("QA_PASS Settings About shows version 7.2")
               }
