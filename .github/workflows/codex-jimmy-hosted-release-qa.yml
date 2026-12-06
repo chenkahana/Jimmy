@@ -1,4 +1,4 @@
-name: Jimmy QA native Hebrew software keyboard retry
+name: Jimmy QA populated forced RTL layout and player controls
 on:
   push:
     branches: [codex/jimmy-qa-populated-rtl]
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [hebrew-keyboard-76]
+        lane: [rtl-layout-74, rtl-player-75]
     env:
       QA_LANE: ${{ matrix.lane }}
     steps:
@@ -72,8 +72,8 @@ jobs:
           xcrun simctl ui "$sim" appearance light
           cases=()
           case "$QA_LANE" in
-            rtl-74-75) cases=(-only-testing:MotionTests/Motion/testRTLPopulated) ;;
-            hebrew-keyboard-76) cases=(-only-testing:MotionTests/Motion/testNativeHebrewKeyboard) ;;
+            rtl-layout-74) cases=(-only-testing:MotionTests/Motion/testRTLLayoutOnly) ;;
+            rtl-player-75) cases=(-only-testing:MotionTests/Motion/testRTLPlayerOnly) ;;
             *) exit 2 ;;
           esac
           xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active \
@@ -340,14 +340,46 @@ jobs:
                   print("QA_AX 74 \(tag) Settings speed \(speed.frame)\n\(app.debugDescription)")
                   evidence("74 \(tag) populated-session Settings")
               }
-              func testRTLPopulated() throws {
-                  launchDirection(false)
-                  // Each mode is an actual release binary; these are process language/direction overrides, not the OS language toggle.
-                  try captureDirection("LTR English control")
-                  app.terminate()
-                  launchDirection(true)
-                  defer { shot("RTL final visible surface") }
-                  try captureDirection("Hebrew locale + forced RTL process flags")
+              private func waitAndDismissTip() {
+                  let tip=app.staticTexts["Jump Back into Now Playing"].firstMatch
+                  _=tip.waitForExistence(timeout:3)
+                  dismissTip()
+                  let nativeClose=app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@","xmark.circle.fill","Close")).firstMatch
+                  if tip.exists && nativeClose.isHittable { nativeClose.tap() }
+              }
+              func testRTLLayoutOnly() throws {
+                  launchDirection(true); defer { shot("RTL layout final surface") }
+                  waitAndDismissTip()
+                  let queueTitle=app.navigationBars["Queue"].firstMatch
+                  guard queueTitle.waitForExistence(timeout:10) else { throw fail("Queue nav in forced RTL") }
+                  let first=qrow(initial)
+                  guard first.waitForExistence(timeout:12) else { throw fail("populated Queue row in forced RTL") }
+                  evidence("74 forced RTL populated Queue, row \(first.frame)")
+                  print("QA_AX 74 Queue forced RTL\n\(app.debugDescription)")
+                  try routeTab("Library")
+                  let query=app.searchFields["Search Shows"].firstMatch
+                  guard query.waitForExistence(timeout:10) else { throw fail("Library search in forced RTL") }
+                  evidence("74 forced RTL populated Library Search frame \(query.frame)")
+                  print("QA_AX 74 Library forced RTL\n\(app.debugDescription)")
+                  try settings()
+                  let speed=named("Playback Speed")
+                  guard speed.waitForExistence(timeout:12) else { throw fail("Playback preferences in forced RTL") }
+                  evidence("74 forced RTL Settings, playback speed frame \(speed.frame)")
+                  print("QA_AX 74 Settings forced RTL\n\(app.debugDescription)")
+              }
+              func testRTLPlayerOnly() throws {
+                  launchDirection(true); defer { shot("RTL expanded player final") }
+                  waitAndDismissTip()
+                  try openPlayer()
+                  let f=try get(named("Skip forward"),"RTL expanded Skip forward")
+                  let b=try get(named("Skip back"),"RTL expanded Skip back")
+                  let play = app.buttons["Play"].firstMatch
+                  let slider=try get(clock,"RTL player scrubber")
+                  evidence("75 forced RTL back x \(b.frame.midX), forward x \(f.frame.midX), play x \(play.frame.midX); slider \(slider.frame), position \(String(describing:slider.value))")
+                  print("QA_AX 75 player forced RTL\n\(app.debugDescription)")
+                  f.tap()
+                  Thread.sleep(forTimeInterval:2)
+                  evidence("75 forced RTL after forward, clock \(try pos())")
               }
               func testNativeHebrewKeyboard() throws {
                   let prefs=XCUIApplication(bundleIdentifier:"com.apple.Preferences")
