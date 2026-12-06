@@ -1,26 +1,26 @@
-name: Jimmy EDI-43 simulator motion QA
+name: Jimmy EDI-43 fix-check simulator motion QA
 on:
   push:
-    branches: [codex/jimmy-edi43-hosted-qa]
-    paths: [.github/workflows/codex-jimmy-edi43-hosted-qa.yml]
+    branches: [codex/jimmy-edi43-fixcheck]
+    paths: [.github/workflows/codex-jimmy-edi43-fixcheck.yml]
 permissions:
   contents: read
 jobs:
   release-motion:
-    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi43-hosted-qa'
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi43-fixcheck'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          ref: f0a47cf77b24fa5367d15878f7698373683d14cd
           persist-credentials: false
       - name: Build, run and record unmodified Release
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          test "$(git rev-parse HEAD)" = f0a47cf77b24fa5367d15878f7698373683d14cd
           out="$RUNNER_TEMP/jimmy-edi43-proof"
           root="$(mktemp -d "$RUNNER_TEMP/jimmy-edi43.XXXXXX")"
           mkdir -p "$out" "$root/Tests"
@@ -197,7 +197,7 @@ jobs:
           xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
           printf 'RECORDING_STARTED_UNIX %s\n' "$(python3 -c 'import time;print(time.time())')"
-          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/jimmy-main-chevron-collapse.mp4" &
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/jimmy-fix-chevron-collapse.mp4" &
           recorder=$!
           sleep 2
           kill -0 "$recorder"
@@ -210,12 +210,12 @@ jobs:
           wait "$recorder" 2>/dev/null || true
           recorder=
           ls -lh "$out"
-          test -s "$out/jimmy-main-chevron-collapse.mp4"
+          test -s "$out/jimmy-fix-chevron-collapse.mp4"
           exit "$status"
       - name: Upload simulator recording, logs and XCResult
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: jimmy-edi43-motion-proof
+          name: jimmy-edi43-fix-proof
           path: ${{ runner.temp }}/jimmy-edi43-proof
           retention-days: 7
