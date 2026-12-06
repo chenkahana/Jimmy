@@ -1,13 +1,13 @@
-name: Jimmy unsigned release simulator checklist
+name: Jimmy QA D import and settings
 on:
   push:
-    branches: [codex/jimmy-edi41-hosted-qa]
+    branches: [codex/jimmy-qa-d]
     paths: [.github/workflows/codex-jimmy-hosted-release-qa.yml]
 permissions:
   contents: read
 jobs:
   checklist:
-    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-hosted-qa'
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-qa-d'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -15,7 +15,7 @@ jobs:
         with:
           ref: 1cbf94bfb4735ddd77b532d940926986de1c94e3
           persist-credentials: false
-      - name: Run clean and populated release UI checks
+      - name: Audit shipped import formats and settings
         shell: bash
         run: |
           set -euo pipefail
@@ -121,6 +121,7 @@ jobs:
           server=$!
           for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null && break; sleep .5; done
           curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null
+          (git grep -n -i -E 'spotify|takeout|opml|privacy policy|notifications|license|skipForwardDuration|skipBackwardDuration' HEAD -- '*.swift' '*.md' || true) > "$out/source-inventory.txt"
           cat > QASimulatorTests/ReleaseChecklist.swift <<'SWIFT'
           import XCTest
 
@@ -150,101 +151,6 @@ jobs:
                   try need(tab, "Tab " + name)
                   tab.tap()
               }
-              @MainActor func test01FreshQueueAndLibrary() throws {
-                  app.launch()
-                  try need(title("Welcome to Jimmy"), "First-run onboarding")
-                  snapshot("01 onboarding")
-                  try need(button("Skip"), "Skip onboarding")
-                  button("Skip").tap()
-                  try need(title("No Shows Yet"), "Clean library empty state")
-                  print("QA_OBSERVED onboarding=Welcome to Jimmy action=Skip destination=Library")
-                  try need(button("Browse Shows"), "Browse Shows empty-library action")
-                  snapshot("02 blank library")
-                  print("QA_OBSERVED library_empty=true actual_primary_action=Browse Shows actual_secondary_action=Add Sample Shows")
-                  try tab("Queue")
-                  try need(title("Queue Is Empty"), "Clean Queue empty state")
-                  snapshot("03 blank queue")
-                  app.terminate()
-                  app.launch()
-                  try need(title("Queue Is Empty"), "Queue remains selectable after clean process restart")
-                  XCTAssertFalse(title("Welcome to Jimmy").exists)
-              }
-              @MainActor func test02LibraryAddAndQueue() throws {
-                  app.launch()
-                  if button("Skip").exists { button("Skip").tap() }
-                  try tab("Library")
-                  try need(button("More"), "Library More")
-                  button("More").tap()
-                  try need(button("Add Podcast by URL"), "Add podcast URL command")
-                  button("Add Podcast by URL").tap()
-                  let field = app.textFields.firstMatch
-                  try need(field, "Feed URL entry")
-                  field.tap()
-                  field.typeText("http://127.0.0.1:18761/checklist.xml")
-                  try need(button("Add"), "Submit fixture feed")
-                  let start = Date()
-                  button("Add").tap()
-                  let show = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Orchard Checklist QA")).firstMatch
-                  try need(show, "Fixture show visible in library", seconds: 30)
-                  let elapsed = Date().timeIntervalSince(start)
-                  snapshot("04 subscribed fixture")
-                  show.tap()
-                  let cedar = title("Cedar QA Episode")
-                  let birch = title("Birch QA Episode")
-                  let alder = title("Alder QA Episode")
-                  try need(cedar, "Cedar episode")
-                  try need(birch, "Birch episode")
-                  guard cedar.frame.minY < birch.frame.minY else {
-                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong initial episode order"])
-                  }
-                  snapshot("05a initial episode order")
-                  app.swipeUp()
-                  try need(alder, "Alder episode after scrolling")
-                  guard birch.exists && birch.frame.minY < alder.frame.minY else {
-                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong episode order"])
-                  }
-                  print("QA_PASS Library URL subscribe elapsed=\(elapsed) and three dated episodes descending")
-                  snapshot("05 populated show")
-                  for _ in 0..<3 where !cedar.isHittable { app.swipeDown() }
-                  try need(cedar, "Cedar episode after scrolling back")
-                  cedar.press(forDuration: 1)
-                  try need(button("Add to Queue"), "First episode Add to Queue")
-                  button("Add to Queue").tap()
-                  birch.press(forDuration: 1)
-                  try need(button("Add to Queue"), "Second episode Add to Queue")
-                  button("Add to Queue").tap()
-                  try tab("Queue")
-                  let queuedCedar = queueRow("Cedar QA Episode")
-                  let queuedBirch = queueRow("Birch QA Episode")
-                  try need(queuedCedar, "Cedar queued")
-                  try need(queuedBirch, "Birch queued")
-                  guard queuedCedar.frame.minY < queuedBirch.frame.minY else {
-                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong queue order"])
-                  }
-                  print("QA_PASS Queue append/order Cedar then Birch")
-                  snapshot("06 populated queue")
-                  app.terminate()
-                  app.launch()
-                  try tab("Queue")
-                  try need(queuedCedar, "Cedar persisted")
-                  try need(queuedBirch, "Birch persisted")
-                  guard queuedCedar.frame.minY < queuedBirch.frame.minY else {
-                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong persisted queue order"])
-                  }
-                  print("QA_PASS Queue order persisted after full restart")
-                  try need(button("More"), "Queue More")
-                  button("More").tap()
-                  try need(button("Clear All"), "Queue clear command")
-                  button("Clear All").tap()
-                  let confirm = app.buttons["Clear All"].firstMatch
-                  try need(confirm, "Clear All confirmation")
-                  confirm.tap()
-                  try need(title("Queue Is Empty"), "Cleared Queue")
-                  try tab("Library")
-                  try need(show, "Library show survives Clear All")
-                  print("QA_PASS Queue Clear All leaves library show")
-                  snapshot("07 library survives clear")
-              }
               @MainActor func test03SettingsAndDarkAppearance() throws {
                   app.launch()
                   if button("Skip").exists { button("Skip").tap() }
@@ -256,6 +162,9 @@ jobs:
                   try need(title("Settings"), "Native Settings")
                   try need(title("Playback"), "Playback settings header")
                   snapshot("08 Settings playback")
+                  print("QA_D Settings initial UI: " + app.debugDescription)
+                  for _ in 0..<2 { app.swipeUp(); print("QA_D Settings inventory: " + app.debugDescription); snapshot("Settings sections") }
+                  for _ in 0..<3 { app.swipeDown() }
                   let theme = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Color Scheme")).firstMatch
                   for _ in 0..<3 where !theme.exists { app.swipeUp() }
                   try need(theme, "Color Scheme menu")
@@ -268,7 +177,39 @@ jobs:
                   try need(title("Version"), "About Version row")
                   try need(title("Version, 7.2"), "Expected combined About label Version, 7.2")
                   snapshot("10 About version")
+                  print("QA_D Settings About UI: " + app.debugDescription)
                   print("QA_PASS Settings About shows version 7.2")
+              }
+              @MainActor func test04PlaybackPreferencesAndImportEntry() throws {
+                  app.launch()
+                  if button("Skip").exists { button("Skip").tap() }
+                  try tab("Library")
+                  button("More").tap()
+                  try need(button("Settings"), "Settings item")
+                  button("Settings").tap()
+                  for (label, choice) in [("Playback Speed", "1.5×"), ("Skip Back", "10 seconds"), ("Skip Forward", "45 seconds")] {
+                      let setting = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
+                      try need(setting, label + " setting")
+                      setting.tap()
+                      let option = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == 9 OR elementType == 40)", choice)).firstMatch
+                      let selected = button(choice)
+                      if selected.waitForExistence(timeout: 3) { selected.tap() }
+                      else { try need(option, choice + " option"); option.tap() }
+                      snapshot(label + " selected " + choice)
+                  }
+                  app.terminate()
+                  app.launch()
+                  try tab("Library")
+                  button("More").tap()
+                  try need(button("Settings"), "Settings item after relaunch")
+                  button("Settings").tap()
+                  snapshot("Playback prefs after relaunch")
+                  print("QA_D Playback settings after relaunch: " + app.debugDescription)
+                  for _ in 0..<5 where !button("Import from Another App").isHittable { app.swipeUp() }
+                  try need(button("Import from Another App"), "Import from Another App")
+                  button("Import from Another App").tap()
+                  snapshot("Native import entry")
+                  print("QA_D Import source picker: " + app.debugDescription)
               }
           }
           SWIFT
