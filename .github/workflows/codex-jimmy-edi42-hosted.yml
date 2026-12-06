@@ -185,16 +185,23 @@ jobs:
                       if !folderPage.exists {
                           // Search the native picker directly before trying provider-specific folder navigation.
                           let search = app.searchFields["Search"].firstMatch
-                          if search.waitForExistence(timeout: 4), search.isHittable {
+                          if search.waitForExistence(timeout: 6), search.isHittable {
                               search.tap()
+                              let introduction = app.descendants(matching: .other)["UIContinuousPathIntroductionView"].firstMatch
+                              let continueTyping = introduction.buttons["Continue"].firstMatch
+                              if continueTyping.waitForExistence(timeout: 4), continueTyping.isHittable {
+                                  proof("native-keyboard-intro-" + stem)
+                                  continueTyping.tap()
+                              }
                               search.typeText(stem)
-                              let submit = app.keyboards.buttons["Search"].firstMatch
-                              if submit.exists && submit.isHittable { submit.tap() }
-                              let found = file()
-                              if found.waitForExistence(timeout: 10), found.isHittable {
-                                  proof("native-search-found-" + stem)
+                              let submit = app.keyboards.buttons.matching(NSPredicate(format: "identifier ==[c] %@ OR label ==[c] %@", "Search", "search")).firstMatch
+                              if submit.waitForExistence(timeout: 4), submit.isHittable { submit.tap() }
+                              let results = app.scrollViews["Search results"].firstMatch
+                              let found = results.cells.matching(NSPredicate(format: "(label CONTAINS[c] %@ OR identifier CONTAINS[c] %@) AND NOT(identifier CONTAINS %@)", stem, stem, "Container")).firstMatch
+                              if found.waitForExistence(timeout: 15), found.isHittable {
+                                  proof("native-search-actual-file-" + stem)
                                   found.tap()
-                                  let open = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "DOC.navBarAction")).matching(NSPredicate(format: "label == %@", "Open")).firstMatch
+                                  let open = app.buttons["Open"].firstMatch
                                   if open.waitForExistence(timeout: 6), open.isEnabled && open.isHittable { open.tap() }
                                   return
                               }
