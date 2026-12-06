@@ -1,13 +1,13 @@
-name: Jimmy unsigned release simulator checklist
+name: Jimmy checklist batch B queue and player
 on:
   push:
-    branches: [codex/jimmy-edi41-hosted-qa]
+    branches: [codex/jimmy-qa-b]
     paths: [.github/workflows/codex-jimmy-hosted-release-qa.yml]
 permissions:
   contents: read
 jobs:
-  checklist:
-    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-hosted-qa'
+  release-motion:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-qa-b'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -15,278 +15,324 @@ jobs:
         with:
           ref: 1cbf94bfb4735ddd77b532d940926986de1c94e3
           persist-credentials: false
-      - name: Run clean and populated release UI checks
+      - name: Build, run and record unmodified Release
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = 1cbf94bfb4735ddd77b532d940926986de1c94e3
-          out="$RUNNER_TEMP/jimmy-checklist"
-          mkdir -p "$out" .qa-scratch
+          out="$RUNNER_TEMP/jimmy-qa-b-proof"
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-b.XXXXXX")"
+          mkdir -p "$out" "$root/Tests"
           exec > >(tee -a "$out/run.log") 2>&1
-          xcodebuild -version
-          git log -1 --format='SOURCE %H %s'
+          printf 'Unmodified Jimmy source: %s\n' "$(git rev-parse HEAD)"
           xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
-          test -n "$xcode"
-          sudo xcode-select -s "$xcode"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
           xcodebuild -version
-          selection="$(xcrun simctl list devices available -j | jq -r '
-            .devices | to_entries | map(select(.key|contains("SimRuntime.iOS-27-"))) | sort_by(.key) | reverse |
-            [.[] as $entry | $entry.value[] | select(.isAvailable and (.name|startswith("iPhone"))) |
-            {runtime:$entry.key,name,udid}] | (map(select(.name =="iPhone 17 Pro")) + .) | first |
-            [.runtime,.name,.udid] | @tsv')"
-          IFS=$'	' read -r runtime device template <<< "$selection"
-          test -n "$runtime" && test -n "$device" && test -n "$template"
-          sim="$(xcrun simctl clone "$template" "Jimmy Release QA $GITHUB_RUN_ID")"
-          xcrun simctl erase "$sim"
+          command -v xcodegen || brew install xcodegen
+          make project
+          cat > "$root/pick_iphone_sim.py" <<'PY'
+          import json, subprocess, shlex
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
+          for r in sorted(d, reverse=True):
+              if "iOS-27" not in r: continue
+              phones = [x for x in d[r] if x.get("isAvailable") and "iphone" in x.get("deviceTypeIdentifier", "").lower()]
+              if phones:
+                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro"), phones[0])
+                  for k, v in {"runtime": r, "device_type": p["deviceTypeIdentifier"], "device_name": p["name"]}.items():
+                      print(f"{k}={shlex.quote(v)}")
+                  break
+          else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
+          PY
+          eval "$(python3 "$root/pick_iphone_sim.py")"
+          sim="$(xcrun simctl create 'EDI-43 disposable iPhone' "$device_type" "$runtime")"
+          recorder=
           server=
           cleanup() {
-            xcrun simctl shutdown "$sim" || true
-            xcrun simctl delete "$sim" || true
-            if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+            if [[ -n "$recorder" ]]; then kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" 2>/dev/null || true; fi
+            if [[ -n "$server" ]]; then kill "$server" 2>/dev/null || true; fi
+            xcrun simctl shutdown "$sim" 2>/dev/null || true
+            xcrun simctl delete "$sim" 2>/dev/null || true
+            rm -rf "$root"
           }
           trap cleanup EXIT
-          echo "SIMULATOR $runtime $device"
+          printf 'Simulator: %s / %s / %s\n' "$device_name" "$runtime" "$sim"
           xcrun simctl boot "$sim"
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/JimmyBuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
           xcrun simctl bootstatus "$sim" -b
-          curl -fsSL --max-time 60 -o .qa-scratch/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
-          (cd .qa-scratch; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
-          mkdir -p QASimulatorTests
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("project.yml")
-          s = p.read_text()
-          patch = """  ChecklistUITests:
+          xcrun simctl ui "$sim" appearance light
+          xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active \
+            --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          app="$root/JimmyBuild/Build/Products/Release-iphonesimulator/Jimmy.app"
+          bin="$app/Jimmy"
+          test -x "$bin"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist"
+          shasum -a 256 "$bin"
+          xcrun simctl install "$sim" "$app"
+          xcrun simctl launch "$sim" com.chenkahana.Jimmy -skipOnboarding
+          container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+          db="$container/Documents/jimmy.db"
+          for i in {1..25}; do
+            if [[ -f "$db" ]] && [[ "$(sqlite3 "$db" 'SELECT count(*) FROM sqlite_master WHERE name="audio_analysis";' || true)" = 1 ]]; then break; fi
+            sleep 1
+          done
+          xcrun simctl terminate "$sim" com.chenkahana.Jimmy
+          mkdir -p "$root/fixture"
+          cat > "$root/seed.py" <<'PY'
+          import math, pathlib, sqlite3, struct, sys, wave, zlib
+          dbfile, served = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          pod = "D14E0000-0000-4000-8000-000000000043"
+          epi = "D14E0000-0000-4000-8000-000000000044"
+          def chunk(tag, data):
+              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data))
+          # Unique green tile aids frame-by-frame position and size measurement.
+          raw = b"".join(b"\0" + b"".join(bytes((24, 237, 123)) if (x // 40 + y // 40) % 2 == 0 else bytes((11, 176, 103)) for x in range(480)) for y in range(480))
+          served.joinpath("cover.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", 480, 480, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+          with wave.open(str(dbfile.parent / "EDI43.wav"), "wb") as w:
+              w.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+              second = b"".join(struct.pack("<h", round(math.sin(2 * math.pi * 220 * i / 8000) * 600)) for i in range(8000))
+              w.writeframes(second * 450)
+          served.joinpath("fixture.rss").write_text('<?xml version="1.0"?><rss version="2.0"><channel><title>Motion Fixture</title><description>QA only</description><link>http://127.0.0.1:8914/</link></channel></rss>')
+          with sqlite3.connect(dbfile) as db:
+              assert db.execute("select count(*) from podcasts").fetchone() == (0,), "expected fresh simulator"
+              art = "http://127.0.0.1:8914/cover.png"
+              db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)", (pod, "Motion Fixture", "Motion Fixture", "QA", "http://127.0.0.1:8914/fixture.rss", art))
+              db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (epi, pod, "Synthetic Motion Episode", "EDI43.wav", 450, art, "Generated test audio; no user data."))
+              db.execute("INSERT INTO queue (episodeID,position) VALUES (?,1)", (epi,))
+              for i, title in [(45,"Birch QA Episode"), (46,"Alder QA Episode")]:
+                  next_id = f"D14E0000-0000-4000-8000-0000000000{i}"
+                  db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (next_id,pod,title,"EDI43.wav",450,art,"Synthetic queue episode."))
+                  db.execute("INSERT INTO queue (episodeID,position) VALUES (?,?)", (next_id,i-43))
+              assert db.execute("SELECT count(*) FROM queue").fetchone() == (3,)
+          print("Real Store database initialized by Jimmy; only synthetic queue row, artwork and local audio added.")
+          PY
+          python3 "$root/seed.py" "$db" "$root/fixture"
+          python3 -m http.server 8914 --bind 127.0.0.1 --directory "$root/fixture" > "$out/fixture-http.log" 2>&1 &
+          server=$!
+          cd "$root"
+          cat > project.yml <<'PROJECT'
+          name: JimmyMotionProbe
+          options:
+            deploymentTarget:
+              iOS: "27.0"
+          targets:
+            MotionTests:
               type: bundle.ui-testing
               platform: iOS
-              sources: [QASimulatorTests]
-              dependencies:
-                - target: Jimmy
+              sources: [Tests]
               settings:
                 base:
-                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.ChecklistUITests
+                  TARGETED_DEVICE_FAMILY: "1"
                   GENERATE_INFOPLIST_FILE: YES
-                  TEST_TARGET_NAME: Jimmy
-                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
-          """
-          assert s.count("\nschemes:\n") == 1
-          p.write_text(s.replace("\nschemes:\n", "\n"+patch+"""schemes:
-            ChecklistQA:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.edison.qa.jimmymotion
+          schemes:
+            JimmyMotionProbe:
               build:
                 targets:
-                  Jimmy: all
-                  ChecklistUITests: [test]
+                  MotionTests: [test]
               test:
-                config: Release
-                targets:
-                  - ChecklistUITests
-          """))
-          PY
-          cat > .qa-scratch/feed.py <<'PY'
-          import base64, datetime, email.utils, http.server, io, math, struct, wave
-          from pathlib import Path
-          port=18761
-          png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/aOx//wAAAABJRU5ErkJggg==")
-          audio=io.BytesIO()
-          with wave.open(audio,"wb") as w:
-              w.setparams((1,2,16000,60*16000,"NONE","not compressed"))
-              w.writeframes(b"".join(struct.pack("<h",int(2400*math.sin(2*math.pi*440*i/16000))) for i in range(960000)))
-          audio=audio.getvalue()
-          class Fixture(http.server.BaseHTTPRequestHandler):
-              def do_GET(self):
-                  origin=f"http://127.0.0.1:{port}"
-                  if self.path=="/fixture.png":
-                      data,ctype=png,"image/png"
-                  elif self.path=="/tone.wav":
-                      data,ctype=audio,"audio/wav"
-                  elif self.path=="/checklist.xml":
-                      items=[]
-                      for i,name in [(3,"Cedar QA Episode"),(2,"Birch QA Episode"),(1,"Alder QA Episode")]:
-                          items.append(f"<item><title>{name}</title><guid>qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime(datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
-                      data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>Orchard Checklist QA</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}/fixture.png'/>"+ "".join(items)+"</channel></rss>").encode()
-                      ctype="application/rss+xml"
-                  elif self.path.startswith("/tone.wav?"):
-                      data,ctype=audio,"audio/wav"
-                  else:
-                      self.send_error(404)
-                      return
-                  self.send_response(200)
-                  self.send_header("Content-Type",ctype)
-                  self.send_header("Content-Length",str(len(data)))
-                  self.end_headers()
-                  self.wfile.write(data)
-          http.server.ThreadingHTTPServer(("127.0.0.1",port),Fixture).serve_forever()
-          PY
-          python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
-          server=$!
-          for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null && break; sleep .5; done
-          curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null
-          cat > QASimulatorTests/ReleaseChecklist.swift <<'SWIFT'
+                targets: [MotionTests]
+          PROJECT
+          cat > Tests/Motion.swift <<'SWIFT'
+          import Foundation
           import XCTest
-
-          final class ReleaseChecklist: XCTestCase {
-              @MainActor private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
-              @MainActor private func snapshot(_ name: String) {
-                  let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-                  attachment.name = name
-                  attachment.lifetime = .keepAlways
-                  add(attachment)
+          final class Motion: XCTestCase {
+              private let app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              private let initial = "Synthetic Motion Episode"
+              private let birch = "Birch QA Episode"
+              private let alder = "Alder QA Episode"
+              private let episodeID = "D14E0000-0000-4000-8000-000000000044"
+              private var chevron: XCUIElement { button("Close Now Playing") }
+              private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+              private func named(_ text: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
               }
-              @MainActor private func need(_ element: XCUIElement, _ label: String, seconds: TimeInterval = 8) throws {
-                  guard element.waitForExistence(timeout: seconds) else {
-                      snapshot("Missing " + label)
-                      print("QA UI " + app.debugDescription)
-                      throw NSError(domain: "JimmyChecklist", code: 1, userInfo: [NSLocalizedDescriptionKey: label])
-                  }
+              private func fail(_ message: String) -> NSError {
+                  print("QA_HARNESS \(message)\n\(app.debugDescription)")
+                  shot("Unmet prerequisite: " + message)
+                  return NSError(domain:"QAProbe", code:1, userInfo:[NSLocalizedDescriptionKey:message])
               }
-              @MainActor private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
-              @MainActor private func title(_ name: String) -> XCUIElement { app.staticTexts[name].firstMatch }
-              @MainActor private func queueRow(_ name: String) -> XCUIElement {
-                  app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch
+              private func get(_ e: XCUIElement, _ name: String, _ timeout: TimeInterval = 8) throws -> XCUIElement {
+                  guard e.waitForExistence(timeout:timeout),e.isHittable else { throw fail(name) }
+                  return e
               }
-              @MainActor private func tab(_ name: String) throws {
-                  let symbol = name == "Queue" ? "list.bullet" : "music.note.list"
-                  let tab = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", symbol, name)).firstMatch
-                  try need(tab, "Tab " + name)
-                  tab.tap()
+              private func shot(_ name: String) {
+                  let shot = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+                  shot.name = name
+                  shot.lifetime = .keepAlways
+                  add(shot)
               }
-              @MainActor func test01FreshQueueAndLibrary() throws {
+              private func verdict(_ row: Int, _ detail: String) {
+                  print("QA_ROW \(row) \(detail)")
+                  shot("Row \(row)")
+              }
+              private func launch() {
+                  app.launchArguments = ["-skipOnboarding", "-selectedTab","queue","-autoRestoreLastEpisode","YES","-lastPlayingEpisodeID",episodeID]
                   app.launch()
-                  try need(title("Welcome to Jimmy"), "First-run onboarding")
-                  snapshot("01 onboarding")
-                  try need(button("Skip"), "Skip onboarding")
-                  button("Skip").tap()
-                  try need(title("No Shows Yet"), "Clean library empty state")
-                  print("QA_OBSERVED onboarding=Welcome to Jimmy action=Skip destination=Library")
-                  try need(button("Browse Shows"), "Browse Shows empty-library action")
-                  snapshot("02 blank library")
-                  print("QA_OBSERVED library_empty=true actual_primary_action=Browse Shows actual_secondary_action=Add Sample Shows")
-                  try tab("Queue")
-                  try need(title("Queue Is Empty"), "Clean Queue empty state")
-                  snapshot("03 blank queue")
+              }
+              private var positionElement: XCUIElement {
+                  app.sliders["Playback position"].firstMatch
+              }
+              private func position() throws -> Int {
+                  let value = positionElement.value as? String ?? ""
+                  let clock = value.components(separatedBy:" of ").first ?? ""
+                  let parts = clock.split(separator:":").compactMap{Int($0)}
+                  guard parts.count >= 2 else { throw fail("Playback clock missing: "+value) }
+                  return parts.reduce(0){ $0 * 60 + $1 }
+              }
+              private func openPlayer() throws {
+                  if chevron.exists { return }
+                  let minis = app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",initial))
+                  if let mini = minis.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.midY > app.frame.height*0.74 }) {
+                      mini.tap()
+                  } else {
+                      app.coordinate(withNormalizedOffset:CGVector(dx:0.22,dy:0.86)).tap()
+                  }
+                  _ = try get(chevron,"expanded Now Playing")
+              }
+              private func pause() throws {
+                  if button("Pause").firstMatch.exists { try get(button("Pause"),"Pause").tap() }
+              }
+              func test01PlayerControls() throws {
+                  launch()
+                  defer { print("QA_FINAL_AX \(app.debugDescription)"); shot("player end") }
+                  try openPlayer()
+                  try pause()
+                  try get(button("Play"),"player Play").tap()
+                  let start = try position()
+                  Thread.sleep(forTimeInterval:4)
+                  let advancing = try position()
+                  verdict(24,"UI Play clock \(start) -> \(advancing); audio output not captured")
+                  try pause()
+                  let paused = try position()
+                  Thread.sleep(forTimeInterval:3)
+                  let held = try position()
+                  try get(button("Play"),"Resume button").tap()
+                  Thread.sleep(forTimeInterval:3)
+                  let continued = try position()
+                  try pause()
+                  verdict(25,"UI Pause holds \(paused) -> \(held), resumes to \(continued); audio channel not captured")
+                  let slider = try get(positionElement,"Now Playing scrubber")
+                  slider.adjust(toNormalizedSliderPosition:0.70)
+                  Thread.sleep(forTimeInterval:1)
+                  let soughtForward = try position()
+                  slider.adjust(toNormalizedSliderPosition:0.30)
+                  Thread.sleep(forTimeInterval:1)
+                  let soughtBackward = try position()
+                  verdict(26,"Scrub position \(continued) -> \(soughtForward) -> \(soughtBackward); audio dropouts unmeasured")
+                  let forward = try get(named("Skip forward"),"skip forward")
+                  let backward = try get(named("Skip back"),"skip back")
+                  let a = try position()
+                  forward.tap()
+                  Thread.sleep(forTimeInterval:1)
+                  let b = try position()
+                  backward.tap()
+                  Thread.sleep(forTimeInterval:1)
+                  let c = try position()
+                  verdict(27,"\(forward.label) and \(backward.label): clock \(a) -> \(b) -> \(c)")
+                  try get(named("Playback speed,"),"Playback Speed button").tap()
+                  for rate in ["1×","1.25×","1.5×","2×"] {
+                      let choice = try get(button("Set speed to \(rate)"),"speed preset \(rate)")
+                      choice.tap()
+                      shot("Speed selected \(rate)")
+                  }
+                  app.coordinate(withNormalizedOffset:CGVector(dx:0.48,dy:0.08)).tap()
+                  for _ in 0..<3 where !chevron.exists { app.swipeDown() }
                   app.terminate()
-                  app.launch()
-                  try need(title("Queue Is Empty"), "Queue remains selectable after clean process restart")
-                  XCTAssertFalse(title("Welcome to Jimmy").exists)
+                  launch()
+                  try openPlayer()
+                  verdict(28,"Four presets exercised; after process restart visible speed control \(named("Playback speed,").label). Actual output rate not measured unless separately logged.")
               }
-              @MainActor func test02LibraryAddAndQueue() throws {
-                  app.launch()
-                  if button("Skip").exists { button("Skip").tap() }
-                  try tab("Library")
-                  try need(button("More"), "Library More")
-                  button("More").tap()
-                  try need(button("Add Podcast by URL"), "Add podcast URL command")
-                  button("Add Podcast by URL").tap()
-                  let field = app.textFields.firstMatch
-                  try need(field, "Feed URL entry")
-                  field.tap()
-                  field.typeText("http://127.0.0.1:18761/checklist.xml")
-                  try need(button("Add"), "Submit fixture feed")
-                  let start = Date()
-                  button("Add").tap()
-                  let show = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Orchard Checklist QA")).firstMatch
-                  try need(show, "Fixture show visible in library", seconds: 30)
-                  let elapsed = Date().timeIntervalSince(start)
-                  snapshot("04 subscribed fixture")
-                  show.tap()
-                  let cedar = title("Cedar QA Episode")
-                  let birch = title("Birch QA Episode")
-                  let alder = title("Alder QA Episode")
-                  try need(cedar, "Cedar episode")
-                  try need(birch, "Birch episode")
-                  guard cedar.frame.minY < birch.frame.minY else {
-                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong initial episode order"])
+              func test02SleepModes() throws {
+                  launch()
+                  defer { print("QA_FINAL_AX \(app.debugDescription)"); shot("timer end") }
+                  try openPlayer()
+                  try pause()
+                  try get(named("Sleep timer"),"sleep panel").tap()
+                  shot("Supported sleep presets")
+                  let three = button("Set sleep timer to 3 min").exists
+                  verdict(30,"3 min preset exists=\(three); literal timed procedure not run if absent. End of Episode is a different supported mode.")
+                  try get(button("Set sleep timer to 5 min"),"5 minute preset").tap()
+                  if !button("Play").isHittable {
+                      app.coordinate(withNormalizedOffset:CGVector(dx:0.48,dy:0.08)).tap()
                   }
-                  snapshot("05a initial episode order")
-                  app.swipeUp()
-                  try need(alder, "Alder episode after scrolling")
-                  guard birch.exists && birch.frame.minY < alder.frame.minY else {
-                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong episode order"])
+                  if button("Play").isHittable { button("Play").tap() }
+                  _ = try get(button("Pause"),"timer must start before active playback")
+                  let before = try position()
+                  let pauseStatus = XCTNSPredicateExpectation(predicate:NSPredicate(format:"hittable == true"),object:button("Play"))
+                  let result = XCTWaiter.wait(for:[pauseStatus],timeout:321)
+                  let after = try position()
+                  verdict(29,"5 min timer from playback clock \(before); terminal clock \(after), wait \(result); natural end ruled out if 270–325 seconds advanced and clock under 440s")
+              }
+              func test03QueueActions() throws {
+                  launch()
+                  defer { print("QA_FINAL_AX \(app.debugDescription)"); shot("queue end") }
+                  let main = try get(named(initial),"first queue entry")
+                  let b = try get(named(birch),"second queue entry")
+                  let a = try get(named(alder),"third queue entry")
+                  main.press(forDuration:1)
+                  if button("Play").isHittable { button("Play").tap() }
+                  else if button("Pause").isHittable {
+                      button("Pause").tap()
+                      main.press(forDuration:1)
+                      try get(button("Play"),"first entry Play context action").tap()
                   }
-                  print("QA_PASS Library URL subscribe elapsed=\(elapsed) and three dated episodes descending")
-                  snapshot("05 populated show")
-                  for _ in 0..<3 where !cedar.isHittable { app.swipeDown() }
-                  try need(cedar, "Cedar episode after scrolling back")
-                  cedar.press(forDuration: 1)
-                  try need(button("Add to Queue"), "First episode Add to Queue")
-                  button("Add to Queue").tap()
-                  birch.press(forDuration: 1)
-                  try need(button("Add to Queue"), "Second episode Add to Queue")
-                  button("Add to Queue").tap()
-                  try tab("Queue")
-                  let queuedCedar = queueRow("Cedar QA Episode")
-                  let queuedBirch = queueRow("Birch QA Episode")
-                  try need(queuedCedar, "Cedar queued")
-                  try need(queuedBirch, "Birch queued")
-                  guard queuedCedar.frame.minY < queuedBirch.frame.minY else {
-                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong queue order"])
-                  }
-                  print("QA_PASS Queue append/order Cedar then Birch")
-                  snapshot("06 populated queue")
+                  let order = [main,b,a].map{"\($0.label): \($0.frame.minY)"}.joined(separator:" | ")
+                  verdict(17,"\(order)")
+                  a.press(forDuration:1)
+                  try get(button("Play Next"),"Alder Play Next").tap()
+                  Thread.sleep(forTimeInterval:2)
+                  verdict(19,"after Alder Play Next y positions (current/Alder/Birch): \(main.frame.minY)/\(a.frame.minY)/\(b.frame.minY)")
+                  if button("Edit").isHittable { button("Edit").tap(); shot("Edit offers reorder handles") }
+                  let handle = app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH[c] 'Reorder' AND label CONTAINS[c] %@",birch)).firstMatch
+                  let dragged = handle.exists && handle.isHittable
+                  if dragged { handle.press(forDuration:0.8, thenDragTo:a) }
+                  if button("Done").isHittable { button("Done").tap() }
+                  let prior = [main,a,b].map{$0.frame.minY}
                   app.terminate()
-                  app.launch()
-                  try tab("Queue")
-                  try need(queuedCedar, "Cedar persisted")
-                  try need(queuedBirch, "Birch persisted")
-                  guard queuedCedar.frame.minY < queuedBirch.frame.minY else {
-                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong persisted queue order"])
-                  }
-                  print("QA_PASS Queue order persisted after full restart")
-                  try need(button("More"), "Queue More")
-                  button("More").tap()
-                  try need(button("Clear All"), "Queue clear command")
-                  button("Clear All").tap()
-                  let confirm = app.buttons["Clear All"].firstMatch
-                  try need(confirm, "Clear All confirmation")
-                  confirm.tap()
-                  try need(title("Queue Is Empty"), "Cleared Queue")
-                  try tab("Library")
-                  try need(show, "Library show survives Clear All")
-                  print("QA_PASS Queue Clear All leaves library show")
-                  snapshot("07 library survives clear")
-              }
-              @MainActor func test03SettingsAndDarkAppearance() throws {
-                  app.launch()
-                  if button("Skip").exists { button("Skip").tap() }
-                  try tab("Library")
-                  try need(button("More"), "Settings source menu")
-                  button("More").tap()
-                  try need(button("Settings"), "Settings item")
-                  button("Settings").tap()
-                  try need(title("Settings"), "Native Settings")
-                  try need(title("Playback"), "Playback settings header")
-                  snapshot("08 Settings playback")
-                  let theme = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Color Scheme")).firstMatch
-                  for _ in 0..<3 where !theme.exists { app.swipeUp() }
-                  try need(theme, "Color Scheme menu")
-                  theme.tap()
-                  try need(button("Dark"), "Color Scheme Dark")
-                  button("Dark").tap()
-                  snapshot("09 Dark mode")
-                  print("QA_OBSERVED Dark color scheme selected; screenshots require visual review")
-                  for _ in 0..<4 where !title("Version").exists { app.swipeUp() }
-                  try need(title("Version"), "About Version row")
-                  try need(title("Version, 7.2"), "Expected combined About label Version, 7.2")
-                  snapshot("10 About version")
-                  print("QA_PASS Settings About shows version 7.2")
+                  launch()
+                  _ = try get(b,"Birch after restart")
+                  verdict(20,"drag handle hittable=\(dragged); current/Alder/Birch before restart \(prior), after \([main,a,b].map{$0.frame.minY})")
+                  let start = a.coordinate(withNormalizedOffset:CGVector(dx:0.93,dy:0.5))
+                  let end = a.coordinate(withNormalizedOffset:CGVector(dx:0.25,dy:0.5))
+                  start.press(forDuration:0.05,thenDragTo:end)
+                  let remove = button("Remove")
+                  let exposed = remove.exists && remove.isHittable
+                  if exposed { remove.tap() }
+                  Thread.sleep(forTimeInterval:2)
+                  verdict(21,"trailing swipe surfaced Remove=\(exposed); Alder remains queued=\(a.exists); Undo visible=\(button("Undo").exists). Library persistence independently checked outside UI if available.")
               }
           }
           SWIFT
-          .qa-scratch/xcodegen/bin/xcodegen generate --quiet
+          xcodegen generate --quiet
+          xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
+          printf 'RECORDING_STARTED_UNIX %s\n' "$(python3 -c 'import time;print(time.time())')"
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/jimmy-qa-b-queue-player.mp4" &
+          recorder=$!
+          sleep 2
+          kill -0 "$recorder"
           status=0
-          xcodebuild -project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" \
-            -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" -resultBundlePath "$out/JimmyChecklist.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test || status=$?
-          xcrun simctl io "$sim" screenshot "$out/simulator-end.png" || true
-          binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
-          if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
-          if [ -d "$out/JimmyChecklist.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$out/JimmyChecklist.xcresult" --output-path "$out/screenshots" || true
-          fi
+          xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
+            -parallel-testing-enabled NO -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO || status=$?
+          xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
+          finalContainer="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+          sqlite3 "$finalContainer/Documents/jimmy.db" 'SELECT title FROM episodes ORDER BY title; SELECT episodes.title,queue.position FROM episodes JOIN queue ON episodes.id=queue.episodeID ORDER BY queue.position;' | tee "$out/final-fixture-state.txt"
+          xcrun xcresulttool export attachments --path "$out/motion.xcresult" --output-path "$out/screenshots" || true
+          kill -INT "$recorder" 2>/dev/null || true
+          wait "$recorder" 2>/dev/null || true
+          recorder=
+          ls -lh "$out"
+          test -s "$out/jimmy-qa-b-queue-player.mp4"
           exit "$status"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Upload simulator recording, logs and XCResult
         if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: jimmy-checklist-simulator-proof
-          path: ${{ runner.temp }}/jimmy-checklist
+          name: jimmy-qa-b-motion-proof
+          path: ${{ runner.temp }}/jimmy-qa-b-proof
           retention-days: 7
