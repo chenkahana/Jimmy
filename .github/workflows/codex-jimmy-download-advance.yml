@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: jimmy-download-advance-hosted
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   ui:
     runs-on: xcode-27
@@ -455,7 +455,8 @@ jobs:
                   try openTab("Queue")
                   let cedarRow = try require(row(cedar), "Cedar queued")
                   _ = try require(row(alder), "Alder queued next")
-                  if let direct = cedarRow.buttons["Play"].allElementsBoundByIndex.first(where: { $0.isHittable }) { direct.tap() }
+                  let direct = cedarRow.buttons["Play"].firstMatch
+                  if direct.exists && direct.isHittable { direct.tap() }
                   else { try menu(cedarRow, "Play") }
                   guard eventually(34, { row(cedar).exists && row(cedar).label.contains("Playing") }) else { throw fail("Cedar did not enter playing before natural end") }
                   shot("33 short Cedar actively playing before natural end")
