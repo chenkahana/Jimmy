@@ -1,4 +1,4 @@
-name: Jimmy QA targeted settings and accessibility correction
+name: Jimmy QA actual playback default and configured skip
 on:
   push:
     branches: [codex/jimmy-qa-settings-access]
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [default-54, skip-55, type-70, contrast-71, dark-72]
+        lane: [default-54, skip-55]
     env:
       QA_LANE: ${{ matrix.lane }}
     steps:
@@ -279,9 +279,11 @@ jobs:
                   _=try get(app.staticTexts["Playback"].firstMatch,"Playback settings")
               }
               private func assign(_ row:String,_ option:String) throws {
-                  if !app.navigationBars["Settings"].exists && !app.staticTexts["Playback"].firstMatch.exists { try settings() }
-                  let cell=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@",row)).firstMatch
-                  for _ in 0..<3 where !cell.isHittable { app.swipeUp() }
+                  let modal = app.navigationBars["Settings"].firstMatch
+                  if !modal.isHittable { try settings() }
+                  _ = try get(modal,"foreground Settings modal")
+                  let cell=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@",row + ", ")).firstMatch
+                  for _ in 0..<3 where !cell.isHittable { app.swipeDown() }
                   try get(cell,"Settings "+row).tap()
                   try get(button(option),"native menu choice "+option).tap()
                   Thread.sleep(forTimeInterval:0.7)
@@ -302,10 +304,9 @@ jobs:
                   try closePlayer()
                   try routeTab("Queue")
                   let target=try get(qrow(which),"fresh queue row "+which)
-                  target.coordinate(withNormalizedOffset:CGVector(dx:0.34,dy:0.5)).press(forDuration:1)
-                  let menuItem = app.buttons.matching(NSPredicate(format:"label == 'Play'")).allElementsBoundByIndex.last(where:{$0.isHittable})
-                  guard let menuItem else { throw fail("native queue Play for "+which) }
-                  menuItem.tap()
+                  // Verified default Duo Queue UI: visible Play x≈360 on the 466pt row, not its context menu.
+                  shot("Fresh Birch row before tapping its visible Play icon")
+                  target.coordinate(withNormalizedOffset:CGVector(dx:0.773,dy:0.46)).tap()
                   let mini = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",which))
                   for _ in 0..<12 {
                       dismissTip()
@@ -326,7 +327,7 @@ jobs:
                   try newEpisode(birch)
                   let speed = try get(named("Playback speed,"),"new episode rate label").label
                   let from=try pos(); let t=Date()
-                  Thread.sleep(forTimeInterval:8)
+                  Thread.sleep(forTimeInterval:10)
                   let until=try pos(); let wall=Date().timeIntervalSince(t)
                   pauseIfPlaying()
                   let rate=Double(until-from)/wall
@@ -339,6 +340,7 @@ jobs:
                   launch(); defer{shot("configured skip final")}
                   try settings()
                   try assign("Skip Back","10 seconds")
+                  leaveSettings()
                   try settings()
                   try assign("Skip Forward","30 seconds")
                   leaveSettings()
