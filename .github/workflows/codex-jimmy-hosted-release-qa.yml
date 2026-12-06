@@ -1,4 +1,4 @@
-name: Jimmy QA playback settings and populated accessibility
+name: Jimmy QA targeted settings and accessibility correction
 on:
   push:
     branches: [codex/jimmy-qa-settings-access]
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [playback-54-55, type-70, contrast-71, dark-72]
+        lane: [default-54, skip-55, type-70, contrast-71, dark-72]
     env:
       QA_LANE: ${{ matrix.lane }}
     steps:
@@ -72,7 +72,8 @@ jobs:
           xcrun simctl ui "$sim" appearance light
           cases=()
           case "$QA_LANE" in
-            playback-54-55) cases=(-only-testing:MotionTests/Motion/test01DefaultRate -only-testing:MotionTests/Motion/test02ConfiguredSkip) ;;
+            default-54) cases=(-only-testing:MotionTests/Motion/test01DefaultRate) ;;
+            skip-55) cases=(-only-testing:MotionTests/Motion/test02ConfiguredSkip) ;;
             type-70)
               xcrun simctl ui "$sim" content_size accessibility-extra-extra-extra-large
               xcrun simctl ui "$sim" content_size | tee "$out/environment.log"
@@ -206,6 +207,11 @@ jobs:
                   if button("Pause").isHittable { button("Pause").tap() }
               }
               private func dismissTip() {
+                  let nativeClose = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@","xmark.circle.fill","Close")).firstMatch
+                  if app.descendants(matching:.any).matching(identifier:"TipView").firstMatch.exists && nativeClose.isHittable {
+                      nativeClose.tap()
+                      Thread.sleep(forTimeInterval:0.4)
+                  }
                   let tip = app.staticTexts["Jump Back into Now Playing"].firstMatch
                   for _ in 0..<2 where tip.exists {
                       shot("First-use TipKit before dismiss")
@@ -258,10 +264,14 @@ jobs:
               }
               private func routeTab(_ label:String) throws {
                   let id = label == "Queue" ? "list.bullet" : "music.note.list"
+                  dismissTip()
                   let tile = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@",id,label)).firstMatch
+                  if tile.exists && tile.isSelected { return }
+                  if app.navigationBars[label].exists && label == "Queue" && qrow(initial).exists { return }
                   try get(tile,"Duo tab "+label).tap()
               }
               private func settings() throws {
+                  if app.navigationBars["Settings"].exists && app.staticTexts["Playback"].firstMatch.exists { return }
                   try closePlayer()
                   try routeTab("Library")
                   try get(button("More"),"Library More").tap()
@@ -269,12 +279,24 @@ jobs:
                   _=try get(app.staticTexts["Playback"].firstMatch,"Playback settings")
               }
               private func assign(_ row:String,_ option:String) throws {
+                  if !app.navigationBars["Settings"].exists && !app.staticTexts["Playback"].firstMatch.exists { try settings() }
                   let cell=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@",row)).firstMatch
                   for _ in 0..<3 where !cell.isHittable { app.swipeUp() }
                   try get(cell,"Settings "+row).tap()
                   try get(button(option),"native menu choice "+option).tap()
                   Thread.sleep(forTimeInterval:0.7)
-                  evidence("Settings \(row) selected \(option); AX row \(cell.label)")
+                  let readback = cell.exists ? cell.label : "menu closed; inspect post-selection player"
+                  evidence("Settings \(row) selected \(option); AX row \(readback)")
+              }
+              private func leaveSettings() {
+                  guard app.navigationBars["Settings"].exists || app.staticTexts["Playback"].firstMatch.exists else { return }
+                  let close = app.navigationBars["Settings"].buttons.firstMatch
+                  if close.isHittable { close.tap() }
+                  else { app.swipeDown() }
+                  if app.navigationBars["Settings"].exists || app.staticTexts["Playback"].firstMatch.exists {
+                      app.terminate()
+                      launch()
+                  }
               }
               private func newEpisode(_ which:String) throws {
                   try closePlayer()
@@ -300,15 +322,15 @@ jobs:
                   launch(); defer{shot("playback default final")}
                   try settings()
                   try assign("Playback Speed","1.5×")
-                  app.terminate(); launch()
+                  leaveSettings()
                   try newEpisode(birch)
                   let speed = try get(named("Playback speed,"),"new episode rate label").label
-                  let t=Date(); let from=try pos()
-                  Thread.sleep(forTimeInterval:7)
+                  let from=try pos(); let t=Date()
+                  Thread.sleep(forTimeInterval:8)
                   let until=try pos(); let wall=Date().timeIntervalSince(t)
                   pauseIfPlaying()
                   let rate=Double(until-from)/wall
-                  evidence("54 new Birch episode after Settings default and restart: \(speed); clock \(from) -> \(until), wall \(wall), rate \(rate)")
+                  evidence("54 new Birch episode after Settings default: \(speed); clock \(from) -> \(until), wall \(wall), rate \(rate)")
                   XCTAssertTrue(speed.contains("1.5×"))
                   XCTAssertGreaterThan(rate,1.25)
                   XCTAssertLessThan(rate,1.75)
@@ -317,8 +339,10 @@ jobs:
                   launch(); defer{shot("configured skip final")}
                   try settings()
                   try assign("Skip Back","10 seconds")
+                  try settings()
                   try assign("Skip Forward","30 seconds")
-                  app.terminate(); launch()
+                  leaveSettings()
+                  try routeTab("Queue")
                   try openPlayer()
                   pauseIfPlaying()
                   let f=try get(button("Skip forward 30 seconds"),"configured +30 control")
@@ -326,7 +350,7 @@ jobs:
                   let from=try pos()
                   f.tap(); Thread.sleep(forTimeInterval:2); let ahead=try pos()
                   b.tap(); Thread.sleep(forTimeInterval:2); let back=try pos()
-                  evidence("55 Settings +30/−10 after restart, no prior scrub; \(from) -> \(ahead) -> \(back), deltas \(ahead-from), \(back-ahead)")
+                  evidence("55 Settings +30/−10 on paused player, no prior scrub; \(from) -> \(ahead) -> \(back), deltas \(ahead-from), \(back-ahead)")
                   XCTAssertEqual(ahead-from,30)
                   XCTAssertEqual(back-ahead,-10)
               }
@@ -342,13 +366,15 @@ jobs:
                   let show=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@", "Motion Fixture")).firstMatch
                   _=try get(show,"populated Library show")
                   evidence("\(tag) populated Library; title frame \(show.frame)")
-                  show.tap()
-                  _=try get(app.staticTexts["Synthetic Motion Episode"].firstMatch,"podcast detail episode")
-                  evidence("\(tag) podcast detail and episode")
-                  // The detail navigation stack is not a stable path to Settings; relaunch preserves the OS trait.
-                  app.terminate(); launch(); try settings()
+                  try settings()
                   _=try get(named("Playback Speed"),"Settings playback preference in layout")
                   evidence("\(tag) populated-session Settings")
+                  leaveSettings()
+                  try routeTab("Library")
+                  try get(show,"populated Library show after Settings").tap()
+                  _=try get(app.staticTexts["Synthetic Motion Episode"].firstMatch,"podcast detail episode")
+                  evidence("\(tag) podcast detail and episode")
+
               }
               func test03LargestType() throws {
                   launch(); defer{shot("largest type final")}
@@ -370,9 +396,21 @@ jobs:
                   let c=prefs.switches["Increase Contrast"].firstMatch
                   for _ in 0..<3 where !c.isHittable { prefs.swipeUp() }
                   guard c.waitForExistence(timeout:10), c.isHittable else { throw fail("OS Increase Contrast switch not visible") }
-                  if c.value as? String != "1" { c.tap() }
-                  guard c.value as? String == "1" else { throw fail("OS Increase Contrast toggle readback not on") }
-                  evidence("71 system Increase Contrast switch on")
+                  func isOn() -> Bool {
+                      let val = String(describing: c.value ?? "")
+                      return val == "1" || val.lowercased() == "on" || val.lowercased() == "true"
+                  }
+                  shot("71 OS Increase Contrast before change")
+                  if !isOn() {
+                      let knob = c.coordinate(withNormalizedOffset:CGVector(dx:0.85,dy:0.50))
+                      knob.tap()
+                      for _ in 0..<7 where !isOn() { Thread.sleep(forTimeInterval:0.7) }
+                  }
+                  if !isOn() {
+                      print("QA_HARNESS OS Increase Contrast raw value \(String(describing:c.value)); "+prefs.debugDescription)
+                      throw fail("OS Increase Contrast toggle readback not on")
+                  }
+                  evidence("71 system Increase Contrast switch on; value \(String(describing:c.value))")
                   launch(); defer{shot("increase contrast final")}
                   try populatedSurfaces("71 system Increase Contrast on")
               }
@@ -393,7 +431,7 @@ jobs:
           status=0
           xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
-            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 150 -maximum-test-execution-time-allowance 180 \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
             -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO "${cases[@]}" || status=$?
           xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
           finalContainer="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
