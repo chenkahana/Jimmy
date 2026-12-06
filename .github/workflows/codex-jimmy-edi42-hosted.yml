@@ -20,7 +20,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          git diff --quiet 723f8b7e89207cfcb7175711bf699be7d90fd3db HEAD -- . ':!.github/workflows/codex-jimmy-edi42-hosted.yml'
+          git checkout --detach 1cbf94bfb4735ddd77b532d940926986de1c94e3
+          test "$(git rev-parse HEAD)" = '1cbf94bfb4735ddd77b532d940926986de1c94e3'
+          printf 'EDI42 tested product source: %s\n' "$(git rev-parse HEAD)"
           xcode="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)"
           if [ -n "$xcode" ]; then export DEVELOPER_DIR="$xcode/Contents/Developer"; fi
           xcodebuild -version
@@ -179,6 +181,27 @@ jobs:
                               return
                           }
                           local.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                      }
+                      if !folderPage.exists {
+                          // Search the native picker directly before trying provider-specific folder navigation.
+                          let search = app.searchFields["Search"].firstMatch
+                          if search.waitForExistence(timeout: 4), search.isHittable {
+                              search.tap()
+                              search.typeText(stem)
+                              let submit = app.keyboards.buttons["Search"].firstMatch
+                              if submit.exists && submit.isHittable { submit.tap() }
+                              let found = file()
+                              if found.waitForExistence(timeout: 10), found.isHittable {
+                                  proof("native-search-found-" + stem)
+                                  found.tap()
+                                  let open = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "DOC.navBarAction")).matching(NSPredicate(format: "label == %@", "Open")).firstMatch
+                                  if open.waitForExistence(timeout: 6), open.isEnabled && open.isHittable { open.tap() }
+                                  return
+                              }
+                              proof("native-search-miss-" + stem)
+                              let cancel = app.buttons["Cancel"].firstMatch
+                              if cancel.exists && cancel.isHittable { cancel.tap() }
+                          }
                       }
                       if !folderPage.exists {
                           let folder = app.cells["EDI42 Fixtures, Container"].firstMatch
