@@ -1,4 +1,4 @@
-name: Jimmy core playback and Queue blocker rehearsal
+name: Jimmy six remaining core acceptance steps
 on:
   push:
     branches: [codex/jimmy-qa-b]
@@ -45,7 +45,7 @@ jobs:
           else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
           PY
           eval "$(python3 "$root/pick_iphone_sim.py")"
-          sim="$(xcrun simctl create 'EDI-43 disposable iPhone' "$device_type" "$runtime")"
+          sim="$(xcrun simctl create 'Jimmy core rows disposable iPhone' "$device_type" "$runtime")"
           recorder=
           server=
           cleanup() {
@@ -191,7 +191,9 @@ jobs:
               }
               private func openPlayer() throws {
                   if chevron.exists { return }
-                  _ = try get(qrow(initial),"fixture Queue row",18)
+                  let firstTip = app.staticTexts["Jump Back into Now Playing"].firstMatch
+                  _ = firstTip.waitForExistence(timeout:3)
+                  dismissTip()
                   let minis = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",initial))
                   for _ in 0..<3 {
                       dismissTip()
@@ -249,142 +251,107 @@ jobs:
               }
               func test02SeekAndSkip() throws {
                   launch(); defer { shot("seek skip end") }
-                  try openPlayer(); pauseIfPlaying()
-                  let slider=try get(clock,"scrubber")
-                  slider.adjust(toNormalizedSliderPosition:0.20); Thread.sleep(forTimeInterval:1)
+                  try openPlayer(); pauseIfPlaying(); Thread.sleep(forTimeInterval:2)
+                  let slide=try get(clock,"scrubber")
+                  func drag(to target: CGFloat) throws {
+                      let current=CGFloat(try pos())/450
+                      let anchor=slide.coordinate(withNormalizedOffset:CGVector(dx:0,dy:0.5))
+                      let inset:CGFloat=16, travel=slide.frame.width - inset*2
+                      let origin=anchor.withOffset(CGVector(dx:inset+travel*current,dy:0))
+                      let destination=anchor.withOffset(CGVector(dx:inset+travel*target,dy:0))
+                      origin.press(forDuration:0.1,thenDragTo:destination)
+                      Thread.sleep(forTimeInterval:2)
+                  }
                   let start=try pos()
-                  slider.adjust(toNormalizedSliderPosition:0.60); Thread.sleep(forTimeInterval:1)
-                  let forward=try pos()
-                  slider.adjust(toNormalizedSliderPosition:0.30); Thread.sleep(forTimeInterval:1)
-                  let back=try pos()
-                  evidence("26 scrub clock \(start) -> \(forward) -> \(back); audio continuity not measured")
+                  try drag(to:0.65); let forward=try pos()
+                  try drag(to:0.28); let back=try pos()
+                  evidence("26 physical slider drag clock \(start) -> \(forward) -> \(back); audio continuity not captured")
                   let f=try get(named("Skip forward"),"skip forward")
                   let b=try get(named("Skip back"),"skip back")
-                  let fLabel=f.label, bLabel=b.label
-                  f.tap(); Thread.sleep(forTimeInterval:1); let afterF=try pos()
-                  b.tap(); Thread.sleep(forTimeInterval:1); let afterB=try pos()
-                  evidence("27 \(fLabel)/\(bLabel): \(back) -> \(afterF) -> \(afterB); deltas \(afterF-back), \(afterB-afterF)")
+                  // Each comparison has settled samples; untouched fixture remains more than 15s from ends.
+                  f.tap(); Thread.sleep(forTimeInterval:2); let afterF=try pos()
+                  b.tap(); Thread.sleep(forTimeInterval:2); let afterB=try pos()
+                  evidence("27 PAUSED_AFTER_DRAG forward=\(afterF-back) back=\(afterB-afterF), \(back) -> \(afterF) -> \(afterB)")
+                  try closePlayer()
+                  try openPlayer()
+                  let reopened=try pos()
+                  try get(named("Skip forward"),"freshly opened paused forward").tap()
+                  Thread.sleep(forTimeInterval:2); let reopenedF=try pos()
+                  try get(named("Skip back"),"freshly opened paused back").tap()
+                  Thread.sleep(forTimeInterval:2); let reopenedB=try pos()
+                  evidence("27 PAUSED_REOPEN delta \(reopenedF-reopened), \(reopenedB-reopenedF), \(reopened) -> \(reopenedF) -> \(reopenedB)")
+                  try get(button("Play"),"start live playback").tap()
+                  Thread.sleep(forTimeInterval:2)
+                  let live=try pos()
+                  try get(named("Skip forward"),"playing skip forward").tap()
+                  Thread.sleep(forTimeInterval:1); let liveF=try pos()
+                  try get(named("Skip back"),"playing skip back").tap()
+                  Thread.sleep(forTimeInterval:1); let liveB=try pos()
+                  pauseIfPlaying()
+                  evidence("27 PLAYING delta \(liveF-live), \(liveB-liveF), \(live) -> \(liveF) -> \(liveB); elapsed playback included")
                   XCTAssertGreaterThan(forward,start)
                   XCTAssertLessThan(back,forward)
                   XCTAssertLessThanOrEqual(abs(afterF-back-15),1)
                   XCTAssertLessThanOrEqual(abs(afterB-afterF+15),1)
+                  XCTAssertLessThanOrEqual(abs(reopenedF-reopened-15),1)
+                  XCTAssertLessThanOrEqual(abs(reopenedB-reopenedF+15),1)
+                  XCTAssertGreaterThanOrEqual(liveF-live,15)
+                  XCTAssertLessThanOrEqual(liveB-liveF,-9)
               }
-              func test03Speed() throws {
-                  launch(); defer { shot("speed end") }
-                  try openPlayer(); pauseIfPlaying()
-                  func select(_ value: String) throws {
-                      try get(named("Playback speed,"),"speed panel").tap()
-                      try get(button("Set speed to \(value)"),"speed preset \(value)").tap()
-                      shot("Speed selected "+value)
-                      app.coordinate(withNormalizedOffset:CGVector(dx:0.48,dy:0.08)).tap()
-                      _ = try get(button("Play"),"speed panel dismissed")
-                  }
-                  func rate() throws -> Double {
-                      try get(button("Play"),"play speed fixture").tap()
-                      let start=try pos()
-                      let t=Date()
-                      Thread.sleep(forTimeInterval:6)
-                      let end=try pos()
-                      let elapsed=Date().timeIntervalSince(t)
-                      pauseIfPlaying()
-                      return Double(end-start)/elapsed
-                  }
-                  try select("1×"); let normal=try rate()
-                  try select("1.25×")
-                  try select("1.5×")
-                  try select("2×"); let fast=try rate()
-                  app.terminate(); launch(); try openPlayer()
-                  let persisted=try get(named("Playback speed,"),"speed label after reopen").label
-                  evidence("28 selected 1x/1.25x/1.5x/2x, clock rates normal \(normal), fast \(fast), persisted \(persisted)")
-                  XCTAssertGreaterThan(fast,normal*1.5)
-                  XCTAssertTrue(persisted.contains("2×"))
-              }
-              func test04RelaunchPosition() throws {
-                  launch(); defer { shot("restore position end") }
-                  try openPlayer(); pauseIfPlaying()
-                  let slider=try get(clock,"scrubber for thirty-second fixture position")
-                  slider.adjust(toNormalizedSliderPosition:0.067)
-                  Thread.sleep(forTimeInterval:2)
-                  var paused=try pos()
-                  for _ in 0..<4 where abs(paused-30)>4 {
-                      let adjusted=max(0.01,min(0.98,Double(60-paused)/450.0))
-                      slider.adjust(toNormalizedSliderPosition:CGFloat(adjusted))
-                      Thread.sleep(forTimeInterval:1)
-                      paused=try pos()
-                  }
-                  shot("Pre-relaunch stopped position")
-                  app.terminate(); launch()
-                  try openPlayer()
-                  let restored=try pos()
-                  try get(button("Play"),"manual playback of restored episode").tap()
-                  let start=try pos()
-                  Thread.sleep(forTimeInterval:2)
-                  let running=try pos()
-                  pauseIfPlaying()
-                  evidence("31 halted \(paused), relaunch restored \(restored), resumed \(start) -> \(running)")
-                  XCTAssertLessThanOrEqual(abs(paused-30),4,"test fixture did not establish ~30s")
-                  XCTAssertLessThanOrEqual(abs(restored-paused),2)
-                  XCTAssertGreaterThan(running,start)
-              }
-              func test05QueuePlayNext() throws {
-                  launch(); defer { shot("Play Next end") }
-                  try closePlayer()
-                  let current=try get(qrow(initial),"currently loaded Queue item")
-                  _=try get(qrow(birch),"Birch Queue item")
-                  let target=try get(qrow(alder),"Alder in Queue foreground")
-                  let before=order()
-                  guard !chevron.exists else { throw fail("modal still visible before Queue gesture") }
-                  let point=target.coordinate(withNormalizedOffset:CGVector(dx:0.36,dy:0.5))
-                  point.press(forDuration:1)
-                  try get(button("Play Next"),"native Alder Play Next context menu").tap()
-                  Thread.sleep(forTimeInterval:1.5)
-                  let after=order()
-                  evidence("19 \(before) -> \(after); indicator \(current.label)")
-                  XCTAssertEqual(after,[initial,alder,birch].joined(separator:" | "))
-              }
-              func test06QueueReorderRelaunch() throws {
+              func test03QueueReorderRelaunch() throws {
                   launch(); defer { shot("Queue reorder end") }
                   try closePlayer()
                   _=try get(qrow(initial),"Queue ready")
                   let before=order()
                   try get(button("Edit"),"Queue Edit").tap()
-                  let tgt = try get(qrow(birch),"Birch target row in edit mode")
-                  let source = try get(qrow(alder),"Alder source row in edit mode")
-                  let dst = tgt.coordinate(withNormalizedOffset:CGVector(dx:0.45,dy:0.45))
-                  let handle=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH[c] 'Reorder' AND label CONTAINS[c] %@",alder)).firstMatch
-                  let allHandles=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH[c] 'Reorder' OR identifier CONTAINS[c] 'reorder'")).allElementsBoundByIndex
-                  if handle.exists && handle.isHittable { handle.press(forDuration:0.7,thenDragTo:tgt) }
-                  else if let match=allHandles.first(where:{$0.isHittable && abs($0.frame.midY-source.frame.midY)<25}) {
-                      match.press(forDuration:0.7,thenDragTo:tgt)
-                  } else {
-                      source.coordinate(withNormalizedOffset:CGVector(dx:0.88,dy:0.5)).press(forDuration:0.7,thenDragTo:dst)
+                  func handle(_ row: String) -> XCUIElement {
+                      app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@", "Reorder "+row)).firstMatch
                   }
-                  if button("Done").isHittable { button("Done").tap() }
-                  let changed=order()
-                  shot("Queue after drag")
+                  let source=try get(handle(alder),"Alder reorder handle")
+                  let target=try get(handle(birch),"Birch reorder handle")
+                  let dragOrigin=source.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+                  let dest=target.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.08))
+                  shot("Native Edit-mode AX reorder controls")
+                  dragOrigin.press(forDuration:0.65,thenDragTo:dest)
+                  Thread.sleep(forTimeInterval:1)
+                  try get(button("Done"),"finish Queue editing").tap()
+                  let changed=order(); shot("Queue after drag")
                   app.terminate(); launch(); try closePlayer()
                   _=try get(qrow(initial),"Queue after full relaunch")
                   let restored=order()
-                  evidence("20 before \(before); after drag \(changed); restored \(restored)")
+                  evidence("20 before \(before); after handle drag \(changed); restored \(restored)")
                   XCTAssertNotEqual(before,changed)
                   XCTAssertEqual(changed,restored)
               }
-              func test07QueueRemove() throws {
+              func test04QueueRemoveUndoAndPersistence() throws {
                   launch(); defer { shot("Queue removal end") }
                   try closePlayer()
-                  let target=try get(qrow(birch),"Birch queued before swipe")
-                  let start=target.coordinate(withNormalizedOffset:CGVector(dx:0.90,dy:0.50))
-                  let end=target.coordinate(withNormalizedOffset:CGVector(dx:0.50,dy:0.50))
-                  start.press(forDuration:0.06,thenDragTo:end)
-                  let remove=try get(button("Remove"),"revealed Remove action")
-                  remove.tap(); Thread.sleep(forTimeInterval:1.5)
-                  let confirm=app.alerts.buttons["Remove"].firstMatch
-                  let confirmed=confirm.isHittable
-                  if confirmed { confirm.tap(); Thread.sleep(forTimeInterval:0.5) }
+                  let before=order()
+                  func removeBirch() throws -> Bool {
+                      let target=try get(qrow(birch),"Birch queued before swipe")
+                      let start=target.coordinate(withNormalizedOffset:CGVector(dx:0.90,dy:0.50))
+                      let end=target.coordinate(withNormalizedOffset:CGVector(dx:0.50,dy:0.50))
+                      start.press(forDuration:0.06,thenDragTo:end)
+                      try get(button("Remove"),"revealed Remove action").tap()
+                      Thread.sleep(forTimeInterval:0.5)
+                      let confirm=app.alerts.buttons["Remove"].firstMatch
+                      if confirm.isHittable { confirm.tap(); return true }
+                      return false
+                  }
+                  let confirmed=try removeBirch()
                   let gone = !qrow(birch).exists
-                  let undo=button("Undo").exists
-                  evidence("21 queue removed Birch \(gone); extra alert confirmation \(confirmed); Undo \(undo); final fixture DB records captured separately")
+                  shot("Destructive swipe result and Undo")
+                  try get(button("Undo"),"Undo banner after native remove",4).tap()
+                  _=try get(qrow(birch),"Birch restored by Undo")
+                  let undone=order(); shot("Undo restored Queue order")
+                  _=try removeBirch()
+                  app.terminate(); launch(); try closePlayer()
+                  _=try get(qrow(initial),"Queue loaded to verify persisted removal")
+                  let goneAfterRelaunch = !qrow(birch).exists
+                  evidence("21 first removed \(gone), extra confirmation \(confirmed); order before \(before); after Undo \(undone); after relaunch removed=\(goneAfterRelaunch); library DB captured separately")
                   XCTAssertTrue(gone)
+                  XCTAssertEqual(before,undone)
+                  XCTAssertTrue(goneAfterRelaunch)
               }
           }
           SWIFT
