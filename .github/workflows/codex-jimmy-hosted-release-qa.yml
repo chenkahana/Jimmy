@@ -1,4 +1,4 @@
-name: Jimmy QA populated RTL and native Hebrew keyboard
+name: Jimmy QA native Hebrew software keyboard retry
 on:
   push:
     branches: [codex/jimmy-qa-populated-rtl]
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [rtl-74-75, hebrew-keyboard-76]
+        lane: [hebrew-keyboard-76]
     env:
       QA_LANE: ${{ matrix.lane }}
     steps:
@@ -363,20 +363,37 @@ jobs:
                   }
                   try tap("General")
                   try tap("Keyboard",within:9)
-                  try tap("Keyboards")
-                  try tap("Add New Keyboard")
+                  let installedKeyboards = prefs.cells.matching(identifier:"KEYBOARDS").firstMatch
+                  guard installedKeyboards.waitForExistence(timeout:10) else {
+                      print("QA_HARNESS installed keyboards navigation AX "+prefs.debugDescription)
+                      throw fail("native Keyboards count cell")
+                  }
+                  for _ in 0..<4 where !installedKeyboards.isHittable { prefs.swipeDown() }
+                  guard installedKeyboards.isHittable else { throw fail("native Keyboards cell offscreen") }
+                  installedKeyboards.tap()
+                  let add = prefs.cells.matching(NSPredicate(format:"label BEGINSWITH[c] %@", "Add New Keyboard")).firstMatch
+                  let addBtn = prefs.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@", "Add New Keyboard")).firstMatch
+                  let control = add.waitForExistence(timeout:5) && add.isHittable ? add : addBtn
+                  guard control.waitForExistence(timeout:10),control.isHittable else {
+                      print("QA_HARNESS native installed keyboards list AX "+prefs.debugDescription)
+                      throw fail("native Add New Keyboard row after tapping KEYBOARDS")
+                  }
+                  shot("Native keyboard list and Add New Keyboard control")
+                  control.tap()
                   let hebrew=prefs.staticTexts.matching(NSPredicate(format:"label ==[c] %@ OR label == %@", "Hebrew","עברית")).firstMatch
                   let sf=prefs.searchFields.firstMatch
                   if sf.isHittable {
                       sf.tap()
                       sf.typeText("Hebrew")
                   }
-                  for _ in 0..<13 where !hebrew.isHittable { prefs.swipeUp() }
-                  guard hebrew.isHittable else {
+                  let hebrewCell=prefs.cells.matching(NSPredicate(format:"label ==[c] %@ OR label == %@", "Hebrew","עברית")).firstMatch
+                  func candidate() -> XCUIElement { hebrewCell.isHittable ? hebrewCell : hebrew }
+                  for _ in 0..<13 where !candidate().isHittable { prefs.swipeUp() }
+                  guard candidate().isHittable else {
                       print("QA_HARNESS native add-keyboard chooser\n\(prefs.debugDescription)")
                       throw fail("Hebrew option in native Add New Keyboard")
                   }
-                  hebrew.tap()
+                  candidate().tap()
                   let done=prefs.buttons["Done"].firstMatch
                   if done.isHittable { done.tap() }
                   Thread.sleep(forTimeInterval:1)
