@@ -36,13 +36,13 @@ jobs:
           unzip -q "$root/xcodegen.zip" -d "$root"
           xcrun simctl list devices available -j > "$root/available-devices.json"
           read -r runtime template device < <(python3 - "$root/available-devices.json" <<'PYDEV'
-          import json,sys
+          import json,re,sys
           groups=json.load(open(sys.argv[1]))["devices"]
           candidates=[(key,item) for key,items in groups.items() for item in items
                       if ".iOS-27" in key and item["isAvailable"] and item["name"].startswith("iPhone")]
           if not candidates:
               raise SystemExit("No available iOS 27 iPhone device template")
-          runtime,device=max(candidates,key=lambda row: (tuple(map(int,row[0].split(".iOS-")[1].split("-"))),row[1]["name"]=="iPhone 17 Pro"))
+          runtime,device=max(candidates,key=lambda row: (tuple(map(int,re.match(r"27(?:-\d+)*",row[0].split(".iOS-")[1]).group().split("-"))),row[1]["name"]=="iPhone 17 Pro"))
           print(runtime,device["udid"],device["name"])
           PYDEV
           )
