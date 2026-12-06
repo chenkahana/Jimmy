@@ -146,39 +146,71 @@ jobs:
 
               private func choose(_ name: String) {
                   let stem = String(name.split(separator: ".").first!)
-                  func resolvedFile() -> XCUIElement {
+                  func located(_ identifier: String) -> XCUIElement {
+                      app.descendants(matching: .other).matching(
+                          NSPredicate(format: "identifier CONTAINS %@", "Title: " + identifier)).firstMatch
+                  }
+                  func file() -> XCUIElement {
                       let predicate = NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", stem, stem)
-                      let list = app.descendants(matching: .cell).matching(predicate).firstMatch
-                      if list.exists && list.isHittable { return list }
-                      let buttons = app.buttons.matching(predicate).firstMatch
-                      if buttons.exists && buttons.isHittable { return buttons }
+                      let cell = app.cells.matching(predicate).firstMatch
+                      if cell.exists { return cell }
+                      let button = app.buttons.matching(predicate).firstMatch
+                      if button.exists { return button }
                       return app.staticTexts.matching(predicate).firstMatch
                   }
-                  var picked = resolvedFile()
+                  var picked = file()
                   if !picked.exists || !picked.isHittable {
-                      // The device evidence shows the host app's picker presents an actual Browse button.
-                      let browse = app.buttons["Browse"].firstMatch
-                      if browse.waitForExistence(timeout: 8), browse.isHittable { browse.tap() }
-                      for label in ["On My iPhone", "EDI42 Fixtures"] {
-                          let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", label)).firstMatch
-                          let cell = app.cells.matching(NSPredicate(format: "label BEGINSWITH[c] %@", label)).firstMatch
-                          let title = app.staticTexts[label].firstMatch
-                          if button.exists && button.isHittable { button.tap() }
-                          else if cell.exists && cell.isHittable { cell.tap() }
-                          else if title.waitForExistence(timeout: 7), title.isHittable { title.tap() }
+                      let localPage = located("On My iPhone")
+                      let folderPage = located("EDI42 Fixtures")
+                      let local = app.staticTexts["On My iPhone"].firstMatch
+                      if !localPage.exists && !folderPage.exists && !local.exists {
+                          let browse = app.buttons["Browse"].firstMatch
+                          guard browse.waitForExistence(timeout: 28) else {
+                              proof("picker-browse-unavailable")
+                              XCTFail("The native Browse tab did not appear")
+                              return
+                          }
+                          if browse.isHittable { browse.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
                       }
-                      picked = resolvedFile()
+                      if !localPage.exists && !folderPage.exists {
+                          guard local.waitForExistence(timeout: 22) else {
+                              proof("picker-local-storage-unavailable")
+                              XCTFail("On My iPhone was not listed in native Browse")
+                              return
+                          }
+                          local.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                      }
+                      if !folderPage.exists {
+                          let folder = app.cells["EDI42 Fixtures, Container"].firstMatch
+                          guard folder.waitForExistence(timeout: 22) else {
+                              proof("fixture-provider-folder-unavailable")
+                              XCTFail("The installed synthetic fixture folder did not appear")
+                              return
+                          }
+                          proof("native-provider-folder-two-items")
+                          // Tap the real folder artwork, not the text wrapper/cell center.
+                          folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)).tap()
+                          if !folderPage.waitForExistence(timeout: 9), folder.exists && folder.isHittable {
+                              let name = folder.staticTexts["EDI42 Fixtures"].firstMatch
+                              if name.exists && name.isHittable {
+                                  name.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                              } else {
+                                  folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)).doubleTap()
+                              }
+                          }
+                      }
+                      picked = file()
                   }
-                  guard picked.waitForExistence(timeout: 10), picked.isHittable else {
-                      proof("picker-not-found")
+                  guard picked.waitForExistence(timeout: 22), picked.isHittable else {
+                      proof("picker-not-found-" + stem)
                       print("EDI42 PICKER AX: " + app.debugDescription)
                       XCTFail("Synthetic file not visible in native picker: " + name)
                       return
                   }
-                  proof("picker-" + name)
-                  picked.tap()
+                  proof("picker-" + stem)
+                  picked.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
                   let open = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "DOC.navBarAction")).matching(NSPredicate(format: "label == %@", "Open")).firstMatch
-                  if open.waitForExistence(timeout: 4), open.isEnabled && open.isHittable { open.tap() }
+                  if open.waitForExistence(timeout: 6), open.isEnabled && open.isHittable { open.tap() }
               }
 
               func test1ShortcutHandoff() {
