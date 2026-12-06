@@ -1,0 +1,141 @@
+name: Jimmy hosted companion simulator QA
+on:
+  push:
+    branches: [codex/jimmy-edi41-companion-qa]
+    paths: [.github/workflows/codex-jimmy-companion-qa.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-companion-qa'
+    runs-on: xcode-27
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          persist-credentials: false
+      - name: Inventory, pair, and boot synthetic simulators
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          out="$RUNNER_TEMP/jimmy-companion-proof"
+          mkdir -p "$out"
+          exec > >(tee -a "$out/probe.log") 2>&1
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcrun simctl list runtimes --json > "$out/runtimes.json"
+          xcrun simctl list devices available --json > "$out/devices.json"
+          xcrun simctl help io > "$out/io-help.txt"
+          xcrun simctl list pairs --json > "$out/pairs-before.json"
+          cat "$out/runtimes.json"
+          chooser() {
+            jq -r --arg platform "$1" --arg family "$2" '
+             .devices | to_entries | map(select(.key | contains($platform))) | sort_by(.key) | reverse |
+             [.[] as $entry | $entry.value[] | select(.isAvailable and (.name | startswith($family))) |
+             {runtime:$entry.key,name,udid}] | (map(select(.name == "iPhone 17 Pro")) + .) | first |
+             if . == null then empty else [.runtime,.name,.udid] | @tsv end' "$out/devices.json"
+          }
+          IFS=$'\t' read -r phoneRuntime phoneModel phoneTemplate <<< "$(chooser SimRuntime.iOS-27- iPhone)"
+          IFS=$'\t' read -r watchRuntime watchModel watchTemplate <<< "$(chooser SimRuntime.watchOS-27- 'Apple Watch')"
+          phone=""; watch=""; pair=""
+          cleanup() {
+            if [ -n "$pair" ]; then xcrun simctl unpair "$pair" || true; fi
+            for dev in "$watch" "$phone"; do
+              if [ -n "$dev" ]; then
+                xcrun simctl shutdown "$dev" || true
+                xcrun simctl delete "$dev" || true
+              fi
+            done
+          }
+          trap cleanup EXIT
+          if [ -z "$phoneTemplate" ]; then
+            echo NO_AVAILABLE_IOS_27_SIMULATOR
+            exit 0
+          fi
+          phone="$(xcrun simctl clone "$phoneTemplate" "Jimmy Companion Phone $GITHUB_RUN_ID")"
+          xcrun simctl erase "$phone"
+          echo "HOSTED_PHONE $phoneRuntime $phoneModel $phone"
+          if [ -n "$watchTemplate" ]; then
+            watch="$(xcrun simctl clone "$watchTemplate" "Jimmy Companion Watch $GITHUB_RUN_ID")"
+            xcrun simctl erase "$watch"
+            echo "HOSTED_WATCH $watchRuntime $watchModel $watch"
+            if pair="$(xcrun simctl pair "$watch" "$phone" 2>"$out/pair-error.txt")"; then
+              echo "PAIR_SUCCESS $pair"
+            else
+              echo "PAIR_UNAVAILABLE"
+              cat "$out/pair-error.txt"
+              pair=""
+            fi
+            xcrun simctl list pairs --json > "$out/pairs-after.json"
+          else
+            echo NO_AVAILABLE_WATCHOS_27_SIMULATOR
+          fi
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl io "$phone" enumerate | tee "$out/displays-before.txt"
+          open -a "$xcode/Contents/Developer/Applications/Simulator.app" --args -CurrentDeviceUDID "$phone"
+          # CarPlay was formerly in the Simulator I/O > External Displays menu.
+          # Probe the normal GUI; never change Accessibility/TCC or enter a password.
+          cat > "$RUNNER_TEMP/carplay-menu.applescript" <<'SCRIPT'
+          with timeout of 10 seconds
+            tell application "System Events"
+              tell process "Simulator"
+                set topMenus to name of every menu bar item of menu bar 1
+                if "I/O" is not in topMenus then return "NO_IO_MENU " & (topMenus as text)
+                set ioNames to name of every menu item of menu 1 of menu bar item "I/O" of menu bar 1
+                if "External Displays" is not in ioNames then return "NO_EXTERNAL_DISPLAYS_MENU " & (ioNames as text)
+                set ext to menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1
+                set extNames to name of every menu item of menu 1 of ext
+                if "CarPlay" is not in extNames then return "NO_CARPLAY_MENU " & (extNames as text)
+                set car to menu item "CarPlay" of menu 1 of ext
+                if not enabled of car then return "CARPLAY_MENU_DISABLED"
+                click car
+                return "CARPLAY_MENU_SELECTED"
+              end tell
+            end tell
+          end timeout
+          SCRIPT
+          python3 - "$RUNNER_TEMP/carplay-menu.applescript" "$out" <<'PY'
+          import subprocess,sys
+          from pathlib import Path
+          try:
+              r=subprocess.run(["osascript",sys.argv[1]],capture_output=True,text=True,timeout=20)
+              s=f"exit={r.returncode}\n"+r.stdout+r.stderr
+          except subprocess.TimeoutExpired:
+              s="Simulator CarPlay menu probe timed out (no TCC request was accepted)."
+          print(s)
+          (Path(sys.argv[2])/"carplay-menu.txt").write_text(s)
+          PY
+          xcrun simctl io "$phone" enumerate | tee "$out/displays-after.txt"
+          if [ -n "$watch" ] && [ -n "$pair" ]; then
+            xcrun simctl boot "$watch" || true
+            xcrun simctl bootstatus "$watch" -b
+            xcrun simctl io "$watch" screenshot "$out/watch-home.png"
+            if ! command -v xcodegen >/dev/null; then
+              curl -fsSL --max-time 60 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+              (cd "$RUNNER_TEMP"; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
+              export PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
+            fi
+            xcodegen generate --quiet
+            xcodebuild -project Jimmy.xcodeproj -scheme JimmyWatch -configuration Release -destination 'generic/platform=watchOS Simulator' -derivedDataPath "$RUNNER_TEMP/jimmy-watch-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+            app="$RUNNER_TEMP/jimmy-watch-build/Build/Products/Release-watchsimulator/JimmyWatch.app"
+            test -d "$app"
+            bid="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+            xcrun simctl install "$watch" "$app"
+            xcrun simctl shutdown "$phone"
+            xcrun simctl launch "$watch" "$bid"
+            sleep 3
+            xcrun simctl io "$watch" screenshot "$out/watch-phone-offline.png"
+            echo WATCH_OFFLINE_UI_CAPTURED_PHONE_SHUT_DOWN
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-companion-simulator-proof
+          path: ${{ runner.temp }}/jimmy-companion-proof
+          retention-days: 7
