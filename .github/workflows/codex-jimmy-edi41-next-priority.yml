@@ -371,7 +371,7 @@ jobs:
                   shot("41 partial download before terminating Jimmy")
                   _ = try await signal("event/terminate")
                   app.terminate()
-                  Thread.sleep(forTimeInterval: 4)
+                  try await Task.sleep(for: .seconds(4))
                   _ = try await signal("event/relaunch")
                   app.launch()
                   try library("Downloads")
