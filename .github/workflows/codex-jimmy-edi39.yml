@@ -9,7 +9,7 @@ jobs:
   simulated-cold-launch:
     if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi39-hosted-qa'
     runs-on: xcode-27
-    timeout-minutes: 32
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -24,9 +24,10 @@ jobs:
           out="$root/evidence"
           mkdir -p "$out"
           exec > >(tee -a "$out/run.log") 2>&1
-          head=723f8b7e89207cfcb7175711bf699be7d90fd3db
-          git merge-base --is-ancestor "$head" HEAD
-          test "$(git diff --name-only "$head" HEAD)" = .github/workflows/codex-jimmy-edi39.yml
+          head=1cbf94bfb4735ddd77b532d940926986de1c94e3
+          git checkout --detach "$head"
+          test "$(git rev-parse HEAD)" = "$head"
+          test -z "$(git status --porcelain)"
           xcode="$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' | sort -V | tail -1)"
           if [[ -n "$xcode" ]]; then sudo xcode-select -s "$xcode"; fi
           xcodebuild -version
@@ -177,10 +178,11 @@ jobs:
                   let env = ProcessInfo.processInfo.environment
                   let state = try XCTUnwrap(env["EDI39_STATE"])
                   let mode = try XCTUnwrap(env["EDI39_MODE"])
+                  let trial = try XCTUnwrap(Int(env["EDI39_TRIAL"] ?? ""))
                   let markerText = state == "empty" ? "Queue Is Empty" : "EDI39 Cold Launch Marker"
                   let app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
                   app.launchArguments = ["-skipOnboarding"]
-                  for n in 1...1 {
+                  for n in [trial] {
                       if app.state != .notRunning { app.terminate() }
                       XCTAssertTrue(app.wait(for: .notRunning, timeout: 8))
                       let start = ProcessInfo.processInfo.systemUptime
@@ -217,11 +219,11 @@ jobs:
           shasum -a 256 "$app/Jimmy"
           xcrun simctl install "$udid" "$app"
           run_case() {
-            local state=$1 mode=$2
+            local state=$1 mode=$2 trial=$3
             echo "$mode" > "$root/condition"
             printf '%s case=%s/%s\n' "$(date +%s)" "$state" "$mode" >> "$out/fixture.log"
-            TEST_RUNNER_EDI39_STATE="$state" TEST_RUNNER_EDI39_MODE="$mode" \
-              xcodebuild "${args[@]}" -resultBundlePath "$out/$state-$mode.xcresult" test-without-building
+            TEST_RUNNER_EDI39_STATE="$state" TEST_RUNNER_EDI39_MODE="$mode" TEST_RUNNER_EDI39_TRIAL="$trial" \
+              xcodebuild "${args[@]}" -resultBundlePath "$out/$state-$mode-$trial.xcresult" test-without-building
           }
           status=0
           xcrun simctl launch "$udid" com.chenkahana.Jimmy -skipOnboarding
@@ -247,7 +249,8 @@ jobs:
           SELECT count(*) FROM podcasts;
           SELECT count(*) FROM queue;
           SQL
-          for mode in normal slow; do
+          for trial in 1 2 3; do
+            for mode in normal slow; do
             # XCTest may reinstall the app and move its synthetic data container.
             xcrun simctl terminate "$udid" com.chenkahana.Jimmy >/dev/null 2>&1 || true
             profile="$(xcrun simctl get_app_container "$udid" com.chenkahana.Jimmy data)"
@@ -255,10 +258,11 @@ jobs:
             test -f "$sqlite"
             test "$(sqlite3 -bail "$sqlite" 'SELECT count(*) FROM queue;')" = 1
             sqlite3 -bail "$sqlite" "
-              UPDATE podcasts SET artworkURL='http://127.0.0.1:8939/art-$mode.png';
-              UPDATE episodes SET artworkURL='http://127.0.0.1:8939/art-$mode.png';"
-            run_case populated "$mode" || status=1
+              UPDATE podcasts SET artworkURL='http://127.0.0.1:8939/art-$mode-$trial.png';
+              UPDATE episodes SET artworkURL='http://127.0.0.1:8939/art-$mode-$trial.png';"
+            run_case populated "$mode" "$trial" || status=1
             xcrun simctl terminate "$udid" com.chenkahana.Jimmy >/dev/null 2>&1 || true
+            done
           done
           cat "$out/fixture.log"
           grep -E '^EDI39_(READY|LAUNCH_START) ' "$out/run.log" > "$out/timings.txt" || true
@@ -268,24 +272,33 @@ jobs:
           out=Path(sys.argv[1])
           timings=out.joinpath("timings.txt").read_text()
           traf=out.joinpath("fixture.log").read_text()
+          from statistics import median
           complete=True
           for mode in ("normal","slow"):
-              begin=re.search(fr"EDI39_LAUNCH_START state=populated mode={mode} trial=1 unix=([0-9.]+)",timings)
-              ready=re.search(fr"EDI39_READY state=populated mode={mode} trial=1 .* unix=([0-9.]+)",timings)
-              hits=re.findall(fr"EDI39_ART_REQUEST mode={mode} path=/art-{mode}.png unix=([0-9.]+)",traf)
-              finish=re.findall(fr"EDI39_ART_FINISH mode={mode} path=/art-{mode}.png unix=([0-9.]+) elapsed_s=([0-9.]+)",traf)
-              if begin and ready and hits:
-                  start=float(begin.group(1))
-                  ui=float(ready.group(1))
-                  hits=[float(x) for x in hits if float(x)>=start]
-                  if hits:
-                      first=hits[0]
-                      end=float(finish[0][0]) if finish else None
-                      overlap=(first <= ui and (end is None or end > ui))
-                      print(f"EDI39_ART_RESULT mode={mode} launch_to_request_s={first-start:.3f} launch_to_hittable_s={ui-start:.3f} finish_s={end-start if end else None} request_pending_at_ready={overlap}")
-                      continue
-              complete=False
-              print(f"EDI39_ART_RESULT mode={mode} unverified_no_attributable_artwork_request_or_ui_ready")
+              values=[]
+              for trial in range(1,4):
+                  begin=re.search(fr"EDI39_LAUNCH_START state=populated mode={mode} trial={trial} unix=([0-9.]+)",timings)
+                  ready=re.search(fr"EDI39_READY state=populated mode={mode} trial={trial} .* unix=([0-9.]+)",timings)
+                  path=fr"/art-{mode}-{trial}\.png"
+                  hits=re.findall(fr"EDI39_ART_REQUEST mode={mode} path={path} unix=([0-9.]+)",traf)
+                  finish=re.findall(fr"EDI39_ART_FINISH mode={mode} path={path} unix=([0-9.]+) elapsed_s=([0-9.]+)",traf)
+                  if begin and ready:
+                      start=float(begin.group(1))
+                      ui=float(ready.group(1))
+                      hits=[float(x) for x in hits if float(x)>=start]
+                      if hits:
+                          first=hits[0]
+                          end=next((float(x[0]) for x in finish if float(x[0])>=first),None)
+                          if end is not None:
+                              overlap=(first <= ui < end)
+                              values.append((first-start,ui-start,end-start))
+                              print(f"EDI39_ART_RESULT mode={mode} trial={trial} launch_to_request_s={first-start:.3f} launch_to_hittable_s={ui-start:.3f} finish_s={end-start:.3f} request_pending_at_ready={overlap}")
+                              continue
+                  complete=False
+                  print(f"EDI39_ART_RESULT mode={mode} trial={trial} unverified_no_attributable_artwork_request_finish_or_ui_ready")
+              if values:
+                  first,ui,end=[median(vals) for vals in zip(*values)]
+                  print(f"EDI39_ART_MEDIAN mode={mode} n={len(values)} launch_to_request_s={first:.3f} launch_to_hittable_s={ui:.3f} finish_s={end:.3f}")
           if not complete:
               raise SystemExit(9)
           PYRESULT
