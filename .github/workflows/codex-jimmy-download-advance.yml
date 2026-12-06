@@ -2,9 +2,12 @@ name: Jimmy download and natural advance QA
 on:
   push:
     branches: ["codex/jimmy-qa-download-advance"]
+concurrency:
+  group: jimmy-download-advance-hosted
+  cancel-in-progress: true
 jobs:
   ui:
-    runs-on: macos-26
+    runs-on: xcode-27-arm64
     timeout-minutes: 48
     strategy:
       fail-fast: false
