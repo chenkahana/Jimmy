@@ -33,11 +33,11 @@ jobs:
           (cd "$tool"; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
           xcrun simctl list devices available
           read -r runtime device < <(xcrun simctl list -j devices available | python3 -c '
-          import json,sys
+          import json,re,sys
           rows=[]
           for rt, devices in json.load(sys.stdin)["devices"].items():
               if not rt.startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-"): continue
-              version=tuple(map(int,rt.split(".iOS-")[-1].split("-")))
+              version=tuple(int(n) for n in re.match(r"27(-[0-9]+)+", rt.split(".iOS-")[-1]).group().split("-"))
               for d in devices:
                   if d["isAvailable"] and d["name"].startswith("iPhone"):
                       rows.append((version, "17 Pro" in d["name"] and "Max" not in d["name"], rt, d["udid"]))
