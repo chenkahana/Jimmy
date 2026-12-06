@@ -58,44 +58,6 @@ jobs:
           }
           trap cleanup EXIT
           echo "SIM_RUNTIME=$runtime SIM_DEVICE=$device SIM_UDID=$udid"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          mkdir -p QACold
-          cat >> project.yml <<'PROJECT'
-            JimmyColdQATests:
-              type: bundle.ui-testing
-              platform: iOS
-              sources: [QACold]
-              dependencies:
-                - target: Jimmy
-              settings:
-                base:
-                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.JimmyColdQATests
-                  GENERATE_INFOPLIST_FILE: YES
-                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
-                  TEST_TARGET_NAME: Jimmy
-          PROJECT
-          # The product spec already ends in its schemes map. Insert the new target before that map.
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("project.yml")
-          s=p.read_text()
-          i=s.rindex("  JimmyColdQATests:")
-          new_target=s[i:]
-          s=s[:i]
-          j=s.index("schemes:")
-          s=s[:j]+new_target+s[j:]
-          s += """  JimmyColdQA:
-              build:
-                targets:
-                  Jimmy: all
-                  JimmyColdQATests: [test]
-              test:
-                targets:
-                  - JimmyColdQATests
-          """
-          p.write_text(s)
-          PY
           cat > "$root/server.py" <<'PY'
           from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
           from pathlib import Path
@@ -139,13 +101,58 @@ jobs:
                       print(f"{time.time():.3f} done mode={mode} seconds={time.monotonic()-started:.3f}",flush=True)
                   except (BrokenPipeError,ConnectionResetError):
                       print(f"{time.time():.3f} disconnected mode={mode} seconds={time.monotonic()-started:.3f}",flush=True)
-          ThreadingHTTPServer(("127.0.0.1",port),Handler).serve_forever()
+          server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
+          print(f"Listening on 127.0.0.1:{port}",flush=True)
+          server.serve_forever()
           PY
           echo normal > "$root/condition"
-          python3 "$root/server.py" "$root" > "$out/fixture.log" 2>&1 &
+          python3 -u "$root/server.py" "$root" > "$out/fixture.log" 2>&1 &
           server=$!
-          for attempt in 1 2 3 4 5; do curl -fsS http://127.0.0.1:8939/health && break; sleep 1; done
-          curl -fsS http://127.0.0.1:8939/health
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --noproxy '*' --resolve localhost:8939:127.0.0.1 --connect-timeout 1 --max-time 3 -fsS http://localhost:8939/health; then ready=1; break; fi
+            kill -0 "$server" || break
+            sleep 1
+          done
+          if [[ "$ready" != 1 ]]; then cat "$out/fixture.log"; lsof -nP -iTCP:8939 || true; exit 7; fi
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          mkdir -p QACold
+          cat >> project.yml <<'PROJECT'
+            JimmyColdQATests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [QACold]
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.JimmyColdQATests
+                  GENERATE_INFOPLIST_FILE: YES
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+                  TEST_TARGET_NAME: Jimmy
+          PROJECT
+          # The product spec already ends in its schemes map. Insert the new target before that map.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("project.yml")
+          s=p.read_text()
+          i=s.rindex("  JimmyColdQATests:")
+          new_target=s[i:]
+          s=s[:i]
+          j=s.index("schemes:")
+          s=s[:j]+new_target+s[j:]
+          s += """  JimmyColdQA:
+              build:
+                targets:
+                  Jimmy: all
+                  JimmyColdQATests: [test]
+              test:
+                targets:
+                  - JimmyColdQATests
+          """
+          p.write_text(s)
+          PY
           cat > QACold/Cold.swift <<'SWIFT'
           import XCTest
           final class ColdLaunch: XCTestCase {
@@ -210,10 +217,10 @@ jobs:
           PRAGMA foreign_keys = ON;
           BEGIN;
           INSERT INTO podcasts (id,title,author,feedURL,cleanTitle) VALUES
-            ('AAAAAAAA-0000-4000-8000-000000000001','EDI39 QA Feed','Synthetic','http://127.0.0.1:8939/feed.xml','EDI39 QA Feed');
+            ('AAAAAAAA-0000-4000-8000-000000000001','EDI39 QA Feed','Synthetic','http://localhost:8939/feed.xml','EDI39 QA Feed');
           INSERT INTO episodes (id,podcastID,title,audioURL,duration) VALUES
             ('AAAAAAAA-0000-4000-8000-000000000002','AAAAAAAA-0000-4000-8000-000000000001',
-             'EDI39 Cold Launch Marker','http://127.0.0.1:8939/ep.mp3',60);
+             'EDI39 Cold Launch Marker','http://localhost:8939/ep.mp3',60);
           INSERT INTO queue (episodeID,position) VALUES ('AAAAAAAA-0000-4000-8000-000000000002',1);
           COMMIT;
           SELECT count(*) FROM podcasts;
