@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Measure untouched Release on disposable iPhone simulator
         shell: bash
@@ -23,9 +24,9 @@ jobs:
           out="$root/evidence"
           mkdir -p "$out"
           exec > >(tee -a "$out/run.log") 2>&1
-          head="$(git rev-parse HEAD^)"
-          test "$head" = 723f8b7e89207cfcb7175711bf699be7d90fd3db
-          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = .github/workflows/codex-jimmy-edi39.yml
+          head=723f8b7e89207cfcb7175711bf699be7d90fd3db
+          git merge-base --is-ancestor "$head" HEAD
+          test "$(git diff --name-only "$head" HEAD)" = .github/workflows/codex-jimmy-edi39.yml
           xcode="$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' | sort -V | tail -1)"
           if [[ -n "$xcode" ]]; then sudo xcode-select -s "$xcode"; fi
           xcodebuild -version
@@ -150,7 +151,9 @@ jobs:
                       print("EDI39_LAUNCH_START state=\(state) mode=\(mode) trial=\(n) unix=\(Date().timeIntervalSince1970)")
                       app.launch()
                       let launchReturn = ProcessInfo.processInfo.systemUptime
-                      let marker = app.staticTexts[markerText].firstMatch
+                      let marker = state == "empty"
+                          ? app.staticTexts[markerText].firstMatch
+                          : app.buttons.matching(NSPredicate(format: "label CONTAINS %@", markerText)).firstMatch
                       XCTAssertTrue(marker.waitForExistence(timeout: 15), "Queue ready marker missing")
                       XCTAssertTrue(marker.isHittable, "Queue marker not hittable")
                       let ready = ProcessInfo.processInfo.systemUptime
