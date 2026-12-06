@@ -1,0 +1,219 @@
+name: Jimmy EDI-43 simulator motion QA
+on:
+  push:
+    branches: [codex/jimmy-edi43-hosted-qa]
+    paths: [.github/workflows/codex-jimmy-edi43-hosted-qa.yml]
+permissions:
+  contents: read
+jobs:
+  release-motion:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi43-hosted-qa'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          persist-credentials: false
+      - name: Build, run and record unmodified Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 723f8b7e89207cfcb7175711bf699be7d90fd3db
+          out="$RUNNER_TEMP/jimmy-edi43-proof"
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-edi43.XXXXXX")"
+          mkdir -p "$out" "$root/Tests"
+          exec > >(tee -a "$out/run.log") 2>&1
+          printf 'Unmodified Jimmy source: %s\n' "$(git rev-parse HEAD)"
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          make project
+          cat > "$root/select.py" <<'PY'
+          import json, subprocess, shlex
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
+          for r in sorted(d, reverse=True):
+              if "iOS-27" not in r: continue
+              phones = [x for x in d[r] if x.get("isAvailable") and "iphone" in x.get("deviceTypeIdentifier", "").lower()]
+              if phones:
+                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro"), phones[0])
+                  for k, v in {"runtime": r, "device_type": p["deviceTypeIdentifier"], "device_name": p["name"]}.items():
+                      print(f"{k}={shlex.quote(v)}")
+                  break
+          else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
+          PY
+          eval "$(python3 "$root/select.py")"
+          sim="$(xcrun simctl create 'EDI-43 disposable iPhone' "$device_type" "$runtime")"
+          recorder=
+          server=
+          cleanup() {
+            if [[ -n "$recorder" ]]; then kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" 2>/dev/null || true; fi
+            if [[ -n "$server" ]]; then kill "$server" 2>/dev/null || true; fi
+            xcrun simctl shutdown "$sim" 2>/dev/null || true
+            xcrun simctl delete "$sim" 2>/dev/null || true
+            rm -rf "$root"
+          }
+          trap cleanup EXIT
+          printf 'Simulator: %s / %s / %s\n' "$device_name" "$runtime" "$sim"
+          xcrun simctl boot "$sim"
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/JimmyBuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl ui "$sim" appearance light
+          xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active \
+            --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          app="$root/JimmyBuild/Build/Products/Release-iphonesimulator/Jimmy.app"
+          bin="$app/Jimmy"
+          test -x "$bin"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist"
+          shasum -a 256 "$bin"
+          xcrun simctl install "$sim" "$app"
+          xcrun simctl launch "$sim" com.chenkahana.Jimmy -skipOnboarding
+          container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+          db="$container/Documents/jimmy.db"
+          for i in {1..25}; do
+            if [[ -f "$db" ]] && [[ "$(sqlite3 "$db" 'SELECT count(*) FROM sqlite_master WHERE name="audio_analysis";' || true)" = 1 ]]; then break; fi
+            sleep 1
+          done
+          xcrun simctl terminate "$sim" com.chenkahana.Jimmy
+          mkdir -p "$root/fixture"
+          cat > "$root/seed.py" <<'PY'
+          import math, pathlib, sqlite3, struct, sys, wave, zlib
+          dbfile, served = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          pod = "D14E0000-0000-4000-8000-000000000043"
+          epi = "D14E0000-0000-4000-8000-000000000044"
+          def chunk(tag, data):
+              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data))
+          # Unique green tile aids frame-by-frame position and size measurement.
+          raw = b"".join(b"\0" + b"".join(bytes((24, 237, 123)) if (x // 40 + y // 40) % 2 == 0 else bytes((11, 176, 103)) for x in range(480)) for y in range(480))
+          served.joinpath("cover.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", 480, 480, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+          with wave.open(str(dbfile.parent / "EDI43.wav"), "wb") as w:
+              w.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+              second = b"".join(struct.pack("<h", round(math.sin(2 * math.pi * 220 * i / 8000) * 600)) for i in range(8000))
+              w.writeframes(second * 90)
+          served.joinpath("fixture.rss").write_text('<?xml version="1.0"?><rss version="2.0"><channel><title>Motion Fixture</title><description>QA only</description><link>http://127.0.0.1:8914/</link></channel></rss>')
+          with sqlite3.connect(dbfile) as db:
+              assert db.execute("select count(*) from podcasts").fetchone() == (0,), "expected fresh simulator"
+              art = "http://127.0.0.1:8914/cover.png"
+              db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)", (pod, "Motion Fixture", "Motion Fixture", "QA", "http://127.0.0.1:8914/fixture.rss", art))
+              db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (epi, pod, "Synthetic Motion Episode", "EDI43.wav", 90, art, "Generated test audio; no user data."))
+              db.execute("INSERT INTO queue (episodeID,position) VALUES (?,1)", (epi,))
+              assert db.execute("SELECT count(*) FROM queue").fetchone() == (1,)
+          print("Real Store database initialized by Jimmy; only synthetic queue row, artwork and local audio added.")
+          PY
+          python3 "$root/seed.py" "$db" "$root/fixture"
+          python3 -m http.server 8914 --bind 127.0.0.1 --directory "$root/fixture" > "$out/fixture-http.log" 2>&1 &
+          server=$!
+          cd "$root"
+          cat > project.yml <<'PROJECT'
+          name: JimmyMotionProbe
+          options:
+            deploymentTarget:
+              iOS: "27.0"
+          targets:
+            MotionTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [Tests]
+              settings:
+                base:
+                  TARGETED_DEVICE_FAMILY: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  PRODUCT_BUNDLE_IDENTIFIER: com.edison.qa.jimmymotion
+          schemes:
+            JimmyMotionProbe:
+              build:
+                targets:
+                  MotionTests: [test]
+              test:
+                targets: [MotionTests]
+          PROJECT
+          cat > Tests/Motion.swift <<'SWIFT'
+          import Foundation
+          import XCTest
+          final class Motion: XCTestCase {
+              func testChevronCollapseThreeTimes() throws {
+                  continueAfterFailure = false
+                  let app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+                  app.launchArguments = [
+                      "-skipOnboarding", "-selectedTab", "queue", "-autoRestoreLastEpisode", "YES",
+                      "-lastPlayingEpisodeID", "D14E0000-0000-4000-8000-000000000044"
+                  ]
+                  app.launch()
+                  defer {
+                      let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                      screenshot.lifetime = .keepAlways
+                      add(screenshot)
+                      print("EDI43_FINAL_AX \(app.debugDescription)")
+                  }
+                  let minis = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Synthetic Motion Episode"))
+                  let chevron = app.buttons["Close Now Playing"].firstMatch
+                  func miniPlayer() throws -> XCUIElement {
+                      for mini in minis.allElementsBoundByIndex where mini.isHittable && mini.frame.midY > app.frame.height * 0.74 {
+                          return mini
+                      }
+                      // Source-backed accessibility fallback: tap artwork/title (left side), not play/skip.
+                      let p = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.86))
+                      print("EDI43 no accessible mini-player button, tapping accessory on left")
+                      p.tap()
+                      XCTAssertTrue(chevron.waitForExistence(timeout: 6), "Expected mini-player title or art to open Now Playing")
+                      return chevron
+                  }
+                  Thread.sleep(forTimeInterval: 3)
+                  if !minis.allElementsBoundByIndex.contains(where: { $0.isHittable && $0.frame.midY > app.frame.height * 0.74 }) {
+                      let play = app.buttons["Play"].firstMatch
+                      XCTAssertTrue(play.waitForExistence(timeout: 8))
+                      play.tap()
+                      Thread.sleep(forTimeInterval: 2)
+                  }
+                  for n in 1...3 {
+                      let control = try miniPlayer()
+                      if control != chevron { control.tap() }
+                      XCTAssertTrue(chevron.waitForExistence(timeout: 8))
+                      XCTAssertTrue(app.staticTexts["Synthetic Motion Episode"].firstMatch.exists)
+                      Thread.sleep(forTimeInterval: 1.7)
+                      let expanded = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                      expanded.name = "expanded-\(n)"
+                      add(expanded)
+                      print("EDI43_CLOSE_\(n)_BEFORE unix=\(Date().timeIntervalSince1970) chevron=\(chevron.frame)")
+                      chevron.tap()
+                      let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: chevron)
+                      XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 6), .completed)
+                      print("EDI43_CLOSE_\(n)_AFTER unix=\(Date().timeIntervalSince1970)")
+                      Thread.sleep(forTimeInterval: 1.2)
+                      let collapsed = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                      collapsed.name = "collapsed-\(n)"
+                      add(collapsed)
+                  }
+                  print("EDI43_NATIVE_CHEVRON_DISMISSED_3_OF_3")
+              }
+          }
+          SWIFT
+          xcodegen generate --quiet
+          xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
+          printf 'RECORDING_STARTED_UNIX %s\n' "$(python3 -c 'import time;print(time.time())')"
+          xcrun simctl io "$sim" recordVideo --codec=h264 --force "$out/jimmy-main-chevron-collapse.mp4" &
+          recorder=$!
+          sleep 1
+          status=0
+          xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
+            -parallel-testing-enabled NO -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO || status=$?
+          xcrun simctl io "$sim" screenshot "$out/final.png" || true
+          kill -INT "$recorder" 2>/dev/null || true
+          wait "$recorder" 2>/dev/null || true
+          recorder=
+          ls -lh "$out"
+          exit "$status"
+      - name: Upload simulator recording, logs and XCResult
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: jimmy-edi43-motion-proof
+          path: ${{ runner.temp }}/jimmy-edi43-proof
+          retention-days: 7
