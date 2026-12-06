@@ -1,11 +1,11 @@
-name: Jimmy row 41 severed-transport QA
+name: Jimmy row 41 server-triggered transport QA
 on:
   push:
-    branches: ["codex/jimmy-qa-download-advance"]
+    branches: ["codex/jimmy-edi41-server-cut"]
 permissions:
   contents: read
 concurrency:
-  group: jimmy-download-advance-hosted
+  group: jimmy-edi41-server-cut
   cancel-in-progress: false
 jobs:
   ui:
@@ -97,7 +97,11 @@ jobs:
           from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
           port = 18761
           media_off = False
-          sever_requested, severed = threading.Event(), threading.Event()
+          severed = threading.Event()
+          state_lock = threading.Lock()
+          restored = False
+          first_recovery = False
+          cut_after = 20 * 65536
           def tone(sec):
               f = io.BytesIO()
               with wave.open(f,"wb") as w:
@@ -105,7 +109,7 @@ jobs:
                   w.setparams((1,2,16000,sec*16000,"NONE","not compressed"))
                   w.writeframes(pattern * (10*sec))
               return f.getvalue()
-          lengths={"cedar":24,"birch":240,"alder":100,"dogwood":240}
+          lengths={"cedar":24,"birch":480,"alder":100,"dogwood":240}
           audio={k:tone(v) for k,v in lengths.items()}
           def chunk(typ, v):
               return struct.pack('!I',len(v))+typ+v+struct.pack('!I',zlib.crc32(typ+v))
@@ -114,23 +118,25 @@ jobs:
               def do_HEAD(self): self.request_file(head=True)
               def do_GET(self): self.request_file()
               def request_file(self, head=False):
-                  global media_off
-                  if self.path in ['/off','/on']:
-                      media_off=self.path=='/off'
+                  global media_off, restored, first_recovery
+                  if self.path == '/cut-status':
+                      n=cut_after if severed.is_set() else 0
+                      body,typ=str(n).encode(),'text/plain'
+                  elif self.path in ['/off','/on']:
+                      with state_lock:
+                          if severed.is_set():
+                              self.send_error(409);return
+                          media_off=self.path=='/off'
                       body,typ=b'ok','text/plain'
-                  elif self.path=='/count' or self.path.startswith('/event/'):
-                      if self.path=='/event/drop':
-                          media_off=True
-                          sever_requested.set()
-                          if not severed.wait(timeout=12):
-                              print('SEVER_NOT_CONFIRMED',flush=True)
+                  elif self.path=='/event/origin-on':
+                      with state_lock:
+                          if not severed.is_set() or restored:
                               self.send_error(409);return
-                      elif self.path=='/event/origin-on':
-                          if not severed.is_set():
-                              self.send_error(409);return
-                          sever_requested.clear()
+                          restored=True
                           media_off=False
                           print(f"ORIGIN_ON {dt.datetime.now(dt.timezone.utc).isoformat()}",flush=True)
+                      body,typ=b'ok','text/plain'
+                  elif self.path=='/count' or self.path.startswith('/event/'):
                       try:
                           stdout = subprocess.check_output(['xcrun','simctl','get_app_container',os.environ['QA_SIM'],'com.chenkahana.Jimmy','data'], text=True, timeout=8).strip()
                           container = Path(stdout) / 'Documents'
@@ -188,7 +194,18 @@ jobs:
                       a=int(m.group(1))
                       if m.group(2): b=min(b,int(m.group(2)))
                       if b<a: self.send_error(416);return
-                  marker='RANGE' if range_header else 'FULL'
+                  if self.path=='/birch.wav' and not head:
+                      with state_lock:
+                          if media_off:
+                              self.close_connection=True
+                              try: self.connection.shutdown(socket.SHUT_RDWR)
+                              except OSError: pass
+                              return
+                          if restored and not first_recovery:
+                              first_recovery=True
+                              verdict='POSITIVE_RANGE' if range_header and a>0 else 'RESTART_ZERO'
+                              print(f'RECOVERY_FIRST {verdict} offset={a} header={range_header!r}',flush=True)
+                  marker='RANGE' if range_header else 'FULL' 
                   print(f'{marker} {self.command} {self.path} {a}-{b} length={len(body)}',flush=True)
                   self.send_response(206 if range_header else 200)
                   self.send_header('Accept-Ranges','bytes')
@@ -203,25 +220,25 @@ jobs:
                   try:
                       if self.path in ['/birch.wav','/dogwood.wav']:
                           for i in range(a,b+1,65536):
-                              if self.path=='/birch.wav' and sever_requested.is_set():
-                                  end=a+sent
-                                  if not 0 < end < len(body):
-                                      print('SEVER_INVALID_OFFSET',end,flush=True)
-                                      break
-                                  self.close_connection=True
-                                  try: self.connection.shutdown(socket.SHUT_RDWR)
-                                  except OSError as exc:
-                                      print("ACTIVE_SHUTDOWN_FAILED",repr(exc),flush=True)
-                                      return
-                                  print(f"ACTIVE_SOCKET_CUT {dt.datetime.now(dt.timezone.utc).isoformat()} {self.path} request_start={a} bytes_sent={sent} next_offset={end} expected_bytes={len(body)}",flush=True)
-                                  severed.set()
-                                  return
                               v=body[i:min(i+65536,b+1)]
                               self.wfile.write(v);self.wfile.flush()
                               sent+=len(v)
+                              if self.path=='/birch.wav' and sent==cut_after and i+len(v)<=b:
+                                  with state_lock:
+                                      if not restored and not severed.is_set():
+                                          # Suppress all subsequent media requests until the deliberate restore.
+                                          media_off=True
+                                          self.close_connection=True
+                                          try: self.connection.shutdown(socket.SHUT_RDWR)
+                                          except OSError as exc:
+                                              print("ACTIVE_SHUTDOWN_FAILED",repr(exc),flush=True)
+                                              return
+                                          print(f"ACTIVE_SOCKET_CUT {dt.datetime.now(dt.timezone.utc).isoformat()} {self.path} request_start={a} bytes_sent={sent} next_offset={a+sent} expected_bytes={len(body)}",flush=True)
+                                          severed.set()
+                                          return
                               if sent<=65536 or (sent//65536)%10==0:
                                   print(f"BYTES {dt.datetime.now(dt.timezone.utc).isoformat()} {self.path} request_start={a} total_sent={sent}",flush=True)
-                              time.sleep(.85)
+                              time.sleep(.06 if restored else .85)
                       else:
                           self.wfile.write(body[a:b+1]);sent=b-a+1
                       print(f'DONE {self.path} start={a} sent={sent}',flush=True)
@@ -328,11 +345,30 @@ jobs:
               }
               func test41InterruptedDownload() async throws {
                   let item = try detailDownload()
-                  guard eventually(145, { (progress(item) ?? 0) >= 8 && (progress(item) ?? 100) <= 70 }) else {
-                      throw fail("No 8–70% interruption window within 145 seconds")
+                  // Poll only for evidence. The fixture severs the active connection
+                  // itself after 1,310,720 body bytes, regardless of UI timing.
+                  let deadline = ProcessInfo.processInfo.systemUptime + 370
+                  var cutBytes = 0, maxUIProgress = 0
+                  let cutStatus = URL(string:"http://127.0.0.1:18761/cut-status")!
+                  let cfg = URLSessionConfiguration.ephemeral
+                  cfg.timeoutIntervalForRequest = 3
+                  cfg.timeoutIntervalForResource = 4
+                  let statusClient = URLSession(configuration: cfg)
+                  while ProcessInfo.processInfo.systemUptime < deadline {
+                      if let (data,response) = try? await statusClient.data(from: cutStatus),
+                         (response as? HTTPURLResponse)?.statusCode == 200 {
+                          cutBytes = Int(String(decoding: data, as: UTF8.self)) ?? 0
+                      }
+                      if cutBytes > 0 { break }
+                      let uiProgress = progress(item) ?? 0
+                      if uiProgress > maxUIProgress {
+                          maxUIProgress = uiProgress
+                          print("QA_ROW 41 UI_PROGRESS=\(uiProgress)")
+                      }
+                      try await Task.sleep(for: .seconds(1))
                   }
-                  print("QA_ROW 41 PRE_TERMINATE progress=\(progress(item) ?? -1) time=\(Date().timeIntervalSince1970)")
-                  try await signal("drop")
+                  guard cutBytes == 1_310_720 else { throw fail("No server-confirmed automatic cut within 370 seconds") }
+                  print("QA_ROW 41 SERVER_CUT=\(cutBytes) max_ui_progress_before_cut=\(maxUIProgress)")
                   shot("41 after real transport cut and before termination")
                   try await signal("before-terminate")
                   app.terminate()
@@ -410,7 +446,7 @@ jobs:
           dbpath,out=sys.argv[1:]
           origin="http://127.0.0.1:18761"
           pid="D14E0000-0000-4000-8000-000000000043"
-          eps=[("D14E0000-0000-4000-8000-000000000044","Cedar","cedar.wav",24),("D14E0000-0000-4000-8000-000000000045","Birch","birch.wav",240),("D14E0000-0000-4000-8000-000000000046","Alder","alder.wav",100)]
+          eps=[("D14E0000-0000-4000-8000-000000000044","Cedar","cedar.wav",24),("D14E0000-0000-4000-8000-000000000045","Birch","birch.wav",480),("D14E0000-0000-4000-8000-000000000046","Alder","alder.wav",100)]
           with sqlite3.connect(dbpath) as db:
               db.execute("PRAGMA foreign_keys=ON")
               expected={"podcasts":set("id title cleanTitle author feedURL artworkURL lastFetched".split()),"episodes":set("id podcastID title audioURL duration artworkURL publishedDate description".split()),"queue":{"episodeID","position"}}
@@ -432,7 +468,7 @@ jobs:
             echo "CASE_START $test $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
             mkdir -p "$out/$test"
             rc=0
-            xcodebuild "${opts[@]}" -test-timeouts-enabled YES -default-test-execution-time-allowance 650 -maximum-test-execution-time-allowance 690 -only-testing:"ChecklistUITests/NextPriority/$test" -resultBundlePath "$out/$test/result.xcresult" test-without-building | tee "$out/$test/xctest.log" || rc=$?
+            xcodebuild "${opts[@]}" -test-timeouts-enabled YES -default-test-execution-time-allowance 850 -maximum-test-execution-time-allowance 890 -only-testing:"ChecklistUITests/NextPriority/$test" -resultBundlePath "$out/$test/result.xcresult" test-without-building | tee "$out/$test/xctest.log" || rc=$?
             if [ -d "$out/$test/result.xcresult" ]; then
               xcrun xcresulttool export attachments --path "$out/$test/result.xcresult" --output-path "$out/$test/attachments" || true
               xcrun xcresulttool get test-results summary --path "$out/$test/result.xcresult" --compact > "$out/$test/summary.json" || true
