@@ -14,12 +14,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Exercise native import surfaces
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           git diff --quiet 723f8b7e89207cfcb7175711bf699be7d90fd3db HEAD -- . ':!.github/workflows/codex-jimmy-edi42-hosted.yml'
+          xcode="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$xcode" ]; then export DEVELOPER_DIR="$xcode/Contents/Developer"; fi
           xcodebuild -version
           out="$RUNNER_TEMP/edi42-evidence"
           mkdir -p "$out" HostedImportTests HostedFiles
@@ -34,6 +37,14 @@ jobs:
           cleanup() {
             xcrun simctl io "$sim" screenshot "$out/final.png" 2>/dev/null || true
             xcrun simctl spawn "$sim" log show --last 10m --style compact --predicate 'subsystem == "com.chenkahana.Jimmy" AND category == "LibraryImport"' >"$out/import.log" 2>&1 || true
+            container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data 2>/dev/null || true)"
+            if [ -n "$container" ] && [ -d "$container" ]; then
+              db="$(find "$container" -name jimmy.sqlite -print -quit 2>/dev/null || true)"
+              if [ -n "$db" ]; then
+                sqlite3 -readonly -header "$db" "SELECT p.title, e.title AS episode, pr.position, pr.isFinished, q.position AS queuePosition FROM podcasts p JOIN episodes e ON e.podcastID=p.id LEFT JOIN progress pr ON pr.episodeID=e.id LEFT JOIN queue q ON q.episodeID=e.id WHERE p.title LIKE 'EDI42 %' ORDER BY p.title, e.title;" >"$out/synthetic-history.txt" 2>&1 || true
+                cat "$out/synthetic-history.txt"
+              fi
+            fi
             xcrun simctl shutdown "$sim" 2>/dev/null || true
             xcrun simctl delete "$sim" 2>/dev/null || true
             if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
