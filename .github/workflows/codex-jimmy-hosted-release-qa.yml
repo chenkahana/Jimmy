@@ -380,7 +380,21 @@ jobs:
               }
               func test03LargestType() throws {
                   launch(); defer{shot("largest type final")}
-                  try populatedSurfaces("70 accessibility-extra-extra-extra-large (shell readback in environment log)")
+                  try routeTab("Queue")
+                  _ = try get(qrow(initial),"populated Queue fixture")
+                  try openPlayer()
+                  let close = try get(chevron,"visible Close at maximum Dynamic Type")
+                  let frame = close.frame
+                  Thread.sleep(forTimeInterval: 0.4)
+                  XCTAssertEqual(close.frame, frame, "Close must be stable before tapping")
+                  XCTAssertTrue(app.frame.contains(frame), "Close must be entirely on-screen")
+                  XCTAssertGreaterThanOrEqual(frame.width, 44, "Close target width")
+                  XCTAssertGreaterThanOrEqual(frame.height, 44, "Close target height")
+                  evidence("EDI-143 Close frame \(frame), player frame \(app.frame), max system text size")
+                  try closePlayer()
+                  XCTAssertFalse(chevron.exists, "Expanded player should no longer be presented")
+                  _ = try get(qrow(initial),"Queue returned after Close")
+                  evidence("EDI-143 Close dismissed the player and returned to Queue")
               }
               func test04IncreaseContrast() throws {
                   let prefs=XCUIApplication(bundleIdentifier:"com.apple.Preferences")
