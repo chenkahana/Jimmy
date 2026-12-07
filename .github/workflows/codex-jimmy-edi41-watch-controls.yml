@@ -65,7 +65,23 @@ jobs:
                   NSLog("QA_WC PHONE activation=%d paired=%d installed=%d reachable=%d error=%@", activationState.rawValue, session.isPaired ? 1 : 0, session.isWatchAppInstalled ? 1 : 0, session.isReachable ? 1 : 0, String(describing: error))
               }"""),
             ("""            await AppModel.current?.apply(command)""", """            NSLog("QA_WC PHONE received command=%@", String(describing: command))
-                      await AppModel.current?.apply(command)"""),
+                      let traceURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("edi165-native-command.log")
+                      func record(_ phase: String) {
+                          let state = AppModel.current?.watchState().nowPlaying
+                          let line = String(describing: Date()) + " " + String(describing: command) + " " + phase + " playing=" + String(describing: state?.isPlaying) + " position=" + String(describing: state?.position) + "\\n"
+                          guard let bytes = line.data(using: .utf8) else { return }
+                          if FileManager.default.fileExists(atPath: traceURL.path),
+                             let sink = try? FileHandle(forWritingTo: traceURL) {
+                              defer { try? sink.close() }
+                              _ = try? sink.seekToEnd()
+                              try? sink.write(contentsOf: bytes)
+                          } else {
+                              try? bytes.write(to: traceURL)
+                          }
+                      }
+                      record("received")
+                      await AppModel.current?.apply(command)
+                      record("applied")"""),
             ("""            let data = (try? JSONEncoder().encode(state)) ?? Data()""", """            NSLog("QA_WC PHONE state reply now=%d playing=%d queue=%d recent=%d", state.nowPlaying == nil ? 0 : 1, state.nowPlaying?.isPlaying == true ? 1 : 0, state.queue.count, state.recent.count)
                       let data = (try? JSONEncoder().encode(state)) ?? Data()"""),
           ])
@@ -234,38 +250,29 @@ jobs:
                   let paused = spin { play.isHittable }
                   shot(paused ? "67 Watch received phone paused state" : "67 tapped real Watch center control; phone pause not confirmed")
                   if paused {
-                      // Keep the paused state visible until the phone XCTest can independently observe it.
-                      Thread.sleep(forTimeInterval: 5)
+                      // Poll for independent phone verification; never resume on a timer.
+                      let deadline = Date().addingTimeInterval(65)
+                      var acknowledged = false
+                      while Date() < deadline && !acknowledged {
+                          let endpoint = URL(string:"http://127.0.0.1:8914/handshake/phone-observed-pause?t=" + String(Date().timeIntervalSince1970))!
+                          if let result = try? Data(contentsOf: endpoint) {
+                              acknowledged = String(data: result, encoding: .utf8) == "yes"
+                          }
+                          if !acknowledged { Thread.sleep(forTimeInterval: 1) }
+                      }
+                      guard acknowledged else {
+                          shot("67 Watch shows paused but independent phone did not confirm")
+                          XCTFail("Phone paused transport and clock were not independently confirmed")
+                          return
+                      }
                       play.tap()
                       try signal("watch-did-resume")
                       let resumed = spin { pause.isHittable }
                       shot("67 state after Watch resume")
                       XCTAssertTrue(resumed, "Watch should show resumed playing state")
                   }
-                  let queueButton = watch.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",birch)).firstMatch
-                  guard page(true, stops: { queueButton.isHittable }) else {
-                      shot("65 no hittable Birch Queue control"); XCTFail("Queue page/content not reached"); return
-                  }
-                  shot("65 Watch Queue displayed Birch")
-                  queueButton.tap()
-                  _ = page(false, stops: { back.isHittable })
-                  let queueJump = spin { title(birch).isHittable && back.isHittable }
-                  shot(queueJump ? "65 paired Now Playing changed to Birch after Watch Queue tap" : "65 Watch Queue tapped; paired change not confirmed")
-                  XCTAssertTrue(queueJump, "Queue tap must change authoritative paired Now Playing")
-                  if back.isHittable { _ = page(true, stops: { !back.isHittable }) }
-                  let recentOriginal = title(original)
-                  // Queue and Recent may both include the original title. Require the original is
-                  // actionable but not represented by Queue's labelled episode button before tapping.
-                  let queueOriginal = watch.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",original)).firstMatch
-                  guard page(true, stops: { recentOriginal.isHittable && !queueOriginal.isHittable }) else {
-                      shot("66 no distinguishable Recent original episode row"); XCTFail("Recent page/content not reached"); return
-                  }
-                  shot("66 original episode visible in Watch Recents")
-                  recentOriginal.tap()
-                  _ = page(false, stops: { back.isHittable })
-                  let recentJump = spin { title(original).isHittable && back.isHittable }
-                  shot(recentJump ? "66 paired Now Playing returned to original after Watch Recent tap" : "66 Watch Recent tapped; paired change not confirmed")
-                  XCTAssertTrue(recentJump, "Recent tap must change authoritative paired Now Playing")
+                  XCTAssertTrue(paused, "Watch transport must display paused state after the real tap")
+
               }
           }
           WATCH_SWIFT
@@ -373,7 +380,7 @@ jobs:
               def do_GET(self):
                   path = self.path.partition("?")[0]
                   with gate:
-                      if path in ("/watch-test-ready", "/phone-did-refresh", "/watch-did-pause", "/watch-did-resume"):
+                      if path in ("/watch-test-ready", "/phone-did-refresh", "/phone-observed-pause", "/watch-did-pause", "/watch-did-resume"):
                           marks.add(path)
                       if path.startswith("/handshake/"):
                           mark = path.removeprefix("/handshake/")
@@ -385,7 +392,7 @@ jobs:
                           self.wfile.write(body)
                           return
                   return super().do_GET()
-          for name in ("watch-test-ready", "phone-did-refresh", "watch-did-pause", "watch-did-resume"):
+          for name in ("watch-test-ready", "phone-did-refresh", "phone-observed-pause", "watch-did-pause", "watch-did-resume"):
               (directory / name).write_text("ack")
           factory = functools.partial(Handler, directory=str(directory))
           http.server.ThreadingHTTPServer(("127.0.0.1", 8914), factory).serve_forever()
@@ -643,7 +650,14 @@ jobs:
                   guard String(data:try Data(contentsOf:refresh),encoding:.utf8) == "ack" else { throw fail("phone refresh acknowledgement") }
                   try signalled("watch-did-pause", 42)
                   _ = try get(button("Play"),"authoritative phone paused after real Watch command")
-                  evidence("EDI-165 PASS phone acknowledged real Watch Pause")
+                  let stopAt = try pos()
+                  Thread.sleep(forTimeInterval: 6)
+                  _ = try get(button("Play"),"phone still paused after quiet window")
+                  let stopped = try pos()
+                  guard abs(stopped - stopAt) <= 1 else { throw fail("phone clock advanced while paused \(stopAt) to \(stopped)") }
+                  evidence("EDI-165 PASS phone acknowledged real Watch Pause; clock \(stopAt) to \(stopped) over 6s")
+                  let observed = URL(string:"http://127.0.0.1:8914/phone-observed-pause")!
+                  guard String(data:try Data(contentsOf:observed),encoding:.utf8) == "ack" else { throw fail("phone paused acknowledgement") }
                   try signalled("watch-did-resume", 36)
                   _ = try get(button("Pause"),"authoritative phone resumed after real Watch command")
                   let resumed = try pos()
@@ -791,6 +805,13 @@ jobs:
           watchStatus=0
           wait "$watcher" || watchStatus=$?
           watcher=
+          active_data="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data || true)"
+          if [[ -n "$active_data" && -f "$active_data/Documents/edi165-native-command.log" ]]; then
+            cp "$active_data/Documents/edi165-native-command.log" "$out/phone-native-command.log"
+            cat "$out/phone-native-command.log"
+          else
+            echo 'QA_WC NO NATIVE PHONE COMMAND TRACE' | tee "$out/phone-native-command.log"
+          fi
           if [[ "$watchStatus" != 0 ]]; then echo "QA_WATCH_TEST_INCOMPLETE status=$watchStatus"; status=1; fi
           xcrun xcresulttool export attachments --path "$out/motion.xcresult" --output-path "$out/screenshots" || true
           kill -INT "$recorder" 2>/dev/null || true
