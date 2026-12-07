@@ -1,0 +1,11 @@
+{
+  "format": "podcast-export history 1",
+  "shows": [
+    {"id":"QA-HISTORY-A","title":"QA Apple History Orchard","feed_url":"http://127.0.0.1:18761/apple-history.xml","following":true}
+  ],
+  "episodes": [
+    {"podcast_id":"QA-HISTORY-A","title":"QA Finished Episode","published":"2026-12-05T10:00:00Z","position_seconds":180,"finished":true,"saved":false},
+    {"podcast_id":"QA-HISTORY-A","title":"QA Resume Episode","published":"2026-12-05T11:00:00Z","position_seconds":47,"finished":false,"saved":true},
+    {"podcast_id":"QA-HISTORY-A","title":"QA Untouched Episode","published":"2026-12-05T12:00:00Z","position_seconds":0,"finished":false,"saved":false}
+  ]
+}
