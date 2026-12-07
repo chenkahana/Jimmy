@@ -1,0 +1,247 @@
+name: Jimmy QA row 51 export evidence
+on:
+  push:
+    branches: [codex/jimmy-qa-d]
+    paths: [.github/workflows/codex-jimmy-qa-d-row51.yml]
+permissions:
+  contents: read
+jobs:
+  checklist:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-qa-d'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 1cbf94bfb4735ddd77b532d940926986de1c94e3
+          persist-credentials: false
+      - name: Observe actual seeded OPML and JSON export output
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 1cbf94bfb4735ddd77b532d940926986de1c94e3
+          out="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$out" .qa-scratch
+          exec > >(tee -a "$out/run.log") 2>&1
+          xcodebuild -version
+          git log -1 --format='SOURCE %H %s'
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          selection="$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key|contains("SimRuntime.iOS-27-"))) | sort_by(.key) | reverse |
+            [.[] as $entry | $entry.value[] | select(.isAvailable and (.name|startswith("iPhone"))) |
+            {runtime:$entry.key,name,udid}] | (map(select(.name =="iPhone 17 Pro")) + .) | first |
+            [.runtime,.name,.udid] | @tsv')"
+          IFS=$'	' read -r runtime device template <<< "$selection"
+          test -n "$runtime" && test -n "$device" && test -n "$template"
+          sim="$(xcrun simctl clone "$template" "Jimmy Release QA $GITHUB_RUN_ID")"
+          xcrun simctl erase "$sim"
+          server=
+          cleanup() {
+            xcrun simctl shutdown "$sim" || true
+            xcrun simctl delete "$sim" || true
+            if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          echo "SIMULATOR $runtime $device"
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          curl -fsSL --max-time 60 -o .qa-scratch/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          (cd .qa-scratch; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
+          mkdir -p QASimulatorTests
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.yml")
+          s = p.read_text()
+          patch = """  ChecklistUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [QASimulatorTests]
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.ChecklistUITests
+                  GENERATE_INFOPLIST_FILE: YES
+                  TEST_TARGET_NAME: Jimmy
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+          """
+          assert s.count("\nschemes:\n") == 1
+          p.write_text(s.replace("\nschemes:\n", "\n"+patch+"""schemes:
+            ChecklistQA:
+              build:
+                targets:
+                  Jimmy: all
+                  ChecklistUITests: [test]
+              test:
+                config: Release
+                targets:
+                  - ChecklistUITests
+          """))
+          PY
+          cat > .qa-scratch/feed.py <<'PY'
+          import base64, datetime, email.utils, http.server, io, math, struct, wave
+          from pathlib import Path
+          port=18761
+          png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/aOx//wAAAABJRU5ErkJggg==")
+          audio=io.BytesIO()
+          with wave.open(audio,"wb") as w:
+              w.setparams((1,2,16000,60*16000,"NONE","not compressed"))
+              w.writeframes(b"".join(struct.pack("<h",int(2400*math.sin(2*math.pi*440*i/16000))) for i in range(960000)))
+          audio=audio.getvalue()
+          class Fixture(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  origin=f"http://127.0.0.1:{port}"
+                  if self.path=="/fixture.png":
+                      data,ctype=png,"image/png"
+                  elif self.path=="/tone.wav":
+                      data,ctype=audio,"audio/wav"
+                  elif self.path=="/checklist.xml":
+                      items=[]
+                      for i,name in [(3,"Cedar QA Episode"),(2,"Birch QA Episode"),(1,"Alder QA Episode")]:
+                          items.append(f"<item><title>{name}</title><guid>qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime(datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
+                      data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>Orchard Checklist QA</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}/fixture.png'/>"+ "".join(items)+"</channel></rss>").encode()
+                      ctype="application/rss+xml"
+                  elif self.path.startswith("/tone.wav?"):
+                      data,ctype=audio,"audio/wav"
+                  else:
+                      self.send_error(404)
+                      return
+                  self.send_response(200)
+                  self.send_header("Content-Type",ctype)
+                  self.send_header("Content-Length",str(len(data)))
+                  self.end_headers()
+                  self.wfile.write(data)
+          http.server.ThreadingHTTPServer(("127.0.0.1",port),Fixture).serve_forever()
+          PY
+          python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
+          server=$!
+          for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null && break; sleep .5; done
+          curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null
+          cat > QASimulatorTests/ReleaseChecklist.swift <<'SWIFT'
+          import XCTest
+
+          final class ReleaseChecklist: XCTestCase {
+              @MainActor private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              @MainActor private func snapshot(_ name: String) {
+                  let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  attachment.name = name
+                  attachment.lifetime = .keepAlways
+                  add(attachment)
+              }
+              @MainActor private func need(_ element: XCUIElement, _ label: String, seconds: TimeInterval = 8) throws {
+                  guard element.waitForExistence(timeout: seconds) else {
+                      snapshot("Missing " + label)
+                      print("QA UI " + app.debugDescription)
+                      throw NSError(domain: "JimmyChecklist", code: 1, userInfo: [NSLocalizedDescriptionKey: label])
+                  }
+              }
+              @MainActor private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+              @MainActor private func title(_ name: String) -> XCUIElement { app.staticTexts[name].firstMatch }
+              @MainActor private func queueRow(_ name: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch
+              }
+              @MainActor private func tab(_ name: String) throws {
+                  let symbol = name == "Queue" ? "list.bullet" : "music.note.list"
+                  let tab = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", symbol, name)).firstMatch
+                  try need(tab, "Tab " + name)
+                  tab.tap()
+              }
+              @MainActor func test01SeedAndExport() throws {
+                  app.launch()
+                  if button("Skip").exists { button("Skip").tap() }
+                  try tab("Library")
+                  try need(button("More"), "Library More")
+                  button("More").tap()
+                  try need(button("Add Podcast by URL"), "Add podcast URL command")
+                  button("Add Podcast by URL").tap()
+                  let field = app.textFields.firstMatch
+                  try need(field, "Feed URL entry")
+                  field.tap()
+                  field.typeText("http://127.0.0.1:18761/checklist.xml")
+                  try need(button("Add"), "Submit fixture feed")
+                  let start = Date()
+                  button("Add").tap()
+                  let show = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Orchard Checklist QA")).firstMatch
+                  try need(show, "Fixture show visible in library", seconds: 30)
+                  let elapsed = Date().timeIntervalSince(start)
+                  snapshot("04 subscribed fixture")
+                  print("QA_51 seeded show elapsed=\(elapsed)")
+                  try need(button("More"), "Library More")
+                  button("More").tap()
+                  try need(button("Settings"), "Settings menu")
+                  button("Settings").tap()
+                  try need(title("Settings"), "Settings view")
+                  let full = button("Export Full Backup")
+                  for _ in 0..<5 where !full.isHittable { app.swipeUp() }
+                  try need(full, "Export Full Backup")
+                  snapshot("Settings Export Full Backup")
+                  full.tap()
+                  let close = app.buttons["Close"].firstMatch
+                  let cancel = app.buttons["Cancel"].firstMatch
+                  _ = close.waitForExistence(timeout: 8)
+                  snapshot("Export Full Backup share presentation")
+                  print("QA_51 backup share UI " + app.debugDescription)
+                  if close.isHittable { close.tap() }
+                  else if cancel.isHittable { cancel.tap() }
+                  else { app.terminate(); app.launch(); try tab("Library"); button("More").tap(); try need(button("Settings"), "Settings after backup"); button("Settings").tap() }
+                  let appData = button("Export App Data")
+                  for _ in 0..<6 where !appData.isHittable { app.swipeUp() }
+                  try need(appData, "Export App Data")
+                  snapshot("Settings Export App Data")
+                  appData.tap()
+                  let save = app.buttons["Save"].firstMatch
+                  _ = save.waitForExistence(timeout: 8)
+                  snapshot("App Data exporter initial presentation, no picker interaction")
+                  print("QA_51 app data export UI " + app.debugDescription)
+              }
+          }
+          SWIFT
+          .qa-scratch/xcodegen/bin/xcodegen generate --quiet
+          status=0
+          xcodebuild -project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" \
+            -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" -resultBundlePath "$out/JimmyChecklist.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test || status=$?
+          container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data || true)"
+          if [ -n "$container" ]; then
+            mkdir -p "$out/exports"
+            find "$container/tmp" -maxdepth 2 -type f -name 'jimmy_subscriptions.opml' -exec cp {} "$out/exports/" \; || true
+            find "$container/tmp" -maxdepth 2 -type f -name 'jimmy_backup_*.json' -exec cp {} "$out/exports/" \; || true
+            python3 - "$out/exports" <<'PY' || status=1
+          from pathlib import Path
+          import json, sys, xml.etree.ElementTree as ET
+          base = Path(sys.argv[1])
+          fixtures = sorted(base.iterdir())
+          print("QA_51 delivered app-container file names:", [p.name for p in fixtures])
+          opml = base / "jimmy_subscriptions.opml"
+          backups = [p for p in fixtures if p.suffix == ".json"]
+          if not opml.is_file() or not backups:
+              raise SystemExit("QA_51 missing one or both expected staging files")
+          outlines = [el.attrib for el in ET.parse(opml).findall(".//outline")]
+          print("QA_51 internal temporary OPML outlines:", outlines)
+          assert any(el.get("xmlUrl") == "http://127.0.0.1:18761/checklist.xml" for el in outlines)
+          backup = json.loads(backups[0].read_text())
+          print("QA_51 temporary full backup JSON keys:", sorted(backup))
+          assert "Orchard Checklist QA" in json.dumps(backup)
+          print("QA_51 both container outputs retain the synthetic subscription; staging alone is not a user-visible OPML export")
+          PY
+          else
+            echo "QA_51 simulator app data container unavailable"
+            status=1
+          fi
+          xcrun simctl io "$sim" screenshot "$out/simulator-end.png" || true
+          binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
+          if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
+          if [ -d "$out/JimmyChecklist.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$out/JimmyChecklist.xcresult" --output-path "$out/screenshots" || true
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-checklist-simulator-proof
+          path: ${{ runner.temp }}/jimmy-checklist
+          retention-days: 7
