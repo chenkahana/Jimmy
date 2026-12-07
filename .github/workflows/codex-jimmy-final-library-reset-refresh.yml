@@ -1,0 +1,591 @@
+name: Jimmy final candidate - library-reset-refresh
+on:
+  push:
+    branches: [codex/jimmy-final-simulator-gate]
+    paths: ['.github/workflows/codex-jimmy-final-library-reset-refresh.yml']
+permissions:
+  contents: read
+jobs:
+  checklist:
+    if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA ACTIVATE library-reset-refresh: ') }}"
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        row: ['03','05']
+    env:
+      QA_ROW: ${{ matrix.row }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: PENDING_FULL_MERGED_SHA
+          persist-credentials: false
+      - name: Run clean and populated release UI checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          out="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$out" .qa-scratch
+          exec > >(tee -a "$out/run.log") 2>&1
+          xcodebuild -version
+          git log -1 --format='SOURCE %H %s'
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          selection="$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key|contains("SimRuntime.iOS-27-"))) | sort_by(.key) | reverse |
+            [.[] as $entry | $entry.value[] | select(.isAvailable and (.name|startswith("iPhone"))) |
+            {runtime:$entry.key,name,udid}] | (map(select(.name =="iPhone 17 Pro")) + .) | first |
+            [.runtime,.name,.udid] | @tsv')"
+          IFS=$'	' read -r runtime device template <<< "$selection"
+          test -n "$runtime" && test -n "$device" && test -n "$template"
+          sim="$(xcrun simctl clone "$template" "Jimmy Release QA $GITHUB_RUN_ID")"
+          xcrun simctl erase "$sim"
+          server=
+          cleanup() {
+            xcrun simctl shutdown "$sim" || true
+            xcrun simctl delete "$sim" || true
+            if [ -n "${record:-}" ]; then kill -INT "$record" 2>/dev/null || true; wait "$record" || true; fi
+            if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          echo "SIMULATOR $runtime $device"
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          curl -fsSL --max-time 60 -o .qa-scratch/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          (cd .qa-scratch; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
+          mkdir -p QASimulatorTests
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.yml")
+          s = p.read_text()
+          patch = """  ChecklistUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [QASimulatorTests]
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.ChecklistUITests
+                  GENERATE_INFOPLIST_FILE: YES
+                  TEST_TARGET_NAME: Jimmy
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+          """
+          assert s.count("\nschemes:\n") == 1
+          p.write_text(s.replace("\nschemes:\n", "\n"+patch+"""schemes:
+            ChecklistQA:
+              build:
+                targets:
+                  Jimmy: all
+                  ChecklistUITests: [test]
+              test:
+                config: Release
+                targets:
+                  - ChecklistUITests
+          """))
+          PY
+          cat > .qa-scratch/feed.py <<'PY'
+          import base64, datetime, json, os, sqlite3, subprocess, threading, email.utils, http.server, io, math, struct, time, wave, zlib
+          from pathlib import Path
+          port=18761
+          def art(r,g,b):
+              def chunk(k,v): return struct.pack(">I",len(v))+k+v+struct.pack(">I",zlib.crc32(k+v))
+              width=128
+              lines=b"".join(b"\0"+b"".join(bytes((r,g,b) if ((x//16+y//16)%2==0) else (255-r,255-g,255-b)) for x in range(width)) for y in range(width))
+              return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",width,width,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(lines))+chunk(b"IEND",b"")
+          audio=io.BytesIO()
+          with wave.open(audio,"wb") as w:
+              w.setparams((1,2,16000,60*16000,"NONE","not compressed"))
+              w.writeframes(b"".join(struct.pack("<h",int(2400*math.sin(2*math.pi*440*i/16000))) for i in range(960000)))
+          audio=audio.getvalue()
+          lock=threading.Lock()
+          advanced=False
+          counts={'/checklist.xml':0,'/acorn.xml':0}
+          class Fixture(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  global advanced
+                  origin=f"http://127.0.0.1:{port}"
+                  if self.path=='/advance':
+                      with lock:
+                          advanced=True
+                          counts.update({k:0 for k in counts})
+                      data=b'advanced'
+                      self.send_response(200)
+                      self.send_header('Cache-Control','no-store')
+                      self.send_header('Content-Length',str(len(data)))
+                      self.end_headers()
+                      self.wfile.write(data)
+                      return
+                  if self.path.startswith('/refresh-proof/'):
+                      try:
+                          root=Path(subprocess.check_output(['xcrun','simctl','get_app_container',os.environ['QA_SIM'],'com.chenkahana.Jimmy','data'],text=True,timeout=8).strip())/'Documents'
+                          with sqlite3.connect((root/'jimmy.db').as_uri()+'?mode=ro',uri=True,timeout=3) as db:
+                              rows=db.execute("SELECT p.title,e.title,COUNT(*) FROM episodes e JOIN podcasts p ON e.podcastID=p.id WHERE p.title IN ('Orchard Checklist QA','Acorn Checklist QA') GROUP BY p.title,e.title ORDER BY 1,2").fetchall()
+                          with lock:
+                              requests=dict(counts)
+                          payload={'phase':self.path,'rows':rows,'requests':requests}
+                          print('REFRESH_AUDIT',json.dumps(payload),flush=True)
+                          data=json.dumps(payload).encode()
+                          self.send_response(200)
+                          self.send_header('Cache-Control','no-store')
+                          self.send_header('Content-Length',str(len(data)))
+                          self.end_headers()
+                          self.wfile.write(data)
+                      except (OSError,sqlite3.Error,subprocess.SubprocessError) as e:
+                          print('REFRESH_AUDIT_ERROR',repr(e),flush=True)
+                          self.send_error(500)
+                      return
+                  if self.path in ("/fixture.png","/acorn.png","/zenith.png"):
+                      tones={"/fixture.png":(25,140,60),"/acorn.png":(210,80,30),"/zenith.png":(10,80,220)}
+                      data,ctype=art(*tones[self.path]),"image/png"
+                  elif self.path=="/tone.wav":
+                      data,ctype=audio,"audio/wav"
+                  elif self.path in ("/checklist.xml", "/acorn.xml", "/zenith.xml"):
+                      feed_name={"/checklist.xml":"Orchard Checklist QA","/acorn.xml":"Acorn Checklist QA","/zenith.xml":"Zenith Checklist QA"}[self.path]
+                      items=[]
+                      with lock:
+                          live=advanced
+                          if self.path in counts: counts[self.path]+=1
+                      if live and self.path in counts:
+                          new_name='Fresh Orchard QA' if self.path=='/checklist.xml' else 'Fresh Acorn QA'
+                          pub=email.utils.format_datetime(datetime.datetime.now(datetime.timezone.utc),usegmt=True)
+                          items.append(f"<item><title>{new_name}</title><guid>{feed_name}-qa-new</guid><description>New after first fetch</description><pubDate>{pub}</pubDate><enclosure url='{origin}/tone.wav?q={new_name.split()[1]}' length='{len(audio)}' type='audio/wav'/></item>")
+                      day_offset={"/checklist.xml":0,"/acorn.xml":-1,"/zenith.xml":2}[self.path]
+                      art_path=self.path.replace(".xml",".png").replace("checklist.png","fixture.png")
+                      for i,name in [(3,"Cedar QA Episode"),(2,"Birch QA Episode"),(1,"Alder QA Episode")]:
+                          items.append(f"<item><title>{name}</title><guid>{feed_name}-qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime((datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc)+datetime.timedelta(days=day_offset)), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
+                      data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>{feed_name}</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}{art_path}'/>"+ "".join(items)+"</channel></rss>").encode()
+                      ctype="application/rss+xml"
+                  elif self.path.startswith("/tone.wav?"):
+                      data,ctype=audio,"audio/wav"
+                  else:
+                      self.send_error(404)
+                      return
+                  self.send_response(200)
+                  self.send_header("Content-Type",ctype)
+                  self.send_header("Content-Length",str(len(data)))
+                  self.end_headers()
+                  if self.path.startswith("/tone.wav?"):
+                      for start in range(0,len(data),65536):
+                          self.wfile.write(data[start:start+65536])
+                          self.wfile.flush()
+                          time.sleep(.2)
+                  else:
+                      self.wfile.write(data)
+          http.server.ThreadingHTTPServer(("127.0.0.1",port),Fixture).serve_forever()
+          PY
+          export QA_SIM="$sim"
+          python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
+          server=$!
+          for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null && break; sleep .5; done
+          curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null
+          cat > QASimulatorTests/ReleaseChecklist.swift <<'SWIFT'
+          import XCTest
+
+          final class ReleaseChecklist: XCTestCase {
+              @MainActor private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              @MainActor private func snapshot(_ name: String) {
+                  print("QA_PROOF " + name + " AX " + app.debugDescription)
+                  let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  attachment.name = name
+                  attachment.lifetime = .keepAlways
+                  add(attachment)
+              }
+              @MainActor private func need(_ element: XCUIElement, _ label: String, seconds: TimeInterval = 8) throws {
+                  guard element.waitForExistence(timeout: seconds) else {
+                      snapshot("Missing " + label)
+                      print("QA UI " + app.debugDescription)
+                      throw NSError(domain: "JimmyChecklist", code: 1, userInfo: [NSLocalizedDescriptionKey: label])
+                  }
+              }
+              @MainActor private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+              @MainActor private func title(_ name: String) -> XCUIElement { app.staticTexts[name].firstMatch }
+              @MainActor private func queueRow(_ name: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch
+              }
+              @MainActor private func tab(_ name: String) throws {
+                  let symbol = name == "Queue" ? "list.bullet" : "music.note.list"
+                  let tab = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", symbol, name)).firstMatch
+                  try need(tab, "Tab " + name)
+                  tab.tap()
+              }
+              @MainActor private func signal(_ path: String) async throws -> Data {
+                  let (data,response) = try await URLSession.shared.data(from: URL(string:"http://127.0.0.1:18761/" + path)!)
+                  guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                      throw NSError(domain:"Refresh fixture endpoint",code:1,userInfo:[NSLocalizedDescriptionKey:path])
+                  }
+                  return data
+              }
+              @MainActor private func refreshProof(_ phase: String) async throws -> (Set<String>, [String:Int], Int) {
+                  let data = try await signal("refresh-proof/" + phase)
+                  let json = try XCTUnwrap(try JSONSerialization.jsonObject(with:data) as? [String:Any])
+                  let rows = try XCTUnwrap(json["rows"] as? [[Any]])
+                  let requests = try XCTUnwrap(json["requests"] as? [String:Int])
+                  let keys = Set(rows.compactMap { r -> String? in
+                      guard r.count == 3, let show = r[0] as? String, let episode = r[1] as? String else { return nil }
+                      return show + "/" + episode
+                  })
+                  let dupes = rows.filter { ($0[2] as? Int ?? 0) != 1 }.count
+                  return (keys,requests,dupes)
+              }
+              @MainActor func test03OfferResetAndRecoverAnEmptyLibraryAfterCorruption() throws {
+                  app.launch()
+                  try need(button("Reset Library"), "Reset Library from database-open failure", seconds: 20)
+                  try need(button("Try Again"), "Try Again from database-open failure")
+                  snapshot("03 corrupt database error and reset affordance")
+                  button("Reset Library").tap()
+                  let confirmation = app.alerts["Reset library?"]
+                  try need(confirmation, "Destructive reset confirmation")
+                  confirmation.buttons["Reset"].tap()
+                  if button("Skip").waitForExistence(timeout: 4) { button("Skip").tap() }
+                  try tab("Library")
+                  try need(title("No Shows Yet"), "Empty Library after native Reset", seconds: 12)
+                  snapshot("03 empty library after native Reset")
+                  app.terminate()
+                  app.launch()
+                  if button("Skip").waitForExistence(timeout: 4) { button("Skip").tap() }
+                  try tab("Library")
+                  try need(title("No Shows Yet"), "Empty library after second cold launch")
+                  XCTAssertFalse(button("Reset Library").exists)
+                  snapshot("03 empty library on next launch")
+              }
+              @MainActor func test05PullRefreshUpdatesBothFeedsExactlyOnce() async throws {
+                  app.launch()
+                  if button("Skip").exists { button("Skip").tap() }
+                  try addFixture("checklist.xml", "Orchard Checklist QA")
+                  try addFixture("acorn.xml", "Acorn Checklist QA")
+                  let before = try await refreshProof("before")
+                  XCTAssertEqual(before.0.count,6)
+                  XCTAssertEqual(before.2,0)
+                  _ = try await signal("advance")
+                  let grid = app.scrollViews.allElementsBoundByIndex.first { $0.isHittable && $0.frame.height > 160 }
+                  let surface = try XCTUnwrap(grid, "Native Library shows scroll surface")
+                  let expected = before.0.union(["Orchard Checklist QA/Fresh Orchard QA","Acorn Checklist QA/Fresh Acorn QA"])
+                  for round in 1...2 {
+                      let start = surface.coordinate(withNormalizedOffset:CGVector(dx:0.52,dy:0.18))
+                      let end = surface.coordinate(withNormalizedOffset:CGVector(dx:0.52,dy:0.82))
+                      start.press(forDuration:0.08,thenDragTo:end)
+                      var observed: (Set<String>,[String:Int],Int)?
+                      for probe in 1...22 {
+                          let report = try await refreshProof("round-\(round)-\(probe)")
+                          if report.0 == expected && (report.1["/checklist.xml"] ?? 0) >= round &&
+                             (report.1["/acorn.xml"] ?? 0) >= round { observed = report; break }
+                          try await Task.sleep(for:.seconds(1))
+                      }
+                      let decided = try XCTUnwrap(observed, "Both feeds must refetch and persist independently")
+                      XCTAssertEqual(decided.2,0)
+                      snapshot("05 round \(round) both fixture refreshes persisted with no duplicate rows")
+                  }
+              }
+              @MainActor func test01FreshQueueAndLibrary() throws {
+                  app.launch()
+                  try need(title("Welcome to Jimmy"), "First-run onboarding")
+                  snapshot("01 onboarding")
+                  if button("Get Started").exists {
+                      button("Get Started").tap()
+                      if title("Queue Is Empty").waitForExistence(timeout: 8) {
+                          snapshot("ROW 01 PASS Get Started to empty Queue")
+                      } else {
+                          snapshot("ROW 01 PARTIAL Get Started destination")
+                      }
+                      if button("Skip").exists { button("Skip").tap() }
+                      try tab("Library")
+                  } else {
+                      snapshot("ROW 01 PARTIAL no literal Get Started")
+                      try need(button("Skip"), "Skip onboarding")
+                      button("Skip").tap()
+                  }
+                  try need(title("No Shows Yet"), "Clean library empty state")
+                  print("QA_OBSERVED onboarding=Welcome to Jimmy action=Skip destination=Library")
+                  try need(button("Browse Shows"), "Browse Shows empty-library action")
+                  snapshot("02 blank library")
+                  print("QA_OBSERVED library_empty=true actual_primary_action=Browse Shows actual_secondary_action=Add Sample Shows")
+                  try tab("Queue")
+                  try need(title("Queue Is Empty"), "Clean Queue empty state")
+                  snapshot("03 blank queue")
+                  app.terminate()
+                  app.launch()
+                  try need(title("Queue Is Empty"), "Queue remains selectable after clean process restart")
+                  XCTAssertFalse(title("Welcome to Jimmy").exists)
+              }
+              @MainActor func test02LibraryAddAndQueue() throws {
+                  app.launch()
+                  if button("Skip").exists { button("Skip").tap() }
+                  try tab("Library")
+                  try need(button("More"), "Library More")
+                  button("More").tap()
+                  try need(button("Add Podcast by URL"), "Add podcast URL command")
+                  button("Add Podcast by URL").tap()
+                  let field = app.textFields.firstMatch
+                  try need(field, "Feed URL entry")
+                  field.tap()
+                  field.typeText("http://127.0.0.1:18761/checklist.xml")
+                  try need(button("Add"), "Submit fixture feed")
+                  let start = Date()
+                  button("Add").tap()
+                  let show = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Orchard Checklist QA")).firstMatch
+                  try need(show, "Fixture show visible in library", seconds: 30)
+                  let elapsed = Date().timeIntervalSince(start)
+                  snapshot("04 subscribed fixture")
+                  show.tap()
+                  let cedar = title("Cedar QA Episode")
+                  let birch = title("Birch QA Episode")
+                  let alder = title("Alder QA Episode")
+                  try need(cedar, "Cedar episode")
+                  try need(birch, "Birch episode")
+                  guard cedar.frame.minY < birch.frame.minY else {
+                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong initial episode order"])
+                  }
+                  snapshot("05a initial episode order")
+                  app.swipeUp()
+                  try need(alder, "Alder episode after scrolling")
+                  guard birch.exists && birch.frame.minY < alder.frame.minY else {
+                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong episode order"])
+                  }
+                  print("QA_PASS Library URL subscribe elapsed=\(elapsed) and three dated episodes descending")
+                  snapshot("05 populated show")
+                  for _ in 0..<3 where !cedar.isHittable { app.swipeDown() }
+                  try need(cedar, "Cedar episode after scrolling back")
+                  cedar.press(forDuration: 1)
+                  try need(button("Add to Queue"), "First episode Add to Queue")
+                  button("Add to Queue").tap()
+                  birch.press(forDuration: 1)
+                  try need(button("Add to Queue"), "Second episode Add to Queue")
+                  button("Add to Queue").tap()
+                  try tab("Queue")
+                  let queuedCedar = queueRow("Cedar QA Episode")
+                  let queuedBirch = queueRow("Birch QA Episode")
+                  try need(queuedCedar, "Cedar queued")
+                  try need(queuedBirch, "Birch queued")
+                  guard queuedCedar.frame.minY < queuedBirch.frame.minY else {
+                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong queue order"])
+                  }
+                  print("QA_PASS Queue append/order Cedar then Birch")
+                  snapshot("06 populated queue")
+                  app.terminate()
+                  app.launch()
+                  try tab("Queue")
+                  try need(queuedCedar, "Cedar persisted")
+                  try need(queuedBirch, "Birch persisted")
+                  guard queuedCedar.frame.minY < queuedBirch.frame.minY else {
+                      throw NSError(domain: "JimmyChecklist", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wrong persisted queue order"])
+                  }
+                  print("QA_PASS Queue order persisted after full restart")
+                  try need(button("More"), "Queue More")
+                  button("More").tap()
+                  try need(button("Clear All"), "Queue clear command")
+                  button("Clear All").tap()
+                  let confirm = app.buttons["Clear All"].firstMatch
+                  try need(confirm, "Clear All confirmation")
+                  confirm.tap()
+                  try need(title("Queue Is Empty"), "Cleared Queue")
+                  try tab("Library")
+                  try need(show, "Library show survives Clear All")
+                  print("QA_PASS Queue Clear All leaves library show")
+                  snapshot("07 library survives clear")
+              }
+              @MainActor func test03SettingsAndDarkAppearance() throws {
+                  app.launch()
+                  if button("Skip").exists { button("Skip").tap() }
+                  try tab("Library")
+                  try need(button("More"), "Settings source menu")
+                  button("More").tap()
+                  try need(button("Settings"), "Settings item")
+                  button("Settings").tap()
+                  try need(title("Settings"), "Native Settings")
+                  try need(title("Playback"), "Playback settings header")
+                  snapshot("08 Settings playback")
+                  let theme = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Color Scheme")).firstMatch
+                  for _ in 0..<3 where !theme.exists { app.swipeUp() }
+                  try need(theme, "Color Scheme menu")
+                  theme.tap()
+                  try need(button("Dark"), "Color Scheme Dark")
+                  button("Dark").tap()
+                  snapshot("09 Dark mode")
+                  print("QA_OBSERVED Dark color scheme selected; screenshots require visual review")
+                  for _ in 0..<4 where !title("Version").exists { app.swipeUp() }
+                  try need(title("Version"), "About Version row")
+                  try need(title("Version, 7.2"), "Expected combined About label Version, 7.2")
+                  snapshot("10 About version")
+                  print("QA_PASS Settings About shows version 7.2")
+              }
+
+                        @MainActor private func has(_ name: String) -> XCUIElement {
+                            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch
+                        }
+                        @MainActor private func addFixture(_ path: String, _ name: String) throws {
+                            try tab("Library")
+                            try need(button("More"), "Library More")
+                            button("More").tap()
+                            try need(button("Add Podcast by URL"), "URL action")
+                            button("Add Podcast by URL").tap()
+                            let field = app.textFields.firstMatch
+                            try need(field, "Feed URL field")
+                            field.tap()
+                            field.typeText("http://127.0.0.1:18761/" + path)
+                            try need(button("Add"), "Submit feed")
+                            button("Add").tap()
+                            try need(has(name), "Subscribed " + name, seconds: 30)
+                        }
+                        @MainActor func test04LibraryActions() throws {
+                            app.launch()
+                            if button("Skip").exists { button("Skip").tap() }
+                            try addFixture("checklist.xml", "Orchard Checklist QA")
+                            try addFixture("acorn.xml", "Acorn Checklist QA")
+                            try addFixture("zenith.xml", "Zenith Checklist QA")
+                            let names = ["Acorn Checklist QA", "Orchard Checklist QA", "Zenith Checklist QA"]
+                            let entries = names.map { has($0) }
+                            for (name, entry) in zip(names, entries) { try need(entry, name) }
+                            let visual = entries.map { String(describing: $0.frame.origin) }
+                            print("QA_ROW04 alphabetical grid visual positions " + String(describing: visual))
+                            snapshot("ROW 04 three subscriptions; inspect artwork and counts")
+                            let sort = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Sort")).firstMatch
+                            if sort.exists && sort.isHittable { sort.tap(); snapshot("ROW 09 sort menu"); app.tap() }
+                            else { snapshot("ROW 09 no visible sort menu") }
+                            try need(has("Orchard Checklist QA"), "Orchard from Library")
+                            has("Orchard Checklist QA").tap()
+                            let cedar = title("Cedar QA Episode")
+                            try need(cedar, "Orchard first row")
+                            snapshot("ROWS 11 12 detail artwork, description, dated episodes and indicators")
+                            cedar.tap()
+                            snapshot("ROW 16 episode tap result")
+                            if button("Done").isHittable { button("Done").tap() }
+                            else if app.navigationBars.buttons["Back"].firstMatch.isHittable { app.navigationBars.buttons["Back"].firstMatch.tap() }
+                            else if button("Close").isHittable { button("Close").tap() }
+                            if !cedar.isHittable { try tab("Library"); has("Orchard Checklist QA").tap(); try need(cedar, "return to fixture detail") }
+                            var queued = false
+                            if cedar.isHittable {
+                                cedar.press(forDuration: 1)
+                                snapshot("ROWS 13 14 15 episode context options")
+                                let markPlayed = button("Mark Played")
+                                if markPlayed.isHittable {
+                                    markPlayed.tap()
+                                    snapshot("ROW 13 state after mark played")
+                                    try tab("Library")
+                                    snapshot("ROW 13 subscription count after marking played")
+                                    has("Orchard Checklist QA").tap()
+                                    try need(cedar, "played episode row")
+                                    cedar.press(forDuration: 1)
+                                    let markUnplayed = button("Mark Unplayed")
+                                    if markUnplayed.isHittable { markUnplayed.tap(); snapshot("ROW 14 state after marking unplayed"); try tab("Library"); snapshot("ROW 14 subscription count after marking unplayed"); has("Orchard Checklist QA").tap(); try need(cedar, "unplayed episode row"); cedar.press(forDuration: 1) }
+                                }
+                                let download = button("Download")
+                                if download.isHittable { download.tap(); snapshot("ROW 15 download immediately after tapping"); Thread.sleep(forTimeInterval: 8); snapshot("ROW 15 download after eight seconds"); cedar.press(forDuration: 1) }
+                                if button("Add to Queue").isHittable { button("Add to Queue").tap(); queued = true }
+                            }
+                            if queued { try tab("Queue"); try need(queueRow("Cedar QA Episode"), "Queue before unsubscribe"); snapshot("ROW 08 queue before unsubscribe"); try tab("Library"); has("Orchard Checklist QA").tap() }
+                            let following = button("Following")
+                            if following.isHittable {
+                                following.tap()
+                                snapshot("ROW 08 following button result")
+                                let unfollow = button("Unfollow")
+                                if unfollow.isHittable { unfollow.tap() }
+                                let confirm = app.alerts.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Unfollow")).firstMatch
+                                if confirm.isHittable { confirm.tap() }
+                                try tab("Library")
+                                print("QA_ROW08 queued_before=" + String(queued) + " remains_in_library=" + String(has("Orchard Checklist QA").exists))
+                                snapshot("ROW 08 library after attempting unsubscribe")
+                                try tab("Queue")
+                                print("QA_ROW08 remains_in_queue=" + String(queueRow("Cedar QA Episode").exists))
+                                snapshot("ROW 08 queue after attempting unsubscribe")
+                            }
+                        }
+                        @MainActor func test05FeedSearch() throws {
+                            app.launch()
+                            if button("Skip").exists { button("Skip").tap() }
+                            try tab("Library")
+                            let discover = app.buttons.matching(NSPredicate(format: "label IN %@", ["Discover", "Search", "Browse Shows"])).firstMatch
+                            if discover.isHittable { discover.tap() }
+                            let field = app.searchFields.firstMatch
+                            let fieldText = app.textFields.firstMatch
+                            let input = field.waitForExistence(timeout: 5) ? field : fieldText
+                            if input.waitForExistence(timeout: 5) && input.isHittable {
+                                input.tap()
+                                input.typeText("NPR")
+                                let search = app.keyboards.buttons["Search"].firstMatch
+                                if search.isHittable { search.tap() }
+                                let candidate = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "NPR News Now")).firstMatch
+                                if candidate.waitForExistence(timeout: 25) && candidate.isHittable {
+                                    snapshot("ROW 07 NPR search results")
+                                    candidate.tap()
+                                    let follow = button("Follow")
+                                    if follow.waitForExistence(timeout: 6) && follow.isHittable { follow.tap(); _ = has("Following").waitForExistence(timeout: 15) }
+                                }
+                            }
+                            snapshot("ROW 07 search and subscribe result")
+                        }
+          
+          }
+          SWIFT
+          .qa-scratch/xcodegen/bin/xcodegen generate --quiet
+          xcrun simctl io "$sim" recordVideo --codec=h264 "$out/batch-a.mp4" > "$out/video.log" 2>&1 &
+          record=$!
+          status=0
+          opts=(-project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+          xcodebuild "${opts[@]}" build-for-testing
+          app="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app"
+          shasum -a 256 "$app/Jimmy" | tee "$out/executable.sha256"
+          xcrun simctl install "$sim" "$app"
+          case "$QA_ROW" in
+            03)
+              testCase=test03OfferResetAndRecoverAnEmptyLibraryAfterCorruption
+              xcrun simctl launch "$sim" com.chenkahana.Jimmy -skipOnboarding
+              container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+              db="$container/Documents/jimmy.db"
+              for n in {1..30}; do test -f "$db" && break; sleep 1; done
+              test -f "$db"
+              test "$(sqlite3 "$db" 'PRAGMA integrity_check;')" = ok
+              xcrun simctl terminate "$sim" com.chenkahana.Jimmy
+              rm -f "$db-wal" "$db-shm"
+              printf '%s' 'synthetic corrupt fixture - not a sqlite database' > "$db"
+              shasum -a 256 "$db" > "$out/corrupt-input.sha256"
+              if sqlite3 "$db" 'PRAGMA integrity_check;' > "$out/corrupt-check.txt" 2>&1; then echo 'corrupt fixture unexpectedly passed'; exit 2; fi ;;
+            05) testCase=test05PullRefreshUpdatesBothFeedsExactlyOnce ;;
+            *) exit 2 ;;
+          esac
+          status=0
+          xcodebuild "${opts[@]}" -only-testing:"ChecklistUITests/ReleaseChecklist/$testCase" -resultBundlePath "$out/JimmyChecklist.xcresult" test-without-building || status=$?
+          if [ "$QA_ROW" = 03 ] && [ "$status" = 0 ]; then
+            container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+            db="$container/Documents/jimmy.db"
+            sqlite3 "$db" 'PRAGMA integrity_check; SELECT count(*) FROM podcasts; SELECT count(*) FROM episodes;' | tee "$out/reset-db-proof.txt"
+            test "$(cat "$out/reset-db-proof.txt")" = "$(printf 'ok\n0\n0')" || status=1
+          fi
+          xcrun simctl io "$sim" screenshot --display=1 "$out/simulator-end.png" || true
+          binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
+          if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
+          if [ -d "$out/JimmyChecklist.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$out/JimmyChecklist.xcresult" --output-path "$out/screenshots" || true
+          fi
+          exit "$status"
+      - name: Index row evidence (no inferred verdicts)
+        if: always()
+        shell: bash
+        env:
+          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          QA_MATRIX_LANE: ${{ matrix.row }}
+        run: |
+          proof="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$proof"
+          python3 - "$proof" <<'CODEX_EVIDENCE'
+          import json, os, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          matrix = os.getenv("QA_MATRIX_LANE", "")
+          narrow = {"play-pause-24-25":"24 25", "committed-seek-26":"26", "default-54":"54", "skip-55":"55", "rtl-layout-74":"74", "rtl-player-75":"75"}
+          rows = [matrix]
+          record = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"library-reset-refresh", "matrix":matrix, "harness_baseline":"d3d5c8b7d615da3fc38543a2fd760a57a0c03836", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
+          (root / "codex-row-evidence.json").write_text(json.dumps(record, indent=2) + "\n")
+          CODEX_EVIDENCE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-candidate-library-reset-refresh-${{ matrix.row }}
+          path: ${{ runner.temp }}/jimmy-checklist
+          retention-days: 7
