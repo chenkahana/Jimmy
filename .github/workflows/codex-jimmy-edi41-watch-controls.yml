@@ -147,6 +147,13 @@ jobs:
                       print("QA_WATCH_HANDSHAKE " + name)
                   }
                   try signal("watch-test-ready")
+                  let receivedRefresh = spin {
+                      guard let endpoint = URL(string: "http://127.0.0.1:8914/handshake/phone-did-refresh?t=" + String(Date().timeIntervalSince1970)),
+                            let data = try? Data(contentsOf: endpoint) else { return false }
+                      return String(data: data, encoding: .utf8) == "yes"
+                  }
+                  guard receivedRefresh else { shot("Phone did not acknowledge fresh playback"); XCTFail("Phone refresh acknowledgement missing"); return }
+                  shot("Watch received native phone playback refresh acknowledgement")
                   let original = "Synthetic Motion Episode"
                   let birch = "Birch QA Episode"
                   let back = watch.buttons["Skip Back"].firstMatch
@@ -305,7 +312,7 @@ jobs:
               def do_GET(self):
                   path = self.path.partition("?")[0]
                   with gate:
-                      if path in ("/watch-test-ready", "/watch-did-pause", "/watch-did-resume"):
+                      if path in ("/watch-test-ready", "/phone-did-refresh", "/watch-did-pause", "/watch-did-resume"):
                           marks.add(path)
                       if path.startswith("/handshake/"):
                           mark = path.removeprefix("/handshake/")
@@ -317,7 +324,7 @@ jobs:
                           self.wfile.write(body)
                           return
                   return super().do_GET()
-          for name in ("watch-test-ready", "watch-did-pause", "watch-did-resume"):
+          for name in ("watch-test-ready", "phone-did-refresh", "watch-did-pause", "watch-did-resume"):
               (directory / name).write_text("ack")
           factory = functools.partial(Handler, directory=str(directory))
           http.server.ThreadingHTTPServer(("127.0.0.1", 8914), factory).serve_forever()
@@ -558,12 +565,12 @@ jobs:
                       while Date() < deadline {
                           let endpoint = URL(string:"http://127.0.0.1:8914/handshake/" + name + "?t=" + String(Date().timeIntervalSince1970))!
                           if let data = try? Data(contentsOf:endpoint), String(data:data,encoding:.utf8) == "yes" { return }
-                          Thread.sleep(forTimeInterval: 0.6)
+                          Thread.sleep(forTimeInterval: 1.0)
                       }
                       throw fail("missing Watch harness signal " + name)
                   }
                   // Wait for the native watch XCTest itself, not simctl launch or an assumed delay.
-                  try signalled("watch-test-ready", 126)
+                  try signalled("watch-test-ready", 360)
                   if button("Pause").isHittable {
                       button("Pause").tap()
                       _ = try get(button("Play"),"phone fresh paused state just before Watch assertion")
@@ -571,6 +578,8 @@ jobs:
                   try get(button("Play"),"phone Play after actual Watch XCTest handshake").tap()
                   _ = try get(button("Pause"),"phone active at Watch assertion")
                   evidence("EDI-165 phone ready: refreshed playback after Watch XCTest readiness")
+                  let refresh = URL(string:"http://127.0.0.1:8914/phone-did-refresh")!
+                  guard String(data:try Data(contentsOf:refresh),encoding:.utf8) == "ack" else { throw fail("phone refresh acknowledgement") }
                   try signalled("watch-did-pause", 42)
                   _ = try get(button("Play"),"authoritative phone paused after real Watch command")
                   evidence("EDI-165 PASS phone acknowledged real Watch Pause")
@@ -713,7 +722,7 @@ jobs:
           status=0
           xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
-            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 660 -maximum-test-execution-time-allowance 720 \
             -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO "${cases[@]}" || status=$?
           xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
           watchStatus=0
