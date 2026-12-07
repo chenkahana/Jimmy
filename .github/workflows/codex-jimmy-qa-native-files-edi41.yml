@@ -1,7 +1,7 @@
 name: EDI-41 synthetic Apple-style OPML
 on:
   push:
-    branches: [codex/jimmy-edi41-apple-style-opml]
+    branches: [codex/jimmy-edi160-hydration]
 permissions:
   contents: read
 jobs:
