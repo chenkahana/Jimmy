@@ -524,7 +524,7 @@ jobs:
           }
           SWIFT
           .qa-scratch/xcodegen/bin/xcodegen generate --quiet
-          xcrun simctl io "$sim" recordVideo --codec=h264 "$out/batch-a.mp4" > "$out/video.log" 2>&1 &
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 "$out/batch-a.mp4" > "$out/video.log" 2>&1 &
           record=$!
           status=0
           opts=(-project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
