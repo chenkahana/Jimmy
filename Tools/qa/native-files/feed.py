@@ -1,7 +1,8 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from email.utils import formatdate
+from xml.sax.saxutils import escape
 
-titles = {"/opml.xml": "QA OPML Orchard", "/takeout.xml": "QA Takeout Orchard", "/apple-history.xml": "QA Apple History Orchard"}
+titles = {"/opml.xml": "QA OPML Orchard", "/takeout.xml": "QA Takeout Orchard", "/apple-history.xml": "QA Apple History Orchard", "/apple-style-orchard.xml": "QA Apple-Style Orchard & News", "/apple-style-cedar.xml": "QA Apple-Style Cedar"}
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -21,7 +22,7 @@ class Handler(BaseHTTPRequestHandler):
 <pubDate>{formatdate(usegmt=True)}</pubDate><enclosure url="{base}/fixture.mp3" length="42" type="audio/mpeg"/></item>"""
             body = f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
-<channel><title>{title}</title><link>{base}</link><description>Disposable QA import source</description>
+<channel><title>{escape(title)}</title><link>{base}</link><description>Disposable QA import source</description>
 <itunes:author>Fixture Owner</itunes:author><language>en</language>
 {items}
 </channel></rss>""".encode()

@@ -1,7 +1,7 @@
-name: EDI-41 and EDI-42 Podcast Export history
+name: EDI-41 synthetic Apple-style OPML
 on:
   push:
-    branches: [codex/jimmy-edi41-native-history-persistence]
+    branches: [codex/jimmy-edi41-apple-style-opml]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        kind: [PodcastHistory]
+        kind: [AppleStyleOPML]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

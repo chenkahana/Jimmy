@@ -96,6 +96,20 @@ import Foundation
         snapshot("Picker-Fixture-Visible")
         document.tap()
         if let open = hit("Open", within: 5) { open.tap() }
+        if filePrefix == "qa-apple-style-48" {
+            let summary = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Added 2 shows")).firstMatch
+            guard summary.waitForExistence(timeout: 65) else {
+                snapshot("Apple-Style-OPML-Summary-Missing")
+                XCTFail("No native OPML completion summary for two nested subscriptions")
+                return
+            }
+            snapshot("Apple-Style-OPML-Summary")
+            XCTAssertTrue(app.debugDescription.contains(expected), "Orchard result must be present")
+            XCTAssertTrue(app.debugDescription.contains("QA Apple-Style Cedar"), "Nested Cedar result must be present")
+            print("QA_APPLE_STYLE_OPML_SUMMARY_VERIFIED")
+            return
+        }
         if filePrefix == "qa-podcast-history" {
             // This layout shows a result summary but not an Open Library button.
             let summary = app.descendants(matching: .any).matching(
@@ -128,6 +142,7 @@ import Foundation
         snapshot("Library-Imported-Show")
     }
 
+    func testAppleStyleOPML() throws { try checkImport("qa-apple-style-48", expected: "QA Apple-Style Orchard & News") }
     func testOPML() throws { try checkImport("qa-opml-47", expected: "QA OPML Orchard") }
     func testSpotify() throws { try checkImport("YourLibrary", expected: "The Daily") }
     func testGoogle() throws { try checkImport("qa-takeout-50", expected: "QA Takeout Orchard") }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0">
+  <head><title>Podcast Subscriptions</title></head>
+  <body>
+    <outline text="Subscriptions" title="Subscriptions">
+      <outline type="rss" text="QA Apple-Style Orchard &amp; News" title="QA Apple-Style Orchard &amp; News" xmlUrl="http://127.0.0.1:18761/apple-style-orchard.xml" htmlUrl="http://127.0.0.1:18761/orchard"/>
+      <outline text="Favorites" title="Favorites">
+        <outline type="rss" text="QA Apple-Style Cedar" title="QA Apple-Style Cedar" xmlUrl="http://127.0.0.1:18761/apple-style-cedar.xml" htmlUrl="http://127.0.0.1:18761/cedar"/>
+      </outline>
+    </outline>
+  </body>
+</opml>
