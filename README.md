@@ -37,9 +37,9 @@ progress, downloads and listening stats live on your device, and nothing is uplo
 | | |
 |---|---|
 | **One queue** | Save an episode from a show's page, Discover or Search and it joins the queue in play order. Drag to reorder, swipe for Play Next, Played, Download or Remove. |
-| **Player** | Resume where you stopped, variable speed, skip silence, volume boost, a sleep timer (duration or end of episode), and chapters with their lengths. |
+| **Player** | Resume where you stopped, variable speed, skip silence, volume boost, a sleep timer (duration or end of episode). |
 | **Library** | Your shows as an artwork grid with new-episode counts, plus per-show auto-queue and notification settings. |
-| **Smart playlists, transcripts, bookmarks** | Rule-based playlists, transcripts where the feed provides them, timestamped bookmarks and listening stats. |
+| **Bookmarks and listening stats** | Save timestamped bookmarks and see your listening stats. |
 | **Downloads** | Episodes download in the background and play from disk, so the queue survives a bad connection. |
 | **Bring your library** | First-run onboarding imports from Apple Podcasts (a four-tap Shortcut), Spotify, Overcast, Pocket Casts, Castro or any OPML file. |
 | **On-device AI** | Up Next suggestions ranked from your own listening, and an assistant that acts on requests ("play the latest episode of…", "sleep in 20 minutes"). Apple's on-device model only; nothing goes to a server. |
