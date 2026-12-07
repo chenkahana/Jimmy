@@ -1,7 +1,7 @@
 name: EDI-41 Hosted native Files import
 on:
   push:
-    branches: [codex/jimmy-qa-native-files-edi41]
+    branches: [codex/jimmy-edi41-takeout-picker]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        kind: [OPML, Spotify, Google]
+        kind: [Google]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

@@ -40,6 +40,29 @@ import Foundation
         element.tap()
     }
 
+    // The system picker is embedded within Jimmy. A visible Browse button can
+    // be in the AX tree without reporting isHittable through that host.
+    private func browsePicker() -> Bool {
+        for root in [app, files, spring] where root.state == .runningForeground {
+            let picker = root.descendants(matching: .other)
+                .matching(identifier: "Browse View (Picker)").firstMatch
+            guard picker.exists else { continue }
+            let browse = picker.buttons.matching(NSPredicate(format: "label ==[c] %@", "Browse")).firstMatch
+            guard browse.exists else { continue }
+            let frame = browse.frame
+            let bounds = root.frame
+            guard !frame.isEmpty, !bounds.isEmpty,
+                  bounds.contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
+            print("QA_NATIVE_BROWSE_TAP frame=\(frame) hittable=\(browse.isHittable) selected=\(browse.isSelected)")
+            // Tap the center of the inspected system control, not a hardcoded
+            // coordinate; this also handles the embedded-picker AX hit-test gap.
+            root.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+                .withOffset(CGVector(dx: frame.midX - bounds.minX, dy: frame.midY - bounds.minY)).tap()
+            return true
+        }
+        return false
+    }
+
     private func checkImport(_ filePrefix: String, expected: String) throws {
         continueAfterFailure = false
         app.launch()
@@ -52,11 +75,15 @@ import Foundation
         if hit(filePrefix, prefix: true, within: 1) == nil && hit(helper, within: 1) == nil {
             for _ in 0..<3 {
                 if hit("On My iPhone", within: 1) != nil { break }
-                if let browse = hit("Browse", within: 3) { browse.tap() }
+                if browsePicker() {
+                    if hit("On My iPhone", within: 5) != nil || hit(helper, within: 1) != nil { break }
+                    if hit(filePrefix, prefix: true, within: 1) != nil { break }
+                }
                 else if let back = hit("Back", within: 2) { back.tap() }
                 else { break }
             }
             if hit(helper, within: 1) == nil && hit(filePrefix, prefix: true, within: 1) == nil {
+                snapshot("Picker-After-Browse")
                 try tap("On My iPhone", seconds: 12)
             }
         }
