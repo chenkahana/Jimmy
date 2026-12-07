@@ -1,4 +1,4 @@
-name: Jimmy QA native paired Watch queue, recents and transport
+name: Jimmy QA WatchConnectivity diagnostic trace
 on:
   push:
     branches: [codex/jimmy-edi41-watch-controls-edi159]
@@ -22,7 +22,7 @@ jobs:
         with:
           ref: 1cbf94bfb4735ddd77b532d940926986de1c94e3
           persist-credentials: false
-      - name: Build, run and record unmodified Release
+      - name: Build transient logging-only Release and trace WatchConnectivity
         shell: bash
         run: |
           set -euo pipefail
@@ -37,7 +37,68 @@ jobs:
           export DEVELOPER_DIR="$xcode/Contents/Developer"
           xcodebuild -version
           command -v xcodegen || brew install xcodegen
-          make project
+          python3 - <<'QA_WC_INSTRUMENT'
+          from pathlib import Path
+          def patch(path, edits):
+              p = Path(path)
+              s = p.read_text()
+              for old, new in edits:
+                  assert s.count(old) == 1, (path, old, s.count(old))
+                  s = s.replace(old, new)
+              p.write_text(s)
+          patch("Jimmy/Services/WatchConnectivityService.swift", [
+            ("""        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+                  guard let data = try? JSONEncoder().encode(state) else { return }
+                  try? WCSession.default.updateApplicationContext(["state": data])""",
+             """        let session = WCSession.default
+                  NSLog("QA_WC PHONE publish activation=%d paired=%d installed=%d reachable=%d now=%d playing=%d queue=%d recent=%d", session.activationState.rawValue, session.isPaired ? 1 : 0, session.isWatchAppInstalled ? 1 : 0, session.isReachable ? 1 : 0, state.nowPlaying == nil ? 0 : 1, state.nowPlaying?.isPlaying == true ? 1 : 0, state.queue.count, state.recent.count)
+                  guard WCSession.isSupported(), session.activationState == .activated else { return }
+                  guard let data = try? JSONEncoder().encode(state) else { NSLog("QA_WC PHONE encode failed"); return }
+                  do {
+                      try session.updateApplicationContext(["state": data])
+                      NSLog("QA_WC PHONE context API accepted bytes=%d (not delivery ack)", data.count)
+                  } catch {
+                      let e = error as NSError
+                      NSLog("QA_WC PHONE context API failed domain=%@ code=%d message=%@", e.domain, e.code, e.localizedDescription)
+                  }"""),
+            ("error: Error?) {}", """error: Error?) {
+                  NSLog("QA_WC PHONE activation=%d paired=%d installed=%d reachable=%d error=%@", activationState.rawValue, session.isPaired ? 1 : 0, session.isWatchAppInstalled ? 1 : 0, session.isReachable ? 1 : 0, String(describing: error))
+              }"""),
+            ("""            await AppModel.current?.apply(command)""", """            NSLog("QA_WC PHONE received command=%@", String(describing: command))
+                      await AppModel.current?.apply(command)"""),
+            ("""            let data = (try? JSONEncoder().encode(state)) ?? Data()""", """            NSLog("QA_WC PHONE state reply now=%d playing=%d queue=%d recent=%d", state.nowPlaying == nil ? 0 : 1, state.nowPlaying?.isPlaying == true ? 1 : 0, state.queue.count, state.recent.count)
+                      let data = (try? JSONEncoder().encode(state)) ?? Data()"""),
+          ])
+          patch("JimmyWatch/WatchSessionClient.swift", [
+            ("""        WCSession.default.sendMessage(["request": "state"], replyHandler:""", """        NSLog("QA_WC WATCH sending app state request reachable=%d", WCSession.default.isReachable ? 1 : 0)
+                  WCSession.default.sendMessage(["request": "state"], replyHandler:"""),
+            ("""            guard let data = reply["state"] as? Data else { return }
+                      Task { @MainActor in self?.applyEncodedState(data) }
+                  }, errorHandler: nil)""", """            guard let data = reply["state"] as? Data else { NSLog("QA_WC WATCH state reply missing payload"); return }
+                      NSLog("QA_WC WATCH received state reply bytes=%d", data.count)
+                      Task { @MainActor in self?.applyEncodedState(data) }
+                  }, errorHandler: { error in
+                      let e = error as NSError
+                      NSLog("QA_WC WATCH state request failed domain=%@ code=%d message=%@", e.domain, e.code, e.localizedDescription)
+                  })"""),
+            (""" else { return }
+                  state = decoded""", """ else { NSLog("QA_WC WATCH state decode failed"); return }
+                  NSLog("QA_WC WATCH decoded now=%d playing=%d queue=%d recent=%d", decoded.nowPlaying == nil ? 0 : 1, decoded.nowPlaying?.isPlaying == true ? 1 : 0, decoded.queue.count, decoded.recent.count)
+                  state = decoded"""),
+            ("""        let reachable = session.isReachable
+                  Task { @MainActor in
+                      self.isReachable = reachable""", """        let reachable = session.isReachable
+                  NSLog("QA_WC WATCH activation=%d reachable=%d cachedState=%d error=%@", activationState.rawValue, reachable ? 1 : 0, session.receivedApplicationContext["state"] is Data ? 1 : 0, String(describing: error))
+                  Task { @MainActor in
+                      self.isReachable = reachable"""),
+            ("""        Task { @MainActor in self.isReachable = reachable }""", """        NSLog("QA_WC WATCH reachability changed=%d", reachable ? 1 : 0)
+                  Task { @MainActor in self.isReachable = reachable }"""),
+            ("""        guard let data = applicationContext["state"] as? Data else { return }""", """        guard let data = applicationContext["state"] as? Data else { NSLog("QA_WC WATCH context callback missing payload"); return }
+                  NSLog("QA_WC WATCH context callback bytes=%d", data.count)"""),
+          ])
+          QA_WC_INSTRUMENT
+          git diff -- Jimmy/Services/WatchConnectivityService.swift JimmyWatch/WatchSessionClient.swift > "$out/qa-watch-diagnostics-only.diff"
+                    make project
           watch_project="$PWD/Jimmy.xcodeproj"
           test -f "$watch_project/project.pbxproj"
           cat > "$root/pick_iphone_sim.py" <<'PY'
@@ -713,9 +774,11 @@ jobs:
             xcrun simctl io "$watch" screenshot "$out/watch-after-native-test.png" || true
             kill -INT "$watch_recorder" 2>/dev/null || true
             wait "$watch_recorder" 2>/dev/null || true
-            pred='subsystem CONTAINS[c] "watchconnectivity" OR process == "wcd" OR process == "companionappd"'
-            xcrun simctl spawn "$watch" log show --last 10m --info --predicate "$pred" > "$out/watch-connectivity.log" 2>&1 || true
-            xcrun simctl spawn "$sim" log show --last 10m --info --predicate "$pred" > "$out/phone-connectivity.log" 2>&1 || true
+            pred='eventMessage CONTAINS "QA_WC" OR subsystem CONTAINS[c] "watchconnectivity" OR process == "wcd" OR process == "companionappd"'
+            xcrun simctl spawn "$watch" log show --last 16m --info --debug --predicate "$pred" > "$out/watch-connectivity.log" 2>&1 || true
+            xcrun simctl spawn "$sim" log show --last 16m --info --debug --predicate "$pred" > "$out/phone-connectivity.log" 2>&1 || true
+            grep 'QA_WC' "$out/watch-connectivity.log" | tail -120 || true
+            grep 'QA_WC' "$out/phone-connectivity.log" | tail -120 || true
             exit "$watch_rc"
           ) &
           watcher=$!
