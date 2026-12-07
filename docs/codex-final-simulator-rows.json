@@ -243,6 +243,46 @@
         "64",
         "68"
       ]
+    },
+    {
+      "id": "library-reset-refresh",
+      "path": ".github/workflows/codex-jimmy-final-library-reset-refresh.yml",
+      "harness_baseline": "a4958553e72fc40b730310cdabae58c0f58b40d6",
+      "harness_workflow": ".github/workflows/codex-jimmy-final-library-reset-refresh.yml",
+      "expected_rows": [
+        "03",
+        "05"
+      ]
+    },
+    {
+      "id": "playback-persistence",
+      "path": ".github/workflows/codex-jimmy-final-playback-persistence.yml",
+      "harness_baseline": "4ad2bb63cb7f25e3d99a462e7a1c90de62fc2b06",
+      "harness_workflow": ".github/workflows/codex-jimmy-final-playback-persistence.yml",
+      "expected_rows": [
+        "28",
+        "29",
+        "31"
+      ]
+    },
+    {
+      "id": "download-storage",
+      "path": ".github/workflows/codex-jimmy-final-download-storage.yml",
+      "harness_baseline": "c2a3c5e56b278febe42c7ef57a06398b86fd6ec6",
+      "harness_workflow": ".github/workflows/codex-jimmy-final-download-storage.yml",
+      "expected_rows": [
+        "40",
+        "42"
+      ]
+    },
+    {
+      "id": "malformed-opml",
+      "path": ".github/workflows/codex-jimmy-final-malformed-opml.yml",
+      "harness_baseline": "f66d7046f510dc64e49a3d838b45aa02cf6ccfdc",
+      "harness_workflow": ".github/workflows/codex-jimmy-final-malformed-opml.yml",
+      "expected_rows": [
+        "52"
+      ]
     }
   ],
   "rows": [
@@ -269,9 +309,11 @@
     },
     {
       "row": "03",
-      "strict_gate": "manual-hosted-harness",
-      "lanes": [],
-      "notes": "Corrupt synthetic DB, prove Reset and empty relaunch; old runtime proof only.",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "library-reset-refresh"
+      ],
+      "notes": "Corrupt synthetic DB, prove Reset and empty relaunch",
       "verdict": null,
       "proof": null
     },
@@ -287,9 +329,11 @@
     },
     {
       "row": "05",
-      "strict_gate": "manual-hosted-harness",
-      "lanes": [],
-      "notes": "Two distinct synthetic feeds, replace each response, pull refresh and prove both new episodes exactly once; old runtime proof only.",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "library-reset-refresh"
+      ],
+      "notes": "Two distinct synthetic feeds, replace each response, pull refresh and prove both new episodes exactly once",
       "verdict": null,
       "proof": null
     },
@@ -520,16 +564,20 @@
     },
     {
       "row": "28",
-      "strict_gate": "manual-hosted-harness",
-      "lanes": [],
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "playback-persistence"
+      ],
       "notes": "Native speed selection/rate changes for every listed rate and process-relaunch default persistence; Settings 54 is not equivalent.",
       "verdict": null,
       "proof": null
     },
     {
       "row": "29",
-      "strict_gate": "manual-hosted-harness",
-      "lanes": [],
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "playback-persistence"
+      ],
       "notes": "Choose literal duration timer, verify actual stop at deadline; End of Episode 30 is not equivalent.",
       "verdict": null,
       "proof": null
@@ -546,8 +594,10 @@
     },
     {
       "row": "31",
-      "strict_gate": "manual-hosted-harness",
-      "lanes": [],
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "playback-persistence"
+      ],
       "notes": "Leave at 30s, terminate and relaunch, inspect position before any later action.",
       "verdict": null,
       "proof": null
@@ -627,8 +677,10 @@
     },
     {
       "row": "40",
-      "strict_gate": "manual-hosted-harness",
-      "lanes": [],
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "download-storage"
+      ],
       "notes": "Delete completed download, prove on-disk removal and retained library entry.",
       "verdict": null,
       "proof": null
@@ -646,8 +698,10 @@
     },
     {
       "row": "42",
-      "strict_gate": "manual-hosted-harness",
-      "lanes": [],
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "download-storage"
+      ],
       "notes": "Terminate/relaunch before touching media origin; confirm bytes still on disk and decoded offline playback; offline lane offers collateral evidence only.",
       "verdict": null,
       "proof": null
@@ -745,8 +799,10 @@
     },
     {
       "row": "52",
-      "strict_gate": "manual-hosted-harness",
-      "lanes": [],
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "malformed-opml"
+      ],
       "notes": "Seed malformed OPML in native Files and verify error without crash and successful retry; parser regression alone is not equivalent.",
       "verdict": null,
       "proof": null
