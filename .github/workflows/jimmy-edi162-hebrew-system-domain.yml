@@ -77,14 +77,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: b07e59e2d4867a53f88538f6a12bc845c4d29156
+          ref: 05b7e6399811c17cd475af7461b6103d258d796d
           persist-credentials: false
       - name: Build, run and record unmodified Release
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = b07e59e2d4867a53f88538f6a12bc845c4d29156
+          test "$(git rev-parse HEAD)" = 05b7e6399811c17cd475af7461b6103d258d796d
           out="$RUNNER_TEMP/jimmy-qa-rtl-proof"
           root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-rtl.XXXXXX")"
           mkdir -p "$out" "$root/Tests"
@@ -474,6 +474,14 @@ jobs:
                   XCTAssertTrue(hebrew, "Expected Hebrew Library search")
                   XCTAssertTrue(app.navigationBars["ספרייה"].firstMatch.exists || jimmyAX.contains("ספרייה"), "Expected Hebrew Library title")
                   XCTAssertFalse(app.searchFields["Search Shows"].firstMatch.exists, "English search prompt must not fall back under native Hebrew")
+                  let queueTab = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@", "list.bullet","תור")).firstMatch
+                  try get(queueTab, "Hebrew Queue tab").tap()
+                  _ = try get(app.navigationBars["תור"].firstMatch, "Hebrew Queue title")
+                  evidence("73 native Hebrew Queue and navigation")
+                  try get(button("עוד"),"Hebrew More menu").tap()
+                  try get(button("הגדרות"),"Hebrew Settings menu").tap()
+                  _ = try get(app.staticTexts["השמעה"].firstMatch,"Hebrew Playback settings")
+                  evidence("73 native Hebrew Settings")
               }
 
               func testNativeHebrewKeyboard() throws {
