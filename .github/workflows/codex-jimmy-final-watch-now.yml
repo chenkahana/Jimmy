@@ -1,0 +1,568 @@
+name: Jimmy final candidate - watch-now
+on:
+  push:
+    branches: [codex/jimmy-final-simulator-gate]
+    paths: ['.github/workflows/codex-jimmy-final-watch-now.yml']
+permissions:
+  contents: read
+jobs:
+  release-motion:
+    if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA ACTIVATE watch-now: ') }}"
+    runs-on: xcode-27
+    timeout-minutes: 65
+    name: ${{ matrix.lane }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [paired-watch-64-68]
+    env:
+      QA_LANE: ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: PENDING_FULL_MERGED_SHA
+          persist-credentials: false
+      - name: Verify hosted runner and exact candidate checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          [[ PENDING_FULL_MERGED_SHA =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C . rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+      - name: Build, run and record unmodified Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          out="$RUNNER_TEMP/jimmy-qa-rtl-proof"
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-rtl.XXXXXX")"
+          mkdir -p "$out" "$root/Tests"
+          exec > >(tee -a "$out/run.log") 2>&1
+          printf 'Unmodified Jimmy source: %s\n' "$(git rev-parse HEAD)"
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          make project
+          cat > "$root/pick_iphone_sim.py" <<'PY'
+          import json, subprocess, shlex
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
+          for r in sorted(d, reverse=True):
+              if "iOS-27" not in r: continue
+              phones = [x for x in d[r] if x.get("isAvailable") and "iphone" in x.get("deviceTypeIdentifier", "").lower()]
+              if phones:
+                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro"), phones[0])
+                  for k, v in {"runtime": r, "device_type": p["deviceTypeIdentifier"], "device_name": p["name"]}.items():
+                      print(f"{k}={shlex.quote(v)}")
+                  break
+          else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
+          PY
+          eval "$(python3 "$root/pick_iphone_sim.py")"
+          sim="$(xcrun simctl create 'Jimmy core rows disposable iPhone' "$device_type" "$runtime")"
+          recorder=
+          server=
+          watch=
+          pair=
+          watcher=
+          cleanup() {
+            if [[ -n "$watcher" ]]; then kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true; fi
+            if [[ -n "$pair" ]]; then xcrun simctl unpair "$pair" || true; fi
+            if [[ -n "$watch" ]]; then
+              xcrun simctl shutdown "$watch" 2>/dev/null || true
+              xcrun simctl delete "$watch" 2>/dev/null || true
+            fi
+            if [[ -n "$recorder" ]]; then kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" 2>/dev/null || true; fi
+            if [[ -n "$server" ]]; then kill "$server" 2>/dev/null || true; fi
+            xcrun simctl shutdown "$sim" 2>/dev/null || true
+            xcrun simctl delete "$sim" 2>/dev/null || true
+            rm -rf "$root"
+          }
+          trap cleanup EXIT
+          printf 'Simulator: %s / %s / %s\n' "$device_name" "$runtime" "$sim"
+          xcrun simctl list devices available --json > "$out/devices.json"
+          watchTemplate="$(jq -r '[.devices | to_entries | sort_by(.key) | reverse[] | select(.key|contains("SimRuntime.watchOS-27-")) | .value[] | select(.isAvailable and (.name|startswith("Apple Watch")))|.udid] | first // empty' "$out/devices.json")"
+          test -n "$watchTemplate"
+          watch="$(xcrun simctl clone "$watchTemplate" "Jimmy Disposable Watch $GITHUB_RUN_ID")"
+          xcrun simctl erase "$watch"
+          pair="$(xcrun simctl pair "$watch" "$sim")"
+          xcrun simctl list pairs --json > "$out/pairs.json"
+          echo "QA_WATCH_PAIR phone=$sim watch=$watch pair=$pair"
+          xcrun simctl boot "$sim"
+          xcrun simctl boot "$watch" || true
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/JimmyBuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl bootstatus "$watch" -b
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyWatch -configuration Release \
+            -destination 'generic/platform=watchOS Simulator' -derivedDataPath "$root/WatchBuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build > "$out/watch-build.log" 2>&1 || { tail -80 "$out/watch-build.log"; exit 1; }
+          watchapp="$root/WatchBuild/Build/Products/Release-watchsimulator/JimmyWatch.app"
+          test -d "$watchapp"
+          watchbid="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$watchapp/Info.plist")"
+          xcrun simctl install "$watch" "$watchapp"
+          xcrun simctl ui "$sim" appearance light
+          cases=()
+          case "$QA_LANE" in
+            paired-watch-64-68) cases=(-only-testing:MotionTests/Motion/testPairedWatchActivePhone) ;;
+            *) exit 2 ;;
+          esac
+          xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active \
+            --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          app="$root/JimmyBuild/Build/Products/Release-iphonesimulator/Jimmy.app"
+          bin="$app/Jimmy"
+          test -x "$bin"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist"
+          shasum -a 256 "$bin"
+          xcrun simctl install "$sim" "$app"
+          xcrun simctl launch "$sim" com.chenkahana.Jimmy -skipOnboarding
+          container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+          db="$container/Documents/jimmy.db"
+          for i in {1..25}; do
+            if [[ -f "$db" ]] && [[ "$(sqlite3 "$db" 'SELECT count(*) FROM sqlite_master WHERE name="audio_analysis";' || true)" = 1 ]]; then break; fi
+            sleep 1
+          done
+          xcrun simctl terminate "$sim" com.chenkahana.Jimmy
+          mkdir -p "$root/fixture"
+          cat > "$root/seed.py" <<'PY'
+          import math, pathlib, sqlite3, struct, sys, wave, zlib
+          dbfile, served = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          pod = "D14E0000-0000-4000-8000-000000000043"
+          epi = "D14E0000-0000-4000-8000-000000000044"
+          def chunk(tag, data):
+              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data))
+          # Unique green tile aids frame-by-frame position and size measurement.
+          raw = b"".join(b"\0" + b"".join(bytes((24, 237, 123)) if (x // 40 + y // 40) % 2 == 0 else bytes((11, 176, 103)) for x in range(480)) for y in range(480))
+          served.joinpath("cover.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", 480, 480, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+          with wave.open(str(dbfile.parent / "EDI43.wav"), "wb") as w:
+              w.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+              # Each second has a distinct bit pattern from its absolute index so audio offsets can be checked independently on a signed-device follow-up.
+              base = b"".join(struct.pack("<h", round(math.sin(2 * math.pi * 220 * i / 8000) * 600)) for i in range(8000))
+              symbols = []
+              for freq in (420,850):
+                  symbols.append(b"".join(struct.pack("<h", round(math.sin(2 * math.pi * freq * i / 8000) * 850)) for i in range(480)))
+              for second in range(450):
+                  encoded = b"".join(symbols[(second >> k) & 1] for k in range(8,-1,-1))
+                  w.writeframesraw(encoded + base[len(encoded):])
+          served.joinpath("fixture.rss").write_text('<?xml version="1.0"?><rss version="2.0"><channel><title>Motion Fixture</title><description>QA only</description><link>http://127.0.0.1:8914/</link></channel></rss>')
+          with sqlite3.connect(dbfile) as db:
+              assert db.execute("select count(*) from podcasts").fetchone() == (0,), "expected fresh simulator"
+              art = "http://127.0.0.1:8914/cover.png"
+              db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)", (pod, "Motion Fixture", "Motion Fixture", "QA", "http://127.0.0.1:8914/fixture.rss", art))
+              db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (epi, pod, "Synthetic Motion Episode", "EDI43.wav", 450, art, "Generated test audio; no user data."))
+              hebrew = "D14E0000-0000-4000-8000-000000000089"
+              db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)", (hebrew,"שלום סיפורי בדיקה","שלום סיפורי בדיקה","Synthetic QA","http://127.0.0.1:8914/hebrew.rss",art))
+              db.execute("INSERT INTO queue (episodeID,position) VALUES (?,1)", (epi,))
+              for i, title in [(45,"Birch QA Episode"), (46,"Alder QA Episode")]:
+                  next_id = f"D14E0000-0000-4000-8000-0000000000{i}"
+                  db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (next_id,pod,title,"EDI43.wav",450,art,"Synthetic queue episode."))
+                  db.execute("INSERT INTO queue (episodeID,position) VALUES (?,?)", (next_id,i-43))
+              assert db.execute("SELECT count(*) FROM queue").fetchone() == (3,)
+          print("Real Store database initialized by Jimmy; only synthetic queue row, artwork and local audio added.")
+          PY
+          python3 "$root/seed.py" "$db" "$root/fixture"
+          shasum -a 256 "$db" "$container/Documents/EDI43.wav" | tee "$out/synthetic-fixture-sha256.txt"
+          python3 -m http.server 8914 --bind 127.0.0.1 --directory "$root/fixture" > "$out/fixture-http.log" 2>&1 &
+          server=$!
+          printf 'started' > "$root/fixture/phone-confirmed-active"
+          cd "$root"
+          cat > project.yml <<'PROJECT'
+          name: JimmyMotionProbe
+          options:
+            deploymentTarget:
+              iOS: "27.0"
+          targets:
+            MotionTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [Tests]
+              settings:
+                base:
+                  TARGETED_DEVICE_FAMILY: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  PRODUCT_BUNDLE_IDENTIFIER: com.edison.qa.jimmymotion
+          schemes:
+            JimmyMotionProbe:
+              build:
+                targets:
+                  MotionTests: [test]
+              test:
+                targets: [MotionTests]
+          PROJECT
+          cat > Tests/Motion.swift <<'SWIFT'
+          import Foundation
+          import XCTest
+          final class Motion: XCTestCase {
+              private let app = XCUIApplication(bundleIdentifier:"com.chenkahana.Jimmy")
+              private let initial = "Synthetic Motion Episode"
+              private let birch = "Birch QA Episode"
+              private let alder = "Alder QA Episode"
+              private let episodeID = "D14E0000-0000-4000-8000-000000000044"
+              private var chevron: XCUIElement { button("Close Now Playing") }
+              private var clock: XCUIElement { app.sliders["Playback position"].firstMatch }
+              private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+              private func named(_ text: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@",text)).firstMatch
+              }
+              private func qrow(_ text: String) -> XCUIElement {
+                  app.collectionViews.firstMatch.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",text)).firstMatch
+              }
+              private func shot(_ label: String) {
+                  let a = XCTAttachment(screenshot:XCUIScreen.main.screenshot()); a.name=label
+                  a.lifetime = .keepAlways; add(a)
+              }
+              private func evidence(_ detail: String) { print("QA_ROW \(detail)"); shot(detail) }
+              private func fail(_ detail: String) -> NSError {
+                  shot("Precondition: "+detail)
+                  print("QA_HARNESS \(detail)\n\(app.debugDescription)")
+                  return NSError(domain:"QAProbe",code:1,userInfo:[NSLocalizedDescriptionKey:detail])
+              }
+              private func get(_ element: XCUIElement,_ detail: String,_ timeout:TimeInterval=8) throws -> XCUIElement {
+                  guard element.waitForExistence(timeout:timeout),element.isHittable else { throw fail(detail) }
+                  return element
+              }
+              private func launch() {
+                  app.launchArguments = ["-skipOnboarding", "-selectedTab","queue","-autoRestoreLastEpisode","YES","-lastPlayingEpisodeID",episodeID]
+                  app.launch()
+              }
+              private func pauseIfPlaying() {
+                  if button("Pause").isHittable { button("Pause").tap() }
+              }
+              private func dismissTip() {
+                  let nativeClose = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@","xmark.circle.fill","Close")).firstMatch
+                  if app.descendants(matching:.any).matching(identifier:"TipView").firstMatch.exists && nativeClose.isHittable {
+                      nativeClose.tap()
+                      Thread.sleep(forTimeInterval:0.4)
+                  }
+                  let tip = app.staticTexts["Jump Back into Now Playing"].firstMatch
+                  for _ in 0..<2 where tip.exists {
+                      shot("First-use TipKit before dismiss")
+                      let close = app.buttons.matching(NSPredicate(format:"label CONTAINS[c] 'dismiss' OR label CONTAINS[c] 'close'")).allElementsBoundByIndex.first(where: {$0.isHittable && abs($0.frame.midY-tip.frame.midY)<35 && $0.frame.midX>tip.frame.maxX})
+                      if let close { close.tap() }
+                      else {
+                          let p = tip.frame
+                          let point = app.coordinate(withNormalizedOffset:CGVector(dx:0,dy:0)).withOffset(CGVector(dx:p.maxX+35,dy:p.midY))
+                          point.tap()
+                      }
+                      Thread.sleep(forTimeInterval:0.7)
+                  }
+              }
+              private func openPlayer() throws {
+                  if chevron.exists { return }
+                  let firstTip = app.staticTexts["Jump Back into Now Playing"].firstMatch
+                  _ = firstTip.waitForExistence(timeout:3)
+                  dismissTip()
+                  let minis = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",initial))
+                  for _ in 0..<3 {
+                      dismissTip()
+                      if let mini = minis.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.midY > app.frame.height*0.74 }) {
+                          mini.tap()
+                      } else {
+                          Thread.sleep(forTimeInterval:0.6)
+                          continue
+                      }
+                      if chevron.waitForExistence(timeout:4) { return }
+                  }
+                  _ = try get(chevron,"expanded Now Playing after dismissing first-use tip")
+              }
+              private func closePlayer() throws {
+                  if chevron.isHittable {
+                      chevron.tap()
+                      let gone=XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == false"),object:chevron)
+                      guard XCTWaiter.wait(for:[gone],timeout:8) == .completed else { throw fail("Now Playing sheet remains over Queue") }
+                  }
+                  dismissTip()
+                  guard !chevron.exists else { throw fail("Now Playing must be closed before using Queue") }
+              }
+              private func pos() throws -> Int {
+                  let slider = try get(clock,"Now Playing playback clock")
+                  let val = slider.value as? String ?? ""
+                  let parts=(val.components(separatedBy:" of ").first ?? "").split(separator:":").compactMap{Int($0)}
+                  guard parts.count >= 2 else { throw fail("Unrecognized playback clock "+val) }
+                  return parts.reduce(0){$0*60+$1}
+              }
+              private func order() -> String {
+                  [initial,birch,alder].filter{qrow($0).exists}.sorted{qrow($0).frame.minY < qrow($1).frame.minY}.joined(separator:" | ")
+              }
+              private func routeTab(_ label:String) throws {
+                  let id = label == "Queue" ? "list.bullet" : "music.note.list"
+                  dismissTip()
+                  let tile = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@",id,label)).firstMatch
+                  if tile.exists && tile.isSelected { return }
+                  if app.navigationBars[label].exists && label == "Queue" && qrow(initial).exists { return }
+                  try get(tile,"Duo tab "+label).tap()
+              }
+              private func settings() throws {
+                  if app.navigationBars["Settings"].exists && app.staticTexts["Playback"].firstMatch.exists { return }
+                  try closePlayer()
+                  try routeTab("Library")
+                  try get(button("More"),"Library More").tap()
+                  try get(button("Settings"),"native Settings menu").tap()
+                  _=try get(app.staticTexts["Playback"].firstMatch,"Playback settings")
+              }
+              private func assign(_ row:String,_ option:String) throws {
+                  let modal = app.navigationBars["Settings"].firstMatch
+                  if !modal.isHittable { try settings() }
+                  _ = try get(modal,"foreground Settings modal")
+                  let cell=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@",row + ", ")).firstMatch
+                  for _ in 0..<3 where !cell.isHittable { app.swipeDown() }
+                  try get(cell,"Settings "+row).tap()
+                  try get(button(option),"native menu choice "+option).tap()
+                  Thread.sleep(forTimeInterval:0.7)
+                  let readback = cell.exists ? cell.label : "menu closed; inspect post-selection player"
+                  evidence("Settings \(row) selected \(option); AX row \(readback)")
+              }
+              private func leaveSettings() {
+                  guard app.navigationBars["Settings"].exists || app.staticTexts["Playback"].firstMatch.exists else { return }
+                  let close = app.navigationBars["Settings"].buttons.firstMatch
+                  if close.isHittable { close.tap() }
+                  else { app.swipeDown() }
+                  if app.navigationBars["Settings"].exists || app.staticTexts["Playback"].firstMatch.exists {
+                      app.terminate()
+                      launch()
+                  }
+              }
+              private func newEpisode(_ which:String) throws {
+                  try closePlayer()
+                  try routeTab("Queue")
+                  let target=try get(qrow(which),"fresh queue row "+which)
+                  // Verified default Duo Queue UI: visible Play x≈360 on the 466pt row, not its context menu.
+                  shot("Fresh Birch row before tapping its visible Play icon")
+                  target.coordinate(withNormalizedOffset:CGVector(dx:0.773,dy:0.46)).tap()
+                  let mini = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",which))
+                  for _ in 0..<12 {
+                      dismissTip()
+                      if let match=mini.allElementsBoundByIndex.first(where:{ $0.isHittable && $0.frame.midY > app.frame.height*0.74 }) {
+                          match.tap()
+                          if chevron.waitForExistence(timeout:4) { break }
+                      }
+                      Thread.sleep(forTimeInterval:0.4)
+                  }
+                  _=try get(chevron,"new episode Now Playing")
+                  _=try get(app.staticTexts[which].firstMatch,"new episode title in player")
+              }
+              private func launchDirection(_ rtl:Bool) {
+                  let base=["-skipOnboarding","-selectedTab","queue","-autoRestoreLastEpisode","YES","-lastPlayingEpisodeID",episodeID]
+                  let extra=rtl ? ["-AppleLanguages","(he,en)","-AppleLocale","he_IL","-AppleTextDirection","YES","-NSForceRightToLeftWritingDirection","YES"] : ["-AppleLanguages","(en)","-AppleLocale","en_US"]
+                  app.launchArguments=base+extra
+                  app.launch()
+              }
+              private func captureDirection(_ tag:String) throws {
+                  dismissTip()
+                  try routeTab("Queue")
+                  let first = try get(qrow(initial),"populated Queue first episode")
+                  let edit = try get(button("Edit"),"Queue Edit control")
+                  print("QA_AX 74 \(tag) Queue row=\(first.frame) edit=\(edit.frame)\n\(app.debugDescription)")
+                  evidence("74 \(tag) populated Queue")
+                  try openPlayer()
+                  let forward=try get(named("Skip forward"),"expanded skip forward")
+                  let back=try get(named("Skip back"),"expanded skip back")
+                  let slide=try get(clock,"expanded scrubber")
+                  evidence("75 \(tag) skip-back x=\(back.frame.midX), skip-forward x=\(forward.frame.midX), slider \(slide.frame), value \(String(describing:slide.value))")
+                  try closePlayer()
+                  try routeTab("Library")
+                  let query = try get(app.searchFields["Search Shows"].firstMatch,"Library search layout")
+                  let show = app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@", "Motion Fixture")).firstMatch
+                  let target=try get(show,"populated Library fixture")
+                  print("QA_AX 74 \(tag) Library search \(query.frame), fixture \(target.frame)\n\(app.debugDescription)")
+                  evidence("74 \(tag) populated Library")
+                  try settings()
+                  let speed=try get(named("Playback Speed"),"Settings speed row")
+                  print("QA_AX 74 \(tag) Settings speed \(speed.frame)\n\(app.debugDescription)")
+                  evidence("74 \(tag) populated-session Settings")
+              }
+              func testRTLPopulated() throws {
+                  launchDirection(false)
+                  // Each mode is an actual release binary; these are process language/direction overrides, not the OS language toggle.
+                  try captureDirection("LTR English control")
+                  app.terminate()
+                  launchDirection(true)
+                  defer { shot("RTL final visible surface") }
+                  try captureDirection("Hebrew locale + forced RTL process flags")
+              }
+              func testPairedWatchActivePhone() throws {
+                  launch()
+                  try openPlayer()
+                  if !button("Pause").isHittable { try get(button("Play"),"native Play").tap() }
+                  _ = try get(button("Pause"),"active phone playback")
+                  let t0 = try pos()
+                  Thread.sleep(forTimeInterval:5)
+                  let t1 = try pos()
+                  guard t1 >= t0 + 3 else { throw fail("phone playback clock not moving: \(t0) to \(t1)") }
+                  evidence("Watch precondition: phone playing fixture \(t0) to \(t1)")
+                  let signal = URL(string:"http://127.0.0.1:8914/phone-confirmed-active")!
+                  let response = try Data(contentsOf:signal)
+                  guard String(data:response,encoding:.utf8) == "started" else { throw fail("phone readiness signal") }
+                  Thread.sleep(forTimeInterval:32)
+                  let t2 = try pos()
+                  guard t2 > t1 else { throw fail("phone stopped advancing before Watch capture") }
+                  evidence("Watch capture window: phone still playing \(t1) to \(t2)")
+              }
+              func testNativeHebrewKeyboard() throws {
+                  let prefs=XCUIApplication(bundleIdentifier:"com.apple.Preferences")
+                  prefs.launch()
+                  func tap(_ title:String,within n:Int=7) throws {
+                      let el=prefs.staticTexts.matching(NSPredicate(format:"label ==[c] %@ OR label BEGINSWITH[c] %@",title,title+"…")).firstMatch
+                      for _ in 0..<n {
+                          if el.isHittable { el.tap(); return }
+                          prefs.swipeUp()
+                      }
+                      print("QA_HARNESS keyboard Settings before \(title)\n\(prefs.debugDescription)")
+                      throw fail("iOS Settings navigation "+title)
+                  }
+                  try tap("General")
+                  try tap("Keyboard",within:9)
+                  let installedKeyboards = prefs.cells.matching(identifier:"KEYBOARDS").firstMatch
+                  guard installedKeyboards.waitForExistence(timeout:10) else {
+                      print("QA_HARNESS installed keyboards navigation AX "+prefs.debugDescription)
+                      throw fail("native Keyboards count cell")
+                  }
+                  for _ in 0..<4 where !installedKeyboards.isHittable { prefs.swipeDown() }
+                  guard installedKeyboards.isHittable else { throw fail("native Keyboards cell offscreen") }
+                  installedKeyboards.tap()
+                  let add = prefs.cells.matching(NSPredicate(format:"label BEGINSWITH[c] %@", "Add New Keyboard")).firstMatch
+                  let addBtn = prefs.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@", "Add New Keyboard")).firstMatch
+                  let control = add.waitForExistence(timeout:5) && add.isHittable ? add : addBtn
+                  guard control.waitForExistence(timeout:10),control.isHittable else {
+                      print("QA_HARNESS native installed keyboards list AX "+prefs.debugDescription)
+                      throw fail("native Add New Keyboard row after tapping KEYBOARDS")
+                  }
+                  shot("Native keyboard list and Add New Keyboard control")
+                  control.tap()
+                  let hebrew=prefs.staticTexts.matching(NSPredicate(format:"label ==[c] %@ OR label == %@", "Hebrew","עברית")).firstMatch
+                  let sf=prefs.searchFields.firstMatch
+                  if sf.isHittable {
+                      sf.tap()
+                      sf.typeText("Hebrew")
+                  }
+                  let hebrewCell=prefs.cells.matching(NSPredicate(format:"label ==[c] %@ OR label == %@", "Hebrew","עברית")).firstMatch
+                  func candidate() -> XCUIElement { hebrewCell.isHittable ? hebrewCell : hebrew }
+                  for _ in 0..<13 where !candidate().isHittable { prefs.swipeUp() }
+                  guard candidate().isHittable else {
+                      print("QA_HARNESS native add-keyboard chooser\n\(prefs.debugDescription)")
+                      throw fail("Hebrew option in native Add New Keyboard")
+                  }
+                  candidate().tap()
+                  let done=prefs.buttons["Done"].firstMatch
+                  if done.isHittable { done.tap() }
+                  Thread.sleep(forTimeInterval:1)
+                  let registered=prefs.staticTexts.matching(NSPredicate(format:"label BEGINSWITH[c] %@ OR label BEGINSWITH %@","Hebrew","עברית")).firstMatch
+                  guard registered.exists else { throw fail("Installed Hebrew keyboard readback in iOS Settings") }
+                  evidence("76 system installed Hebrew keyboard, label \(registered.label)")
+                  launchDirection(false)
+                  dismissTip()
+                  try routeTab("Library")
+                  let search = try get(app.searchFields["Search Shows"].firstMatch,"Jimmy Library Search Shows")
+                  search.tap()
+                  let kb=app.keyboards.firstMatch
+                  guard kb.waitForExistence(timeout:10) else { throw fail("iOS software keyboard visible for Jimmy Search") }
+                  let keyShin=kb.keys["ש"].firstMatch
+                  for _ in 0..<4 where !keyShin.exists {
+                      let globe=kb.buttons.matching(NSPredicate(format:"label CONTAINS[c] 'next keyboard' OR identifier CONTAINS[c] 'international' OR identifier CONTAINS[c] 'globe'")).firstMatch
+                      if globe.isHittable { globe.tap() }
+                      else {
+                          let point=kb.coordinate(withNormalizedOffset:CGVector(dx:0.17,dy:0.88))
+                          point.tap()
+                      }
+                      Thread.sleep(forTimeInterval:0.6)
+                  }
+                  guard keyShin.isHittable else {
+                      print("QA_HARNESS real opened keyboard AX \(kb.debugDescription)")
+                      throw fail("Real Hebrew keyboard not active in Jimmy")
+                  }
+                  shot("Actual Hebrew software keyboard before key taps")
+                  for character in ["ש","ל","ו","ם"] {
+                      let k=try get(kb.keys[character].firstMatch,"native Hebrew key "+character)
+                      k.tap()
+                  }
+                  let val=String(describing: search.value ?? "")
+                  evidence("76 actual Hebrew key taps yielded \(val)")
+                  XCTAssertEqual(val,"שלום")
+                  let show=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@", "שלום סיפורי בדיקה")).firstMatch
+                  _=try get(show,"seeded Hebrew show matches Hebrew keyboard search")
+                  let english=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@", "Motion Fixture")).firstMatch
+                  let filtered = !english.exists
+                  evidence("76 Hebrew matched local seeded show, English fixture filtered=\(filtered)")
+                  XCTAssertTrue(filtered)
+              }
+          }
+          SWIFT
+          xcodegen generate --quiet
+          xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
+          printf 'RECORDING_STARTED_UNIX %s\n' "$(python3 -c 'import time;print(time.time())')"
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/jimmy-qa-rtl-queue-player.mp4" &
+          recorder=$!
+          sleep 2
+          kill -0 "$recorder"
+          (
+            for i in {1..330}; do
+              grep -q 'GET /phone-confirmed-active ' "$out/fixture-http.log" && break
+              sleep 1
+            done
+            grep -q 'GET /phone-confirmed-active ' "$out/fixture-http.log" || { echo 'QA_WATCH_PHONE_PLAYING_NOT_CONFIRMED'; exit 2; }
+            date -u +%FT%TZ > "$out/watch-launch-after-active-phone.txt"
+            xcrun simctl launch "$watch" "$watchbid" > "$out/watch-launch.txt"
+            sleep 8
+            xcrun simctl io "$watch" screenshot "$out/watch-online-08s.png"
+            sleep 12
+            xcrun simctl io "$watch" screenshot "$out/watch-online-20s.png"
+            xcrun simctl spawn "$watch" launchctl list > "$out/watch-processes.txt" || true
+          ) &
+          watcher=$!
+          status=0
+          xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
+            -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO "${cases[@]}" || status=$?
+          xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
+          watchStatus=0
+          wait "$watcher" || watchStatus=$?
+          watcher=
+          if [[ "$status" = 0 && "$watchStatus" = 0 ]]; then
+            xcrun simctl shutdown "$sim"
+            sleep 10
+            xcrun simctl io "$watch" screenshot "$out/watch-peer-shutdown-live.png" || true
+            xcrun simctl terminate "$watch" "$watchbid" || true
+            xcrun simctl launch "$watch" "$watchbid"
+            sleep 5
+            xcrun simctl io "$watch" screenshot "$out/watch-peer-shutdown-relaunch.png"
+          else
+            echo "QA_WATCH_NO_VALID_ONLINE_TO_OFFLINE_TEST phone_status=$status watch_status=$watchStatus"
+            status=1
+          fi
+          xcrun xcresulttool export attachments --path "$out/motion.xcresult" --output-path "$out/screenshots" || true
+          kill -INT "$recorder" 2>/dev/null || true
+          wait "$recorder" 2>/dev/null || true
+          recorder=
+          ls -lh "$out"
+          test -s "$out/jimmy-qa-rtl-queue-player.mp4"
+          exit "$status"
+      - name: Index row evidence (no inferred verdicts)
+        if: always()
+        shell: bash
+        env:
+          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          QA_MATRIX_KIND: ''
+        run: |
+          proof="$RUNNER_TEMP/jimmy-qa-rtl-proof"
+          mkdir -p "$proof"
+          python3 - "$proof" <<'CODEX_EVIDENCE'
+          import json, os, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          rows_by_kind = {"OPML":"47", "Spotify":"49", "Google":"50", "PodcastHistory":"48", "AppleStyleOPMLExport":"51"}
+          kind = os.getenv("QA_MATRIX_KIND", "")
+          rows = rows_by_kind.get(kind, "64 68").split()
+          output = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"watch-now", "matrix":kind, "harness_baseline":"c29497bc1e92abf589ba2e0211ea0e5053db5a5a", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
+          (root / "codex-row-evidence.json").write_text(json.dumps(output, indent=2) + "\n")
+          CODEX_EVIDENCE
+      - name: Upload simulator recording, logs and XCResult
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: jimmy-qa-paired-watch-proof
+          path: ${{ runner.temp }}/jimmy-qa-rtl-proof
+          retention-days: 7
