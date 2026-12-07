@@ -1,0 +1,473 @@
+name: Jimmy final candidate - settings
+on:
+  push:
+    branches: [codex/jimmy-final-simulator-gate]
+    paths: ['.github/workflows/codex-jimmy-final-settings.yml']
+permissions:
+  contents: read
+jobs:
+  release-motion:
+    if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA ACTIVATE settings: ') }}"
+    runs-on: xcode-27
+    timeout-minutes: 48
+    name: ${{ matrix.lane }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [default-54, skip-55]
+    env:
+      QA_LANE: ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: PENDING_FULL_MERGED_SHA
+          persist-credentials: false
+      - name: Build, run and record unmodified Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          out="$RUNNER_TEMP/jimmy-qa-settings-proof"
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-settings.XXXXXX")"
+          mkdir -p "$out" "$root/Tests"
+          exec > >(tee -a "$out/run.log") 2>&1
+          printf 'Unmodified Jimmy source: %s\n' "$(git rev-parse HEAD)"
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          make project
+          cat > "$root/pick_iphone_sim.py" <<'PY'
+          import json, subprocess, shlex
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
+          for r in sorted(d, reverse=True):
+              if "iOS-27" not in r: continue
+              phones = [x for x in d[r] if x.get("isAvailable") and "iphone" in x.get("deviceTypeIdentifier", "").lower()]
+              if phones:
+                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro"), phones[0])
+                  for k, v in {"runtime": r, "device_type": p["deviceTypeIdentifier"], "device_name": p["name"]}.items():
+                      print(f"{k}={shlex.quote(v)}")
+                  break
+          else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
+          PY
+          eval "$(python3 "$root/pick_iphone_sim.py")"
+          sim="$(xcrun simctl create 'Jimmy core rows disposable iPhone' "$device_type" "$runtime")"
+          recorder=
+          server=
+          cleanup() {
+            if [[ -n "$recorder" ]]; then kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" 2>/dev/null || true; fi
+            if [[ -n "$server" ]]; then kill "$server" 2>/dev/null || true; fi
+            xcrun simctl shutdown "$sim" 2>/dev/null || true
+            xcrun simctl delete "$sim" 2>/dev/null || true
+            rm -rf "$root"
+          }
+          trap cleanup EXIT
+          printf 'Simulator: %s / %s / %s\n' "$device_name" "$runtime" "$sim"
+          xcrun simctl boot "$sim"
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/JimmyBuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl ui "$sim" appearance light
+          cases=()
+          case "$QA_LANE" in
+            default-54) cases=(-only-testing:MotionTests/Motion/test01DefaultRate) ;;
+            skip-55) cases=(-only-testing:MotionTests/Motion/test02ConfiguredSkip) ;;
+            type-70)
+              xcrun simctl ui "$sim" content_size accessibility-extra-extra-extra-large
+              xcrun simctl ui "$sim" content_size | tee "$out/environment.log"
+              grep -q accessibility-extra-extra-extra-large "$out/environment.log"
+              cases=(-only-testing:MotionTests/Motion/test03LargestType) ;;
+            contrast-71) cases=(-only-testing:MotionTests/Motion/test04IncreaseContrast) ;;
+            dark-72)
+              xcrun simctl ui "$sim" appearance dark
+              xcrun simctl ui "$sim" appearance | tee "$out/environment.log"
+              grep -qi dark "$out/environment.log"
+              cases=(-only-testing:MotionTests/Motion/test05DarkMode) ;;
+            *) exit 2 ;;
+          esac
+          xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active \
+            --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          app="$root/JimmyBuild/Build/Products/Release-iphonesimulator/Jimmy.app"
+          bin="$app/Jimmy"
+          test -x "$bin"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist"
+          shasum -a 256 "$bin"
+          xcrun simctl install "$sim" "$app"
+          xcrun simctl launch "$sim" com.chenkahana.Jimmy -skipOnboarding
+          container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+          db="$container/Documents/jimmy.db"
+          for i in {1..25}; do
+            if [[ -f "$db" ]] && [[ "$(sqlite3 "$db" 'SELECT count(*) FROM sqlite_master WHERE name="audio_analysis";' || true)" = 1 ]]; then break; fi
+            sleep 1
+          done
+          xcrun simctl terminate "$sim" com.chenkahana.Jimmy
+          mkdir -p "$root/fixture"
+          cat > "$root/seed.py" <<'PY'
+          import math, pathlib, sqlite3, struct, sys, wave, zlib
+          dbfile, served = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          pod = "D14E0000-0000-4000-8000-000000000043"
+          epi = "D14E0000-0000-4000-8000-000000000044"
+          def chunk(tag, data):
+              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data))
+          # Unique green tile aids frame-by-frame position and size measurement.
+          raw = b"".join(b"\0" + b"".join(bytes((24, 237, 123)) if (x // 40 + y // 40) % 2 == 0 else bytes((11, 176, 103)) for x in range(480)) for y in range(480))
+          served.joinpath("cover.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", 480, 480, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+          with wave.open(str(dbfile.parent / "EDI43.wav"), "wb") as w:
+              w.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+              # Each second has a distinct bit pattern from its absolute index so audio offsets can be checked independently on a signed-device follow-up.
+              base = b"".join(struct.pack("<h", round(math.sin(2 * math.pi * 220 * i / 8000) * 600)) for i in range(8000))
+              symbols = []
+              for freq in (420,850):
+                  symbols.append(b"".join(struct.pack("<h", round(math.sin(2 * math.pi * freq * i / 8000) * 850)) for i in range(480)))
+              for second in range(450):
+                  encoded = b"".join(symbols[(second >> k) & 1] for k in range(8,-1,-1))
+                  w.writeframesraw(encoded + base[len(encoded):])
+          served.joinpath("fixture.rss").write_text('<?xml version="1.0"?><rss version="2.0"><channel><title>Motion Fixture</title><description>QA only</description><link>http://127.0.0.1:8914/</link></channel></rss>')
+          with sqlite3.connect(dbfile) as db:
+              assert db.execute("select count(*) from podcasts").fetchone() == (0,), "expected fresh simulator"
+              art = "http://127.0.0.1:8914/cover.png"
+              db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)", (pod, "Motion Fixture", "Motion Fixture", "QA", "http://127.0.0.1:8914/fixture.rss", art))
+              db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (epi, pod, "Synthetic Motion Episode", "EDI43.wav", 450, art, "Generated test audio; no user data."))
+              db.execute("INSERT INTO queue (episodeID,position) VALUES (?,1)", (epi,))
+              for i, title in [(45,"Birch QA Episode"), (46,"Alder QA Episode")]:
+                  next_id = f"D14E0000-0000-4000-8000-0000000000{i}"
+                  db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (next_id,pod,title,"EDI43.wav",450,art,"Synthetic queue episode."))
+                  db.execute("INSERT INTO queue (episodeID,position) VALUES (?,?)", (next_id,i-43))
+              assert db.execute("SELECT count(*) FROM queue").fetchone() == (3,)
+          print("Real Store database initialized by Jimmy; only synthetic queue row, artwork and local audio added.")
+          PY
+          python3 "$root/seed.py" "$db" "$root/fixture"
+          shasum -a 256 "$db" "$container/Documents/EDI43.wav" | tee "$out/synthetic-fixture-sha256.txt"
+          python3 -m http.server 8914 --bind 127.0.0.1 --directory "$root/fixture" > "$out/fixture-http.log" 2>&1 &
+          server=$!
+          cd "$root"
+          cat > project.yml <<'PROJECT'
+          name: JimmyMotionProbe
+          options:
+            deploymentTarget:
+              iOS: "27.0"
+          targets:
+            MotionTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [Tests]
+              settings:
+                base:
+                  TARGETED_DEVICE_FAMILY: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  PRODUCT_BUNDLE_IDENTIFIER: com.edison.qa.jimmymotion
+          schemes:
+            JimmyMotionProbe:
+              build:
+                targets:
+                  MotionTests: [test]
+              test:
+                targets: [MotionTests]
+          PROJECT
+          cat > Tests/Motion.swift <<'SWIFT'
+          import Foundation
+          import XCTest
+          final class Motion: XCTestCase {
+              private let app = XCUIApplication(bundleIdentifier:"com.chenkahana.Jimmy")
+              private let initial = "Synthetic Motion Episode"
+              private let birch = "Birch QA Episode"
+              private let alder = "Alder QA Episode"
+              private let episodeID = "D14E0000-0000-4000-8000-000000000044"
+              private var chevron: XCUIElement { button("Close Now Playing") }
+              private var clock: XCUIElement { app.sliders["Playback position"].firstMatch }
+              private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+              private func named(_ text: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@",text)).firstMatch
+              }
+              private func qrow(_ text: String) -> XCUIElement {
+                  app.collectionViews.firstMatch.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",text)).firstMatch
+              }
+              private func shot(_ label: String) {
+                  let a = XCTAttachment(screenshot:XCUIScreen.main.screenshot()); a.name=label
+                  a.lifetime = .keepAlways; add(a)
+              }
+              private func evidence(_ detail: String) { print("QA_ROW \(detail)"); shot(detail) }
+              private func fail(_ detail: String) -> NSError {
+                  shot("Precondition: "+detail)
+                  print("QA_HARNESS \(detail)\n\(app.debugDescription)")
+                  return NSError(domain:"QAProbe",code:1,userInfo:[NSLocalizedDescriptionKey:detail])
+              }
+              private func get(_ element: XCUIElement,_ detail: String,_ timeout:TimeInterval=8) throws -> XCUIElement {
+                  guard element.waitForExistence(timeout:timeout),element.isHittable else { throw fail(detail) }
+                  return element
+              }
+              private func launch() {
+                  app.launchArguments = ["-skipOnboarding", "-selectedTab","queue","-autoRestoreLastEpisode","YES","-lastPlayingEpisodeID",episodeID]
+                  app.launch()
+              }
+              private func pauseIfPlaying() {
+                  if button("Pause").isHittable { button("Pause").tap() }
+              }
+              private func dismissTip() {
+                  let nativeClose = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@","xmark.circle.fill","Close")).firstMatch
+                  if app.descendants(matching:.any).matching(identifier:"TipView").firstMatch.exists && nativeClose.isHittable {
+                      nativeClose.tap()
+                      Thread.sleep(forTimeInterval:0.4)
+                  }
+                  let tip = app.staticTexts["Jump Back into Now Playing"].firstMatch
+                  for _ in 0..<2 where tip.exists {
+                      shot("First-use TipKit before dismiss")
+                      let close = app.buttons.matching(NSPredicate(format:"label CONTAINS[c] 'dismiss' OR label CONTAINS[c] 'close'")).allElementsBoundByIndex.first(where: {$0.isHittable && abs($0.frame.midY-tip.frame.midY)<35 && $0.frame.midX>tip.frame.maxX})
+                      if let close { close.tap() }
+                      else {
+                          let p = tip.frame
+                          let point = app.coordinate(withNormalizedOffset:CGVector(dx:0,dy:0)).withOffset(CGVector(dx:p.maxX+35,dy:p.midY))
+                          point.tap()
+                      }
+                      Thread.sleep(forTimeInterval:0.7)
+                  }
+              }
+              private func openPlayer() throws {
+                  if chevron.exists { return }
+                  let firstTip = app.staticTexts["Jump Back into Now Playing"].firstMatch
+                  _ = firstTip.waitForExistence(timeout:3)
+                  dismissTip()
+                  let minis = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",initial))
+                  for _ in 0..<3 {
+                      dismissTip()
+                      if let mini = minis.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.midY > app.frame.height*0.74 }) {
+                          mini.tap()
+                      } else {
+                          Thread.sleep(forTimeInterval:0.6)
+                          continue
+                      }
+                      if chevron.waitForExistence(timeout:4) { return }
+                  }
+                  _ = try get(chevron,"expanded Now Playing after dismissing first-use tip")
+              }
+              private func closePlayer() throws {
+                  if chevron.isHittable {
+                      chevron.tap()
+                      let gone=XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == false"),object:chevron)
+                      guard XCTWaiter.wait(for:[gone],timeout:8) == .completed else { throw fail("Now Playing sheet remains over Queue") }
+                  }
+                  dismissTip()
+                  guard !chevron.exists else { throw fail("Now Playing must be closed before using Queue") }
+              }
+              private func pos() throws -> Int {
+                  let slider = try get(clock,"Now Playing playback clock")
+                  let val = slider.value as? String ?? ""
+                  let parts=(val.components(separatedBy:" of ").first ?? "").split(separator:":").compactMap{Int($0)}
+                  guard parts.count >= 2 else { throw fail("Unrecognized playback clock "+val) }
+                  return parts.reduce(0){$0*60+$1}
+              }
+              private func order() -> String {
+                  [initial,birch,alder].filter{qrow($0).exists}.sorted{qrow($0).frame.minY < qrow($1).frame.minY}.joined(separator:" | ")
+              }
+              private func routeTab(_ label:String) throws {
+                  let id = label == "Queue" ? "list.bullet" : "music.note.list"
+                  dismissTip()
+                  let tile = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@",id,label)).firstMatch
+                  if tile.exists && tile.isSelected { return }
+                  if app.navigationBars[label].exists && label == "Queue" && qrow(initial).exists { return }
+                  try get(tile,"Duo tab "+label).tap()
+              }
+              private func settings() throws {
+                  if app.navigationBars["Settings"].exists && app.staticTexts["Playback"].firstMatch.exists { return }
+                  try closePlayer()
+                  try routeTab("Library")
+                  try get(button("More"),"Library More").tap()
+                  try get(button("Settings"),"native Settings menu").tap()
+                  _=try get(app.staticTexts["Playback"].firstMatch,"Playback settings")
+              }
+              private func assign(_ row:String,_ option:String) throws {
+                  let modal = app.navigationBars["Settings"].firstMatch
+                  if !modal.isHittable { try settings() }
+                  _ = try get(modal,"foreground Settings modal")
+                  let cell=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] %@",row + ", ")).firstMatch
+                  for _ in 0..<3 where !cell.isHittable { app.swipeDown() }
+                  try get(cell,"Settings "+row).tap()
+                  try get(button(option),"native menu choice "+option).tap()
+                  Thread.sleep(forTimeInterval:0.7)
+                  let readback = cell.exists ? cell.label : "menu closed; inspect post-selection player"
+                  evidence("Settings \(row) selected \(option); AX row \(readback)")
+              }
+              private func leaveSettings() {
+                  guard app.navigationBars["Settings"].exists || app.staticTexts["Playback"].firstMatch.exists else { return }
+                  let close = app.navigationBars["Settings"].buttons.firstMatch
+                  if close.isHittable { close.tap() }
+                  else { app.swipeDown() }
+                  if app.navigationBars["Settings"].exists || app.staticTexts["Playback"].firstMatch.exists {
+                      app.terminate()
+                      launch()
+                  }
+              }
+              private func newEpisode(_ which:String) throws {
+                  try closePlayer()
+                  try routeTab("Queue")
+                  let target=try get(qrow(which),"fresh queue row "+which)
+                  // Verified default Duo Queue UI: visible Play x≈360 on the 466pt row, not its context menu.
+                  shot("Fresh Birch row before tapping its visible Play icon")
+                  target.coordinate(withNormalizedOffset:CGVector(dx:0.773,dy:0.46)).tap()
+                  let mini = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",which))
+                  for _ in 0..<12 {
+                      dismissTip()
+                      if let match=mini.allElementsBoundByIndex.first(where:{ $0.isHittable && $0.frame.midY > app.frame.height*0.74 }) {
+                          match.tap()
+                          if chevron.waitForExistence(timeout:4) { break }
+                      }
+                      Thread.sleep(forTimeInterval:0.4)
+                  }
+                  _=try get(chevron,"new episode Now Playing")
+                  _=try get(app.staticTexts[which].firstMatch,"new episode title in player")
+              }
+              func test01DefaultRate() throws {
+                  launch(); defer{shot("playback default final")}
+                  try settings()
+                  try assign("Playback Speed","1.5×")
+                  leaveSettings()
+                  try newEpisode(birch)
+                  let speed = try get(named("Playback speed,"),"new episode rate label").label
+                  let from=try pos(); let t=Date()
+                  Thread.sleep(forTimeInterval:10)
+                  let until=try pos(); let wall=Date().timeIntervalSince(t)
+                  pauseIfPlaying()
+                  let rate=Double(until-from)/wall
+                  evidence("54 new Birch episode after Settings default: \(speed); clock \(from) -> \(until), wall \(wall), rate \(rate)")
+                  XCTAssertTrue(speed.contains("1.5×"))
+                  XCTAssertGreaterThan(rate,1.25)
+                  XCTAssertLessThan(rate,1.75)
+              }
+              func test02ConfiguredSkip() throws {
+                  launch(); defer{shot("configured skip final")}
+                  try settings()
+                  try assign("Skip Back","10 seconds")
+                  leaveSettings()
+                  try settings()
+                  try assign("Skip Forward","30 seconds")
+                  leaveSettings()
+                  try routeTab("Queue")
+                  try openPlayer()
+                  pauseIfPlaying()
+                  let f=try get(button("Skip forward 30 seconds"),"configured +30 control")
+                  let b=try get(button("Skip back 10 seconds"),"configured −10 control")
+                  let from=try pos()
+                  f.tap(); Thread.sleep(forTimeInterval:2); let ahead=try pos()
+                  b.tap(); Thread.sleep(forTimeInterval:2); let back=try pos()
+                  evidence("55 Settings +30/−10 on paused player, no prior scrub; \(from) -> \(ahead) -> \(back), deltas \(ahead-from), \(back-ahead)")
+                  XCTAssertEqual(ahead-from,30)
+                  XCTAssertEqual(back-ahead,-10)
+              }
+              private func populatedSurfaces(_ tag:String) throws {
+                  try closePlayer()
+                  try routeTab("Queue"); _=try get(qrow(initial),"populated Queue fixture")
+                  evidence("\(tag) populated Queue; episode frame \(qrow(initial).frame)")
+                  try openPlayer()
+                  _=try get(clock,"visible Now Playing scrubber")
+                  _=try get(named("Skip forward"),"visible Now Playing transport")
+                  evidence("\(tag) populated Now Playing and transport")
+                  try closePlayer();try routeTab("Library")
+                  let show=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@", "Motion Fixture")).firstMatch
+                  _=try get(show,"populated Library show")
+                  evidence("\(tag) populated Library; title frame \(show.frame)")
+                  try settings()
+                  _=try get(named("Playback Speed"),"Settings playback preference in layout")
+                  evidence("\(tag) populated-session Settings")
+                  leaveSettings()
+                  try routeTab("Library")
+                  try get(show,"populated Library show after Settings").tap()
+                  _=try get(app.staticTexts["Synthetic Motion Episode"].firstMatch,"podcast detail episode")
+                  evidence("\(tag) podcast detail and episode")
+
+              }
+              func test03LargestType() throws {
+                  launch(); defer{shot("largest type final")}
+                  try populatedSurfaces("70 accessibility-extra-extra-extra-large (shell readback in environment log)")
+              }
+              func test04IncreaseContrast() throws {
+                  let prefs=XCUIApplication(bundleIdentifier:"com.apple.Preferences")
+                  prefs.launch()
+                  let accessibility=prefs.staticTexts["Accessibility"].firstMatch
+                  guard accessibility.waitForExistence(timeout:12) else {
+                      shot("iOS Settings root before accessibility category")
+                      print("QA_HARNESS SpringBoard Settings AX "+prefs.debugDescription)
+                      throw fail("OS Accessibility menu not visible")
+                  }
+                  accessibility.tap()
+                  let display=prefs.staticTexts["Display & Text Size"].firstMatch
+                  guard display.waitForExistence(timeout:12) else { throw fail("OS Display & Text Size not visible") }
+                  display.tap()
+                  let c=prefs.switches["Increase Contrast"].firstMatch
+                  for _ in 0..<3 where !c.isHittable { prefs.swipeUp() }
+                  guard c.waitForExistence(timeout:10), c.isHittable else { throw fail("OS Increase Contrast switch not visible") }
+                  func isOn() -> Bool {
+                      let val = String(describing: c.value ?? "")
+                      return val == "1" || val.lowercased() == "on" || val.lowercased() == "true"
+                  }
+                  shot("71 OS Increase Contrast before change")
+                  if !isOn() {
+                      let knob = c.coordinate(withNormalizedOffset:CGVector(dx:0.85,dy:0.50))
+                      knob.tap()
+                      for _ in 0..<7 where !isOn() { Thread.sleep(forTimeInterval:0.7) }
+                  }
+                  if !isOn() {
+                      print("QA_HARNESS OS Increase Contrast raw value \(String(describing:c.value)); "+prefs.debugDescription)
+                      throw fail("OS Increase Contrast toggle readback not on")
+                  }
+                  evidence("71 system Increase Contrast switch on; value \(String(describing:c.value))")
+                  launch(); defer{shot("increase contrast final")}
+                  try populatedSurfaces("71 system Increase Contrast on")
+              }
+              func test05DarkMode() throws {
+                  launch(); defer{shot("dark final")}
+                  try populatedSurfaces("72 system Dark (shell readback in environment log)")
+              }
+          }
+          SWIFT
+          xcodegen generate --quiet
+          xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
+          printf 'RECORDING_STARTED_UNIX %s\n' "$(python3 -c 'import time;print(time.time())')"
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/jimmy-qa-settings-queue-player.mp4" &
+          recorder=$!
+          sleep 2
+          kill -0 "$recorder"
+          status=0
+          xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
+            -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO "${cases[@]}" || status=$?
+          xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
+          finalContainer="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+          sqlite3 "$finalContainer/Documents/jimmy.db" 'SELECT title FROM episodes ORDER BY title; SELECT episodes.title,queue.position FROM episodes JOIN queue ON episodes.id=queue.episodeID ORDER BY queue.position;' | tee "$out/final-fixture-state.txt"
+          xcrun xcresulttool export attachments --path "$out/motion.xcresult" --output-path "$out/screenshots" || true
+          kill -INT "$recorder" 2>/dev/null || true
+          wait "$recorder" 2>/dev/null || true
+          recorder=
+          ls -lh "$out"
+          test -s "$out/jimmy-qa-settings-queue-player.mp4"
+          exit "$status"
+      - name: Index row evidence (no inferred verdicts)
+        if: always()
+        shell: bash
+        env:
+          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          QA_MATRIX_LANE: ${{ matrix.lane }}
+        run: |
+          proof="$RUNNER_TEMP/jimmy-qa-settings-proof"
+          mkdir -p "$proof"
+          python3 - "$proof" <<'CODEX_EVIDENCE'
+          import json, os, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          matrix = os.getenv("QA_MATRIX_LANE", "")
+          narrow = {"play-pause-24-25":"24 25", "committed-seek-26":"26", "default-54":"54", "skip-55":"55", "rtl-layout-74":"74", "rtl-player-75":"75"}
+          rows = narrow.get(matrix, "54 55").split()
+          record = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"settings", "matrix":matrix, "harness_baseline":"65871906da88b2d76a16e2a8f25699209f5cfaa6", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
+          (root / "codex-row-evidence.json").write_text(json.dumps(record, indent=2) + "\n")
+          CODEX_EVIDENCE
+      - name: Upload simulator recording, logs and XCResult
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: jimmy-qa-settings-${{ matrix.lane }}-proof
+          path: ${{ runner.temp }}/jimmy-qa-settings-proof
+          retention-days: 7
