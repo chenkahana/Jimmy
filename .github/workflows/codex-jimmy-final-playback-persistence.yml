@@ -315,7 +315,9 @@ jobs:
                   evidence("31 paused before terminate at \(saved)")
                   Thread.sleep(forTimeInterval: 2)
                   app.terminate()
-                  launch(); try openPlayer()
+                  app.launchArguments = ["-skipOnboarding", "-selectedTab", "queue", "-autoRestoreLastEpisode", "YES"]
+                  app.launch()
+                  try openPlayer()
                   let restored = try pos()
                   XCTAssertLessThanOrEqual(abs(restored-saved),1)
                   try get(button("Play"),"resume after cold relaunch").tap()
