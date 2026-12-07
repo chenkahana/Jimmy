@@ -17,6 +17,11 @@ class Handler(BaseHTTPRequestHandler):
                 items = "".join(f"""<item><title>{episode}</title><guid>{base}{route}/{index}</guid>
 <pubDate>Sat, 05 Dec 2026 {time} GMT</pubDate><description>Synthetic episode</description><itunes:duration>180</itunes:duration>
 <enclosure url="{base}/history-{index}.mp3" length="2880000" type="audio/mpeg"/></item>""" for index, (episode,time) in enumerate(episodes))
+            elif route.startswith("/apple-style-"):
+                key = route.removeprefix("/apple-style-").removesuffix(".xml")
+                episode = f"QA {key.title()} OPML Episode"
+                items = f"""<item><title>{episode}</title><description>Synthetic {key} episode</description><guid>{base}{route}/one</guid>
+<pubDate>{formatdate(usegmt=True)}</pubDate><enclosure url="{base}/apple-style-{key}.mp3" length="42" type="audio/mpeg"/></item>"""
             else:
                 items = f"""<item><title>Fixture Episode</title><description>One episode</description><guid>{base}{route}/one</guid>
 <pubDate>{formatdate(usegmt=True)}</pubDate><enclosure url="{base}/fixture.mp3" length="42" type="audio/mpeg"/></item>"""
