@@ -2,7 +2,7 @@ name: Jimmy QA native system Hebrew retry
 on:
   push:
     branches: [codex/jimmy-edi41-system-hebrew-native-retry]
-    paths: [.github/workflows/codex-jimmy-edi41-native-accessibility.yml]
+    paths: [.github/workflows/jimmy-edi41-system-hebrew-native-retry.yml]
 permissions:
   contents: read
 jobs:
