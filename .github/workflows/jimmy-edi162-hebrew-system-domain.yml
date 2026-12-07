@@ -6,10 +6,67 @@ on:
 permissions:
   contents: read
 jobs:
-  release-motion:
+  native-preflight:
     if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi162-hebrew-system-domain'
     runs-on: xcode-27
-    timeout-minutes: 48
+    timeout-minutes: 15
+    steps:
+      - name: Record native system language before any Jimmy build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-locale-probe.XXXXXX")"
+          out="$RUNNER_TEMP/jimmy-locale-preflight"
+          mkdir -p "$out"
+          exec > >(tee "$out/preflight.log") 2>&1
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          cat > "$root/pick_iphone_sim.py" <<'PY'
+          import json, subprocess, shlex
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
+          for r in sorted(d, reverse=True):
+              if "iOS-27" not in r: continue
+              phones = [x for x in d[r] if x.get("isAvailable") and "iphone" in x.get("deviceTypeIdentifier", "").lower()]
+              if phones:
+                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro"), phones[0])
+                  for k, v in {"runtime": r, "device_type": p["deviceTypeIdentifier"], "device_name": p["name"]}.items():
+                      print(f"{k}={shlex.quote(v)}")
+                  break
+          else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
+          PY
+          eval "$(python3 "$root/pick_iphone_sim.py")"
+          sim="$(xcrun simctl create 'Jimmy core rows disposable iPhone' "$device_type" "$runtime")"
+          trap 'xcrun simctl shutdown "$sim" 2>/dev/null || true; xcrun simctl delete "$sim" 2>/dev/null || true; rm -rf "$root"' EXIT
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl launch "$sim" com.apple.Preferences
+          sleep 3
+          xcrun simctl io "$sim" screenshot --display=1 "$out/native-settings-baseline.png" || true
+          xcrun simctl spawn "$sim" defaults write NSGlobalDomain AppleLanguages -array he en
+          xcrun simctl spawn "$sim" defaults write NSGlobalDomain AppleLocale -string he_IL
+          xcrun simctl spawn "$sim" defaults read NSGlobalDomain AppleLanguages | tee "$out/native-language-before-reboot.txt"
+          xcrun simctl shutdown "$sim"
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl spawn "$sim" defaults read NSGlobalDomain AppleLanguages | tee "$out/native-language-after-reboot.txt"
+          xcrun simctl spawn "$sim" defaults read NSGlobalDomain AppleLocale | tee "$out/native-locale-after-reboot.txt"
+          grep -Eq '^[[:space:]]*"?he([_-][A-Z]+)?"?,?[[:space:]]*$' "$out/native-language-after-reboot.txt"
+          xcrun simctl launch "$sim" com.apple.Preferences
+          sleep 5
+          xcrun simctl io "$sim" screenshot --display=1 "$out/native-settings-hebrew.png"
+      - name: Preserve native Settings evidence independently
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: jimmy-edi162-native-settings-preflight
+          path: ${{ runner.temp }}/jimmy-locale-preflight
+          retention-days: 7
+  release-motion:
+    needs: native-preflight
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi162-hebrew-system-domain'
+    runs-on: xcode-27
+    timeout-minutes: 72
     name: ${{ matrix.lane }}
     strategy:
       fail-fast: false
