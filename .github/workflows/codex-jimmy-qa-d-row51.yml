@@ -208,12 +208,22 @@ jobs:
           container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data || true)"
           if [ -n "$container" ]; then
             mkdir -p "$out/exports"
-            find "$container/tmp" -maxdepth 2 -type f -name 'jimmy_subscriptions.opml' -exec cp {} "$out/exports/" \; || true
-            find "$container/tmp" -maxdepth 2 -type f -name 'jimmy_backup_*.json' -exec cp {} "$out/exports/" \; || true
-            python3 - "$out/exports" <<'PY' || status=1
+            python3 - "$container/tmp" "$out/exports" <<'PY' || status=1
           from pathlib import Path
-          import json, sys, xml.etree.ElementTree as ET
-          base = Path(sys.argv[1])
+          import hashlib, json, re, shutil, sys, xml.etree.ElementTree as ET
+          source, base = map(Path, sys.argv[1:])
+          manifest = []
+          for original in sorted(source.iterdir()):
+              if not original.is_file() or (original.name != "jimmy_subscriptions.opml" and not re.fullmatch(r"jimmy_backup_.+\.json", original.name)):
+                  continue
+              name = re.sub(r'[^A-Za-z0-9._-]', '-', original.name)
+              copy = base / name
+              if copy.exists():
+                  raise SystemExit("QA_51 copied evidence filename collision")
+              shutil.copyfile(original, copy)
+              manifest.append({"original_basename": original.name, "evidence_basename": name, "sha256": hashlib.sha256(copy.read_bytes()).hexdigest()})
+          (base.parent / "export-original-name-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          print("QA_51 original to copied evidence names:", json.dumps(manifest))
           fixtures = sorted(base.iterdir())
           print("QA_51 delivered app-container file names:", [p.name for p in fixtures])
           opml = base / "jimmy_subscriptions.opml"
