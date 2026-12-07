@@ -509,12 +509,26 @@ jobs:
                   dismissTip()
                   let chevron = button("Close Now Playing")
                   if !chevron.exists {
-                      let minis = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",cedar))
-                      guard eventually(24,{ minis.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.midY > app.frame.height * 0.74 } }) else { throw fail("Seeded Cedar mini player was not present") }
-                      guard let mini = minis.allElementsBoundByIndex.first(where:{ $0.isHittable && $0.frame.midY > app.frame.height * 0.74 }) else { throw fail("Cedar mini player not actionable") }
+                      let tip = app.descendants(matching: .any).matching(identifier: "TipView").firstMatch
+                      let closeTip = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "xmark.circle.fill", "Close")).firstMatch
+                      // The seeded queue row and mini player share an episode prefix. Only
+                      // the mini player exposes the remaining-time "left" label.
+                      let mini = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", cedar + ", ", " left")).firstMatch
+                      guard eventually(24, {
+                          if tip.exists && closeTip.exists && closeTip.isHittable {
+                              closeTip.tap()
+                              print("QA_ACTION dismissed TipKit overlay before selecting Cedar mini player")
+                              return false
+                          }
+                          return mini.exists && mini.isHittable
+                      }) else { throw fail("Seeded Cedar mini player was not actionable after dismissing TipKit") }
+                      print("QA_ACTION Cedar mini player label=\(mini.label) frame=\(mini.frame)")
+                      shot("30 Cedar mini player fixture ready")
                       mini.tap()
                   }
-                  _ = try require(chevron,"Expanded Cedar Now Playing",16)
+                  _ = try require(chevron, "Expanded Cedar Now Playing", 16)
+                  let cedarTitle = app.staticTexts.matching(NSPredicate(format: "label == %@", cedar)).firstMatch
+                  _ = try require(cedarTitle, "Cedar is the expanded current episode", 8)
                   if armTimer { try await signal("sleep-store-before") }
                   let play = button("Play"), pause = button("Pause")
                   if !pause.isHittable { try require(play,"Direct Now Playing Play",14).tap() }
