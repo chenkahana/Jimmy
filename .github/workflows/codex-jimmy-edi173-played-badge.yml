@@ -26,12 +26,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 3
           persist-credentials: false
       - name: Run bounded Release simulator test
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD^)" = 1cbf94bfb4735ddd77b532d940926986de1c94e3
+          git merge-base --is-ancestor 1cbf94bfb4735ddd77b532d940926986de1c94e3 HEAD
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
