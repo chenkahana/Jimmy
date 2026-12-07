@@ -8,6 +8,7 @@
 
 import SwiftUI
 import AVKit
+import UIKit
 import JimmyKit
 
 struct ExpandedNowPlayingView: View {
@@ -219,39 +220,22 @@ struct ExpandedNowPlayingView: View {
         let duration = appModel.playback?.duration ?? 0
         let position = scrubPosition ?? appModel.playback?.position ?? 0
         return VStack(spacing: JimmyDesign.Spacing.xs) {
-            Slider(
-                value: Binding(
-                    get: { position },
-                    set: { newValue in
-                        if scrubPosition != nil {
-                            scrubPosition = newValue
-                        } else {
-                            viewModel.seek(to: newValue)
-                        }
-                    }
-                ),
-                in: 0...max(duration, 1),
-                onEditingChanged: { editing in
-                    if editing {
-                        scrubPosition = position
-                    } else if let target = scrubPosition {
-                        viewModel.seek(to: target)
-                        scrubPosition = nil
-                        scrubsEnded += 1
-                    }
-                }
+            PlaybackSeekSlider(
+                position: position,
+                duration: max(duration, 1),
+                spokenValue: "\(formatTime(position)) of \(formatTime(duration))",
+                onPreview: { scrubPosition = $0 },
+                onCommit: { target in
+                    viewModel.seek(to: target)
+                    scrubPosition = nil
+                    scrubsEnded += 1
+                },
+                onCancel: { scrubPosition = nil },
+                onIncrement: { viewModel.skipForward() },
+                onDecrement: { viewModel.skipBackward() }
             )
-            .tint(.accentColor)
+            .frame(height: 32)
             .sensoryFeedback(.selection, trigger: scrubsEnded)
-            .accessibilityLabel("Playback position")
-            .accessibilityValue("\(formatTime(position)) of \(formatTime(duration))")
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: viewModel.skipForward()
-                case .decrement: viewModel.skipBackward()
-                @unknown default: break
-                }
-            }
 
             // While scrubbing, the times grow and go full strength so the target reads under the finger.
             HStack {
@@ -467,6 +451,79 @@ struct ExpandedNowPlayingView: View {
         } else {
             return String(format: "%d:%02d", minutes, seconds)
         }
+    }
+}
+
+/// A native slider with explicit completion for release inside/outside the track and cancellation.
+/// Keeps finger preview out of the playback model, but never leaves the preview active after the
+/// UIKit tracking sequence finishes. VoiceOver's adjustable actions retain Jimmy's skip intervals.
+private struct PlaybackSeekSlider: UIViewRepresentable {
+    let position: TimeInterval
+    let duration: TimeInterval
+    let spokenValue: String
+    let onPreview: (TimeInterval) -> Void
+    let onCommit: (TimeInterval) -> Void
+    let onCancel: () -> Void
+    let onIncrement: () -> Void
+    let onDecrement: () -> Void
+
+    func makeUIView(context: Context) -> Control {
+        let slider = Control()
+        slider.isContinuous = true
+        slider.accessibilityLabel = "Playback position"
+        slider.accessibilityIdentifier = "Playback position"
+        slider.addTarget(slider, action: #selector(Control.valueDidChange), for: .valueChanged)
+        slider.addTarget(slider, action: #selector(Control.touchDidEnd), for: [.touchUpInside, .touchUpOutside])
+        slider.addTarget(slider, action: #selector(Control.touchDidCancel), for: .touchCancel)
+        return slider
+    }
+
+    func updateUIView(_ slider: Control, context: Context) {
+        slider.maximumValue = Float(duration)
+        if !slider.isTracking { slider.setValue(Float(position), animated: false) }
+        slider.accessibilityValue = spokenValue
+        slider.minimumTrackTintColor = UIColor(Color.accentColor)
+        slider.onPreview = onPreview
+        slider.onCommit = onCommit
+        slider.onCancel = onCancel
+        slider.onIncrement = onIncrement
+        slider.onDecrement = onDecrement
+    }
+
+    final class Control: UISlider {
+        var onPreview: ((TimeInterval) -> Void)?
+        var onCommit: ((TimeInterval) -> Void)?
+        var onCancel: (() -> Void)?
+        var onIncrement: (() -> Void)?
+        var onDecrement: (() -> Void)?
+        private var didChangeDuringTracking = false
+
+        @objc func valueDidChange() {
+            if isTracking {
+                didChangeDuringTracking = true
+                onPreview?(TimeInterval(value))
+            } else {
+                // Non-tracking updates (e.g. direct accessibility adjustment) are commits.
+                // A final valueChanged immediately after UIKit ends tracking is committed once by
+                // the touch-up event below.
+                guard !didChangeDuringTracking else { return }
+                onCommit?(TimeInterval(value))
+            }
+        }
+
+        @objc func touchDidEnd() {
+            guard didChangeDuringTracking else { onCancel?(); return }
+            didChangeDuringTracking = false
+            onCommit?(TimeInterval(value))
+        }
+
+        @objc func touchDidCancel() {
+            didChangeDuringTracking = false
+            onCancel?()
+        }
+
+        override func accessibilityIncrement() { onIncrement?() }
+        override func accessibilityDecrement() { onDecrement?() }
     }
 }
 
