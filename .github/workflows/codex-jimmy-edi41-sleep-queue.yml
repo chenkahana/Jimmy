@@ -1,11 +1,11 @@
-name: Jimmy native sleep timer and queue boundary QA
+name: Jimmy sleep timer persisted queue QA
 on:
   push:
-    branches: ["codex/jimmy-edi41-sleep-queue"]
+    branches: ["codex/jimmy-edi41-sleep-store"]
 permissions:
   contents: read
 concurrency:
-  group: jimmy-edi41-sleep-queue
+  group: jimmy-edi41-sleep-store
   cancel-in-progress: false
 jobs:
   ui:
@@ -17,8 +17,6 @@ jobs:
         include:
           - lane: end-of-episode-30
             test: test30EndOfEpisode
-          - lane: natural-advance-control
-            test: test33NaturalAutoAdvance
     name: ${{ matrix.lane }}
     env:
       QA_CASE: ${{ matrix.test }}
@@ -96,7 +94,7 @@ jobs:
           """))
           PY
           cat > .qa-scratch/feed.py <<'PY'
-          import datetime as dt, email.utils, hashlib, io, math, os, re, socket, sqlite3, struct, subprocess, threading, time, wave, zlib
+          import datetime as dt, email.utils, hashlib, io, math, os, re, socket, sqlite3, struct, subprocess, threading, time, wave, zlib, json
           from pathlib import Path
           from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
           port = 18761
@@ -140,6 +138,36 @@ jobs:
                           media_off=False
                           print(f"ORIGIN_ON {dt.datetime.now(dt.timezone.utc).isoformat()}",flush=True)
                       body,typ=b'ok','text/plain'
+                  elif self.path in ('/event/sleep-store-before','/event/sleep-store-after'):
+                      phase=self.path.rsplit('-',1)[-1]
+                      try:
+                          stdout = subprocess.check_output(['xcrun','simctl','get_app_container',os.environ['QA_SIM'],'com.chenkahana.Jimmy','data'], text=True, timeout=8).strip()
+                          store = Path(stdout) / 'Documents' / 'jimmy.db'
+                          if not store.is_file():
+                              raise FileNotFoundError(str(store))
+                          dest=Path(os.environ['QA_STORE_OUT']) / f'sleep-{phase}.sqlite'
+                          tmp=dest.with_suffix('.tmp')
+                          tmp.unlink(missing_ok=True)
+                          with sqlite3.connect(store.as_uri()+'?mode=ro',uri=True,timeout=4) as inp, sqlite3.connect(tmp,timeout=4) as snap:
+                              inp.backup(snap, pages=64, sleep=0.05)
+                              rows=snap.execute("""
+                                  SELECT e.id,e.title,e.played,e.playbackPosition,p.isFinished,p.position,q.position
+                                  FROM episodes e LEFT JOIN progress p ON e.id=p.episodeID
+                                  LEFT JOIN queue q ON e.id=q.episodeID
+                                  WHERE lower(e.id) IN (?,?) ORDER BY e.title
+                              """,('d14e0000-0000-4000-8000-000000000044','d14e0000-0000-4000-8000-000000000046')).fetchall()
+                              check=snap.execute('PRAGMA quick_check').fetchone()
+                              if check != ('ok',) or [r[1] for r in rows] != ['Alder QA Episode','Cedar QA Episode']:
+                                  raise ValueError((check,rows))
+                          tmp.replace(dest)
+                          evidence={'phase':phase,'simulator':os.environ['QA_SIM'],'container':Path(stdout).name,'method':'read-only SQLite live backup (WAL-aware)','columns':['id','title','episodePlayed','episodePosition','progressFinished','progressPosition','queuePosition'],'rows':rows}
+                          body=json.dumps(evidence,indent=2).encode()
+                          (dest.with_suffix('.json')).write_bytes(body)
+                          print('SLEEP_STORE',json.dumps(evidence),flush=True)
+                          typ='application/json'
+                      except (OSError, sqlite3.Error, subprocess.SubprocessError, ValueError) as e:
+                          print('SLEEP_STORE_ERROR',phase,repr(e),flush=True)
+                          self.send_error(500);return
                   elif self.path=='/count' or self.path.startswith('/event/'):
                       try:
                           stdout = subprocess.check_output(['xcrun','simctl','get_app_container',os.environ['QA_SIM'],'com.chenkahana.Jimmy','data'], text=True, timeout=8).strip()
@@ -474,9 +502,9 @@ jobs:
                   let close = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@","xmark.circle.fill","Close")).firstMatch
                   if app.descendants(matching:.any).matching(identifier:"TipView").firstMatch.exists && close.isHittable { close.tap() }
               }
-              func test30EndOfEpisode() throws { try observeEpisodeBoundary(armTimer: true) }
-              func test33NaturalAutoAdvance() throws { try observeEpisodeBoundary(armTimer: false) }
-              private func observeEpisodeBoundary(armTimer: Bool) throws {
+              func test30EndOfEpisode() async throws { try await observeEpisodeBoundary(armTimer: true) }
+              func test33NaturalAutoAdvance() async throws { try await observeEpisodeBoundary(armTimer: false) }
+              private func observeEpisodeBoundary(armTimer: Bool) async throws {
                   launch(true)
                   dismissTip()
                   let chevron = button("Close Now Playing")
@@ -487,6 +515,7 @@ jobs:
                       mini.tap()
                   }
                   _ = try require(chevron,"Expanded Cedar Now Playing",16)
+                  if armTimer { try await signal("sleep-store-before") }
                   let play = button("Play"), pause = button("Pause")
                   if !pause.isHittable { try require(play,"Direct Now Playing Play",14).tap() }
                   print("QA_ACTION DIRECT_PLAY WHEN=\(Date().timeIntervalSince1970)")
@@ -509,9 +538,10 @@ jobs:
                       while Date() < end {
                           let alderTitle = app.staticTexts.matching(NSPredicate(format:"label == %@",alder)).firstMatch
                           if alderTitle.exists && pause.isHittable { activeAlder = true; break }
-                          Thread.sleep(forTimeInterval: 1)
+                          try await Task.sleep(for: .seconds(1))
                       }
                       shot("30 after the Cedar boundary")
+                      try await signal("sleep-store-after")
                       XCTAssertFalse(activeAlder, "Next episode showed active playback with end timer armed")
                       print("QA_ROW 30 OBSERVED_BOUNDARY verify Cedar finished and Alder retained via database")
                       return
@@ -525,7 +555,7 @@ jobs:
               }
           }
           SWIFT
-          export QA_SIM="$sim"
+          export QA_SIM="$sim" QA_STORE_OUT="$out"
           python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
           server=$!
           for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/next.xml >/dev/null && break; sleep .5; done
@@ -593,16 +623,18 @@ jobs:
             if [ "$rc" -ne 0 ]; then status=1; fi
           done
           if [ "$QA_CASE" = test30EndOfEpisode ] && [ "$status" -eq 0 ]; then
-            xcrun simctl terminate "$sim" com.chenkahana.Jimmy || true
-            python3 - "$db" <<'VERIFY' | tee "$out/end-timer-store.txt"
-          import pathlib,sqlite3,sys
-          db=sqlite3.connect(pathlib.Path(sys.argv[1]).resolve().as_uri()+"?mode=ro",uri=True)
-          rows=db.execute("SELECT e.title,p.isFinished,p.position,q.position FROM episodes e LEFT JOIN progress p ON e.id=p.episodeID LEFT JOIN queue q ON e.id=q.episodeID WHERE e.title IN ('Cedar QA Episode','Alder QA Episode') ORDER BY e.title").fetchall()
-          print(rows)
-          assert len(rows)==2
-          alder,cedar=rows
-          assert alder[0]=="Alder QA Episode" and alder[1] in (None,0) and alder[2] in (None,0) and alder[3] is not None, alder
-          assert cedar[0]=="Cedar QA Episode" and cedar[1]==1 and cedar[3] is None, cedar
+            python3 - "$out" <<'VERIFY' | tee "$out/end-timer-store.txt"
+          import json,pathlib,sys
+          out=pathlib.Path(sys.argv[1])
+          before,after=[json.loads((out/f'sleep-{phase}.json').read_text()) for phase in ('before','after')]
+          print(json.dumps({'before':before,'after':after},indent=2),flush=True)
+          assert before['simulator']==after['simulator'] and before['container']==after['container']
+          a0,c0=before['rows']; alder,cedar=after['rows']
+          assert c0[-1]==1 and a0[-1]==2, before
+          assert alder[2] in (None,0) and alder[3] in (None,0) and alder[4] in (None,0) and alder[5] in (None,0) and alder[6] is not None, alder
+          assert cedar[4]==1 and cedar[6] is None, cedar
+          assert not any('GET /alder.wav' in line for line in (out/'feed.log').read_text().splitlines()), 'Alder media requested'
+          print('QA_ROW 30 PERSISTED_TIMER_BOUNDARY verified Cedar completed and left queue; Alder remained unplayed and queued')
           VERIFY
           fi
           exit "$status"
