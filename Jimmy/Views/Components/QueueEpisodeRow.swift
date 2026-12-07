@@ -12,6 +12,7 @@ struct QueueEpisodeRow: View {
     let isEditing: Bool
     let onPlay: () -> Void
 
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var scaledArtworkSide: CGFloat = 60
 
@@ -76,7 +77,7 @@ struct QueueEpisodeRow: View {
                         .foregroundStyle(.tint)
                 }
                 Text(QueueTimeFormat.line(metadata))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(colorSchemeContrast == .increased ? Color.primary : Color.secondary)
                     .monospacedDigit()
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
             }

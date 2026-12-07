@@ -6,6 +6,7 @@ import JimmyKit
 /// the rich per-row data (progress, played status, podcast artwork) straight from the `Store` —
 /// the same `EpisodeListItem` pattern (via `observeQueueItems`) `PodcastEpisodeListView`/`LibraryView` use.
 struct QueueView: View {
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(AppModel.self) private var appModel
     @State private var editMode: EditMode = .inactive
     @State private var episodes: [Episode] = []
@@ -114,7 +115,7 @@ struct QueueView: View {
 
                 Text(summary)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(colorSchemeContrast == .increased ? Color.primary : Color.secondary)
                     .monospacedDigit()
                     .listRowSeparator(.hidden)
             }
