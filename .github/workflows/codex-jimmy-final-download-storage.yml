@@ -1,0 +1,650 @@
+name: Jimmy final candidate - download-storage
+on:
+  push:
+    branches: [codex/jimmy-final-simulator-gate]
+    paths: ['.github/workflows/codex-jimmy-final-download-storage.yml']
+permissions:
+  contents: read
+jobs:
+  offline-32:
+    if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA ACTIVATE download-storage: ') }}"
+    runs-on: xcode-27
+    timeout-minutes: 53
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        row: ['40', '42']
+    env:
+      QA_ROW: ${{ matrix.row }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: PENDING_FULL_MERGED_SHA
+          persist-credentials: false
+      - name: Download through Jimmy, disable fixture media, relaunch and play
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          out="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$out" .qa-scratch
+          exec > >(tee -a "$out/run.log") 2>&1
+          xcodebuild -version
+          git log -1 --format='SOURCE %H %s'
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          selection="$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key|contains("SimRuntime.iOS-27-"))) | sort_by(.key) | reverse |
+            [.[] as $entry | $entry.value[] | select(.isAvailable and (.name|startswith("iPhone"))) |
+            {runtime:$entry.key,name,udid}] | (map(select(.name =="iPhone 17 Pro")) + .) | first |
+            [.runtime,.name,.udid] | @tsv')"
+          IFS=$'	' read -r runtime device template <<< "$selection"
+          test -n "$runtime" && test -n "$device" && test -n "$template"
+          sim="$(xcrun simctl clone "$template" "Jimmy Release QA $GITHUB_RUN_ID")"
+          xcrun simctl erase "$sim"
+          server=
+          recorder=
+          cleanup() {
+            if [[ -n "$recorder" ]]; then kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" 2>/dev/null || true; fi
+            xcrun simctl shutdown "$sim" || true
+            xcrun simctl delete "$sim" || true
+            if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          echo "SIMULATOR $runtime $device"
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          curl -fsSL --max-time 60 -o .qa-scratch/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          (cd .qa-scratch; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
+          mkdir -p QASimulatorTests
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.yml")
+          s = p.read_text()
+          patch = """  ChecklistUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [QASimulatorTests]
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.ChecklistUITests
+                  GENERATE_INFOPLIST_FILE: YES
+                  TEST_TARGET_NAME: Jimmy
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+          """
+          assert s.count("\nschemes:\n") == 1
+          p.write_text(s.replace("\nschemes:\n", "\n"+patch+"""schemes:
+            ChecklistQA:
+              build:
+                targets:
+                  Jimmy: all
+                  ChecklistUITests: [test]
+              test:
+                config: Release
+                targets:
+                  - ChecklistUITests
+          """))
+          PY
+          cat > .qa-scratch/feed.py <<'PY'
+          import hashlib, json, datetime as dt, email.utils, io, math, os, re, sqlite3, struct, subprocess, time, wave, zlib
+          from pathlib import Path
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          port = 18761
+          media_off = False
+          def tone(sec):
+              f = io.BytesIO()
+              with wave.open(f,"wb") as w:
+                  pattern = b''.join(struct.pack('<h',int(2200*math.sin(2*math.pi*440*i/16000))) for i in range(1600))
+                  w.setparams((1,2,16000,sec*16000,"NONE","not compressed"))
+                  w.writeframes(pattern * (10*sec))
+              return f.getvalue()
+          lengths={"cedar":10,"birch":120,"alder":90,"dogwood":120}
+          audio={k:tone(v) for k,v in lengths.items()}
+          def chunk(typ, v):
+              return struct.pack('!I',len(v))+typ+v+struct.pack('!I',zlib.crc32(typ+v))
+          png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('!2I5B',96,96,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(b'\0'+bytes((17,y*2,165))*96 for y in range(96))))+chunk(b'IEND',b'')
+          class Handler(BaseHTTPRequestHandler):
+              def do_HEAD(self): self.request_file(head=True)
+              def do_GET(self): self.request_file()
+              def request_file(self, head=False):
+                  global media_off
+                  if self.path in ['/off','/on']:
+                      media_off=self.path=='/off'
+                      print(f'FIXTURE_MEDIA_OFF={media_off}',flush=True)
+                      body,typ=b'ok','text/plain'
+                  elif self.path.startswith('/storage-audit/'):
+                      try:
+                          checkpoint=self.path.rsplit('/',1)[-1]
+                          if checkpoint not in {'40-before','40-after','42-before','42-after'}:
+                              self.send_error(400); return
+                          root=Path(subprocess.check_output(['xcrun','simctl','get_app_container',os.environ['QA_SIM'],'com.chenkahana.Jimmy','data'],text=True,timeout=8).strip())/'Documents'
+                          with sqlite3.connect((root/'jimmy.db').as_uri()+'?mode=ro',uri=True,timeout=3) as db:
+                              row=db.execute("SELECT e.title, d.relativePath, d.byteCount FROM episodes e LEFT JOIN downloads d ON d.episodeID=e.id WHERE e.title='Alder QA Episode'").fetchone()
+                          files=[{'path':str(p.relative_to(root)), 'bytes':p.stat().st_size,'sha':hashlib.sha256(p.read_bytes()).hexdigest()} for p in (root/'Downloads').rglob('*') if p.is_file()]
+                          report={'checkpoint':checkpoint,'container':str(root),'record':row,'files':files,
+                                  'fixture_sha':hashlib.sha256(audio['alder']).hexdigest()}
+                          print('STORAGE_AUDIT',json.dumps(report),flush=True)
+                          body,typ=json.dumps(report).encode(),'application/json'
+                      except (OSError,sqlite3.Error,subprocess.SubprocessError) as e:
+                          print('STORAGE_AUDIT_ERROR',repr(e),flush=True)
+                          self.send_error(500); return
+                  elif self.path=='/count' or self.path.startswith('/event/'):
+                      try:
+                          stdout = subprocess.check_output(['xcrun','simctl','get_app_container',os.environ['QA_SIM'],'com.chenkahana.Jimmy','data'], text=True, timeout=8).strip()
+                          container = Path(stdout) / 'Documents'
+                          with sqlite3.connect((container / 'jimmy.db').as_uri()+'?mode=ro',uri=True,timeout=3) as conn:
+                              if self.path=='/count':
+                                  n = conn.execute("SELECT count(*) FROM episodes e LEFT JOIN progress p ON p.episodeID=e.id WHERE e.title LIKE '% QA Episode' AND coalesce(p.isFinished,0)=0 AND coalesce(p.position,0)=0").fetchone()[0]
+                                  print('LIBRARY_COUNT',n,flush=True)
+                                  body=str(n).encode()
+                              else:
+                                  rows=conn.execute("SELECT e.title, d.state, d.relativePath, d.byteCount FROM episodes e LEFT JOIN downloads d ON d.episodeID=e.id WHERE e.title IN ('Dogwood QA Episode','Alder QA Episode','Birch QA Episode')").fetchall()
+                                  files=[(p.name,p.stat().st_size) for p in (container/'Downloads').glob('*') if p.is_file()]
+                                  print('SNAPSHOT',self.path,rows,files,flush=True)
+                                  body=b'ok'
+                          typ='text/plain'
+                      except (OSError, sqlite3.Error, subprocess.SubprocessError) as e:
+                          print('SNAPSHOT_ERROR',repr(e),flush=True)
+                          self.send_error(500);return
+                  elif self.path=='/fixture.png':
+                      body,typ=png,'image/png'
+                  elif self.path=='/next.xml':
+                      origin=f'http://127.0.0.1:{port}'
+                      items=[]
+                      for i,(k,secs) in enumerate(lengths.items()):
+                          pub=dt.datetime.now(dt.timezone.utc)-dt.timedelta(days=i+1)
+                          date=email.utils.format_datetime(pub,usegmt=True)
+                          items.append(f'<item><title>{k.title()} QA Episode</title><guid>next-{k}</guid><description>Synthetic fixture episode</description><pubDate>{date}</pubDate><enclosure url="{origin}/{k}.wav" length="{len(audio[k])}" type="audio/wav"/><itunes:duration>{secs}</itunes:duration></item>')
+                      body=(f'<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Orchard Next QA</title><link>{origin}</link><description>Orchard fixture description</description><itunes:author>QA Orchard</itunes:author><itunes:image href="{origin}/fixture.png"/>'+''.join(items)+'</channel></rss>').encode()
+                      typ='application/rss+xml'
+                  elif self.path.endswith('.wav') and self.path[1:-4] in audio:
+                      if media_off:
+                          print(f'OFFLINE_REFUSED {self.path}',flush=True)
+                          self.send_error(503); return
+                      body,typ=audio[self.path[1:-4]],'audio/wav'
+                  else:
+                      self.send_error(404); return
+                  range_header=self.headers.get('Range','')
+                  a,b=0,len(body)-1
+                  if range_header:
+                      m=re.fullmatch(r'bytes=(\d+)-(\d*)',range_header)
+                      if not m or int(m.group(1))>b:
+                          self.send_error(416);return
+                      a=int(m.group(1))
+                      if m.group(2): b=min(b,int(m.group(2)))
+                      if b<a: self.send_error(416);return
+                  marker='RANGE' if range_header else 'FULL'
+                  print(f'{marker} {self.command} {self.path} {a}-{b} length={len(body)}',flush=True)
+                  self.send_response(206 if range_header else 200)
+                  self.send_header('Accept-Ranges','bytes')
+                  self.send_header('ETag','"jimmy-fixture-v1"')
+                  self.send_header('Last-Modified','Thu, 01 Jan 2026 00:00:00 GMT')
+                  self.send_header('Content-Type',typ)
+                  self.send_header('Content-Length',str(b-a+1))
+                  if range_header: self.send_header('Content-Range',f'bytes {a}-{b}/{len(body)}')
+                  self.end_headers()
+                  if head:return
+                  sent=0
+                  try:
+                      if self.path in ['/birch.wav','/dogwood.wav']:
+                          for i in range(a,b+1,65536):
+                              v=body[i:min(i+65536,b+1)]
+                              self.wfile.write(v);self.wfile.flush()
+                              sent+=len(v)
+                              time.sleep(.56)
+                      else:
+                          self.wfile.write(body[a:b+1]);sent=b-a+1
+                      print(f'DONE {self.path} start={a} sent={sent}',flush=True)
+                  except (BrokenPipeError,ConnectionResetError):
+                      print(f'DISCONNECT {self.path} start={a} sent={sent}',flush=True)
+          ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
+          PY
+          cat > QASimulatorTests/NextPriority.swift <<'SWIFT'
+          import Foundation
+          import XCTest
+          
+          @MainActor final class NextPriority: XCTestCase {
+              private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              private let show = "Orchard Next QA"
+              private let cedar = "Cedar QA Episode", birch = "Birch QA Episode"
+              private let alder = "Alder QA Episode", dogwood = "Dogwood QA Episode"
+          
+              private func shot(_ name: String) {
+                  let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  a.name = name
+                  a.lifetime = .keepAlways
+                  add(a)
+                  print("QA_AX \(name)\n\(app.debugDescription)")
+              }
+              private func fail(_ message: String) -> NSError {
+                  shot("Incomplete: " + message)
+                  return NSError(domain: "JimmyNextQA", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+              }
+              private func require(_ e: XCUIElement, _ context: String, _ limit: TimeInterval = 10) throws -> XCUIElement {
+                  guard e.waitForExistence(timeout: limit), e.isHittable else { throw fail(context) }
+                  return e
+              }
+              private func button(_ s: String) -> XCUIElement { app.buttons[s].firstMatch }
+              private func label(_ s: String) -> XCUIElement { app.staticTexts[s].firstMatch }
+              private func row(_ s: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", s)).firstMatch
+              }
+              private func eventually(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+                  let end = Date().addingTimeInterval(seconds)
+                  repeat {
+                      if condition() { return true }
+                      Thread.sleep(forTimeInterval: 0.35)
+                  } while Date() < end
+                  return false
+              }
+              private func openTab(_ s: String) throws {
+                  let id = s == "Queue" ? "list.bullet" : "music.note.list"
+                  let tab = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", id, s)).firstMatch
+                  try require(tab, "Native tab: " + s).tap()
+              }
+              private func library(_ mode: String = "Shows") throws {
+                  for _ in 0..<2 {
+                      try openTab("Library")
+                      if button(mode).waitForExistence(timeout: 3), button(mode).isHittable { break }
+                  }
+                  try require(button(mode), "Library mode " + mode).tap()
+              }
+              private func fixture() throws {
+                  app.launchArguments = ["-skipOnboarding"]
+                  app.launch()
+                  let skip = button("Skip")
+                  if skip.exists && skip.isHittable { skip.tap() }
+                  try openTab("Library")
+                  if button("Shows").exists { try library() }
+                  if !row(show).exists {
+                      try require(button("More"), "Library More").tap()
+                      try require(button("Add Podcast by URL"), "Add Podcast by URL").tap()
+                      let url = try require(app.textFields.firstMatch, "Podcast URL")
+                      url.tap()
+                      url.typeText("http://127.0.0.1:18761/next.xml")
+                      try require(button("Add"), "Submit local fixture").tap()
+                  }
+                  _ = try require(row(show), "Subscribed synthetic Orchard fixture", 25)
+              }
+              private func detail() throws {
+                  try library()
+                  try require(row(show), "Fixture show opening Podcast Detail").tap()
+                  _ = try require(button("Following"), "Podcast detail Following", 15)
+              }
+              private func detailRow(_ title: String) throws -> XCUIElement {
+                  let target = row(title)
+                  for _ in 0..<4 {
+                      if target.exists && target.isHittable { return target }
+                      app.swipeUp()
+                  }
+                  return try require(target, "Visible Podcast Detail row: " + title)
+              }
+              private func menu(_ e: XCUIElement, _ command: String) throws {
+                  e.press(forDuration: 0.9)
+                  try require(button(command), "Episode command: " + command).tap()
+              }
+              private func mark(_ isPlayed: Bool) async throws {
+                  try detail()
+                  let ep = try detailRow(cedar)
+                  let expectation = isPlayed ? "Mark Played" : "Mark Unplayed"
+                  if isPlayed, ep.label.range(of: #"(?:^|[ ,·])Played(?:$|[ ,·])"#, options: .regularExpression) != nil {
+                      try menu(ep, "Mark Unplayed")
+                      guard eventually(8, { ep.exists && ep.label.contains("Unplayed") }) else { throw fail("Reset to unplayed") }
+                  } else if !isPlayed, ep.label.contains("Unplayed") {
+                      try menu(ep, "Mark Played")
+                      guard eventually(8, { ep.exists && !ep.label.contains("Unplayed") }) else { throw fail("Set played precondition") }
+                  }
+                  try library()
+                  let before = try await signal("count")
+                  shot("Library badge before mark expected " + before)
+                  try detail()
+                  let fresh = try detailRow(cedar)
+                  shot(isPlayed ? "13 state and unplayed badge before" : "14 played state before")
+                  try menu(fresh, expectation)
+                  guard eventually(8, { fresh.exists && (isPlayed ? !fresh.label.contains("Unplayed") && fresh.label.contains("Played") : fresh.label.contains("Unplayed")) }) else {
+                      throw fail("Episode state did not change after " + expectation)
+                  }
+                  shot(isPlayed ? "13 episode now Played" : "14 episode now Unplayed")
+                  try library()
+                  let wantedBefore = isPlayed ? "4" : "3"
+                  let wantedAfter = isPlayed ? "3" : "4"
+                  var after = try await signal("count")
+                  for _ in 0..<8 where after != wantedAfter {
+                      try await Task.sleep(for: .milliseconds(450))
+                      after = try await signal("count")
+                  }
+                  print("QA_ROW \(isPlayed ? 13 : 14) STATE_CHANGED count_before=\(before) count_after=\(after)")
+                  shot(isPlayed ? "13 decrement in Library" : "14 increment in Library")
+                  XCTAssertTrue(before == wantedBefore && after == wantedAfter, "Library new count did not change as expected: \(before) -> \(after)")
+              }
+              func test11PodcastDetails() async throws {
+                  try fixture()
+                  shot("11 Library artwork and new-episode count")
+                  let count = try await signal("count")
+                  print("QA_ROW 11 LIBRARY_COUNT=\(count)")
+                  XCTAssertEqual(count, "4")
+                  try detail()
+                  XCTAssertTrue(label("Orchard fixture description").isHittable)
+                  shot("11 Podcast hero, title and description")
+                  let episode = try detailRow(cedar)
+                  XCTAssertTrue(episode.label.contains("Unplayed"))
+                  XCTAssertTrue(row(birch).exists)
+                  shot("11 dated episode list and unplayed badge")
+                  print("QA_ROW 11 DESCRIPTION_AND_LIST")
+              }
+              func test13MarkPlayed() async throws { try fixture(); try await mark(true) }
+              func test14MarkUnplayed() async throws { try fixture(); try await mark(false) }
+          
+              private func signal(_ event: String) async throws -> String {
+                  let (data, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:18761/" + event)!)
+                  guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw fail("Fixture control error " + event) }
+                  return String(decoding: data, as: UTF8.self)
+              }
+              private func progress(_ e: XCUIElement) -> Int? {
+                  guard e.exists, let r = e.label.range(of: #"[0-9]{1,3}(?=%)"#, options: .regularExpression)
+                  else { return nil }
+                  return Int(e.label[r])
+              }
+              private func startDownload(_ episode: String) throws -> XCUIElement {
+                  try detail()
+                  try menu(try detailRow(episode), "Download")
+                  try library("Downloads")
+                  return try require(row(episode), "Active download on Library / Downloads", 18)
+              }
+              func test15And38DownloadProgressThenComplete() throws {
+                  try fixture()
+                  let download = try startDownload(birch)
+                  var p = -1
+                  guard eventually(23, {
+                      if let value = progress(download), value > 0 && value < 100 { p = value; return true }
+                      return false
+                  }) else { throw fail("Download progress never became visible") }
+                  shot("15 and 38 visible download progress \(p)%")
+                  print("QA_ROW 38 VISIBLE_PROGRESS percent=\(p)")
+                  guard eventually(70, { label("On This iPhone").exists && row(birch).exists && progress(row(birch)) == nil }) else {
+                      throw fail("Download did not complete into On This iPhone")
+                  }
+                  shot("15 completed download on this iPhone")
+                  print("QA_ROW 15 COMPLETE progress=\(p)")
+              }
+              func test39CancelDownload() async throws {
+                  try fixture()
+                  let item = try startDownload(dogwood)
+                  guard eventually(18, { (progress(item) ?? 0) > 0 && (progress(item) ?? 100) < 100 }) else { throw fail("Cancel precondition: bytes received") }
+                  _ = try await signal("event/before-cancel")
+                  shot("39 live progress before cancellation")
+                  try menu(item, "Cancel Download")
+                  guard eventually(8, { !row(dogwood).exists }) else { throw fail("Canceled download remained listed") }
+                  _ = try await signal("event/after-cancel")
+                  shot("39 canceled download gone from Downloads")
+                  try detail()
+                  try detailRow(dogwood).press(forDuration: 0.9)
+                  _ = try require(button("Download"), "Download is available again")
+                  shot("39 episode kept and ready to download again")
+                  print("QA_ROW 39 CANCELED_AND_RETRY_AVAILABLE")
+              }
+              func test41InterruptedDownload() async throws {
+                  try fixture()
+                  let item = try startDownload(dogwood)
+                  guard eventually(20, { (progress(item) ?? 0) >= 8 && (progress(item) ?? 100) < 80 }) else { throw fail("Interrupted at no measurable progress") }
+                  print("QA_ROW 41 PRE_TERMINATE \(progress(item) ?? -1)")
+                  shot("41 partial download before terminating Jimmy")
+                  _ = try await signal("event/terminate")
+                  app.terminate()
+                  try await Task.sleep(for: .seconds(4))
+                  _ = try await signal("event/relaunch")
+                  app.launch()
+                  try library("Downloads")
+                  guard eventually(75, { label("On This iPhone").exists && row(dogwood).exists && progress(row(dogwood)) == nil }) else {
+                      throw fail("No completed download after termination and relaunch")
+                  }
+                  shot("41 complete after force terminate and relaunch")
+                  print("QA_ROW 41 COMPLETED_AFTER_RELAUNCH transport_not_yet_classified")
+              }
+          
+              private func playerControl(_ episode: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", episode)).allElementsBoundByIndex.first {
+                      $0.isHittable && $0.frame.midY > app.frame.height * 0.72
+                  } ?? app.buttons["Open Now Playing"].firstMatch
+              }
+              private func dismissPlayerTip() {
+                  let tip = label("Jump Back into Now Playing")
+                  if tip.exists {
+                      if let b = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'dismiss' OR label CONTAINS[c] 'close'")).allElementsBoundByIndex.first(where: {
+                          $0.isHittable && abs($0.frame.midY-tip.frame.midY)<35 && $0.frame.midX>tip.frame.maxX
+                      }) { b.tap() }
+                      else {
+                          let origin = app.coordinate(withNormalizedOffset: .zero)
+                          origin.withOffset(CGVector(dx: tip.frame.maxX+34, dy: tip.frame.midY)).tap()
+                      }
+                  }
+              }
+              private func requireAlderOriginOff() async throws {
+                  let url = URL(string: "http://127.0.0.1:18761/alder.wav")!
+                  var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+                  request.httpMethod = "HEAD"
+                  request.setValue("no-cache, no-store", forHTTPHeaderField: "Cache-Control")
+                  let (_, response) = try await URLSession.shared.data(for: request)
+                  guard (response as? HTTPURLResponse)?.statusCode == 503 else { throw fail("Fixture Alder media origin was not offline") }
+                  print("QA_ROW 32 CONFIRMED_ORIGIN_503")
+              }
+              func test32DownloadedPlaybackWithoutMediaOrigin() async throws {
+                  try fixture()
+                  _ = try startDownload(alder)
+                  guard eventually(45, { label("On This iPhone").exists && row(alder).exists && progress(row(alder)) == nil }) else { throw fail("Offline precondition: completed Alder download") }
+                  _ = try await signal("off")
+                  do {
+                      try await requireAlderOriginOff()
+                      _ = try await signal("event/before-offline-relaunch")
+                      app.terminate()
+                      app.launch()
+                      _ = try await signal("event/after-offline-relaunch")
+                      let downloads=button("Downloads")
+                      if !(downloads.exists && downloads.isSelected) { try library("Downloads") }
+                      guard label("On This iPhone").exists, row(alder).exists else { throw fail("Downloaded episode did not survive offline relaunch") }
+                      try menu(try require(row(alder), "Downloaded Alder"), "Play")
+                      for _ in 0..<3 {
+                          dismissPlayerTip()
+                          let target = playerControl(alder)
+                          if target.isHittable { target.tap() }
+                          if button("Close Now Playing").waitForExistence(timeout: 3) { break }
+                      }
+                      let clock = try require(app.sliders["Playback position"].firstMatch, "Offline Now Playing progress")
+                      let prior = clock.value as? String ?? ""
+                      guard !prior.isEmpty, eventually(12, { (clock.value as? String ?? "") != prior }) else { throw fail("Offline downloaded playback clock did not advance") }
+                      let running = clock.value as? String ?? ""
+                      try await Task.sleep(for: .seconds(5))
+                      let later = clock.value as? String ?? ""
+                      guard later != running else { throw fail("Offline playback stalled after initial movement") }
+                      try await requireAlderOriginOff()
+                      print("QA_ROW 32 continued during outage \(running) -> \(later)")
+                      shot("32 downloaded playback advancing after relaunch with media origin refused")
+                      print("QA_ROW 32 ORIGIN_OFF_CLOCK before=\(prior) after=\(clock.value ?? "")")
+                  } catch {
+                      _ = try? await signal("on")
+                      throw error
+                  }
+                  _ = try await signal("event/offline-play-complete")
+                  _ = try await signal("on")
+              }
+              private func storage(_ phase: String) async throws -> (String, [String: Any]) {
+                  let raw = try await signal("storage-audit/" + phase)
+                  guard let data = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else {
+                      throw fail("Malformed storage audit for " + phase)
+                  }
+                  shot(phase + " native state")
+                  return (raw, data)
+              }
+              private func alderDownload() throws -> XCUIElement {
+                  try fixture()
+                  _ = try startDownload(alder)
+                  guard eventually(60, { label("On This iPhone").exists && row(alder).exists && progress(row(alder)) == nil }) else {
+                      throw fail("Alder did not enter completed Downloads")
+                  }
+                  return row(alder)
+              }
+              private func fixtureFile(_ report: [String: Any]) -> [String: Any]? {
+                  let sha = report["fixture_sha"] as? String
+                  return (report["files"] as? [[String: Any]])?.first(where: { ($0["sha"] as? String) == sha })
+              }
+              func test40DeleteBytesRetainEpisode() async throws {
+                  let item = try alderDownload()
+                  let (_, before) = try await storage("40-before")
+                  guard let file = fixtureFile(before), let path = file["path"] as? String else {
+                      throw fail("Completed fixture bytes were not independently verified")
+                  }
+                  try menu(item, "Remove Download")
+                  guard eventually(12, { !row(alder).exists }) else { throw fail("Alder remained in Downloads") }
+                  try detail()
+                  _ = try detailRow(alder)
+                  let (_, after) = try await storage("40-after")
+                  let record = after["record"] as? [Any]
+                  XCTAssertEqual(record?.first as? String, alder)
+                  XCTAssertEqual(after["container"] as? String, before["container"] as? String)
+                  XCTAssertFalse((after["files"] as? [[String: Any]] ?? []).contains { ($0["path"] as? String) == path })
+                  XCTAssertNil(fixtureFile(after))
+                  guard record?.first as? String == alder, fixtureFile(after) == nil else { throw fail("Post-delete proof failed") }
+                  print("QA_ROW 40 STORAGE_PROOF archived before/after; episode retained")
+              }
+              func test42CompletedBytesThroughOfflineRelaunch() async throws {
+                  _ = try alderDownload()
+                  let (_, before) = try await storage("42-before")
+                  guard let file = fixtureFile(before), let path = file["path"] as? String,
+                        let count = file["bytes"] as? Int, count > 0 else { throw fail("Missing completed Alder fixture bytes") }
+                  _ = try await signal("off")
+                  do {
+                      try await requireAlderOriginOff()
+                      app.terminate()
+                      app.launch()
+                      let downloads=button("Downloads")
+                      if !(downloads.exists && downloads.isSelected) { try library("Downloads") }
+                      let item = try require(row(alder), "Previously downloaded Alder after cold relaunch")
+                      XCTAssertTrue(label("On This iPhone").exists)
+                      let (_, after) = try await storage("42-after")
+                      let restored = fixtureFile(after)
+                      guard (restored?["path"] as? String) == path, (restored?["bytes"] as? Int) == count,
+                            before["container"] as? String == after["container"] as? String else {
+                          throw fail("Completed file path, digest or bytes changed through relaunch")
+                      }
+                      try menu(item, "Play")
+                      for _ in 0..<3 {
+                          dismissPlayerTip()
+                          let target = playerControl(alder)
+                          if target.isHittable { target.tap() }
+                          if button("Close Now Playing").waitForExistence(timeout: 3) { break }
+                      }
+                      let clock = try require(app.sliders["Playback position"].firstMatch, "Cold-relaunch local playback clock")
+                      let first = clock.value as? String ?? ""
+                      guard !first.isEmpty, eventually(12, { (clock.value as? String ?? "") != first }) else {
+                          throw fail("Previously downloaded local episode stalled after relaunch")
+                      }
+                      try await requireAlderOriginOff()
+                      shot("42 exact saved bytes played after offline cold launch")
+                      print("QA_ROW 42 STORAGE_CLOCK_PROOF path=\(path) bytes=\(count) clock=\(first)→\(clock.value ?? "")")
+                  } catch {
+                      _ = try? await signal("on")
+                      throw error
+                  }
+                  _ = try await signal("on")
+              }
+              func test33NaturalAutoAdvance() throws {
+                  try fixture()
+                  try detail()
+                  try menu(try detailRow(cedar), "Add to Queue")
+                  try menu(try detailRow(alder), "Add to Queue")
+                  try openTab("Queue")
+                  let cedarRow = try require(row(cedar), "Cedar queued")
+                  _ = try require(row(alder), "Alder queued next")
+                  try menu(cedarRow, "Play")
+                  guard eventually(7, { row(cedar).exists && row(cedar).label.contains("Playing") }) else { throw fail("Cedar did not enter playing before natural end") }
+                  shot("33 short Cedar actively playing before natural end")
+                  guard eventually(28, { row(alder).exists && row(alder).label.contains("Playing") }) else { throw fail("Alder never entered Playing after Cedar natural end") }
+                  shot("33 next queued Alder entered Playing without input")
+                  print("QA_ROW 33 NATURAL_ADVANCE cedar_to_alder")
+              }
+              func test45LibrarySearchEpisodes() throws {
+                  try fixture()
+                  try library("Episodes")
+                  let search = try require(app.searchFields["Search Episodes"].firstMatch, "Library Search Episodes")
+                  search.tap()
+                  search.typeText("Cedar")
+                  let item = try require(row(cedar), "Matching Cedar episode")
+                  guard eventually(10, { !row(birch).exists }) else { throw fail("Unmatched Birch remained after filtering") }
+                  shot("45 matching Cedar including result date and show")
+                  print("QA_ROW 45 SEARCH_RESULT \(item.label)")
+                  XCTAssertTrue(item.label.contains(show), "Search result does not show owning podcast")
+                  XCTAssertTrue(item.label.range(of: #"(?:\b[0-9]+d\b|[0-9]+ day|Yesterday|Today|Dec|[0-9]+/[0-9]+)"#, options: [.regularExpression,.caseInsensitive]) != nil, "Search result does not show publication date or age: \(item.label)")
+              }
+          }
+          SWIFT
+          export QA_SIM="$sim"
+          python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
+          server=$!
+          for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/next.xml >/dev/null && break; sleep .5; done
+          curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/next.xml >/dev/null
+          .qa-scratch/xcodegen/bin/xcodegen generate --quiet
+          opts=(-project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyNextBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+          xcodebuild "${opts[@]}" build-for-testing
+          binary="$RUNNER_TEMP/JimmyNextBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
+          shasum -a 256 "$binary" | tee "$out/executable.sha256"
+          status=0
+          case "$QA_ROW" in
+            40) testCase=test40DeleteBytesRetainEpisode ;;
+            42) testCase=test42CompletedBytesThroughOfflineRelaunch ;;
+            *) exit 2 ;;
+          esac
+          for test in "$testCase"; do
+            xcrun simctl uninstall "$sim" com.chenkahana.Jimmy 2>/dev/null || true
+            curl --noproxy "*" --max-time 4 -fsS http://127.0.0.1:18761/on >/dev/null
+            echo "CASE_START $test $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
+            mkdir -p "$out/$test"
+            rc=0
+            xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/$test/storage.mp4" &
+            recorder=$!
+            xcodebuild "${opts[@]}" -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 450 -only-testing:"ChecklistUITests/NextPriority/$test" -resultBundlePath "$out/$test/result.xcresult" test-without-building | tee "$out/$test/xctest.log" || rc=$?
+            if [ -d "$out/$test/result.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "$out/$test/result.xcresult" --output-path "$out/$test/attachments" || true
+              xcrun xcresulttool get test-results summary --path "$out/$test/result.xcresult" --compact > "$out/$test/summary.json" || true
+            fi
+            kill -INT "$recorder" 2>/dev/null || true
+            wait "$recorder" 2>/dev/null || true
+            recorder=
+            xcrun simctl io "$sim" screenshot --display=1 "$out/$test/end.png" || true
+            if command -v ffprobe >/dev/null; then
+              ffprobe -v error -select_streams a -show_entries stream=index,codec_name,channels -of json "$out/offline32.mp4" > "$out/audio-streams.json" || true
+            fi
+            echo "CASE_END $test rc=$rc $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
+            if [ "$rc" -ne 0 ]; then status=1; fi
+          done
+          exit "$status"
+      - name: Index row evidence (no inferred verdicts)
+        if: always()
+        shell: bash
+        env:
+          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          QA_MATRIX_LANE: ${{ matrix.row }}
+        run: |
+          proof="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$proof"
+          python3 - "$proof" <<'CODEX_EVIDENCE'
+          import json, os, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          matrix = os.getenv("QA_MATRIX_LANE", "")
+          narrow = {"play-pause-24-25":"24 25", "committed-seek-26":"26", "default-54":"54", "skip-55":"55", "rtl-layout-74":"74", "rtl-player-75":"75"}
+          rows = [matrix]
+          record = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"download-storage", "matrix":matrix, "harness_baseline":"4640dba2504586fdd6b6d1ec417d2a71d23e88a6", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
+          (root / "codex-row-evidence.json").write_text(json.dumps(record, indent=2) + "\n")
+          CODEX_EVIDENCE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-candidate-download-storage-${{ matrix.row }}
+          path: ${{ runner.temp }}/jimmy-checklist
+          retention-days: 7
