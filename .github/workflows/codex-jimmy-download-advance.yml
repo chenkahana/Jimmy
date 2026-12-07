@@ -1,11 +1,11 @@
-name: Jimmy row 41 server-triggered transport QA
+name: Jimmy library and accessibility QA
 on:
   push:
-    branches: ["codex/jimmy-edi41-server-cut"]
+    branches: ["codex/jimmy-edi41-library-ax"]
 permissions:
   contents: read
 concurrency:
-  group: jimmy-edi41-server-cut
+  group: jimmy-edi41-library-ax
   cancel-in-progress: false
 jobs:
   ui:
@@ -15,8 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - lane: interrupted-41
-            test: test41InterruptedDownload
+          - lane: subscription-detail-04-11
+            test: testLibraryDetail
+          - lane: gesture-accessibility-14-69
+            test: testGestureAndAccessibility
     name: ${{ matrix.lane }}
     env:
       QA_CASE: ${{ matrix.test }}
@@ -164,8 +166,10 @@ jobs:
                       except (OSError, sqlite3.Error, subprocess.SubprocessError) as e:
                           print('SNAPSHOT_ERROR',repr(e),flush=True)
                           self.send_error(500);return
-                  elif self.path=='/fixture.png':
-                      body,typ=png,'image/png'
+                  elif self.path in ['/fixture.png','/mint.png','/coral.png']:
+                      rgb={'/mint.png':(24,173,112),'/coral.png':(212,79,48)}
+                      body=png if self.path not in rgb else b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('!2I5B',96,96,8,2,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+bytes(rgb[self.path])*96)*96))+chunk(b'IEND',b'')
+                      typ='image/png'
                   elif self.path=='/next.xml':
                       origin=f'http://127.0.0.1:{port}'
                       items=[]
@@ -303,6 +307,81 @@ jobs:
                       app.launchArguments += ["-autoRestoreLastEpisode", "YES", "-lastPlayingEpisodeID", initialID]
                   }
                   app.launch()
+              }
+              private func openOrchard() throws {
+                  if !row(show).exists { try library() }
+                  try require(row(show), "Seeded Orchard show visible", 20).tap()
+                  _ = try require(button("Following"), "Seeded show detail", 15)
+              }
+              func testLibraryDetail() throws {
+                  launch()
+                  if !row(show).exists { try library() }
+                  for title in [show, "QA Aster", "QA Zinnia"] {
+                      let entry = try require(row(title), "Library row: " + title, 20)
+                      print("QA04_LIST_ROW title=\(title) label=\(entry.label) value=\(entry.value ?? "-") y=\(entry.frame.midY)")
+                  }
+                  shot("04 subscription titles artwork counts and ordering")
+                  try openOrchard()
+                  _ = try require(row(cedar), "Orchard Cedar episode row", 20)
+                  print("QA11_DETAIL_LABELS \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+                  shot("11 Orchard podcast header and episode list")
+              }
+              func testGestureAndAccessibility() throws {
+                  launch()
+                  if !row(show).exists { try library() }
+                  let initial = try require(row(show), "Initial Orchard count", 20).label
+                  try openOrchard()
+                  for _ in 0..<4 {
+                      if row(birch).isHittable { break }
+                      app.swipeUp()
+                  }
+                  let episode = try require(row(birch), "Played Birch row", 15)
+                  shot("14 played Birch row before gesture")
+                  let labels = episode.descendants(matching: .any).allElementsBoundByIndex
+                  let badge = labels.first { el in
+                      let label = el.label.lowercased()
+                      return el.isHittable && ["played", "completed", "mark unplayed", "mark as unplayed"].contains(label)
+                  }
+                  if let badge {
+                      print("QA14_BADGE \(badge.label) \(badge.frame)")
+                      badge.tap()
+                  } else {
+                      print("QA14_NO_HITTABLE_LABELED_BADGE")
+                  }
+                  shot("14 after literal badge probe")
+                  if !(episode.exists && episode.isHittable) {
+                      let back = app.navigationBars.buttons.firstMatch
+                      if back.exists && back.isHittable { back.tap() }
+                  }
+                  if row(birch).exists && row(birch).isHittable {
+                      row(birch).tap()
+                      shot("69 populated Episode Detail controls")
+                      print("QA69_DETAIL_BUTTON_LABELS \(app.buttons.allElementsBoundByIndex.map(\.label))")
+                      let play = button("Play")
+                      if play.waitForExistence(timeout: 6), play.isHittable {
+                          print("QA69_PLAY_LABEL \(play.label)")
+                          play.tap()
+                          let pause = button("Pause")
+                          if pause.waitForExistence(timeout: 5) {
+                              print("QA69_PAUSE_LABEL \(pause.label)")
+                              shot("69 populated playback pause control")
+                          } else {
+                              print("QA69_PAUSE_NOT_EXPOSED_IN_DETAIL")
+                          }
+                      } else {
+                          print("QA69_PLAY_NOT_EXPOSED_IN_DETAIL")
+                      }
+                  } else {
+                      print("QA69_EPISODE_DETAIL_NOT_REACHED")
+                  }
+                  for _ in 0..<2 {
+                      if row(show).exists && row(show).isHittable { break }
+                      let back = app.navigationBars.buttons.firstMatch
+                      if back.exists && back.isHittable { back.tap() } else { break }
+                  }
+                  let final = row(show).exists ? row(show).label : "(not visible)"
+                  print("QA14_LIBRARY_COUNT_LABELS before=\(initial) after=\(final) QA69_VOICEOVER_NOT_ENABLED")
+                  shot("14 Orchard subscription after badge and accessibility probes")
               }
               private func detailDownload() throws -> XCUIElement {
                   launch()
@@ -456,6 +535,14 @@ jobs:
               db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)",(pid,"Orchard Next QA","Orchard Next QA","QA Orchard",origin+"/next.xml",origin+"/fixture.png"))
               for eid,title,file,duration in eps:
                   db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)",(eid,pid,title+" QA Episode",origin+"/"+file,duration,origin+"/fixture.png","Synthetic QA episode"))
+              db.execute("UPDATE podcasts SET description=?, lastEpisodeDate=datetime('now','-1 day') WHERE id=?",("Synthetic Orchard detail description for QA",pid))
+              for suffix,title,art,delay in (("047","QA Aster","mint.png","-4 days"),("048","QA Zinnia","coral.png","+1 day")):
+                  sid="D14E0000-0000-4000-8000-000000000"+suffix
+                  db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,description,feedURL,artworkURL,lastFetched,lastEpisodeDate) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP,datetime('now',?))",(sid,title,title,"QA","Synthetic show "+title,origin+"/"+suffix+".xml",origin+"/"+art,delay))
+                  for i in range(1 if suffix=="047" else 2):
+                      eid="D14E0000-0000-4000-8000-000000000"+("049" if suffix=="047" else str(50+i).zfill(3))
+                      db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,datetime('now',?),?)",(eid,sid,title+" QA Episode "+str(i+1),origin+"/cedar.wav",24,origin+"/"+art,delay,"Synthetic QA episode"))
+              db.execute("UPDATE episodes SET played=1 WHERE id=?",(eps[1][0],))
               for i,j in enumerate((0,2),1):db.execute("INSERT INTO queue (episodeID,position) VALUES (?,?)",(eps[j][0],i))
               assert not db.execute("PRAGMA foreign_key_check").fetchall()
               assert db.execute("SELECT title,position FROM queue JOIN episodes ON episodeID=id ORDER BY position").fetchall()==[("Cedar QA Episode",1),("Alder QA Episode",2)]
@@ -481,5 +568,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: jimmy-download-advance-${{ matrix.lane }}
+          name: jimmy-library-ax-${{ matrix.lane }}
           path: ${{ runner.temp }}/jimmy-checklist
