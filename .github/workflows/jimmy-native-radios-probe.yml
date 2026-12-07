@@ -1,0 +1,239 @@
+name: Jimmy native airplane-mode feasibility
+on:
+  push:
+    branches: [codex/jimmy-qa-native-radios]
+    paths: [.github/workflows/jimmy-native-radios-probe.yml]
+permissions:
+  contents: read
+jobs:
+  radio-preflight:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-qa-native-radios'
+    runs-on: xcode-27
+    timeout-minutes: 23
+    steps:
+      - name: Probe real simulator setting and connectivity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          out="$RUNNER_TEMP/jimmy-radio-proof"
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-radio.XXXXXX")"
+          mkdir -p "$out" "$root/Tests"
+          exec > >(tee -a "$out/run.log") 2>&1
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          cat > "$root/pick_iphone_sim.py" <<'PY'
+          import json, subprocess, shlex
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
+          for r in sorted(d, reverse=True):
+              if "iOS-27" not in r: continue
+              phones = [x for x in d[r] if x.get("isAvailable") and "iphone" in x.get("deviceTypeIdentifier", "").lower()]
+              if phones:
+                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro"), phones[0])
+                  for k, v in {"runtime": r, "device_type": p["deviceTypeIdentifier"], "device_name": p["name"]}.items():
+                      print(f"{k}={shlex.quote(v)}")
+                  break
+          else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
+          PY
+          eval "$(python3 "$root/pick_iphone_sim.py")"
+          sim="$(xcrun simctl create 'Jimmy core rows disposable iPhone' "$device_type" "$runtime")"
+          trap 'xcrun simctl shutdown "$sim" 2>/dev/null || true; xcrun simctl delete "$sim" 2>/dev/null || true; rm -rf "$root"' EXIT
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl launch "$sim" com.apple.Preferences
+          sleep 3
+          xcrun simctl io "$sim" screenshot --display=1 "$out/native-settings-baseline.png" || true
+          xcrun simctl spawn "$sim" defaults write NSGlobalDomain AppleLanguages -array he en
+          xcrun simctl spawn "$sim" defaults write NSGlobalDomain AppleLocale -string he_IL
+          xcrun simctl spawn "$sim" defaults read NSGlobalDomain AppleLanguages | tee "$out/native-language-before-reboot.txt"
+          xcrun simctl shutdown "$sim"
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl spawn "$sim" defaults read NSGlobalDomain AppleLanguages | tee "$out/native-language-after-reboot.txt"
+          xcrun simctl spawn "$sim" defaults read NSGlobalDomain AppleLocale | tee "$out/native-locale-after-reboot.txt"
+          grep -Eq '^[[:space:]]*"?he([_-][A-Z]+)?"?,?[[:space:]]*$' "$out/native-language-after-reboot.txt"
+          xcrun simctl launch "$sim" com.apple.Preferences
+          sleep 5
+          xcrun simctl io "$sim" screenshot --display=1 "$out/native-settings-hebrew.png"
+      - name: Preserve native Settings evidence independently
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: jimmy-edi162-native-settings-preflight
+          path: ${{ runner.temp }}/jimmy-locale-preflight
+          retention-days: 7
+  release-motion:
+    needs: native-preflight
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi162-hebrew-system-domain'
+    runs-on: xcode-27
+    timeout-minutes: 72
+    name: ${{ matrix.lane }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [system-hebrew-73]
+    env:
+      QA_LANE: ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 1cbf94bfb4735ddd77b532d940926986de1c94e3
+          persist-credentials: false
+      - name: Build, run and record unmodified Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 1cbf94bfb4735ddd77b532d940926986de1c94e3
+          out="$RUNNER_TEMP/jimmy-qa-rtl-proof"
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-rtl.XXXXXX")"
+          mkdir -p "$out" "$root/Tests"
+          exec > >(tee -a "$out/run.log") 2>&1
+          printf 'Unmodified Jimmy source: %s\n' "$(git rev-parse HEAD)"
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          make project
+          cat > "$root/pick_iphone_sim.py" <<'PY'
+          import json, subprocess, shlex
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
+          for r in sorted(d, reverse=True):
+              if "iOS-27" not in r: continue
+              phones = [x for x in d[r] if x.get("isAvailable") and "iphone" in x.get("deviceTypeIdentifier", "").lower()]
+              if phones:
+                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro"), phones[0])
+                  for k, v in {"runtime": r, "device_type": p["deviceTypeIdentifier"], "device_name": p["name"]}.items():
+                      print(f"{k}={shlex.quote(v)}")
+                  break
+          else: raise SystemExit("No iOS 27 iPhone simulator in hosted runner")
+          PY
+          eval "$(python3 "$root/pick_iphone_sim.py")"
+          sim="$(xcrun simctl create 'Jimmy core rows disposable iPhone' "$device_type" "$runtime")"
+          trap 'xcrun simctl shutdown "$sim" || true; xcrun simctl delete "$sim" || true; rm -rf "$root"' EXIT
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl launch "$sim" com.apple.Preferences
+          xcrun simctl io "$sim" screenshot --display=1 "$out/01-settings-initial.png" || true
+          cd "$root"
+          cat > project.yml <<'PROJECT'
+          name: JimmyMotionProbe
+          options:
+            deploymentTarget:
+              iOS: "27.0"
+          targets:
+            MotionTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [Tests]
+              settings:
+                base:
+                  TARGETED_DEVICE_FAMILY: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  PRODUCT_BUNDLE_IDENTIFIER: com.edison.qa.jimmymotion
+          schemes:
+            JimmyMotionProbe:
+              build:
+                targets:
+                  MotionTests: [test]
+              test:
+                targets: [MotionTests]
+          PROJECT
+          cat > Tests/Motion.swift <<'SWIFT'
+          import Foundation
+          import Network
+          import XCTest
+          final class Motion: XCTestCase {
+              func shot(_ label: String) {
+                  let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  a.name = label
+                  a.lifetime = .keepAlways
+                  add(a)
+              }
+              func connectivity(_ phase: String) {
+                  let q = DispatchQueue(label: "airplane.path." + phase)
+                  let sig = DispatchSemaphore(value: 0)
+                  let mon = NWPathMonitor()
+                  mon.pathUpdateHandler = { p in
+                      print("RADIO_PATH \(phase) status=\(p.status) wifi=\(p.usesInterfaceType(.wifi)) cellular=\(p.usesInterfaceType(.cellular)) ethernet=\(p.usesInterfaceType(.wiredEthernet)) interfaces=\(p.availableInterfaces.map { $0.name })")
+                      sig.signal()
+                  }
+                  mon.start(queue: q)
+                  _ = sig.wait(timeout: .now() + 4)
+                  mon.cancel()
+                  let next = DispatchSemaphore(value: 0)
+                  let c = URLSessionConfiguration.ephemeral
+                  c.timeoutIntervalForRequest = 8
+                  c.requestCachePolicy = .reloadIgnoringLocalCacheData
+                  let session = URLSession(configuration: c)
+                  let url = URL(string: "https://example.com/?jimmy=" + UUID().uuidString)!
+                  session.dataTask(with: url) { data, response, error in
+                      print("RADIO_HTTP \(phase) status=\((response as? HTTPURLResponse)?.statusCode ?? 0) bytes=\(data?.count ?? 0) error=\(String(describing:error))")
+                      next.signal()
+                  }.resume()
+                  _ = next.wait(timeout: .now() + 11)
+                  session.invalidateAndCancel()
+              }
+              func testNativeAirplaneMode() throws {
+                  let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+                  settings.launch()
+                  Thread.sleep(forTimeInterval: 4)
+                  shot("Native Settings baseline")
+                  print("RADIO_SETTINGS_BASELINE \(settings.debugDescription)")
+                  connectivity("baseline")
+                  let query = NSPredicate(format:"label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "Airplane Mode","AIRPLANE")
+                  func target(_ app: XCUIApplication) -> XCUIElement? {
+                      for list in [app.switches, app.cells, app.buttons] {
+                          for e in list.matching(query).allElementsBoundByIndex {
+                              let f = e.frame
+                              if f.minX.isFinite && f.minY.isFinite && f.width >= 10 && f.height >= 10 && f.intersects(app.frame) { return e }
+                          }
+                      }
+                      return nil
+                  }
+                  var app = settings
+                  var switchControl = target(app)
+                  if switchControl == nil {
+                      let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+                      let top = spring.coordinate(withNormalizedOffset: CGVector(dx:0.965,dy:0.01))
+                      let down = spring.coordinate(withNormalizedOffset: CGVector(dx:0.95,dy:0.57))
+                      top.press(forDuration:0.05,thenDragTo:down)
+                      Thread.sleep(forTimeInterval:2)
+                      shot("Native SpringBoard control surface")
+                      print("RADIO_SPRINGBOARD_BASELINE \(spring.debugDescription)")
+                      app = spring
+                      switchControl = target(app)
+                  }
+                  guard let first = switchControl else {
+                      print("RADIO_RESULT No hittable Airplane Mode control in native Settings or observed Control Center; no mode change performed.")
+                      return
+                  }
+                  print("RADIO_SWITCH_BEFORE label=\(first.label) identifier=\(first.identifier) value=\(String(describing:first.value)) frame=\(first.frame)")
+                  first.tap()
+                  Thread.sleep(forTimeInterval:4)
+                  if let after = target(app) {
+                      print("RADIO_SWITCH_AFTER label=\(after.label) identifier=\(after.identifier) value=\(String(describing:after.value)) selected=\(after.isSelected)")
+                  }
+                  shot("Native control after actual toggle")
+                  print("RADIO_NATIVE_AFTER \(app.debugDescription)")
+                  connectivity("after-native-toggle")
+              }
+          }
+          SWIFT
+          xcodegen generate --quiet
+          status=0
+          xcodebuild test -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/Build" \
+            -parallel-testing-enabled NO -resultBundlePath "$out/radios.xcresult" CODE_SIGNING_ALLOWED=NO \
+            -only-testing:MotionTests/Motion/testNativeAirplaneMode -quiet || status=$?
+          xcrun xcresulttool export attachments --path "$out/radios.xcresult" --output-path "$out/screenshots" || true
+          xcrun simctl io "$sim" screenshot --display=1 "$out/03-final.png" || true
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-native-radio-feasibility-proof
+          path: ${{ runner.temp }}/jimmy-radio-proof
+          retention-days: 7
