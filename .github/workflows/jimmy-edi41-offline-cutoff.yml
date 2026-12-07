@@ -9,7 +9,7 @@ jobs:
   checklist:
     if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-offline-cutoff'
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 72
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,7 +83,7 @@ jobs:
           """))
           PY
           cat > .qa-scratch/feed.py <<'PY'
-          import base64, datetime, email.utils, http.server, io, math, struct, time, wave
+          import base64, datetime, email.utils, http.server, io, math, os, struct, time, wave
           from pathlib import Path
           port=18761
           png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/aOx//wAAAABJRU5ErkJggg==")
@@ -92,6 +92,7 @@ jobs:
               w.setparams((1,2,16000,60*16000,"NONE","not compressed"))
               w.writeframes(b"".join(struct.pack("<h",int(2400*math.sin(2*math.pi*440*i/16000))) for i in range(960000)))
           audio=Path('.qa-scratch/cedar.mp3').read_bytes()
+          birch=Path('.qa-scratch/birch.mp3').read_bytes()
           class Fixture(http.server.BaseHTTPRequestHandler):
               def do_GET(self):
                   origin=f"http://127.0.0.1:{port}"
@@ -102,11 +103,15 @@ jobs:
                   elif self.path=="/checklist.xml":
                       items=[]
                       for i,name in [(3,"Cedar QA Episode"),(2,"Birch QA Episode"),(1,"Alder QA Episode")]:
-                          items.append(f"<item><title>{name}</title><guid>qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime(datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc), usegmt=True)}</pubDate><enclosure url='{origin}/cedar.mp3?q={i}' length='{len(audio)}' type='audio/mpeg'/><itunes:duration>90</itunes:duration></item>")
+                          media = '/birch-cut.mp3' if i == 2 else f'/cedar.mp3?q={i}'
+                          size = len(birch) if i == 2 else len(audio)
+                          items.append(f"<item><title>{name}</title><guid>qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime(datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc), usegmt=True)}</pubDate><enclosure url='{origin}{media}' length='{size}' type='audio/mpeg'/><itunes:duration>90</itunes:duration></item>")
                       data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>Orchard Checklist QA</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}/fixture.png'/>"+ "".join(items)+"</channel></rss>").encode()
                       ctype="application/rss+xml"
                   elif self.path.startswith("/cedar.mp3?"):
                       data,ctype=audio,"audio/mpeg"
+                  elif self.path=="/birch-cut.mp3":
+                      data,ctype=birch,"audio/mpeg"
                   else:
                       self.send_error(404)
                       return
@@ -114,19 +119,25 @@ jobs:
                   self.send_header("Content-Type",ctype)
                   self.send_header("Content-Length",str(len(data)))
                   self.end_headers()
-                  if self.path == "/cedar.mp3?q=2":
-                      try:
-                          for i in range(0,len(data),65536):
-                              self.wfile.write(data[i:i+65536]); self.wfile.flush(); time.sleep(0.8)
-                      except (BrokenPipeError, ConnectionResetError):
-                          print("Slow media transfer cancelled", flush=True)
+                  if self.path == "/birch-cut.mp3":
+                      count=32768
+                      assert len(data)>count
+                      self.wfile.write(data[:count]); self.wfile.flush()
+                      print(f"EDI32_BIRCH_BYTES_SENT_AND_CUTOFF bytes={count}/{len(data)}",flush=True)
+                      os._exit(86)
                   else:
-                      self.wfile.write(data)
+                      try:
+                          self.wfile.write(data); self.wfile.flush()
+                          if self.path=="/cedar.mp3?q=3":
+                              print(f"EDI32_CEDAR_BYTES_SENT bytes={len(data)}",flush=True)
+                      except (BrokenPipeError, ConnectionResetError):
+                          print("Media connection closed by client", flush=True)
           http.server.ThreadingHTTPServer(("127.0.0.1",port),Fixture).serve_forever()
           PY
           command -v ffmpeg || brew install ffmpeg
           ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=498:sample_rate=44100:duration=90 -c:a libmp3lame -b:a 80k .qa-scratch/cedar.mp3
-          shasum -a 256 .qa-scratch/cedar.mp3 | tee "$out/expected-media.sha256"
+          ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=624:sample_rate=44100:duration=120 -c:a libmp3lame -b:a 80k .qa-scratch/birch.mp3
+          shasum -a 256 .qa-scratch/cedar.mp3 .qa-scratch/birch.mp3 | tee "$out/expected-media.sha256"
           python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
           server=$!
           for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/checklist.xml >/dev/null && break; sleep .5; done
@@ -195,23 +206,21 @@ jobs:
                   let download=button("Download")
                   try need(download,"Download")
                   download.tap()
-                  let cedar=title("Cedar QA Episode")
-                  var completed=false
-                  for _ in 0..<7 {
-                      cedar.press(forDuration: 0.7)
-                      if button("Remove Download").waitForExistence(timeout:2) {
-                          completed=true
-                          snapshot("32 Download complete Remove Download action")
-                          print("EDI32_DOWNLOAD_COMPLETED native Remove Download exposed")
-                          break
-                      }
-                      app.coordinate(withNormalizedOffset:CGVector(dx:0.06,dy:0.18)).tap()
-                      Thread.sleep(forTimeInterval:2)
-                  }
-                  XCTAssertTrue(completed,"Native menu never reported a completed download")
-                  app.terminate()
+                  snapshot("32 Cedar download tapped; shell verifies persisted bytes")
+                  print("EDI32_CEDAR_DOWNLOAD_TAPPED")
               }
-              @MainActor func test02PlayFreshLaunchAfterOriginKilled() throws {
+              @MainActor func test02StartBirchCutoff() throws {
+                  try fixture()
+                  let birch=title("Birch QA Episode")
+                  if !birch.isHittable { app.swipeUp() }
+                  try probeMenu("32 Birch interruptible download menu", episode: "Birch QA Episode")
+                  let download=button("Download")
+                  try need(download,"Birch Download",seconds:25)
+                  download.tap()
+                  snapshot("32 Birch native download requested; fixture kills itself after first bytes")
+                  print("EDI32_BIRCH_DOWNLOAD_TAPPED")
+              }
+              @MainActor func test03PlayFreshLaunchAfterOriginKilled() throws {
                   app.launch()
                   try tab("Library")
                   let downloads=button("Downloads")
@@ -283,17 +292,36 @@ jobs:
           }
           run_phase download test01DownloadThroughJimmy
           if [[ "$status" = 0 ]]; then
-            verify_local_download before-cutoff || status=$?
+            ready=no
+            for attempt in {1..90}; do
+              if grep -q EDI32_CEDAR_BYTES_SENT "$out/feed.log" && verify_local_download before-cutoff 2>/dev/null; then ready=yes; break; fi
+              sleep 2
+            done
+            if [[ "$ready" != yes ]]; then status=9; echo "EDI32 Cedar never persisted within 180s"; fi
           fi
           if [[ "$status" = 0 ]]; then
             stopped="$server"
-            kill "$stopped"
-            wait "$stopped" || true
-            server=
-            assert_fixture_unreachable before-new-process
-            run_phase playback test02PlayFreshLaunchAfterOriginKilled
-            assert_fixture_unreachable after-playback
-            verify_local_download after-playback || status=$?
+            run_phase cutoff test02StartBirchCutoff
+            if [[ "$status" = 0 ]]; then
+              for attempt in {1..60}; do
+                grep -q EDI32_BIRCH_BYTES_SENT_AND_CUTOFF "$out/feed.log" && break
+                sleep 2
+              done
+              cat "$out/feed.log"
+              if grep -q EDI32_BIRCH_BYTES_SENT_AND_CUTOFF "$out/feed.log"; then
+                exit_code=0; wait "$stopped" || exit_code=$?
+                echo "EDI32_SERVER_EXIT $exit_code"
+                test "$exit_code" = 86
+                server=
+                assert_fixture_unreachable before-new-process
+                run_phase playback test03PlayFreshLaunchAfterOriginKilled
+                assert_fixture_unreachable after-playback
+                verify_local_download after-playback || status=$?
+              else
+                status=10
+                echo "EDI32 No actual Birch media bytes reached the cutoff"
+              fi
+            fi
           fi
           kill -INT "$recording" 2>/dev/null || true
           wait "$recording" || true
