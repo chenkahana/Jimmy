@@ -60,6 +60,7 @@ struct PodcastEpisodeListView: View {
                     )
                 ))
             },
+            onPlayedBadgeTap: isFinished ? toggleFinished : nil,
             showsArtwork: false
         )
         .swipeActions(edge: .leading) {
