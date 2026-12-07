@@ -1,0 +1,208 @@
+name: Jimmy final candidate - malformed-opml
+on:
+  push:
+    branches: [codex/jimmy-final-simulator-gate]
+    paths: ['.github/workflows/codex-jimmy-final-malformed-opml.yml']
+permissions:
+  contents: read
+jobs:
+  native-files:
+    name: Native Files ${{ matrix.kind }}
+    if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA ACTIVATE malformed-opml: ') }}"
+    runs-on: xcode-27
+    timeout-minutes: 62
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        kind: [MalformedOPML]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: PENDING_FULL_MERGED_SHA
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0b012e120084749e5aa1d1332600a09d3b25ab86
+          path: harness
+          persist-credentials: false
+      - name: Verify hosted runner and exact candidate checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          [[ PENDING_FULL_MERGED_SHA =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C product rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+      - name: Run bounded native picker QA
+        timeout-minutes: 54
+        working-directory: product
+        env:
+          CASE: ${{ matrix.kind }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=PENDING_FULL_MERGED_SHA
+          baseline=1cbf94bfb4735ddd77b532d940926986de1c94e3
+          input=../harness/Tools/qa/native-files/run.sh
+          test "$(grep -Fc "$baseline" "$input")" = 1
+          sed "s/$baseline/$expected/" "$input" > "${input%.sh}.candidate.sh"
+          suite="$(dirname "$input")"
+          cp "$suite/NativeFiles.swift" "$suite/NativeFiles.baseline.swift"
+          cat > "$suite/NativeFiles.swift" <<'SWIFT_ROW_52'
+          import XCTest
+          import Foundation
+          
+          @MainActor final class NativeFiles: XCTestCase {
+              private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              private lazy var files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+              private lazy var spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+          
+              private func snapshot(_ name: String) {
+                  let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  image.name = name; image.lifetime = .keepAlways; add(image)
+                  for root in [app, files, spring] where root.state == .runningForeground {
+                      let a = XCTAttachment(string: root.debugDescription); a.name = name + "-AX"
+                      a.lifetime = .keepAlways; add(a)
+                  }
+              }
+          
+              private func hit(_ label: String, prefix: Bool = false, within seconds: Double = 5) -> XCUIElement? {
+                  let predicate = prefix ? NSPredicate(format: "label BEGINSWITH[c] %@", label)
+                                         : NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", label, label)
+                  let limit = Date().addingTimeInterval(seconds)
+                  repeat {
+                      let roots = [app, files, spring].filter { $0.state == .runningForeground }
+                      for root in roots {
+                          for kind in [XCUIElement.ElementType.button, .cell, .staticText, .other] {
+                              let matches = root.descendants(matching: kind).matching(predicate).allElementsBoundByIndex
+                              if let element = matches.first(where: { $0.exists && $0.isHittable }) { return element }
+                          }
+                      }
+                      usleep(250_000)
+                  } while Date() < limit
+                  return nil
+              }
+          
+              private func tap(_ label: String, prefix: Bool = false, seconds: Double = 6) throws {
+                  guard let element = hit(label, prefix: prefix, within: seconds) else {
+                      snapshot("Missing-" + label)
+                      throw NSError(domain: "NativeFiles missing: " + label, code: 1)
+                  }
+                  element.tap()
+              }
+          
+              private func checkImport(_ filePrefix: String, expected: String) throws {
+                  continueAfterFailure = false
+                  app.launch()
+                  XCTAssertNil(hit(expected, prefix: true, within: 1), "Fixture title must not be pre-seeded in Jimmy")
+                  try tap("Choose an Export File", seconds: 35)
+                  usleep(500_000)
+                  snapshot("Picker-Initial")
+          
+                  try selectDocument(filePrefix)
+                  guard let done = hit("Open Library", within: 65) else {
+                      snapshot("Import-No-Library-Button"); XCTFail("No completion view after picking " + filePrefix); return
+                  }
+                  snapshot("Import-Result")
+                  let added = hit("Added 1 show", within: 5)
+                  XCTAssertNotNil(added, "Document was selected but did not import exactly one subscription")
+                  done.tap()
+                  guard hit(expected, prefix: true, within: 30) != nil else {
+                      snapshot("Library-Show-Missing"); XCTFail("Imported show missing from Library: " + expected); return
+                  }
+                  print("QA_NATIVE_IMPORT_VERIFIED " + filePrefix + " -> " + expected)
+                  snapshot("Library-Imported-Show")
+              }
+          
+              private func selectDocument(_ filePrefix: String) throws {
+                  let helper = "QA Import Fixtures"
+                  if hit(filePrefix, prefix: true, within: 1) == nil && hit(helper, within: 1) == nil {
+                      for _ in 0..<3 {
+                          if hit("On My iPhone", within: 1) != nil { break }
+                          if let browse = hit("Browse", within: 3) { browse.tap() }
+                          else if let back = hit("Back", within: 2) { back.tap() }
+                          else { break }
+                      }
+                      if hit(helper, within: 1) == nil && hit(filePrefix, prefix: true, within: 1) == nil {
+                          try tap("On My iPhone", seconds: 12)
+                      }
+                  }
+                  if hit(filePrefix, prefix: true, within: 1) == nil { try tap(helper, seconds: 12) }
+                  guard let document = hit(filePrefix, prefix: true, within: 15) else {
+                      snapshot("Picker-Fixture-Not-Visible")
+                      throw NSError(domain: "NATIVE_PROVIDER_FIXTURE_NOT_VISIBLE: " + filePrefix, code: 1)
+                  }
+                  print("QA_NATIVE_FIXTURE_VISIBLE " + document.label)
+                  snapshot("Picker-Fixture-Visible")
+                  document.tap()
+                  if let open = hit("Open", within: 5) { open.tap() }
+              }
+          
+              func testMalformedOPML() throws {
+                  continueAfterFailure = false
+                  app.launch()
+                  XCTAssertNil(hit("QA OPML Orchard", prefix: true, within: 1))
+                  try tap("Choose an Export File", seconds: 35)
+                  try selectDocument("qa-opml-52-malformed")
+                  guard hit("Nothing imported", within: 45) != nil else {
+                      snapshot("52-missing-native-error")
+                      XCTFail("Malformed file did not show the native error screen"); return
+                  }
+                  let unreadable = hit("Jimmy couldn't read that file", prefix: true, within: 5)
+                  let rejectedEmpty = hit("That file has no shows in it.", within: 2)
+                  XCTAssertTrue(unreadable != nil || rejectedEmpty != nil, "Missing native parser rejection message")
+                  snapshot("52-malformed-file-rejected")
+                  try tap("Try Again")
+                  try tap("Choose an Export File", seconds: 12)
+                  try selectDocument("qa-opml-47")
+                  XCTAssertNotNil(hit("Added 1 show", within: 55))
+                  snapshot("52-valid-file-retry-completed")
+                  if let done = hit("Open Library", within: 2) { done.tap() }
+                  XCTAssertNotNil(hit("QA OPML Orchard", prefix: true, within: 25))
+                  snapshot("52-valid-import-visible-in-Library")
+                  print("QA_ROW 52 native malformed rejection and native valid retry observed")
+              }
+              func testOPML() throws { try checkImport("qa-opml-47", expected: "QA OPML Orchard") }
+              func testSpotify() throws { try checkImport("YourLibrary", expected: "The Daily") }
+              func testGoogle() throws { try checkImport("qa-takeout-50", expected: "QA Takeout Orchard") }
+          }
+          SWIFT_ROW_52
+          printf '%s\n' '<?xml version="1.0"?><opml><body><outline xmlUrl="not-a-feed"' > "$suite/qa-opml-52-malformed.opml"
+          python3 - "${input%.sh}.candidate.sh" <<'ROW_52'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          text=p.read_text()
+          src='  OPML) fixture="qa-opml-47.opml" ;;'
+          dst='  MalformedOPML) fixture="qa-opml-52-malformed.opml"; cp "$suite/qa-opml-47.opml" "$c/Documents/qa-opml-47.opml" ;;'
+          assert text.count(src)==1
+          p.write_text(text.replace(src,dst))
+          ROW_52
+          bash "${input%.sh}.candidate.sh" "$CASE"
+      - name: Index row evidence (no inferred verdicts)
+        if: always()
+        shell: bash
+        env:
+          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          QA_MATRIX_KIND: ${{ matrix.kind }}
+        run: |
+          proof="$RUNNER_TEMP/native-files"
+          mkdir -p "$proof"
+          python3 - "$proof" <<'CODEX_EVIDENCE'
+          import json, os, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          rows_by_kind = {"OPML":"47", "Spotify":"49", "Google":"50", "PodcastHistory":"48", "AppleStyleOPMLExport":"51"}
+          kind = os.getenv("QA_MATRIX_KIND", "")
+          rows = ["52"]
+          output = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"malformed-opml", "matrix":kind, "harness_baseline":"0b012e120084749e5aa1d1332600a09d3b25ab86", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
+          (root / "codex-row-evidence.json").write_text(json.dumps(output, indent=2) + "\n")
+          CODEX_EVIDENCE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-malformed-opml-${{ matrix.kind }}
+          path: ${{ runner.temp }}/native-files
+          retention-days: 14
+          if-no-files-found: warn
