@@ -1,0 +1,991 @@
+{
+  "version": 1,
+  "candidate_sha": null,
+  "activation": {
+    "branch": "codex/jimmy-final-simulator-gate",
+    "file_pattern": ".github/workflows/codex-jimmy-final-{lane}.yml",
+    "sentinel": "PENDING_FULL_MERGED_SHA",
+    "commit_prefix": "QA ACTIVATE {lane}: ",
+    "max_macos_jobs_in_flight": 2,
+    "manual_review": true
+  },
+  "lanes": [
+    {
+      "id": "library",
+      "path": ".github/workflows/codex-jimmy-final-library.yml",
+      "harness_baseline": "d3d5c8b7d615da3fc38543a2fd760a57a0c03836",
+      "harness_workflow": ".github/workflows/codex-jimmy-hosted-release-qa.yml",
+      "expected_rows": [
+        "01",
+        "04",
+        "06",
+        "07",
+        "08",
+        "09",
+        "10",
+        "11",
+        "12",
+        "16"
+      ]
+    },
+    {
+      "id": "queue-core",
+      "path": ".github/workflows/codex-jimmy-final-queue-core.yml",
+      "harness_baseline": "823925627b246631a63801335617bba9c55c6212",
+      "harness_workflow": ".github/workflows/codex-jimmy-hosted-release-qa.yml",
+      "expected_rows": [
+        "20",
+        "21",
+        "24",
+        "25",
+        "26",
+        "27"
+      ]
+    },
+    {
+      "id": "discover",
+      "path": ".github/workflows/codex-jimmy-final-discover.yml",
+      "harness_baseline": "61d31f38ccc34eaff9d4b29b88c6f1dfbaab84e9",
+      "harness_workflow": ".github/workflows/codex-jimmy-hosted-release-qa-c-discover.yml",
+      "expected_rows": [
+        "43",
+        "44",
+        "45",
+        "46"
+      ]
+    },
+    {
+      "id": "player",
+      "path": ".github/workflows/codex-jimmy-final-player.yml",
+      "harness_baseline": "f1deab0627260952de0e7f52c3a6e5fa4eab19f5",
+      "harness_workflow": ".github/workflows/codex-jimmy-edi41-core-audio.yml",
+      "expected_rows": [
+        "24",
+        "25",
+        "26"
+      ]
+    },
+    {
+      "id": "offline",
+      "path": ".github/workflows/codex-jimmy-final-offline.yml",
+      "harness_baseline": "4640dba2504586fdd6b6d1ec417d2a71d23e88a6",
+      "harness_workflow": ".github/workflows/codex-jimmy-edi41-offline32.yml",
+      "expected_rows": [
+        "32"
+      ]
+    },
+    {
+      "id": "settings",
+      "path": ".github/workflows/codex-jimmy-final-settings.yml",
+      "harness_baseline": "65871906da88b2d76a16e2a8f25699209f5cfaa6",
+      "harness_workflow": ".github/workflows/codex-jimmy-hosted-release-qa.yml",
+      "expected_rows": [
+        "54",
+        "55"
+      ]
+    },
+    {
+      "id": "rtl",
+      "path": ".github/workflows/codex-jimmy-final-rtl.yml",
+      "harness_baseline": "c44a9a9c9764eaadc76fbfe145d39bb154184b50",
+      "harness_workflow": ".github/workflows/codex-jimmy-hosted-release-qa.yml",
+      "expected_rows": [
+        "74",
+        "75"
+      ]
+    },
+    {
+      "id": "hebrew",
+      "path": ".github/workflows/codex-jimmy-final-hebrew.yml",
+      "harness_baseline": "5795ab8caf1a75a33ddd0daae1f0cb3c688653c9",
+      "harness_workflow": ".github/workflows/jimmy-edi41-system-hebrew-native-retry.yml",
+      "expected_rows": [
+        "73"
+      ]
+    },
+    {
+      "id": "timer",
+      "path": ".github/workflows/codex-jimmy-final-timer.yml",
+      "harness_baseline": "bf2450d79d935a2afae95bdc3d570dd890f908fe",
+      "harness_workflow": ".github/workflows/codex-jimmy-edi41-sleep-three-minute-fixture.yml",
+      "expected_rows": [
+        "30"
+      ]
+    },
+    {
+      "id": "downloads",
+      "path": ".github/workflows/codex-jimmy-final-downloads.yml",
+      "harness_baseline": "af3a374a947930be9ac745067fc0d98156219a56",
+      "harness_workflow": ".github/workflows/codex-jimmy-edi41-next-priority.yml",
+      "expected_rows": [
+        "11",
+        "13",
+        "14",
+        "15",
+        "32",
+        "33",
+        "38",
+        "39",
+        "41",
+        "45"
+      ]
+    },
+    {
+      "id": "access",
+      "path": ".github/workflows/codex-jimmy-final-access.yml",
+      "harness_baseline": "c9adbbb8e6a11a46be1daa5143125398bc717c79",
+      "harness_workflow": ".github/workflows/codex-jimmy-qa-f.yml",
+      "expected_rows": [
+        "53",
+        "56",
+        "57",
+        "58",
+        "69",
+        "70",
+        "71",
+        "72",
+        "73",
+        "74",
+        "75"
+      ]
+    },
+    {
+      "id": "watch",
+      "path": ".github/workflows/codex-jimmy-final-watch.yml",
+      "harness_baseline": "e1521ae21eb863d73dbc9125b1c49eebe37d185d",
+      "harness_workflow": ".github/workflows/codex-jimmy-edi41-watch-controls.yml",
+      "expected_rows": [
+        "65",
+        "66",
+        "67"
+      ]
+    },
+    {
+      "id": "smoke",
+      "path": ".github/workflows/codex-jimmy-final-smoke.yml",
+      "harness_baseline": "5d8dc82c57aef9b607c0be1022a1e625e9b814b7",
+      "harness_workflow": ".github/workflows/codex-jimmy-hosted-release-qa.yml",
+      "expected_rows": [
+        "01",
+        "06",
+        "17",
+        "18",
+        "19",
+        "22",
+        "23",
+        "53",
+        "56",
+        "57"
+      ]
+    },
+    {
+      "id": "upgrade",
+      "path": ".github/workflows/codex-jimmy-final-upgrade.yml",
+      "harness_baseline": "759e46d626c47307a33d9f713b0309d867a40eee",
+      "harness_workflow": ".github/workflows/codex-jimmy-edi41-predecessor-upgrade.yml",
+      "expected_rows": [
+        "02"
+      ]
+    },
+    {
+      "id": "download-cut",
+      "path": ".github/workflows/codex-jimmy-final-download-cut.yml",
+      "harness_baseline": "62a8977a0de3837f0114ae4e485d1e0cfbceaccd",
+      "harness_workflow": ".github/workflows/codex-jimmy-download-advance.yml",
+      "expected_rows": [
+        "41"
+      ]
+    },
+    {
+      "id": "native-import",
+      "path": ".github/workflows/codex-jimmy-final-native-import.yml",
+      "harness_baseline": "0b012e120084749e5aa1d1332600a09d3b25ab86",
+      "harness_workflow": ".github/workflows/codex-jimmy-qa-native-files-edi41.yml",
+      "expected_rows": [
+        "47",
+        "49",
+        "50"
+      ]
+    },
+    {
+      "id": "native-history",
+      "path": ".github/workflows/codex-jimmy-final-native-history.yml",
+      "harness_baseline": "3a8574d2913b5e07064219fb68794a00b8454446",
+      "harness_workflow": ".github/workflows/codex-jimmy-qa-native-files-edi41.yml",
+      "expected_rows": [
+        "48"
+      ]
+    },
+    {
+      "id": "native-export",
+      "path": ".github/workflows/codex-jimmy-final-native-export.yml",
+      "harness_baseline": "cb4a8185f914ee39659c58f934d7d73ced3af023",
+      "harness_workflow": ".github/workflows/codex-jimmy-qa-native-files-edi41.yml",
+      "expected_rows": [
+        "51"
+      ]
+    },
+    {
+      "id": "hebrew-keyboard",
+      "path": ".github/workflows/codex-jimmy-final-hebrew-keyboard.yml",
+      "harness_baseline": "86572d54efa64b757c311cedab0c53f015fbaf56",
+      "harness_workflow": ".github/workflows/codex-jimmy-edi41-hebrew-library-entry.yml",
+      "expected_rows": [
+        "76"
+      ]
+    },
+    {
+      "id": "watch-now",
+      "path": ".github/workflows/codex-jimmy-final-watch-now.yml",
+      "harness_baseline": "c29497bc1e92abf589ba2e0211ea0e5053db5a5a",
+      "harness_workflow": ".github/workflows/codex-jimmy-edi41-paired-watch.yml",
+      "expected_rows": [
+        "64",
+        "68"
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "row": "01",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "library",
+        "smoke"
+      ],
+      "notes": "Get Started → Queue",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "02",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "upgrade"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "03",
+      "strict_gate": "manual-hosted-harness",
+      "lanes": [],
+      "notes": "Corrupt synthetic DB, prove Reset and empty relaunch; old runtime proof only.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "04",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "library"
+      ],
+      "notes": "Alphabetical ordering and badge",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "05",
+      "strict_gate": "manual-hosted-harness",
+      "lanes": [],
+      "notes": "Two distinct synthetic feeds, replace each response, pull refresh and prove both new episodes exactly once; old runtime proof only.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "06",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "library",
+        "smoke"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "07",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "library"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "08",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "library"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "09",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "library"
+      ],
+      "notes": "Persistent show sort",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "10",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "library"
+      ],
+      "notes": "Prominent Add Podcast CTA",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "11",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "library",
+        "downloads"
+      ],
+      "notes": "Detail aggregate unplayed badge",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "12",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "library"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "13",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "downloads"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "14",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "downloads"
+      ],
+      "notes": "Literal Played badge tap",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "15",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "downloads"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "16",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "library"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "17",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "smoke"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "18",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "smoke"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "19",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "smoke"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "20",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "queue-core"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "21",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "queue-core"
+      ],
+      "notes": "Single removal confirmation",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "22",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "smoke"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "23",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "smoke"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "24",
+      "strict_gate": "needs-device",
+      "lanes": [
+        "queue-core",
+        "player"
+      ],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "25",
+      "strict_gate": "needs-device",
+      "lanes": [
+        "queue-core",
+        "player"
+      ],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "26",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "queue-core",
+        "player"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "27",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "queue-core"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "28",
+      "strict_gate": "manual-hosted-harness",
+      "lanes": [],
+      "notes": "Native speed selection/rate changes for every listed rate and process-relaunch default persistence; Settings 54 is not equivalent.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "29",
+      "strict_gate": "manual-hosted-harness",
+      "lanes": [],
+      "notes": "Choose literal duration timer, verify actual stop at deadline; End of Episode 30 is not equivalent.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "30",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "timer"
+      ],
+      "notes": "2-minute episode, 3-minute preset",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "31",
+      "strict_gate": "manual-hosted-harness",
+      "lanes": [],
+      "notes": "Leave at 30s, terminate and relaunch, inspect position before any later action.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "32",
+      "strict_gate": "needs-device",
+      "lanes": [
+        "offline",
+        "downloads"
+      ],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "33",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "downloads"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "34",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "35",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "36",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "37",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "38",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "downloads"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "39",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "downloads"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "40",
+      "strict_gate": "manual-hosted-harness",
+      "lanes": [],
+      "notes": "Delete completed download, prove on-disk removal and retained library entry.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "41",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "downloads",
+        "download-cut"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "42",
+      "strict_gate": "manual-hosted-harness",
+      "lanes": [],
+      "notes": "Terminate/relaunch before touching media origin; confirm bytes still on disk and decoded offline playback; offline lane offers collateral evidence only.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "43",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "discover"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "44",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "discover"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "45",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "discover",
+        "downloads"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "46",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "discover"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "47",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "native-import"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "48",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "native-history"
+      ],
+      "notes": "Apple-generated OPML, not native history JSON",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "49",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "native-import"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "50",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "native-import"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "51",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "native-export"
+      ],
+      "notes": "Literal OPML export, not backup JSON",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "52",
+      "strict_gate": "manual-hosted-harness",
+      "lanes": [],
+      "notes": "Seed malformed OPML in native Files and verify error without crash and successful retry; parser regression alone is not equivalent.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "53",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "access",
+        "smoke"
+      ],
+      "notes": "Notifications heading",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "54",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "settings"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "55",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "settings"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "56",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "access",
+        "smoke"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "57",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "access",
+        "smoke"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "58",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "access"
+      ],
+      "notes": "Both in-app legal links",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "59",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "60",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "61",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "62",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "63",
+      "strict_gate": "needs-device",
+      "lanes": [],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "64",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "watch-now"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "65",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "watch"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "66",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "watch"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "67",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "watch"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "68",
+      "strict_gate": "needs-device",
+      "lanes": [
+        "watch-now"
+      ],
+      "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "69",
+      "strict_gate": "criterion-review",
+      "lanes": [
+        "access"
+      ],
+      "notes": "Actual VoiceOver, not AX snapshot",
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "70",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "access"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "71",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "access"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "72",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "access"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "73",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "hebrew",
+        "access"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "74",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "rtl",
+        "access"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "75",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "rtl",
+        "access"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    },
+    {
+      "row": "76",
+      "strict_gate": "staged-hosted",
+      "lanes": [
+        "hebrew-keyboard"
+      ],
+      "notes": null,
+      "verdict": null,
+      "proof": null
+    }
+  ]
+}
