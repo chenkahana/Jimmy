@@ -143,6 +143,26 @@ import Foundation
     }
 
     func testAppleStyleOPML() throws { try checkImport("qa-apple-style-48", expected: "QA Apple-Style Orchard & News") }
+    func testAppleStyleOPMLExport() throws {
+        try checkImport("qa-apple-style-48", expected: "QA Apple-Style Orchard & News")
+        app.terminate()
+        app.launchArguments = ["-skipOnboarding", "-selectedTab", "library", "-autoRestoreLastEpisode", "NO"]
+        app.launch()
+        XCTAssertNotNil(hit("QA Apple-Style Cedar", prefix: true, within: 25), "Fixture must be in Library before export")
+        try tap("More", seconds: 15)
+        try tap("Settings", seconds: 8)
+        var export: XCUIElement?
+        for _ in 0..<7 {
+            if let element = hit("Export App Data", within: 2) { export = element; break }
+            app.swipeUp()
+        }
+        guard let export else { snapshot("Native-Export-Control-Missing"); XCTFail("Export App Data is not hittable"); return }
+        snapshot("Native-Export-Before-Tap")
+        export.tap()
+        print("QA_NATIVE_EXPORT_APP_DATA_TAPPED")
+        usleep(1_500_000)
+        snapshot("Native-Export-After-Tap")
+    }
     func testOPML() throws { try checkImport("qa-opml-47", expected: "QA OPML Orchard") }
     func testSpotify() throws { try checkImport("YourLibrary", expected: "The Daily") }
     func testGoogle() throws { try checkImport("qa-takeout-50", expected: "QA Takeout Orchard") }
