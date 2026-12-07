@@ -206,11 +206,12 @@ jobs:
             -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild"
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
           xcodebuild "${common[@]}" build-for-testing
-          xcrun simctl io "$sim" recordVideo --codec=h264 "$out/episode-details.mp4" >"$out/video.log" 2>&1 &
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 "$out/episode-details.mp4" >"$out/video.log" 2>&1 &
           video=$!
           xcodebuild "${common[@]}" -resultBundlePath "$out/JimmyChecklist.xcresult" test-without-building || status=$?
           kill -INT "$video" 2>/dev/null || true
           wait "$video" || true
+          test -s "$out/episode-details.mp4" || status=1
           xcrun simctl io "$sim" screenshot "$out/simulator-end.png" || true
           binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
           if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
