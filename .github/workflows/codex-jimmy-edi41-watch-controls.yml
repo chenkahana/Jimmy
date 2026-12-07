@@ -9,7 +9,7 @@ jobs:
   release-motion:
     if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-watch-controls-edi159'
     runs-on: xcode-27
-    timeout-minutes: 65
+    timeout-minutes: 85
     name: ${{ matrix.lane }}
     strategy:
       fail-fast: false
@@ -38,6 +38,8 @@ jobs:
           xcodebuild -version
           command -v xcodegen || brew install xcodegen
           make project
+          watch_project="$PWD/Jimmy.xcodeproj"
+          test -f "$watch_project/project.pbxproj"
           cat > "$root/pick_iphone_sim.py" <<'PY'
           import json, subprocess, shlex
           d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
@@ -632,7 +634,8 @@ jobs:
             sleep 8
             xcrun simctl io "$watch" screenshot "$out/watch-online-before-native-test.png" || true
             watch_rc=0
-            xcodebuild -project Jimmy.xcodeproj -scheme JimmyWatch -configuration Release \
+            test -f "$watch_project/project.pbxproj"
+            xcodebuild -project "$watch_project" -scheme JimmyWatch -configuration Release \
               -destination "platform=watchOS Simulator,id=$watch" -derivedDataPath "$root/WatchProbeBuild" \
               -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
               -maximum-test-execution-time-allowance 270 -resultBundlePath "$out/watch-native.xcresult" \
