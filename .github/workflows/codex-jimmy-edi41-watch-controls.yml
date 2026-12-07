@@ -140,6 +140,13 @@ jobs:
                       let middle = watch.coordinate(withNormalizedOffset: CGVector(dx: (center.x - frame.minX) / frame.width, dy: (center.y - frame.minY) / frame.height))
                       middle.tap()
                   }
+                  func signal(_ name: String) throws {
+                      let url = try XCTUnwrap(URL(string: "http://127.0.0.1:8914/" + name))
+                      let data = try Data(contentsOf: url)
+                      XCTAssertEqual(String(data: data, encoding: .utf8), "ack")
+                      print("QA_WATCH_HANDSHAKE " + name)
+                  }
+                  try signal("watch-test-ready")
                   let original = "Synthetic Motion Episode"
                   let birch = "Birch QA Episode"
                   let back = watch.buttons["Skip Back"].firstMatch
@@ -152,10 +159,21 @@ jobs:
                   // derived solely from the two visible, labelled adjacent transport controls.
                   let pause = watch.buttons.matching(NSPredicate(format:"label ==[c] %@", "Pause")).firstMatch
                   let play = watch.buttons.matching(NSPredicate(format:"label ==[c] %@", "Play")).firstMatch
-                  if pause.isHittable { pause.tap() } else { tapTransport() }
+                  let hadPause = spin { pause.isHittable }
+                  guard hadPause else { shot("67 populated but not actively playing"); XCTFail("Watch did not show active pause control"); return }
+                  pause.tap()
+                  try signal("watch-did-pause")
                   let paused = spin { play.isHittable }
                   shot(paused ? "67 Watch received phone paused state" : "67 tapped real Watch center control; phone pause not confirmed")
-                  if paused { play.tap() ; _ = spin { pause.isHittable } ; shot("67 state after Watch resume") }
+                  if paused {
+                      // Keep the paused state visible until the phone XCTest can independently observe it.
+                      Thread.sleep(forTimeInterval: 5)
+                      play.tap()
+                      try signal("watch-did-resume")
+                      let resumed = spin { pause.isHittable }
+                      shot("67 state after Watch resume")
+                      XCTAssertTrue(resumed, "Watch should show resumed playing state")
+                  }
                   let queueButton = watch.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",birch)).firstMatch
                   guard page(true, stops: { queueButton.isHittable }) else {
                       shot("65 no hittable Birch Queue control"); XCTFail("Queue page/content not reached"); return
@@ -257,7 +275,7 @@ jobs:
               symbols = []
               for freq in (420,850):
                   symbols.append(b"".join(struct.pack("<h", round(math.sin(2 * math.pi * freq * i / 8000) * 850)) for i in range(480)))
-              for second in range(450):
+              for second in range(1200):
                   encoded = b"".join(symbols[(second >> k) & 1] for k in range(8,-1,-1))
                   w.writeframesraw(encoded + base[len(encoded):])
           served.joinpath("fixture.rss").write_text('<?xml version="1.0"?><rss version="2.0"><channel><title>Motion Fixture</title><description>QA only</description><link>http://127.0.0.1:8914/</link></channel></rss>')
@@ -265,20 +283,46 @@ jobs:
               assert db.execute("select count(*) from podcasts").fetchone() == (0,), "expected fresh simulator"
               art = "http://127.0.0.1:8914/cover.png"
               db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)", (pod, "Motion Fixture", "Motion Fixture", "QA", "http://127.0.0.1:8914/fixture.rss", art))
-              db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (epi, pod, "Synthetic Motion Episode", "EDI43.wav", 450, art, "Generated test audio; no user data."))
+              db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (epi, pod, "Synthetic Motion Episode", "EDI43.wav", 1200, art, "Generated test audio; no user data."))
               hebrew = "D14E0000-0000-4000-8000-000000000089"
               db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)", (hebrew,"שלום סיפורי בדיקה","שלום סיפורי בדיקה","Synthetic QA","http://127.0.0.1:8914/hebrew.rss",art))
               db.execute("INSERT INTO queue (episodeID,position) VALUES (?,1)", (epi,))
               for i, title in [(45,"Birch QA Episode"), (46,"Alder QA Episode")]:
                   next_id = f"D14E0000-0000-4000-8000-0000000000{i}"
-                  db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (next_id,pod,title,"EDI43.wav",450,art,"Synthetic queue episode."))
+                  db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)", (next_id,pod,title,"EDI43.wav",1200,art,"Synthetic queue episode."))
                   db.execute("INSERT INTO queue (episodeID,position) VALUES (?,?)", (next_id,i-43))
               assert db.execute("SELECT count(*) FROM queue").fetchone() == (3,)
           print("Real Store database initialized by Jimmy; only synthetic queue row, artwork and local audio added.")
           PY
           python3 "$root/seed.py" "$db" "$root/fixture"
           shasum -a 256 "$db" "$container/Documents/EDI43.wav" | tee "$out/synthetic-fixture-sha256.txt"
-          python3 -m http.server 8914 --bind 127.0.0.1 --directory "$root/fixture" > "$out/fixture-http.log" 2>&1 &
+          cat > "$root/handshake.py" <<'PY'
+          import functools, http.server, pathlib, sys, threading
+          directory = pathlib.Path(sys.argv[1])
+          marks = set()
+          gate = threading.Lock()
+          class Handler(http.server.SimpleHTTPRequestHandler):
+              def do_GET(self):
+                  path = self.path.partition("?")[0]
+                  with gate:
+                      if path in ("/watch-test-ready", "/watch-did-pause", "/watch-did-resume"):
+                          marks.add(path)
+                      if path.startswith("/handshake/"):
+                          mark = path.removeprefix("/handshake/")
+                          body = ("yes" if "/" + mark in marks else "no").encode()
+                          self.send_response(200)
+                          self.send_header("Cache-Control","no-store")
+                          self.send_header("Content-Length",str(len(body)))
+                          self.end_headers()
+                          self.wfile.write(body)
+                          return
+                  return super().do_GET()
+          for name in ("watch-test-ready", "watch-did-pause", "watch-did-resume"):
+              (directory / name).write_text("ack")
+          factory = functools.partial(Handler, directory=str(directory))
+          http.server.ThreadingHTTPServer(("127.0.0.1", 8914), factory).serve_forever()
+          PY
+          python3 "$root/handshake.py" "$root/fixture" > "$out/fixture-http.log" 2>&1 &
           server=$!
           printf 'started' > "$root/fixture/phone-confirmed-active"
           cd "$root"
@@ -509,20 +553,35 @@ jobs:
                   let signal = URL(string:"http://127.0.0.1:8914/phone-confirmed-active")!
                   let response = try Data(contentsOf:signal)
                   guard String(data:response,encoding:.utf8) == "started" else { throw fail("phone readiness signal") }
-                  // Previous run sampled an unchanged phone state. Trigger actual native changes
-                  // after the Watch launches to exercise fresh WCSession application-context updates.
-                  Thread.sleep(forTimeInterval:14)
-                  try get(button("Pause"),"phone Pause after Watch launched").tap()
-                  _ = try get(button("Play"),"phone Paused after Watch launched")
-                  evidence("Watch publication: phone paused via native transport")
-                  Thread.sleep(forTimeInterval:5)
-                  try get(button("Play"),"phone Play after Watch launched").tap()
-                  _ = try get(button("Pause"),"phone resumed after Watch launched")
-                  evidence("Watch publication: phone resumed via native transport")
-                  Thread.sleep(forTimeInterval:18)
-                  let t2 = try pos()
-                  guard t2 > t1 else { throw fail("phone stopped advancing before Watch capture") }
-                  evidence("Watch capture window: phone still playing \(t1) to \(t2)")
+                  func signalled(_ name: String, _ seconds: TimeInterval) throws {
+                      let deadline = Date().addingTimeInterval(seconds)
+                      while Date() < deadline {
+                          let endpoint = URL(string:"http://127.0.0.1:8914/handshake/" + name + "?t=" + String(Date().timeIntervalSince1970))!
+                          if let data = try? Data(contentsOf:endpoint), String(data:data,encoding:.utf8) == "yes" { return }
+                          Thread.sleep(forTimeInterval: 0.6)
+                      }
+                      throw fail("missing Watch harness signal " + name)
+                  }
+                  // Wait for the native watch XCTest itself, not simctl launch or an assumed delay.
+                  try signalled("watch-test-ready", 126)
+                  if button("Pause").isHittable {
+                      button("Pause").tap()
+                      _ = try get(button("Play"),"phone fresh paused state just before Watch assertion")
+                  }
+                  try get(button("Play"),"phone Play after actual Watch XCTest handshake").tap()
+                  _ = try get(button("Pause"),"phone active at Watch assertion")
+                  evidence("EDI-165 phone ready: refreshed playback after Watch XCTest readiness")
+                  try signalled("watch-did-pause", 42)
+                  _ = try get(button("Play"),"authoritative phone paused after real Watch command")
+                  evidence("EDI-165 PASS phone acknowledged real Watch Pause")
+                  try signalled("watch-did-resume", 36)
+                  _ = try get(button("Pause"),"authoritative phone resumed after real Watch command")
+                  let resumed = try pos()
+                  Thread.sleep(forTimeInterval: 4)
+                  let advanced = try pos()
+                  guard advanced >= resumed + 2 else { throw fail("phone did not advance after real Watch Play") }
+                  evidence("EDI-165 PASS phone acknowledged real Watch Play, playback progress \(resumed) to \(advanced)")
+
               }
               func testNativeHebrewKeyboard() throws {
                   let prefs=XCUIApplication(bundleIdentifier:"com.apple.Preferences")
