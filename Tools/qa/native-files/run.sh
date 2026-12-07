@@ -107,9 +107,9 @@ if [ "$kind" = PodcastHistory ] && [ "$rc" -eq 0 ]; then
   python3 "$suite/check-history.py" "$jc" 2>&1 | tee "$out/history-on-disk.txt"
 fi
 if [ "$kind" = AppleStyleOPML ] && [ "$rc" -eq 0 ]; then
-  xcrun simctl terminate "$sim" com.chenkahana.Jimmy || true
   jc="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
   python3 "$suite/check-apple-style.py" "$jc" 2>&1 | tee "$out/apple-style-on-disk.txt"
+  xcrun simctl terminate "$sim" com.chenkahana.Jimmy || true
   grep -q '/apple-style-orchard.xml ' "$out/feed.log"
   grep -q '/apple-style-cedar.xml ' "$out/feed.log"
 fi
