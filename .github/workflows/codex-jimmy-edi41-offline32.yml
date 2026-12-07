@@ -1,13 +1,13 @@
 name: Jimmy QA downloaded playback after isolated outage
 on:
   push:
-    branches: [codex/jimmy-edi41-offline32]
+    branches: [codex/jimmy-edi41-offline32-async-fix]
     paths: [.github/workflows/codex-jimmy-edi41-offline32.yml]
 permissions:
   contents: read
 jobs:
   offline-32:
-    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-offline32'
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-offline32-async-fix'
     runs-on: xcode-27
     timeout-minutes: 53
     steps:
@@ -109,6 +109,7 @@ jobs:
                   global media_off
                   if self.path in ['/off','/on']:
                       media_off=self.path=='/off'
+                      print(f'FIXTURE_MEDIA_OFF={media_off}',flush=True)
                       body,typ=b'ok','text/plain'
                   elif self.path=='/count' or self.path.startswith('/event/'):
                       try:
@@ -401,12 +402,22 @@ jobs:
                       }
                   }
               }
+              private func requireAlderOriginOff() async throws {
+                  let url = URL(string: "http://127.0.0.1:18761/alder.wav")!
+                  var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+                  request.httpMethod = "HEAD"
+                  request.setValue("no-cache, no-store", forHTTPHeaderField: "Cache-Control")
+                  let (_, response) = try await URLSession.shared.data(for: request)
+                  guard (response as? HTTPURLResponse)?.statusCode == 503 else { throw fail("Fixture Alder media origin was not offline") }
+                  print("QA_ROW 32 CONFIRMED_ORIGIN_503")
+              }
               func test32DownloadedPlaybackWithoutMediaOrigin() async throws {
                   try fixture()
                   _ = try startDownload(alder)
                   guard eventually(45, { label("On This iPhone").exists && row(alder).exists && progress(row(alder)) == nil }) else { throw fail("Offline precondition: completed Alder download") }
                   _ = try await signal("off")
                   do {
+                      try await requireAlderOriginOff()
                       _ = try await signal("event/before-offline-relaunch")
                       app.terminate()
                       app.launch()
@@ -425,9 +436,10 @@ jobs:
                       let prior = clock.value as? String ?? ""
                       guard !prior.isEmpty, eventually(12, { (clock.value as? String ?? "") != prior }) else { throw fail("Offline downloaded playback clock did not advance") }
                       let running = clock.value as? String ?? ""
-                      Thread.sleep(forTimeInterval:5)
+                      try await Task.sleep(for: .seconds(5))
                       let later = clock.value as? String ?? ""
                       guard later != running else { throw fail("Offline playback stalled after initial movement") }
+                      try await requireAlderOriginOff()
                       print("QA_ROW 32 continued during outage \(running) -> \(later)")
                       shot("32 downloaded playback advancing after relaunch with media origin refused")
                       print("QA_ROW 32 ORIGIN_OFF_CLOCK before=\(prior) after=\(clock.value ?? "")")
