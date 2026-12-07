@@ -1,13 +1,13 @@
 name: Jimmy QA native paired Watch queue, recents and transport
 on:
   push:
-    branches: [codex/jimmy-edi41-watch-controls]
+    branches: [codex/jimmy-edi41-watch-controls-edi159]
     paths: [.github/workflows/codex-jimmy-edi41-watch-controls.yml]
 permissions:
   contents: read
 jobs:
   release-motion:
-    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-watch-controls'
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi41-watch-controls-edi159'
     runs-on: xcode-27
     timeout-minutes: 65
     name: ${{ matrix.lane }}
@@ -132,7 +132,10 @@ jobs:
                   func tapTransport() {
                       let back = watch.buttons["Skip Back"].firstMatch
                       let forward = watch.buttons["Skip Forward"].firstMatch
-                      let middle = back.coordinate(withOffset: CGVector(dx: (forward.frame.midX - back.frame.midX) / 2 + back.frame.width / 2, dy: back.frame.height / 2))
+                      let frame = watch.frame
+                      guard frame.width > 0, frame.height > 0, back.isHittable, forward.isHittable else { return }
+                      let center = CGPoint(x: (back.frame.midX + forward.frame.midX) / 2, y: (back.frame.midY + forward.frame.midY) / 2)
+                      let middle = watch.coordinate(withNormalizedOffset: CGVector(dx: (center.x - frame.minX) / frame.width, dy: (center.y - frame.minY) / frame.height))
                       middle.tap()
                   }
                   let original = "Synthetic Motion Episode"
@@ -195,6 +198,7 @@ jobs:
                   PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.watchkitapp.QAUITests
                   TEST_TARGET_NAME: JimmyWatch
                   TARGETED_DEVICE_FAMILY: '4'
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
           """
           assert value.count('\nschemes:') == 1
           value = value.replace('\nschemes:', '\n' + watch_tests + 'schemes:')
