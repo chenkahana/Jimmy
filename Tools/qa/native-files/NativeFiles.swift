@@ -96,6 +96,24 @@ import Foundation
         snapshot("Picker-Fixture-Visible")
         document.tap()
         if let open = hit("Open", within: 5) { open.tap() }
+        if filePrefix == "qa-podcast-history" {
+            // This layout shows a result summary but not an Open Library button.
+            let summary = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Added 1 show")).firstMatch
+            guard summary.waitForExistence(timeout: 65) else {
+                snapshot("Podcast-History-Summary-Missing")
+                XCTFail("No native Podcast Export import summary")
+                return
+            }
+            let ax = app.debugDescription
+            snapshot("Podcast-History-Import-Summary")
+            XCTAssertTrue(ax.contains("1 episode marked played."))
+            XCTAssertTrue(ax.contains("1 episode to pick up, now in your Queue."))
+            XCTAssertTrue(ax.contains(expected), "The real imported show must appear in the result.")
+            print("QA_NATIVE_HISTORY_SUMMARY_VERIFIED")
+            // Keep the app state intact. The driver terminates it and verifies the on-disk DB.
+            return
+        }
         guard let done = hit("Open Library", within: 65) else {
             snapshot("Import-No-Library-Button"); XCTFail("No completion view after picking " + filePrefix); return
         }

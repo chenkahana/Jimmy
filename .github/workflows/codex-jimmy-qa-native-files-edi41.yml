@@ -1,7 +1,7 @@
 name: EDI-41 and EDI-42 Podcast Export history
 on:
   push:
-    branches: [codex/jimmy-edi41-podcast-history]
+    branches: [codex/jimmy-edi41-native-history-persistence]
 permissions:
   contents: read
 jobs:

@@ -103,7 +103,6 @@ fi
 if [ "$kind" = PodcastHistory ] && [ "$rc" -eq 0 ]; then
   xcrun simctl terminate "$sim" com.chenkahana.Jimmy || true
   jc="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
-  test -f "$jc/Documents/jimmy.db"
-  python3 "$suite/check-history.py" "$jc/Documents/jimmy.db" | tee "$out/history-on-disk.txt"
+  python3 "$suite/check-history.py" "$jc" 2>&1 | tee "$out/history-on-disk.txt"
 fi
 exit "$rc"
