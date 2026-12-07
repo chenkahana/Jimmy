@@ -1,0 +1,35 @@
+name: Jimmy EDI-156 AVPlayer regression tests
+on:
+  push:
+    branches: [codex/edi-156-hosted-seek]
+    paths: [.github/workflows/codex-edi-156-seek-regression.yml]
+permissions:
+  contents: read
+jobs:
+  engine:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/edi-156-hosted-seek'
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b730bcc36a71a4d5242edb884f52ad9e8bf45510
+          persist-credentials: false
+      - name: AVPlayerEngineSeekTests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = b730bcc36a71a4d5242edb884f52ad9e8bf45510
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          out="$RUNNER_TEMP/jimmy-seek-regression"
+          mkdir -p "$out"
+          swift test --package-path Packages/JimmyKit --filter AVPlayerEngineSeekTests --jobs 4 2>&1 | tee "$out/engine-tests.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-edi156-engine-regression
+          path: ${{ runner.temp }}/jimmy-seek-regression
+          retention-days: 7
