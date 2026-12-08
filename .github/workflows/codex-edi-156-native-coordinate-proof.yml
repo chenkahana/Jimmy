@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - lane: candidate
-            source: 57905e32f6ae2dfd9c4c130a66b72c31f58f9f22
+            source: da9c786e1a68299aedd13c623e4995aa54a1b8d1
     env:
       QA_LANE: ${{ matrix.lane }}
       QA_SOURCE: ${{ matrix.source }}
@@ -55,12 +55,12 @@ jobs:
           edit("""            onCommit?(target)
                   }
 
-                  override func cancelTracking""","""            let track = trackRect(forBounds: bounds)
+                  override func touchesCancelled""","""            let track = trackRect(forBounds: bounds)
                       let a = thumbRect(forBounds: bounds, trackRect: track, value: minimumValue).midX
                       let b = thumbRect(forBounds: bounds, trackRect: track, value: maximumValue).midX
                       let localX = releaseX
-                      let windowX = touch.flatMap { t in self.window.map { t.location(in: $0).x } } ?? -1
-                      let diagnostic = ["startX": Double(traceStartX), "releaseX": Double(localX), "windowX": Double(windowX), "returnedUITouch": touch == nil ? 0.0 : 1.0, "minimumX": Double(a), "maximumX": Double(b), "commit": target, "duration": Double(maximumValue)]
+                      let windowX = self.window.map { convert(CGPoint(x: localX, y: bounds.midY), to: $0).x } ?? -1
+                      let diagnostic = ["startX": Double(traceStartX), "releaseX": Double(localX), "windowX": Double(windowX), "returnedUITouch": x == nil ? 0.0 : 1.0, "minimumX": Double(a), "maximumX": Double(b), "commit": target, "duration": Double(maximumValue)]
                       if let data = try? JSONSerialization.data(withJSONObject: diagnostic),
                          let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                           try? data.write(to: directory.appendingPathComponent("edi156-touch.json"), options: .atomic)
@@ -68,7 +68,7 @@ jobs:
                       onCommit?(target)
                   }
 
-                  override func cancelTracking""")
+                  override func touchesCancelled""")
           p.write_text(source)
           TRACE_TOUCH
           make project
