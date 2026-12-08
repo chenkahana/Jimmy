@@ -157,15 +157,19 @@ struct EpisodeDetailView: View {
         }
     }
 
-    // MARK: - Chapters, Transcript, Bookmarks
+    // MARK: - Additional episode details
 
     private var episodeDetailsSection: some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xl) {
-            detailSubsection(title: "Chapters") {
-                ChapterListView(viewModel: chapterViewModel, onSeek: seek)
+            if !chapterViewModel.chapters.isEmpty {
+                detailSubsection(title: "Chapters") {
+                    ChapterListView(viewModel: chapterViewModel, onSeek: seek)
+                }
             }
-            detailSubsection(title: "Transcript") {
-                TranscriptView(viewModel: transcriptViewModel, onSeek: seek)
+            if transcriptViewModel.hasTranscript {
+                detailSubsection(title: "Transcript") {
+                    TranscriptView(viewModel: transcriptViewModel, onSeek: seek)
+                }
             }
             detailSubsection(title: "Bookmarks", trailing: addBookmarkButton) {
                 BookmarkListView(viewModel: bookmarkViewModel, onSeek: seek)
