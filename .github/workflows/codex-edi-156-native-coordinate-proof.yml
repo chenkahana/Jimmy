@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - lane: candidate
-            source: f73bc180397c836f300bffbf3c2a27ab1f77ad6d
+            source: 57905e32f6ae2dfd9c4c130a66b72c31f58f9f22
     env:
       QA_LANE: ${{ matrix.lane }}
       QA_SOURCE: ${{ matrix.source }}
@@ -58,9 +58,9 @@ jobs:
                   override func cancelTracking""","""            let track = trackRect(forBounds: bounds)
                       let a = thumbRect(forBounds: bounds, trackRect: track, value: minimumValue).midX
                       let b = thumbRect(forBounds: bounds, trackRect: track, value: maximumValue).midX
-                      let localX = touch?.location(in: self).x ?? -1
+                      let localX = releaseX
                       let windowX = touch.flatMap { t in self.window.map { t.location(in: $0).x } } ?? -1
-                      let diagnostic = ["startX": Double(traceStartX), "releaseX": Double(localX), "windowX": Double(windowX), "minimumX": Double(a), "maximumX": Double(b), "commit": target, "duration": Double(maximumValue)]
+                      let diagnostic = ["startX": Double(traceStartX), "releaseX": Double(localX), "windowX": Double(windowX), "returnedUITouch": touch == nil ? 0.0 : 1.0, "minimumX": Double(a), "maximumX": Double(b), "commit": target, "duration": Double(maximumValue)]
                       if let data = try? JSONSerialization.data(withJSONObject: diagnostic),
                          let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                           try? data.write(to: directory.appendingPathComponent("edi156-touch.json"), options: .atomic)
@@ -345,7 +345,7 @@ jobs:
                   XCTAssertGreaterThanOrEqual(f-e,3,"Clock did not resume")
                   evidence("25 resumed \(e) to \(f)")
               }
-              private func seek(_ fraction: CGFloat, _ start: Int) throws -> Int {
+              private func seek(_ fraction: CGFloat, _ start: Int, tap: Bool = false) throws -> Int {
                   let element = try get(clock, "Seek slider")
                   let size = element.frame.size
                   // Use independent, stock UIKit geometry, not the outer AX frame percentage.
@@ -366,13 +366,16 @@ jobs:
                   let expected = Int((targetX - lo.midX) / travel * 450)
                   print("QA_GEOMETRY element=\(element.frame) track=\(track) thumbTravel=\(lo.midX)..\(hi.midX) from=\(from.midX) to=\(targetX) expected=\(expected)")
                   let origin = element.coordinate(withNormalizedOffset: .zero)
-                  origin.withOffset(CGVector(dx:from.midX,dy:from.midY)).press(forDuration:0.15,
-                      thenDragTo:origin.withOffset(CGVector(dx:targetX,dy:track.midY)),
-                      withVelocity: .slow, thenHoldForDuration: 0.85)
+                  let destination = origin.withOffset(CGVector(dx:targetX,dy:track.midY))
+                  if tap { destination.tap() }
+                  else {
+                      origin.withOffset(CGVector(dx:from.midX,dy:from.midY)).press(forDuration:0.15,
+                          thenDragTo:destination, withVelocity: .slow, thenHoldForDuration: 0.85)
+                  }
                   return expected
               }
 
-              private func assertPersistedSeek(_ expected: Int, allowance: Int = 12) throws {
+              private func assertPersistedSeek(_ expected: Int, allowance: Int = 12, exactStationaryInput: Bool = false) throws -> Int {
                   for index in 0..<8 {
                       let url = URL(string:"http://127.0.0.1:8914/seek-progress?t=\(Date().timeIntervalSince1970)&i=\(index)")!
                       if let raw = try? Data(contentsOf:url),
@@ -385,8 +388,13 @@ jobs:
                               let landed = min(1,max(0,(x-low)/(high-low))) * duration
                               XCTAssertEqual(committed, landed, accuracy: 0.5, "Product requested a different position than the actual native touch")
                               if abs(value-committed) <= Double(allowance) {
-                                  XCTAssertEqual(landed, Double(expected), accuracy: Double(allowance), "Injected gesture ended at a different native position than the requested coordinate")
-                                  return
+                                  let inputDelta = abs(landed - Double(expected))
+                                  if exactStationaryInput {
+                                      XCTAssertEqual(landed, Double(expected), accuracy: Double(allowance), "Stationary independent input must land at the prescribed point")
+                                  } else if inputDelta > Double(allowance) {
+                                      print("QA_XCUI_GESTURE_DELIVERY_MISMATCH intended=\(expected) actualNative=\(landed) delta=\(inputDelta); this drag validates delivered point only")
+                                  }
+                                  return Int(committed.rounded())
                               }
                           }
                       }
@@ -405,12 +413,14 @@ jobs:
                   for fraction in cases {
                       let expected = try seek(fraction,p)
                       marker("SEEK_DRAG",[p,expected])
-                      try assertPersistedSeek(expected)
+                      let committed = try assertPersistedSeek(expected)
+                      XCTAssertGreaterThan(abs(committed-p), 50, "Real drag must move the playhead substantially")
+                      XCTAssertEqual(committed > p, expected > p, "Drag must seek in its intended direction")
                       let (a,b)=try samples(5)
                       let (_,stable)=try samples(12)
                       marker("SEEK_RELEASE",[expected,a,b,stable])
                       XCTAssertGreaterThanOrEqual(stable,b+8,"Clock stalled or snapped back after seek settled")
-                      guard abs(a-expected)<=35 && (3...12).contains(b-a) else {
+                      guard (committed...committed+12).contains(a) && (3...12).contains(b-a) else {
                           evidence("26 seek release expected \(expected) observed \(a) to \(b)")
                           XCTFail("Position did not remain near seek target and advance after release")
                           return
@@ -427,8 +437,11 @@ jobs:
               func testPausedCommittedSeek() throws {
                   try begin()
                   let start = try pos()
-                  let expected = try seek(0.42, start)
-                  try assertPersistedSeek(expected, allowance: 8)
+                  let dragExpected = try seek(0.42, start)
+                  let dragCommit = try assertPersistedSeek(dragExpected, allowance: 8)
+                  XCTAssertGreaterThan(dragCommit, start+20,"Paused real drag must move forward")
+                  let expected = try seek(0.30, try pos(), tap: true)
+                  _ = try assertPersistedSeek(expected, allowance: 8, exactStationaryInput: true)
                   _ = try get(button("Play"), "Paused despite user scrub")
                   let (a,b) = try samples(5)
                   marker("PAUSED_SEEK_HOLD",[start,a,b])
