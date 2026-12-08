@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - lane: candidate
-            source: PENDING_FULL_MERGED_SHA
+            source: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
     env:
       QA_LANE: ${{ matrix.lane }}
       QA_SOURCE: ${{ matrix.source }}
