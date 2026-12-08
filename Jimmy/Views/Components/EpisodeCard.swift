@@ -9,6 +9,7 @@ struct EpisodeCard: View, Equatable {
     let onPlay: (() -> Void)?
     let onAddToQueue: (() -> Void)?
     let onToggleFinished: (() -> Void)?
+    let onPlayedBadgeTap: (() -> Void)?
 
     // Queue-specific actions
     let onRemoveFromQueue: (() -> Void)?
@@ -23,6 +24,7 @@ struct EpisodeCard: View, Equatable {
         onPlay: (() -> Void)? = nil,
         onAddToQueue: (() -> Void)? = nil,
         onToggleFinished: (() -> Void)? = nil,
+        onPlayedBadgeTap: (() -> Void)? = nil,
         onRemoveFromQueue: (() -> Void)? = nil,
         onMoveToLast: (() -> Void)? = nil,
         queuePosition: Int? = nil,
@@ -33,6 +35,7 @@ struct EpisodeCard: View, Equatable {
         self.onPlay = onPlay
         self.onAddToQueue = onAddToQueue
         self.onToggleFinished = onToggleFinished
+        self.onPlayedBadgeTap = onPlayedBadgeTap
         self.onRemoveFromQueue = onRemoveFromQueue
         self.onMoveToLast = onMoveToLast
         self.queuePosition = queuePosition
@@ -72,7 +75,29 @@ struct EpisodeCard: View, Equatable {
         }
     }
 
+    private var showsPlayedAction: Bool { isPlayed && onPlayedBadgeTap != nil }
+
     private var row: some View {
+        HStack(spacing: JimmyDesign.Spacing.md) {
+            detailButton
+            if showsPlayedAction, let onPlayedBadgeTap {
+                Button(action: onPlayedBadgeTap) {
+                    Text("Played")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Played")
+                .accessibilityHint("Marks the episode unplayed")
+                .accessibilityIdentifier("episode.played.\(episode.id)")
+            }
+        }
+    }
+
+    private var detailButton: some View {
         Button(action: onTap) {
             HStack(alignment: .top, spacing: JimmyDesign.Spacing.md) {
                 if showsArtwork {
@@ -100,8 +125,10 @@ struct EpisodeCard: View, Equatable {
                                 .frame(width: 8, height: 8)
                                 .accessibilityLabel("Unplayed")
                         }
-                        Text(details)
-                            .monospacedDigit()
+                        if !details.isEmpty {
+                            Text(details)
+                                .monospacedDigit()
+                        }
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -127,7 +154,7 @@ struct EpisodeCard: View, Equatable {
         if showsArtwork, !episode.podcastTitle.isEmpty { parts.append(episode.podcastTitle) }
         if let date = episode.publishedDate { parts.append(QueueTimeFormat.age(of: date)) }
         if isPlayed {
-            parts.append("Played")
+            if !showsPlayedAction { parts.append("Played") }
         } else if episode.duration > 0 {
             let remaining = episode.duration * (1 - min(episode.playProgress, 1))
             parts.append(isStarted
@@ -161,7 +188,8 @@ struct EpisodeCard: View, Equatable {
     static func == (lhs: EpisodeCard, rhs: EpisodeCard) -> Bool {
         lhs.episode.id == rhs.episode.id &&
         lhs.episode.status == rhs.episode.status &&
-        lhs.episode.playProgress == rhs.episode.playProgress
+        lhs.episode.playProgress == rhs.episode.playProgress &&
+        (lhs.onPlayedBadgeTap != nil) == (rhs.onPlayedBadgeTap != nil)
     }
 }
 
