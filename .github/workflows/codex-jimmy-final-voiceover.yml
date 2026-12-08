@@ -374,15 +374,26 @@ jobs:
                       shot("69 actual VoiceOver \(stage)")
                       return values
                   }
+                  // Programmatic XCUI taps are navigation, not VoiceOver gesture evidence.
+                  // Each spoken stage below runs with actual native VoiceOver enabled.
+                  func navigate(_ body: () throws -> Void) throws {
+                      try service.disable()
+                      try body()
+                      try service.enable()
+                      guard service.isEnabled else { throw fail("VoiceOver did not re-enable after navigation") }
+                  }
                   var terms = try collect("Queue", 24)
-                  try openPlayer()
+                  try navigate { try openPlayer() }
                   terms += try collect("Now Playing before playback", 22)
-                  let play=app.buttons.matching(NSPredicate(format:"label ==[c] %@", "Play")).allElementsBoundByIndex.first(where:{$0.isHittable})
-                  if let play { play.tap() }
+                  try navigate {
+                      let play = app.buttons.matching(NSPredicate(format:"label ==[c] %@", "Play")).firstMatch
+                      try get(play, "Now Playing Play button").tap()
+                  }
                   terms += try collect("Now Playing after Play command", 22)
-                  try closePlayer()
-                  let library=app.buttons.matching(NSPredicate(format:"label ==[c] %@", "Library")).allElementsBoundByIndex.first(where:{$0.isHittable})
-                  if let library { library.tap() }
+                  try navigate {
+                      try closePlayer()
+                      try routeTab("Library")
+                  }
                   terms += try collect("Library", 20)
                   let s=terms.joined(separator:"\n").lowercased()
                   print("QA_69_COVERAGE play=\(terms.contains{ $0.lowercased().hasPrefix("play,") || $0.lowercased()=="play" }) pause=\(s.contains("pause")) queue=\(s.contains("add to queue")) subscribe=\(s.contains("subscribe") || s.contains("follow,"))")
