@@ -1,0 +1,639 @@
+name: Jimmy final candidate - played-badge
+on:
+  push:
+    branches: [codex/jimmy-final-simulator-gate]
+    paths: ['.github/workflows/codex-jimmy-final-played-badge.yml']
+permissions:
+  contents: read
+concurrency:
+  group: jimmy-edi173-played-badge
+  cancel-in-progress: false
+jobs:
+  ui:
+    if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA ACTIVATE played-badge: ') }}"
+    runs-on: xcode-27
+    timeout-minutes: 62
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: literal-played-badge-14
+            test: testLiteralPlayedBadge
+    name: ${{ matrix.lane }}
+    env:
+      QA_CASE: ${{ matrix.test }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Run bounded Release simulator test
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          out="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$out" .qa-scratch
+          exec > >(tee -a "$out/run.log") 2>&1
+          xcodebuild -version
+          git log -1 --format='SOURCE %H %s'
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          selection="$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key|contains("SimRuntime.iOS-27-"))) | sort_by(.key) | reverse |
+            [.[] as $entry | $entry.value[] | select(.isAvailable and (.name|startswith("iPhone"))) |
+            {runtime:$entry.key,name,udid}] | (map(select(.name =="iPhone 17 Pro")) + .) | first |
+            [.runtime,.name,.udid] | @tsv')"
+          IFS=$'	' read -r runtime device template <<< "$selection"
+          test -n "$runtime" && test -n "$device" && test -n "$template"
+          sim="$(xcrun simctl clone "$template" "Jimmy Release QA $GITHUB_RUN_ID")"
+          xcrun simctl erase "$sim"
+          server=
+          cleanup() {
+            xcrun simctl shutdown "$sim" || true
+            xcrun simctl delete "$sim" || true
+            if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          echo "SIMULATOR $runtime $device"
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          curl -fsSL --max-time 60 -o .qa-scratch/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          (cd .qa-scratch; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
+          mkdir -p QASimulatorTests
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.yml")
+          s = p.read_text()
+          patch = """  ChecklistUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [QASimulatorTests]
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.ChecklistUITests
+                  GENERATE_INFOPLIST_FILE: YES
+                  TEST_TARGET_NAME: Jimmy
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+          """
+          assert s.count("\nschemes:\n") == 1
+          p.write_text(s.replace("\nschemes:\n", "\n"+patch+"""schemes:
+            ChecklistQA:
+              build:
+                targets:
+                  Jimmy: all
+                  ChecklistUITests: [test]
+              test:
+                config: Release
+                targets:
+                  - ChecklistUITests
+          """))
+          PY
+          cat > .qa-scratch/feed.py <<'PY'
+          import datetime as dt, email.utils, hashlib, io, math, os, re, socket, sqlite3, struct, subprocess, threading, time, wave, zlib
+          from pathlib import Path
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          port = 18761
+          media_off = False
+          severed = threading.Event()
+          state_lock = threading.Lock()
+          restored = False
+          first_recovery = False
+          cut_after = 20 * 65536
+          def tone(sec):
+              f = io.BytesIO()
+              with wave.open(f,"wb") as w:
+                  pattern = b''.join(struct.pack('<h',int(2200*math.sin(2*math.pi*440*i/16000))) for i in range(1600))
+                  w.setparams((1,2,16000,sec*16000,"NONE","not compressed"))
+                  w.writeframes(pattern * (10*sec))
+              return f.getvalue()
+          lengths={"cedar":24,"birch":480,"alder":100,"dogwood":240}
+          audio={k:tone(v) for k,v in lengths.items()}
+          def chunk(typ, v):
+              return struct.pack('!I',len(v))+typ+v+struct.pack('!I',zlib.crc32(typ+v))
+          png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('!2I5B',96,96,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(b'\0'+bytes((17,y*2,165))*96 for y in range(96))))+chunk(b'IEND',b'')
+          class Handler(BaseHTTPRequestHandler):
+              def do_HEAD(self): self.request_file(head=True)
+              def do_GET(self): self.request_file()
+              def request_file(self, head=False):
+                  global media_off, restored, first_recovery
+                  if self.path == '/cut-status':
+                      n=cut_after if severed.is_set() else 0
+                      body,typ=str(n).encode(),'text/plain'
+                  elif self.path in ['/off','/on']:
+                      with state_lock:
+                          if severed.is_set():
+                              self.send_error(409);return
+                          media_off=self.path=='/off'
+                      body,typ=b'ok','text/plain'
+                  elif self.path=='/event/origin-on':
+                      with state_lock:
+                          if not severed.is_set() or restored:
+                              self.send_error(409);return
+                          restored=True
+                          media_off=False
+                          print(f"ORIGIN_ON {dt.datetime.now(dt.timezone.utc).isoformat()}",flush=True)
+                      body,typ=b'ok','text/plain'
+                  elif self.path=='/count' or self.path.startswith('/event/'):
+                      try:
+                          stdout = subprocess.check_output(['xcrun','simctl','get_app_container',os.environ['QA_SIM'],'com.chenkahana.Jimmy','data'], text=True, timeout=8).strip()
+                          container = Path(stdout) / 'Documents'
+                          with sqlite3.connect((container / 'jimmy.db').as_uri()+'?mode=ro',uri=True,timeout=3) as conn:
+                              if self.path=='/event/birch-played':
+                                  row=conn.execute("SELECT e.played, coalesce(p.isFinished,0) FROM episodes e LEFT JOIN progress p ON p.episodeID=e.id WHERE e.title='Birch QA Episode'").fetchone()
+                                  if row is None:
+                                      self.send_error(404);return
+                                  print('QA14_BIRCH_STORE',row,flush=True)
+                                  body=f'{int(row[0])}:{int(row[1])}'.encode()
+                              elif self.path=='/count':
+                                  n = conn.execute("SELECT count(*) FROM episodes e LEFT JOIN progress p ON p.episodeID=e.id WHERE e.title LIKE '% QA Episode' AND coalesce(p.isFinished,0)=0 AND coalesce(p.position,0)=0").fetchone()[0]
+                                  print('LIBRARY_COUNT',n,flush=True)
+                                  body=str(n).encode()
+                              else:
+                                  rows=conn.execute("SELECT e.title, d.state, d.relativePath, d.byteCount FROM episodes e LEFT JOIN downloads d ON d.episodeID=e.id WHERE e.title IN ('Dogwood QA Episode','Alder QA Episode','Birch QA Episode')").fetchall()
+                                  files=[(p.name,p.stat().st_size) for p in (container/'Downloads').glob('*') if p.is_file()]
+                                  print('SNAPSHOT',self.path,rows,files,flush=True)
+                                  if self.path=='/event/assert-completed':
+                                      target=next((r for r in rows if r[0]=='Birch QA Episode'),None)
+                                      expected=audio['birch']
+                                      if not target or target[1]!='done' or not target[2] or target[3]!=len(expected):
+                                          self.send_error(409);return
+                                      p=container/target[2]
+                                      match=p.is_file() and p.stat().st_size==len(expected) and hashlib.sha256(p.read_bytes()).digest()==hashlib.sha256(expected).digest()
+                                      print('FINAL_BYTES_AND_SHA',len(expected),hashlib.sha256(expected).hexdigest(),match,flush=True)
+                                      if not match:
+                                          self.send_error(409);return
+                                  body=b'ok'
+                          typ='text/plain'
+                      except (OSError, sqlite3.Error, subprocess.SubprocessError) as e:
+                          print('SNAPSHOT_ERROR',repr(e),flush=True)
+                          self.send_error(500);return
+                  elif self.path in ['/fixture.png','/mint.png','/coral.png']:
+                      rgb={'/mint.png':(24,173,112),'/coral.png':(212,79,48)}
+                      body=png if self.path not in rgb else b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('!2I5B',96,96,8,2,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+bytes(rgb[self.path])*96)*96))+chunk(b'IEND',b'')
+                      typ='image/png'
+                  elif self.path=='/next.xml':
+                      origin=f'http://127.0.0.1:{port}'
+                      items=[]
+                      for i,(k,secs) in enumerate(lengths.items()):
+                          pub=dt.datetime.now(dt.timezone.utc)-dt.timedelta(days=i+1)
+                          date=email.utils.format_datetime(pub,usegmt=True)
+                          items.append(f'<item><title>{k.title()} QA Episode</title><guid>next-{k}</guid><description>Synthetic fixture episode</description><pubDate>{date}</pubDate><enclosure url="{origin}/{k}.wav" length="{len(audio[k])}" type="audio/wav"/><itunes:duration>{secs}</itunes:duration></item>')
+                      body=(f'<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Orchard Next QA</title><link>{origin}</link><description>Orchard fixture description</description><itunes:author>QA Orchard</itunes:author><itunes:image href="{origin}/fixture.png"/>'+''.join(items)+'</channel></rss>').encode()
+                      typ='application/rss+xml'
+                  elif self.path.endswith('.wav') and self.path[1:-4] in audio:
+                      if media_off:
+                          print(f'OFFLINE_SOCKET_REFUSED {dt.datetime.now(dt.timezone.utc).isoformat()} {self.path} range={self.headers.get("Range","")}',flush=True)
+                          self.close_connection=True
+                          try: self.connection.shutdown(socket.SHUT_RDWR)
+                          except OSError: pass
+                          return
+                      body,typ=audio[self.path[1:-4]],'audio/wav'
+                  else:
+                      self.send_error(404); return
+                  range_header=self.headers.get('Range','')
+                  a,b=0,len(body)-1
+                  if range_header:
+                      m=re.fullmatch(r'bytes=(\d+)-(\d*)',range_header)
+                      if not m or int(m.group(1))>b:
+                          self.send_error(416);return
+                      a=int(m.group(1))
+                      if m.group(2): b=min(b,int(m.group(2)))
+                      if b<a: self.send_error(416);return
+                  if self.path=='/birch.wav' and not head:
+                      with state_lock:
+                          if media_off:
+                              self.close_connection=True
+                              try: self.connection.shutdown(socket.SHUT_RDWR)
+                              except OSError: pass
+                              return
+                          if restored and not first_recovery:
+                              first_recovery=True
+                              verdict='POSITIVE_RANGE' if range_header and a>0 else 'RESTART_ZERO'
+                              print(f'RECOVERY_FIRST {verdict} offset={a} header={range_header!r}',flush=True)
+                  marker='RANGE' if range_header else 'FULL' 
+                  print(f'{marker} {self.command} {self.path} {a}-{b} length={len(body)}',flush=True)
+                  self.send_response(206 if range_header else 200)
+                  self.send_header('Accept-Ranges','bytes')
+                  self.send_header('ETag','"jimmy-fixture-v1"')
+                  self.send_header('Last-Modified','Thu, 01 Jan 2026 00:00:00 GMT')
+                  self.send_header('Content-Type',typ)
+                  self.send_header('Content-Length',str(b-a+1))
+                  if range_header: self.send_header('Content-Range',f'bytes {a}-{b}/{len(body)}')
+                  self.end_headers()
+                  if head:return
+                  sent=0
+                  try:
+                      if self.path in ['/birch.wav','/dogwood.wav']:
+                          for i in range(a,b+1,65536):
+                              v=body[i:min(i+65536,b+1)]
+                              self.wfile.write(v);self.wfile.flush()
+                              sent+=len(v)
+                              if self.path=='/birch.wav' and sent==cut_after and i+len(v)<=b:
+                                  with state_lock:
+                                      if not restored and not severed.is_set():
+                                          # Suppress all subsequent media requests until the deliberate restore.
+                                          media_off=True
+                                          self.close_connection=True
+                                          try: self.connection.shutdown(socket.SHUT_RDWR)
+                                          except OSError as exc:
+                                              print("ACTIVE_SHUTDOWN_FAILED",repr(exc),flush=True)
+                                              return
+                                          print(f"ACTIVE_SOCKET_CUT {dt.datetime.now(dt.timezone.utc).isoformat()} {self.path} request_start={a} bytes_sent={sent} next_offset={a+sent} expected_bytes={len(body)}",flush=True)
+                                          severed.set()
+                                          return
+                              if sent<=65536 or (sent//65536)%10==0:
+                                  print(f"BYTES {dt.datetime.now(dt.timezone.utc).isoformat()} {self.path} request_start={a} total_sent={sent}",flush=True)
+                              time.sleep(.06 if restored else .85)
+                      else:
+                          self.wfile.write(body[a:b+1]);sent=b-a+1
+                      print(f'DONE {self.path} start={a} sent={sent}',flush=True)
+                  except (BrokenPipeError,ConnectionResetError):
+                      print(f'DISCONNECT {self.path} start={a} sent={sent}',flush=True)
+          ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
+          PY
+          cat > QASimulatorTests/NextPriority.swift <<'SWIFT'
+          import Foundation
+          import XCTest
+          import Vision
+          import UIKit
+          
+          @MainActor final class NextPriority: XCTestCase {
+              private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              private let show = "Orchard Next QA"
+              private let cedar = "Cedar QA Episode", birch = "Birch QA Episode"
+              private let alder = "Alder QA Episode", dogwood = "Dogwood QA Episode"
+          
+              private func shot(_ name: String) {
+                  let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  a.name = name
+                  a.lifetime = .keepAlways
+                  add(a)
+                  print("QA_AX \(name)\n\(app.debugDescription)")
+              }
+              private func fail(_ message: String) -> NSError {
+                  shot("Incomplete: " + message)
+                  return NSError(domain: "JimmyNextQA", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+              }
+              private func require(_ e: XCUIElement, _ context: String, _ limit: TimeInterval = 10) throws -> XCUIElement {
+                  guard e.waitForExistence(timeout: limit), e.isHittable else { throw fail(context) }
+                  return e
+              }
+              private func button(_ s: String) -> XCUIElement { app.buttons[s].firstMatch }
+              private func label(_ s: String) -> XCUIElement { app.staticTexts[s].firstMatch }
+              private func row(_ s: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", s)).firstMatch
+              }
+              private func eventually(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+                  let end = Date().addingTimeInterval(seconds)
+                  repeat {
+                      if condition() { return true }
+                      Thread.sleep(forTimeInterval: 0.35)
+                  } while Date() < end
+                  return false
+              }
+              private func openTab(_ s: String) throws {
+                  let id = s == "Queue" ? "list.bullet" : "music.note.list"
+                  let tab = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", id, s)).firstMatch
+                  try require(tab, "Native tab: " + s).tap()
+              }
+              private func library(_ mode: String = "Shows") throws {
+                  for _ in 0..<2 {
+                      try openTab("Library")
+                      if button(mode).waitForExistence(timeout: 3), button(mode).isHittable { break }
+                  }
+                  try require(button(mode), "Library mode " + mode).tap()
+              }
+              private let initialID = "D14E0000-0000-4000-8000-000000000044"
+              private func launch(_ advance: Bool = false) {
+                  app.launchArguments = ["-skipOnboarding", "-selectedTab", advance ? "queue" : "library"]
+                  if advance {
+                      app.launchArguments += ["-autoRestoreLastEpisode", "YES", "-lastPlayingEpisodeID", initialID]
+                  }
+                  app.launch()
+              }
+              private func openOrchard() throws {
+                  if !row(show).exists { try library() }
+                  try require(row(show), "Seeded Orchard show visible", 20).tap()
+                  _ = try require(button("Following"), "Seeded show detail", 15)
+              }
+              func testLibraryDetail() throws {
+                  launch()
+                  if !row(show).exists { try library() }
+                  for title in [show, "QA Aster", "QA Zinnia"] {
+                      let entry = try require(row(title), "Library row: " + title, 20)
+                      print("QA04_LIST_ROW title=\(title) label=\(entry.label) value=\(entry.value ?? "-") y=\(entry.frame.midY)")
+                  }
+                  shot("04 subscription titles artwork counts and ordering")
+                  try openOrchard()
+                  _ = try require(row(cedar), "Orchard Cedar episode row", 20)
+                  print("QA11_DETAIL_LABELS \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
+                  shot("11 Orchard podcast header and episode list")
+              }
+              private func readBirchState() async throws -> String {
+                  let (data, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:18761/event/birch-played")!)
+                  guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                        let result = String(data: data, encoding: .utf8), result.contains(":") else {
+                      throw fail("No independent Birch played-state readback")
+                  }
+                  return result
+              }
+              private func visibleLibraryCount(_ stage: String) throws -> Int? {
+                  let showCell = try require(row(show), "Library fixture show for count", 16)
+                  shot("173 Library count " + stage)
+                  let image = XCUIScreen.main.screenshot().image
+                  guard let cg = image.cgImage else { return nil }
+                  let screen = app.frame
+                  let cell = showCell.frame
+                  let sx = CGFloat(cg.width) / screen.width
+                  let sy = CGFloat(cg.height) / screen.height
+                  // Only the known top-leading artwork corner; exclude adjacent cards and metadata digits.
+                  let pixelBounds = CGRect(x: (cell.minX - screen.minX + 3) * sx,
+                                           y: (cell.minY - screen.minY + 2) * sy,
+                                           width: 40 * sx, height: 31 * sy).integral
+                  guard let mask = cg.cropping(to: pixelBounds) else { return nil }
+                  let cropAttachment = XCTAttachment(image: UIImage(cgImage: mask))
+                  cropAttachment.name = "173 Orchard artwork mask - " + stage
+                  cropAttachment.lifetime = .keepAlways
+                  add(cropAttachment)
+                  let format = UIGraphicsImageRendererFormat()
+                  format.scale = 1
+                  let size = CGSize(width: mask.width * 4, height: mask.height * 4)
+                  let enlarged = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                      UIImage(cgImage: mask).draw(in: CGRect(origin: .zero, size: size))
+                  }
+                  let request = VNRecognizeTextRequest()
+                  request.recognitionLevel = .accurate
+                  request.usesLanguageCorrection = false
+                  request.minimumTextHeight = 0.03
+                  if let enlargedCG = enlarged.cgImage {
+                      try VNImageRequestHandler(cgImage: enlargedCG, orientation: .up).perform([request])
+                  }
+                  let tokens = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+                  let values = tokens.compactMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                  let count = values.count == 1 ? values.first : nil
+                  print("QA173_COUNT stage=\(stage) value=\(count.map(String.init) ?? "read from preserved crop") cell=\(cell) mask=\(pixelBounds) tokens=\(tokens)")
+                  return count
+              }
+              func testLiteralPlayedBadge() async throws {
+                  launch()
+                  try openOrchard()
+                  let episode = try require(row(birch), "Visible unplayed Birch episode", 15)
+                  guard episode.label.localizedCaseInsensitiveContains("unplayed") else { throw fail("Fixture did not start unplayed") }
+                  episode.press(forDuration: 0.9)
+                  try require(button("Mark Played"), "Shipped Mark Played menu").tap()
+
+                  let badge = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "episode.played.")).firstMatch
+                  guard eventually(10, { badge.exists }) else { throw fail("Independent Played badge not exposed") }
+                  app.terminate()
+                  launch()
+                  let before = try visibleLibraryCount("before literal tap")
+                  try openOrchard()
+                  let birch = try require(row(self.birch), "Birch before literal tap", 15)
+                  let matches = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "episode.played.", "Played"))
+                  for _ in 0..<3 where !matches.firstMatch.isHittable { app.swipeUp() }
+                  guard matches.count == 1 else { throw fail("Expected exactly one identified Played badge in fixture") }
+                  let hit = try require(matches.firstMatch, "Identified Played badge for Birch", 10)
+                  XCTAssertGreaterThanOrEqual(hit.frame.width, 44)
+                  XCTAssertGreaterThanOrEqual(hit.frame.height, 44)
+                  XCTAssertLessThan(abs(hit.frame.midY - birch.frame.midY), 36)
+                  print("QA173_BEFORE row=\(birch.label) badge=\(hit.identifier) frame=\(hit.frame)")
+                  shot("173 before touching the literal Played badge")
+                  hit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+                  guard eventually(10, { !hit.exists && birch.exists && birch.label.localizedCaseInsensitiveContains("unplayed") }) else {
+                      throw fail("Literal tap did not return Birch to its visible unplayed state")
+                  }
+                  XCTAssertTrue(button("Following").exists, "Tapping the badge should not navigate to Episode Detail")
+                  print("QA173_IMMEDIATE row=\(birch.label) badgePresent=\(hit.exists)")
+                  shot("173 after literal Played badge tap")
+                  app.terminate()
+                  launch()
+                  let after = try visibleLibraryCount("after relaunch")
+                  try openOrchard()
+                  let restored = try require(row(self.birch), "Birch after relaunch", 15)
+                  XCTAssertTrue(restored.label.localizedCaseInsensitiveContains("unplayed"))
+                  XCTAssertFalse(hit.exists)
+                  restored.press(forDuration: 0.9)
+                  _ = try require(button("Mark Played"), "Unplayed Birch stays unplayed after relaunch")
+                  print("QA173_RELAUNCH beforeCount=\(String(describing: before)) afterCount=\(String(describing: after)) row=\(restored.label) menu=Mark Played")
+                  shot("173 Birch unplayed persists after relaunch")
+                  if let before, let after {
+                      XCTAssertEqual(after, before + 1, "Library artwork count should increase by exactly one")
+                  } else {
+                      XCTFail("Count OCR inconclusive; read the preserved before/after artwork badges independently")
+                  }
+              }
+              private func detailDownload() throws -> XCUIElement {
+                  launch()
+                  if !row(show).exists { try library() }
+                  try require(row(show), "Seeded Orchard show visible", 20).tap()
+                  _ = try require(button("Following"),"Seeded show detail",15)
+                  let episode = row(birch)
+                  for _ in 0..<4 {
+                      if episode.exists && episode.isHittable { break }
+                      app.swipeUp()
+                  }
+                  try require(episode,"Seeded Birch podcast row",14).tap()
+                  let action = try require(button("Download"),"Episode Detail native Download",20)
+                  action.tap()
+                  print("QA_ACTION DOWNLOAD_TAP \(Date().timeIntervalSince1970)")
+                  try library("Downloads")
+                  return try require(row(birch),"Active Birch Downloads row",40)
+              }
+              private func progress(_ e: XCUIElement) -> Int? {
+                  guard e.exists, let r = e.label.range(of: #"[0-9]{1,3}(?=%)"#, options: .regularExpression) else { return nil }
+                  return Int(e.label[r])
+              }
+              private func signal(_ event: String) async throws {
+                  let (_, response) = try await URLSession.shared.data(from: URL(string:"http://127.0.0.1:18761/event/" + event)!)
+                  guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw fail("Fixture event " + event) }
+              }
+              func test15And38DownloadProgressThenComplete() async throws {
+                  let item = try detailDownload()
+                  guard eventually(145, { (progress(item) ?? 0) > 0 && (progress(item) ?? 100) < 100 }) else {
+                      throw fail("No advancing download progress within 145 seconds")
+                  }
+                  print("QA_ROW 38 PROGRESS=\(progress(item) ?? -1) WHEN=\(Date().timeIntervalSince1970)")
+                  shot("15/38 advancing Birch download")
+                  guard eventually(175,{ label("On This iPhone").exists && item.exists && progress(item)==nil }) else {
+                      throw fail("No completed Birch row within 175 seconds")
+                  }
+                  try await signal("after-complete")
+                  shot("15 completed Birch download on iPhone")
+                  print("QA_ROW 15 COMPLETE WHEN=\(Date().timeIntervalSince1970)")
+              }
+              func test41InterruptedDownload() async throws {
+                  let item = try detailDownload()
+                  // Poll only for evidence. The fixture severs the active connection
+                  // itself after 1,310,720 body bytes, regardless of UI timing.
+                  let deadline = ProcessInfo.processInfo.systemUptime + 370
+                  var cutBytes = 0, maxUIProgress = 0
+                  let cutStatus = URL(string:"http://127.0.0.1:18761/cut-status")!
+                  let cfg = URLSessionConfiguration.ephemeral
+                  cfg.timeoutIntervalForRequest = 3
+                  cfg.timeoutIntervalForResource = 4
+                  let statusClient = URLSession(configuration: cfg)
+                  while ProcessInfo.processInfo.systemUptime < deadline {
+                      if let (data,response) = try? await statusClient.data(from: cutStatus),
+                         (response as? HTTPURLResponse)?.statusCode == 200 {
+                          cutBytes = Int(String(decoding: data, as: UTF8.self)) ?? 0
+                      }
+                      if cutBytes > 0 { break }
+                      let uiProgress = progress(item) ?? 0
+                      if uiProgress > maxUIProgress {
+                          maxUIProgress = uiProgress
+                          print("QA_ROW 41 UI_PROGRESS=\(uiProgress)")
+                      }
+                      try await Task.sleep(for: .seconds(1))
+                  }
+                  guard cutBytes == 1_310_720 else { throw fail("No server-confirmed automatic cut within 370 seconds") }
+                  print("QA_ROW 41 SERVER_CUT=\(cutBytes) max_ui_progress_before_cut=\(maxUIProgress)")
+                  shot("41 after real transport cut and before termination")
+                  try await signal("before-terminate")
+                  app.terminate()
+                  print("QA_ROW 41 TERMINATED WHEN=\(Date().timeIntervalSince1970)")
+                  try await signal("after-terminate")
+                  try await Task.sleep(for: .seconds(9))
+                  try await signal("before-relaunch")
+                  launch()
+                  try await signal("after-relaunch")
+                  try await Task.sleep(for: .seconds(7))
+                  try await signal("origin-on")
+                  let downloads = button("Downloads")
+                  if !(downloads.exists && downloads.isSelected) { try library("Downloads") }
+                  guard eventually(245,{ label("On This iPhone").exists && row(birch).exists && progress(row(birch))==nil }) else {
+                      throw fail("No completed Birch row after relaunch")
+                  }
+                  try await signal("assert-completed")
+                  shot("41 completed Birch after relaunch")
+                  print("QA_ROW 41 UI_DB_FILE_SHA_COMPLETE; classify explicit positive Range versus restart from zero")
+              }
+              private func dismissTip() {
+                  let close = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@","xmark.circle.fill","Close")).firstMatch
+                  if app.descendants(matching:.any).matching(identifier:"TipView").firstMatch.exists && close.isHittable { close.tap() }
+              }
+              func test33NaturalAutoAdvance() throws {
+                  launch(true)
+                  dismissTip()
+                  let chevron = button("Close Now Playing")
+                  if !chevron.exists {
+                      let minis = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",cedar))
+                      guard eventually(24,{ minis.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.midY > app.frame.height * 0.74 } }) else { throw fail("Seeded Cedar mini player was not present") }
+                      guard let mini = minis.allElementsBoundByIndex.first(where:{ $0.isHittable && $0.frame.midY > app.frame.height * 0.74 }) else { throw fail("Cedar mini player not actionable") }
+                      mini.tap()
+                  }
+                  _ = try require(chevron,"Expanded Cedar Now Playing",16)
+                  let play = button("Play"), pause = button("Pause")
+                  if !pause.isHittable { try require(play,"Direct Now Playing Play",14).tap() }
+                  print("QA_ACTION DIRECT_PLAY WHEN=\(Date().timeIntervalSince1970)")
+                  let clock = app.sliders["Playback position"].firstMatch
+                  guard eventually(24,{ pause.exists && (clock.value as? String ?? "") != "" }) else {
+                      throw fail("Cedar did not show an active player clock")
+                  }
+                  shot("33 Cedar active playback baseline")
+                  let next = app.staticTexts.matching(NSPredicate(format:"label == %@",alder)).firstMatch
+                  guard eventually(90,{ next.exists && next.isHittable && pause.exists }) else {
+                      throw fail("Alder did not become active after natural Cedar completion")
+                  }
+                  shot("33 Alder started with no further input")
+                  print("QA_ROW 33 NATURAL_ADVANCE cedar_to_alder; corroborate sequence in transport")
+              }
+          }
+          SWIFT
+          export QA_SIM="$sim"
+          python3 .qa-scratch/feed.py > "$out/feed.log" 2>&1 &
+          server=$!
+          for attempt in {1..20}; do curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/next.xml >/dev/null && break; sleep .5; done
+          curl --noproxy "*" --max-time 3 -fsS http://127.0.0.1:18761/next.xml >/dev/null
+          .qa-scratch/xcodegen/bin/xcodegen generate --quiet
+          opts=(-project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyNextBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+          xcodebuild "${opts[@]}" build-for-testing
+          binary="$RUNNER_TEMP/JimmyNextBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
+          shasum -a 256 "$binary" | tee "$out/executable.sha256"
+          xcrun simctl install "$sim" "${binary%/Jimmy}"
+          xcrun simctl launch "$sim" com.chenkahana.Jimmy -skipOnboarding
+          container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+          db="$container/Documents/jimmy.db"
+          for i in {1..35}; do
+            if [[ -f "$db" ]] && [[ "$(sqlite3 "$db" 'SELECT count(*) FROM sqlite_master WHERE name="audio_analysis";' || true)" = 1 ]]; then break; fi
+            sleep 1
+          done
+          xcrun simctl terminate "$sim" com.chenkahana.Jimmy
+          python3 - "$db" "$out" <<'SEED'
+          import json,sqlite3,sys
+          from pathlib import Path
+          dbpath,out=sys.argv[1:]
+          origin="http://127.0.0.1:18761"
+          pid="D14E0000-0000-4000-8000-000000000043"
+          eps=[("D14E0000-0000-4000-8000-000000000044","Cedar","cedar.wav",24),("D14E0000-0000-4000-8000-000000000045","Birch","birch.wav",480),("D14E0000-0000-4000-8000-000000000046","Alder","alder.wav",100)]
+          with sqlite3.connect(dbpath) as db:
+              db.execute("PRAGMA foreign_keys=ON")
+              expected={"podcasts":set("id title cleanTitle author feedURL artworkURL lastFetched".split()),"episodes":set("id podcastID title audioURL duration artworkURL publishedDate description".split()),"queue":{"episodeID","position"}}
+              schema={tab:[r[1] for r in db.execute(f'PRAGMA table_info({tab})')] for tab in expected}
+              assert all(cols.issubset(schema[tab]) for tab,cols in expected.items()),schema
+              assert db.execute("SELECT COUNT(*) FROM podcasts").fetchone()==(0,)
+              db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)",(pid,"Orchard Next QA","Orchard Next QA","QA Orchard",origin+"/next.xml",origin+"/fixture.png"))
+              for eid,title,file,duration in eps:
+                  db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)",(eid,pid,title+" QA Episode",origin+"/"+file,duration,origin+"/fixture.png","Synthetic QA episode"))
+              db.execute("UPDATE podcasts SET description=?, lastEpisodeDate=datetime('now','-1 day') WHERE id=?",("Synthetic Orchard detail description for QA",pid))
+              for suffix,title,art,delay in (("047","QA Aster","mint.png","-4 days"),("048","QA Zinnia","coral.png","+1 day")):
+                  sid="D14E0000-0000-4000-8000-000000000"+suffix
+                  db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,description,feedURL,artworkURL,lastFetched,lastEpisodeDate) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP,datetime('now',?))",(sid,title,title,"QA","Synthetic show "+title,origin+"/"+suffix+".xml",origin+"/"+art,delay))
+                  for i in range(1 if suffix=="047" else 2):
+                      eid="D14E0000-0000-4000-8000-000000000"+("049" if suffix=="047" else str(50+i).zfill(3))
+                      db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,datetime('now',?),?)",(eid,sid,title+" QA Episode "+str(i+1),origin+"/cedar.wav",24,origin+"/"+art,delay,"Synthetic QA episode"))
+              # Start unplayed; native Mark Played writes the real product state.
+              for i,j in enumerate((0,2),1):db.execute("INSERT INTO queue (episodeID,position) VALUES (?,?)",(eps[j][0],i))
+              assert not db.execute("PRAGMA foreign_key_check").fetchall()
+              assert db.execute("SELECT title,position FROM queue JOIN episodes ON episodeID=id ORDER BY position").fetchall()==[("Cedar QA Episode",1),("Alder QA Episode",2)]
+              Path(out,"seed-check.json").write_text(json.dumps({"schema":schema,"episodes":eps,"queue":["Cedar","Alder"]},indent=2))
+          SEED
+          shasum -a 256 "$db" | tee "$out/synthetic-fixture-sha256.txt"
+          status=0
+          for test in "$QA_CASE"; do
+            curl --noproxy "*" --max-time 4 -fsS http://127.0.0.1:18761/on >/dev/null
+            echo "CASE_START $test $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
+            mkdir -p "$out/$test"
+            rc=0
+            xcodebuild "${opts[@]}" -test-timeouts-enabled YES -default-test-execution-time-allowance 850 -maximum-test-execution-time-allowance 890 -only-testing:"ChecklistUITests/NextPriority/$test" -resultBundlePath "$out/$test/result.xcresult" test-without-building | tee "$out/$test/xctest.log" || rc=$?
+            if [ -d "$out/$test/result.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "$out/$test/result.xcresult" --output-path "$out/$test/attachments" || true
+              xcrun xcresulttool get test-results summary --path "$out/$test/result.xcresult" --compact > "$out/$test/summary.json" || true
+            fi
+            xcrun simctl io "$sim" screenshot "$out/$test/end.png" || true
+            echo "CASE_END $test rc=$rc $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
+            if [ "$rc" -ne 0 ]; then status=1; fi
+          done
+          exit "$status"
+      - name: Index final evidence without inferring verdicts
+        if: always()
+        shell: bash
+        env:
+          INTERIM_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+        run: |
+          proof="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$proof"
+          python3 - "$proof" <<'INTERIM_EVIDENCE'
+          import json, os, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          info = {
+              "phase": "final", "source_sha": os.environ["INTERIM_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"], "lane": "played-badge",
+              "source_harness": "4a4d531d2dbd9efc159dab49004eeb456c6d30cf",
+              "files": sorted(str(p.relative_to(path)) for p in path.rglob("*") if p.is_file()),
+              "rows": [{"row": r, "verdict": "not-evaluated"} for r in "14".split()],
+          }
+          (path / "codex-row-evidence.json").write_text(json.dumps(info, indent=2) + "\n")
+          INTERIM_EVIDENCE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-library-ax-${{ matrix.lane }}
+          path: ${{ runner.temp }}/jimmy-checklist
