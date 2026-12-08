@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - lane: candidate
-            source: 6c00b7a2e0532265a7cd881f76530481f2026c30
+            source: f73bc180397c836f300bffbf3c2a27ab1f77ad6d
     env:
       QA_LANE: ${{ matrix.lane }}
       QA_SOURCE: ${{ matrix.source }}
