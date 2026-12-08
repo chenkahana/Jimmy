@@ -1,0 +1,300 @@
+name: Jimmy App Store PNG captures (dormant until launch marker)
+on:
+  push:
+    branches: [codex/jimmy-appstore-captures]
+    paths: [.github/qa/jimmy-appstore-captures.start]
+permissions:
+  contents: read
+jobs:
+  release-motion:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-appstore-captures'
+    runs-on: xcode-27
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          persist-credentials: false
+      - name: Build and capture six exact-size native Release screens
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          out="$RUNNER_TEMP/jimmy-appstore-qa"
+          root="$(mktemp -d "$RUNNER_TEMP/jimmy-edi43.XXXXXX")"
+          mkdir -p "$out" "$root/Tests"
+          exec > >(tee -a "$out/run.log") 2>&1
+          printf 'Unmodified Jimmy source: %s\n' "$(git rev-parse HEAD)"
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          make project
+          cat > "$root/pick_iphone_sim.py" <<'PY'
+          import json, subprocess, shlex
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
+          for r in sorted(d, reverse=True):
+              if "iOS-27" not in r: continue
+              phones = [x for x in d[r] if x.get("isAvailable") and x["name"] in ("iPhone 17 Pro Max", "iPhone 16 Pro Max")]
+              if phones:
+                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro Max"), phones[0])
+                  for k, v in {"runtime": r, "template": p["udid"], "device_name": p["name"]}.items():
+                      print(f"{k}={shlex.quote(v)}")
+                  break
+          else: raise SystemExit("No iOS 27 simulator from the native 1320x2868 Pro Max device family")
+          PY
+          eval "$(python3 "$root/pick_iphone_sim.py")"
+          sim="$(xcrun simctl clone "$template" "Jimmy App Store evidence $GITHUB_RUN_ID")"
+          xcrun simctl erase "$sim"
+          hosts_backup="$root/hosts.original"
+          cp /etc/hosts "$hosts_backup"
+          server=
+          cleanup() {
+            if [[ -f "$hosts_backup" ]]; then sudo cp "$hosts_backup" /etc/hosts || true; sudo dscacheutil -flushcache || true; fi
+            if [[ -n "$server" ]]; then kill "$server" 2>/dev/null || true; fi
+            xcrun simctl shutdown "$sim" 2>/dev/null || true
+            xcrun simctl delete "$sim" 2>/dev/null || true
+            rm -rf "$root"
+          }
+          trap cleanup EXIT
+          printf 'Simulator: %s / %s / %s\n' "$device_name" "$runtime" "$sim"
+          # Hosted runner only: prevent public Apple chart responses; restore hosts on EXIT.
+          printf '\n127.0.0.1 itunes.apple.com rss.applemarketingtools.com\n::1 itunes.apple.com rss.applemarketingtools.com\n' | sudo tee -a /etc/hosts >/dev/null
+          sudo dscacheutil -flushcache
+          xcrun simctl boot "$sim"
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/JimmyBuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl ui "$sim" appearance light
+          xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active \
+            --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          app="$root/JimmyBuild/Build/Products/Release-iphonesimulator/Jimmy.app"
+          bin="$app/Jimmy"
+          test -x "$bin"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist"
+          shasum -a 256 "$bin"
+          xcrun simctl install "$sim" "$app"
+          xcrun simctl launch "$sim" com.chenkahana.Jimmy -skipOnboarding
+          container="$(xcrun simctl get_app_container "$sim" com.chenkahana.Jimmy data)"
+          db="$container/Documents/jimmy.db"
+          for i in {1..25}; do
+            if [[ -f "$db" ]] && [[ "$(sqlite3 "$db" 'SELECT count(*) FROM sqlite_master WHERE name="audio_analysis";' || true)" = 1 ]]; then break; fi
+            sleep 1
+          done
+          xcrun simctl terminate "$sim" com.chenkahana.Jimmy
+          mkdir -p "$root/fixture"
+          cat > "$root/seed.py" <<'PY'
+          import datetime,json,math,pathlib,sqlite3,struct,sys,wave,zlib
+          dbfile, served = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          names = ["Harbor Notes","Window Seat","Field Study","Small Hours","Open Studio","Slow Roads","Paper Trails","After the Rain","Common Ground","Wayside"]
+          authors = ["Harbor Studio","Window Seat Studio","Field Study Studio","Small Hours Studio","Open Studio","Slow Roads Studio","Paper Trails Studio","After the Rain Studio","Common Ground Studio","Wayside Studio"]
+          titles = ["Where the Tide Turns","Above the Clouds","A Walk in the Pines","The Quiet Hour","Working in Color","The Long Way Home","A Page at a Time","After the Storm","Shared Spaces","A Place to Pause"]
+          colors = [(20,62,84),(106,69,105),(29,88,73),(55,60,104),(155,72,65),(134,82,49),(61,92,119),(28,91,120),(134,97,49),(91,64,118)]
+          server = "http://127.0.0.1:8914"
+          def uid(kind, i): return f"AA510000-0000-4000-8000-{kind:04d}{i:08d}"
+          def chunk(tag, data): return struct.pack("!I",len(data))+tag+data+struct.pack("!I",zlib.crc32(tag+data))
+          for i, name in enumerate(names):
+              w=360; base=colors[i]
+              rows=[]
+              phase=i*0.61
+              for y in range(w):
+                  line=bytearray([0])
+                  for x in range(w):
+                      left=(0.48+0.18*math.cos(phase))*w; top=(0.39+0.14*math.sin(phase))*w
+                      disk=(x-left)**2+(y-top)**2 < (w*.28)**2
+                      horizon=y > w*(.65+.08*math.sin(x/w*math.pi*1.4+phase))
+                      wave2=y > w*(.79+.06*math.sin(x/w*math.pi*1.8+phase+1.7))
+                      if disk and not horizon: rgb=(247-i*3,205-i*2,151+i*5)
+                      else:
+                          factor=.66 if wave2 else .83 if horizon else .91+.18*x/w
+                          rgb=tuple(round(v*factor) for v in base)
+                      line.extend(rgb)
+                  rows.append(line)
+              served.joinpath(f"cover-{i}.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack("!IIBBBBB",w,w,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(b"".join(rows)))+chunk(b"IEND",b""))
+              served.joinpath(f"feed-{i}.rss").write_text(f'<?xml version="1.0"?><rss version="2.0"><channel><title>{name}</title><description>Original demo show for Jimmy screenshots.</description><link>{server}/</link></channel></rss>')
+          with wave.open(str(dbfile.parent / "AppStoreDemo.wav"),"wb") as w:
+              w.setparams((1,2,8000,0,"NONE","not compressed"))
+              tone=b"".join(struct.pack("<h",round(math.sin(2*math.pi*220*i/8000)*450)) for i in range(8000))
+              w.writeframes(tone*180)
+          with sqlite3.connect(dbfile) as db:
+              assert db.execute("select count(*) from podcasts").fetchone()==(0,)
+              for i in range(6):
+                  art=f"{server}/cover-{i}.png"
+                  db.execute("INSERT INTO podcasts (id,title,cleanTitle,author,feedURL,artworkURL,lastFetched) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)",(uid(1,i),names[i],names[i],authors[i],f"{server}/feed-{i}.rss",art))
+                  db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)",(uid(2,i),uid(1,i),titles[i],"AppStoreDemo.wav",180,art,"Small stories about ordinary places, and the details we miss when we’re in a hurry."))
+                  if i < 4:db.execute("INSERT INTO queue (episodeID,position) VALUES (?,?)",(uid(2,i),i+1))
+              for i in range(6,9):
+                  db.execute("INSERT INTO episodes (id,podcastID,title,audioURL,duration,artworkURL,publishedDate,description) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,?)",(uid(2,i),uid(1,0),titles[i],"AppStoreDemo.wav",180,f"{server}/cover-0.png","An original demo episode."))
+              print("seeded podcast/episode/queue counts",*[db.execute("SELECT count(*) FROM "+t).fetchone()[0] for t in ("podcasts","episodes","queue")])
+          chart=[dict(id=910001+i,title=name,author=authors[i],feedURL=f"{server}/feed-{i}.rss",artworkURL=f"{server}/cover-{i}.png",description="Original demo show.",genre="Arts",trackCount=8) for i,name in enumerate(names)]
+          cache=dbfile.parent.parent/"Library"/"Caches"/"top-shows.json"
+          cache.parent.mkdir(parents=True,exist_ok=True)
+          cache.write_text(json.dumps(chart))
+          print("fixture chart allowlist",names)
+          PY
+          python3 "$root/seed.py" "$db" "$root/fixture"
+          python3 -m http.server 8914 --bind 127.0.0.1 --directory "$root/fixture" > "$out/fixture-http.log" 2>&1 &
+          server=$!
+          cd "$root"
+          cat > project.yml <<'PROJECT'
+          name: JimmyMotionProbe
+          options:
+            deploymentTarget:
+              iOS: "27.0"
+          targets:
+            MotionTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [Tests]
+              settings:
+                base:
+                  TARGETED_DEVICE_FAMILY: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  PRODUCT_BUNDLE_IDENTIFIER: com.edison.qa.jimmymotion
+          schemes:
+            JimmyMotionProbe:
+              build:
+                targets:
+                  MotionTests: [test]
+              test:
+                targets: [MotionTests]
+          PROJECT
+          cat > Tests/Motion.swift <<'SWIFT'
+          import Foundation
+          import XCTest
+          final class Motion: XCTestCase {
+              let title = "Where the Tide Turns"
+              let show = "Harbor Notes"
+              let allow = ["Harbor Notes","Window Seat","Field Study","Small Hours","Open Studio","Slow Roads","Paper Trails","After the Rain","Common Ground","Wayside"]
+              let app = XCUIApplication(bundleIdentifier:"com.chenkahana.Jimmy")
+              func enter(_ mode: String) {
+                  continueAfterFailure = false
+                  app.launchArguments = ["-skipOnboarding","-selectedTab","queue","-appearanceMode",mode,"-autoRestoreLastEpisode","YES","-lastPlayingEpisodeID","AA510000-0000-4000-8000-000200000000"]
+                  app.launch()
+              }
+              func shown(_ text: String, time: Double = 20) -> XCUIElement {
+                  let q = app.staticTexts[text].firstMatch
+                  if q.waitForExistence(timeout: time), q.isHittable { return q }
+                  let any = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",text)).firstMatch
+                  XCTAssertTrue(any.waitForExistence(timeout: 5),text)
+                  return any
+              }
+              func tab(_ name: String) {
+                  let b=app.buttons[name].allElementsBoundByIndex.first { $0.isHittable }
+                  XCTAssertNotNil(b, "Missing native tab \(name): \(app.debugDescription)")
+                  b?.tap()
+              }
+              func closeTip() {
+                  for name in ["Got It","Dismiss Tip","Close Tip"] {
+                      let b=app.buttons[name].firstMatch
+                      if b.isHittable { b.tap() }
+                  }
+              }
+              func nowPlaying() {
+                  closeTip()
+                  let close=app.buttons["Close Now Playing"].firstMatch
+                  if close.isHittable {return}
+                  let options=app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",title))
+                  if let mini=options.allElementsBoundByIndex.first(where:{$0.isHittable && $0.frame.midY > app.frame.height * 0.73 }) {mini.tap()}
+                  else { app.coordinate(withNormalizedOffset:CGVector(dx:0.22,dy:0.86)).tap() }
+                  XCTAssertTrue(close.waitForExistence(timeout:12),"Native Now Playing: \(app.debugDescription)")
+                  _=shown(title)
+              }
+              func shot(_ name: String) {
+                  Thread.sleep(forTimeInterval:1.5)
+                  let screenshot=XCUIScreen.main.screenshot()
+                  let bytes=[UInt8](screenshot.pngRepresentation.prefix(24))
+                  XCTAssertEqual(Array(bytes.prefix(8)),[137,80,78,71,13,10,26,10])
+                  func value(_ j: Int) -> Int {bytes[j..<j+4].reduce(0){($0 << 8) | Int($1)}}
+                  XCTAssertEqual(value(16),1320,name)
+                  XCTAssertEqual(value(20),2868,name)
+                  print("CAPTURE \(name) \(value(16))x\(value(20))")
+                  let entry=XCTAttachment(screenshot:screenshot)
+                  entry.name=name
+                  entry.lifetime = .keepAlways
+                  add(entry)
+              }
+              func test01LightFiveScreens() {
+                  enter("light")
+                  _=shown(title)
+                  nowPlaying()
+                  shot("01-now-playing")
+                  app.buttons["Close Now Playing"].firstMatch.tap()
+                  _=shown(title)
+                  _=shown("Above the Clouds")
+                  shot("02-queue")
+                  tab("Library")
+                  let podcast=shown(show)
+                  _=shown("Window Seat")
+                  shot("03-library")
+                  podcast.tap()
+                  let header=shown(show)
+                  let bar=app.statusBars.firstMatch
+                  let floor=max(CGFloat(60),bar.exists ? bar.frame.maxY + 4 : 0)
+                  XCTAssertGreaterThanOrEqual(header.frame.minY,floor,"Show title overlaps status bar/safe area")
+                  print("CAPTURE_SAFE_AREA title=\(header.frame) status=\(bar.exists ? bar.frame : .zero) minimum=\(floor)")
+                  if let artwork=app.images.allElementsBoundByIndex.first(where:{$0.isHittable && $0.frame.width>80 && $0.frame.midY<app.frame.height*0.5}) {
+                      XCTAssertGreaterThanOrEqual(artwork.frame.minY,floor,"Show cover overlaps status bar")
+                      print("CAPTURE_SAFE_AREA artwork=\(artwork.frame)")
+                  }
+                  shot("04-show")
+                  tab("Search")
+                  _=shown("Top Shows")
+                  for name in allow.prefix(4){_ = shown(name)}
+                  print("CAPTURE_DISCOVER_ALLOWLIST \(app.debugDescription)")
+                  shot("05-discover")
+              }
+              func test02DarkNowPlaying() {
+                  enter("dark")
+                  _=shown(title)
+                  nowPlaying()
+                  shot("06-now-playing-dark")
+              }
+          }
+          SWIFT
+          xcodegen generate --quiet
+          xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
+          status=0
+          xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
+            -parallel-testing-enabled NO -resultBundlePath "$out/captures.xcresult" CODE_SIGNING_ALLOWED=NO || status=$?
+          xcrun xcresulttool export attachments --path "$out/captures.xcresult" --output-path "$root/attachments" || status=1
+          mkdir -p "$out/png"
+          python3 - "$root/attachments" "$out/png" <<'PY' || status=1
+          import hashlib,json,re,pathlib,shutil,struct,sys
+          root,out=map(pathlib.Path,sys.argv[1:])
+          manifest=json.loads((root/"manifest.json").read_text())
+          wanted=["01-now-playing","02-queue","03-library","04-show","05-discover","06-now-playing-dark"]
+          def walk(n):
+              if isinstance(n,dict):
+                  if "exportedFileName" in n: yield n
+                  for v in n.values(): yield from walk(v)
+              elif isinstance(n,list):
+                  for v in n: yield from walk(v)
+          found={}
+          for n in walk(manifest):
+              name=n.get("suggestedHumanReadableName", "")
+              for tag in wanted:
+                  if tag in name:
+                      p=root/n["exportedFileName"]
+                      data=p.read_bytes()
+                      assert data[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",data[16:24])==(1320,2868), (tag,p)
+                      assert tag not in found,tag
+                      dest=out/f"{tag}.png"
+                      shutil.copyfile(p,dest)
+                      found[tag]={"file":dest.name,"dimensions":[1320,2868],"sha256":hashlib.sha256(data).hexdigest()}
+          assert set(found)==set(wanted),(wanted,found)
+          (out/"manifest.json").write_text(json.dumps([found[key] for key in wanted],indent=2)+"\n")
+          PY
+          exit "$status"
+      - name: Upload exact-size captures and capture evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: jimmy-appstore-1320x2868
+          path: ${{ runner.temp }}/jimmy-edi43-proof
+          retention-days: 7
