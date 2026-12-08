@@ -16,17 +16,16 @@
       "harness_baseline": "d3d5c8b7d615da3fc38543a2fd760a57a0c03836",
       "harness_workflow": ".github/workflows/codex-jimmy-hosted-release-qa.yml",
       "expected_rows": [
-        "01",
         "04",
-        "06",
         "07",
         "08",
         "09",
-        "10",
         "11",
-        "12",
         "16"
-      ]
+      ],
+      "run_id": 48001364005,
+      "activation_commit": "6d6143fd99da7fa343196b91383ee74005f4ef0f",
+      "status": "queued"
     },
     {
       "id": "queue-core",
@@ -35,12 +34,11 @@
       "harness_workflow": ".github/workflows/codex-jimmy-hosted-release-qa.yml",
       "expected_rows": [
         "20",
-        "21",
-        "24",
-        "25",
-        "26",
-        "27"
-      ]
+        "21"
+      ],
+      "run_id": 48001368469,
+      "activation_commit": "9ce6c325eee137a15b3fe85b8ef685022db2b411",
+      "status": "queued"
     },
     {
       "id": "discover",
@@ -52,7 +50,10 @@
         "44",
         "45",
         "46"
-      ]
+      ],
+      "run_id": 48001373151,
+      "activation_commit": "8cd39c8f7fc3020042eff7a7c94d8c6793d10b0f",
+      "status": "queued"
     },
     {
       "id": "player",
@@ -82,7 +83,10 @@
       "expected_rows": [
         "54",
         "55"
-      ]
+      ],
+      "run_id": 48001377354,
+      "activation_commit": "203678c84f989233209b912ade58543a44bb4d63",
+      "status": "queued"
     },
     {
       "id": "rtl",
@@ -92,7 +96,10 @@
       "expected_rows": [
         "74",
         "75"
-      ]
+      ],
+      "run_id": 48001381059,
+      "activation_commit": "803e0eea4b270c3e27d44a0846bac3074cc86db1",
+      "status": "queued"
     },
     {
       "id": "hebrew",
@@ -101,7 +108,10 @@
       "harness_workflow": ".github/workflows/jimmy-edi41-system-hebrew-native-retry.yml",
       "expected_rows": [
         "73"
-      ]
+      ],
+      "run_id": 48001360841,
+      "activation_commit": "76b06f0d16068499aa4bd873d45966625452bc98",
+      "status": "queued"
     },
     {
       "id": "timer",
@@ -110,7 +120,10 @@
       "harness_workflow": ".github/workflows/codex-jimmy-edi41-sleep-three-minute-fixture.yml",
       "expected_rows": [
         "30"
-      ]
+      ],
+      "run_id": 48001385421,
+      "activation_commit": "4c4f66e88e768fd42b1e144628676a5cb59aa592",
+      "status": "queued"
     },
     {
       "id": "downloads",
@@ -120,15 +133,13 @@
       "expected_rows": [
         "11",
         "13",
-        "14",
         "15",
-        "32",
         "33",
-        "38",
-        "39",
-        "41",
-        "45"
-      ]
+        "38"
+      ],
+      "run_id": 48001390222,
+      "activation_commit": "8c2f010bc9a0804d0494a9d7bd0d151aeca65f76",
+      "status": "queued"
     },
     {
       "id": "access",
@@ -158,7 +169,10 @@
         "65",
         "66",
         "67"
-      ]
+      ],
+      "run_id": 48001399806,
+      "activation_commit": "8b91697ffd44b4c26ea19db2076f5e9c91b7d06b",
+      "status": "queued"
     },
     {
       "id": "smoke",
@@ -185,7 +199,10 @@
       "harness_workflow": ".github/workflows/codex-jimmy-edi41-predecessor-upgrade.yml",
       "expected_rows": [
         "02"
-      ]
+      ],
+      "run_id": 48001403277,
+      "activation_commit": "b1ca597d66950125b0f62b1d75ac8a00b0d6f67b",
+      "status": "queued"
     },
     {
       "id": "download-cut",
@@ -194,7 +211,10 @@
       "harness_workflow": ".github/workflows/codex-jimmy-download-advance.yml",
       "expected_rows": [
         "41"
-      ]
+      ],
+      "run_id": 48001406927,
+      "activation_commit": "caa11df4e12b377ad68fd635cd92c8c25cadaf1e",
+      "status": "queued"
     },
     {
       "id": "native-import",
@@ -205,7 +225,10 @@
         "47",
         "49",
         "50"
-      ]
+      ],
+      "run_id": 48001411317,
+      "activation_commit": "404b1c2ff00c821661b7854a77a33cc5377f295f",
+      "status": "queued"
     },
     {
       "id": "native-history",
@@ -214,7 +237,10 @@
       "harness_workflow": ".github/workflows/codex-jimmy-qa-native-files-edi41.yml",
       "expected_rows": [
         "48"
-      ]
+      ],
+      "run_id": 48001414861,
+      "activation_commit": "b9c2e78539e3d379670db9664ad0edc91165b048",
+      "status": "queued"
     },
     {
       "id": "native-export",
@@ -223,7 +249,10 @@
       "harness_workflow": ".github/workflows/codex-jimmy-qa-native-files-edi41.yml",
       "expected_rows": [
         "51"
-      ]
+      ],
+      "run_id": 48001418166,
+      "activation_commit": "340a7df380ffec74582c8f4ba702a9e69e62494c",
+      "status": "queued"
     },
     {
       "id": "hebrew-keyboard",
@@ -232,7 +261,10 @@
       "harness_workflow": ".github/workflows/codex-jimmy-edi41-hebrew-library-entry.yml",
       "expected_rows": [
         "76"
-      ]
+      ],
+      "run_id": 48001422094,
+      "activation_commit": "60d25f5dda00d23e7201f7df062f52fb99750b21",
+      "status": "queued"
     },
     {
       "id": "watch-now",
@@ -240,9 +272,11 @@
       "harness_baseline": "c29497bc1e92abf589ba2e0211ea0e5053db5a5a",
       "harness_workflow": ".github/workflows/codex-jimmy-edi41-paired-watch.yml",
       "expected_rows": [
-        "64",
-        "68"
-      ]
+        "64"
+      ],
+      "run_id": 48001425808,
+      "activation_commit": "5154f6ca9f69df5cbcce6728f0cd395667c61345",
+      "status": "queued"
     },
     {
       "id": "library-reset-refresh",
@@ -252,7 +286,10 @@
       "expected_rows": [
         "03",
         "05"
-      ]
+      ],
+      "run_id": 48001430188,
+      "activation_commit": "50660d250f647d1bbbe451d603adbb8a043954c4",
+      "status": "queued"
     },
     {
       "id": "playback-persistence",
@@ -263,7 +300,10 @@
         "28",
         "29",
         "31"
-      ]
+      ],
+      "run_id": 48001433023,
+      "activation_commit": "d6681928cfc60d67649e96dc53024e4adb3a8362",
+      "status": "queued"
     },
     {
       "id": "download-storage",
@@ -273,7 +313,10 @@
       "expected_rows": [
         "40",
         "42"
-      ]
+      ],
+      "run_id": 48001350011,
+      "activation_commit": "dbd0565e8aa065094df68318d7f96acc8439e642",
+      "status": "queued"
     },
     {
       "id": "malformed-opml",
@@ -282,7 +325,10 @@
       "harness_workflow": ".github/workflows/codex-jimmy-final-malformed-opml.yml",
       "expected_rows": [
         "52"
-      ]
+      ],
+      "run_id": 48001458845,
+      "activation_commit": "39fbbdfa0485c93d2a6915f50f5ce48a4fec3048",
+      "status": "queued"
     },
     {
       "id": "combined-seek",
@@ -295,6 +341,26 @@
       ],
       "run_id": 47995424572,
       "note": "Scratch native release-coordinate / commit trace and read-only SQLite; separate AX proof remains distinct."
+    },
+    {
+      "id": "cancel",
+      "path": ".github/workflows/codex-jimmy-final-cancel.yml",
+      "expected_rows": [
+        "39"
+      ],
+      "run_id": 48001345493,
+      "activation_commit": "69f734f5f3765bdeabb16fa7311729f1f9fcedee",
+      "status": "queued"
+    },
+    {
+      "id": "played-badge",
+      "path": ".github/workflows/codex-jimmy-final-played-badge.yml",
+      "expected_rows": [
+        "14"
+      ],
+      "run_id": 48001356174,
+      "activation_commit": "a74a2a18cb42445be8d5bd95302a5f59c828dca6",
+      "status": "in_progress"
     }
   ],
   "rows": [
@@ -302,12 +368,13 @@
       "row": "01",
       "strict_gate": "criterion-review",
       "lanes": [
-        "library",
         "smoke"
       ],
       "notes": "Get Started → Queue",
-      "verdict": null,
-      "proof": null
+      "verdict": "checklist-mismatch",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced",
+      "linked_mismatch": "EDI-112"
     },
     {
       "row": "02",
@@ -316,8 +383,9 @@
         "upgrade"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "03",
@@ -326,8 +394,9 @@
         "library-reset-refresh"
       ],
       "notes": "Corrupt synthetic DB, prove Reset and empty relaunch",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "04",
@@ -336,8 +405,9 @@
         "library"
       ],
       "notes": "Alphabetical ordering and badge",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "05",
@@ -346,19 +416,20 @@
         "library-reset-refresh"
       ],
       "notes": "Two distinct synthetic feeds, replace each response, pull refresh and prove both new episodes exactly once",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "06",
       "strict_gate": "staged-hosted",
       "lanes": [
-        "library",
         "smoke"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced"
     },
     {
       "row": "07",
@@ -367,8 +438,9 @@
         "library"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "08",
@@ -377,8 +449,9 @@
         "library"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "09",
@@ -387,18 +460,19 @@
         "library"
       ],
       "notes": "Persistent show sort",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "10",
       "strict_gate": "criterion-review",
-      "lanes": [
-        "library"
-      ],
+      "lanes": [],
       "notes": "Prominent Add Podcast CTA",
-      "verdict": null,
-      "proof": null
+      "verdict": "checklist-mismatch",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced",
+      "linked_mismatch": "EDI-116"
     },
     {
       "row": "11",
@@ -408,18 +482,18 @@
         "downloads"
       ],
       "notes": "Detail aggregate unplayed badge",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "12",
       "strict_gate": "staged-hosted",
-      "lanes": [
-        "library"
-      ],
+      "lanes": [],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced"
     },
     {
       "row": "13",
@@ -428,18 +502,21 @@
         "downloads"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "14",
       "strict_gate": "criterion-review",
       "lanes": [
-        "downloads"
+        "played-badge"
       ],
       "notes": "Literal Played badge tap",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued",
+      "separate_coverage": "Dedicated earlier strict Played badge 48001135958; later duplicate not counted."
     },
     {
       "row": "15",
@@ -448,8 +525,9 @@
         "downloads"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "16",
@@ -458,8 +536,9 @@
         "library"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "17",
@@ -468,8 +547,10 @@
         "smoke"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "dedicated-separate-lane",
+      "separate_coverage": "Dedicated populated Queue with active Now Playing indicator; separate from stock smoke."
     },
     {
       "row": "18",
@@ -478,8 +559,9 @@
         "smoke"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced"
     },
     {
       "row": "19",
@@ -488,8 +570,10 @@
         "smoke"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "dedicated-separate-lane",
+      "separate_coverage": "Dedicated native Play Next placement; ordinary Add does not qualify."
     },
     {
       "row": "20",
@@ -498,8 +582,9 @@
         "queue-core"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "21",
@@ -508,8 +593,9 @@
         "queue-core"
       ],
       "notes": "Single removal confirmation",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "22",
@@ -518,8 +604,9 @@
         "smoke"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced"
     },
     {
       "row": "23",
@@ -528,53 +615,57 @@
         "smoke"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced"
     },
     {
       "row": "24",
       "strict_gate": "needs-device",
       "lanes": [
-        "queue-core",
         "player"
       ],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "No hosted audible speaker/system output; clock/decoded PCM is only a proxy."
     },
     {
       "row": "25",
       "strict_gate": "needs-device",
       "lanes": [
-        "queue-core",
         "player"
       ],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "No hosted audible stop/silence/resume at the real output route."
     },
     {
       "row": "26",
       "strict_gate": "staged-hosted",
       "lanes": [
-        "queue-core",
         "player",
         "combined-seek"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced",
+      "proof_scope": "Native touch, independent saved position and playback clock; no audio output/waveform dropout proof."
     },
     {
       "row": "27",
       "strict_gate": "staged-hosted",
       "lanes": [
-        "queue-core",
         "combined-seek"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced"
     },
     {
       "row": "28",
@@ -583,8 +674,9 @@
         "playback-persistence"
       ],
       "notes": "Native speed selection/rate changes for every listed rate and process-relaunch default persistence; Settings 54 is not equivalent.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "29",
@@ -593,8 +685,9 @@
         "playback-persistence"
       ],
       "notes": "Choose literal duration timer, verify actual stop at deadline; End of Episode 30 is not equivalent.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "30",
@@ -603,8 +696,9 @@
         "timer"
       ],
       "notes": "2-minute episode, 3-minute preset",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "31",
@@ -613,19 +707,21 @@
         "playback-persistence"
       ],
       "notes": "Leave at 30s, terminate and relaunch, inspect position before any later action.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "32",
       "strict_gate": "needs-device",
       "lanes": [
-        "offline",
-        "downloads"
+        "offline"
       ],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Simulator origin outage does not disable a physical iPhone’s Wi-Fi and mobile radios."
     },
     {
       "row": "33",
@@ -634,40 +730,49 @@
         "downloads"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "34",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Hosted Lock did not expose a real locked screen with native Jimmy media controls."
     },
     {
       "row": "35",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Hosted Control Center did not expose Jimmy's native system media tile."
     },
     {
       "row": "36",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Physical AirPods gestures and paired accessory media controls required."
     },
     {
       "row": "37",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Handler layer is not actual Siri/system media dispatch; hosted OS surface not proven."
     },
     {
       "row": "38",
@@ -676,18 +781,21 @@
         "downloads"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "39",
       "strict_gate": "staged-hosted",
       "lanes": [
-        "downloads"
+        "cancel"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued",
+      "separate_coverage": "Dedicated earlier strict Cancel Download 48001286524; later duplicate not counted."
     },
     {
       "row": "40",
@@ -696,19 +804,20 @@
         "download-storage"
       ],
       "notes": "Delete completed download, prove on-disk removal and retained library entry.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "41",
       "strict_gate": "staged-hosted",
       "lanes": [
-        "downloads",
         "download-cut"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "42",
@@ -717,8 +826,9 @@
         "download-storage"
       ],
       "notes": "Terminate/relaunch before touching media origin; confirm bytes still on disk and decoded offline playback; offline lane offers collateral evidence only.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "43",
@@ -727,8 +837,9 @@
         "discover"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "44",
@@ -737,19 +848,20 @@
         "discover"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "45",
       "strict_gate": "staged-hosted",
       "lanes": [
-        "discover",
-        "downloads"
+        "discover"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "46",
@@ -758,8 +870,9 @@
         "discover"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "47",
@@ -768,8 +881,9 @@
         "native-import"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "48",
@@ -778,8 +892,9 @@
         "native-history"
       ],
       "notes": "Apple-generated OPML, not native history JSON",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "49",
@@ -788,8 +903,9 @@
         "native-import"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "50",
@@ -798,8 +914,9 @@
         "native-import"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "51",
@@ -808,8 +925,9 @@
         "native-export"
       ],
       "notes": "Literal OPML export, not backup JSON",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "52",
@@ -818,8 +936,9 @@
         "malformed-opml"
       ],
       "notes": "Seed malformed OPML in native Files and verify error without crash and successful retry; parser regression alone is not equivalent.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "53",
@@ -829,8 +948,10 @@
         "smoke"
       ],
       "notes": "Notifications heading",
-      "verdict": null,
-      "proof": null
+      "verdict": "checklist-mismatch",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced",
+      "linked_mismatch": "EDI-86"
     },
     {
       "row": "54",
@@ -839,8 +960,9 @@
         "settings"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "55",
@@ -849,8 +971,9 @@
         "settings"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "56",
@@ -860,8 +983,10 @@
         "smoke"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "dedicated-separate-lane",
+      "separate_coverage": "Dedicated populated app-wide light→dark and back; stock Settings evidence only until then."
     },
     {
       "row": "57",
@@ -871,8 +996,9 @@
         "smoke"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced"
     },
     {
       "row": "58",
@@ -881,48 +1007,60 @@
         "access"
       ],
       "notes": "Both in-app legal links",
-      "verdict": null,
-      "proof": null
+      "verdict": "checklist-mismatch",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
+      "state": "evidenced",
+      "linked_mismatch": "EDI-87"
     },
     {
       "row": "59",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Hosted CarPlay framebuffer blank; current iOS needs a physically connected iPhone + Device Hub."
     },
     {
       "row": "60",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Physical iPhone/CarPlay surface needed to verify actual queue appearance."
     },
     {
       "row": "61",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Physical iPhone/CarPlay surface needed to verify actual audio/transport synchronization."
     },
     {
       "row": "62",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Physical iPhone/CarPlay surface needed to verify actual skip controls and app sync."
     },
     {
       "row": "63",
       "strict_gate": "needs-device",
       "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Physical CarPlay surface required; Search availability is a separate implementation question."
     },
     {
       "row": "64",
@@ -931,8 +1069,9 @@
         "watch-now"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "65",
@@ -941,8 +1080,9 @@
         "watch"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "66",
@@ -951,8 +1091,9 @@
         "watch"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "67",
@@ -961,18 +1102,19 @@
         "watch"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "68",
       "strict_gate": "needs-device",
-      "lanes": [
-        "watch-now"
-      ],
+      "lanes": [],
       "notes": "Hosted evidence, if any, does not fulfill the physical/system criterion.",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "needs-device",
+      "device_boundary": "Actual phone Airplane Mode and live paired Watch reachability required; hosted shutdown is a proxy."
     },
     {
       "row": "69",
@@ -981,8 +1123,10 @@
         "access"
       ],
       "notes": "Actual VoiceOver, not AX snapshot",
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "dedicated-separate-lane",
+      "separate_coverage": "Dedicated accessibility lane; actual VoiceOver distinct from AX labels."
     },
     {
       "row": "70",
@@ -991,8 +1135,10 @@
         "access"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "dedicated-separate-lane",
+      "separate_coverage": "Dedicated largest-text readability and controls."
     },
     {
       "row": "71",
@@ -1001,8 +1147,10 @@
         "access"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "dedicated-separate-lane",
+      "separate_coverage": "Dedicated native Increase Contrast and visual review."
     },
     {
       "row": "72",
@@ -1011,8 +1159,10 @@
         "access"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "dedicated-separate-lane",
+      "separate_coverage": "Dedicated Dark appearance readability across populated surfaces."
     },
     {
       "row": "73",
@@ -1022,8 +1172,9 @@
         "access"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "74",
@@ -1033,8 +1184,9 @@
         "access"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "75",
@@ -1044,8 +1196,9 @@
         "access"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     },
     {
       "row": "76",
@@ -1054,8 +1207,9 @@
         "hebrew-keyboard"
       ],
       "notes": null,
-      "verdict": null,
-      "proof": null
+      "verdict": "unverified",
+      "proof": null,
+      "state": "runtime-queued"
     }
   ],
   "phase": "final-simulator-candidate",
@@ -1069,6 +1223,37 @@
   "current_runs": {
     "unsigned_build": 47991453867,
     "smoke": 47995266528,
-    "combined_seek": 47995424572
-  }
+    "combined_seek": 47995424572,
+    "cancel": 48001345493,
+    "download-storage": 48001350011,
+    "played-badge": 48001356174,
+    "hebrew": 48001360841,
+    "library": 48001364005,
+    "queue-core": 48001368469,
+    "discover": 48001373151,
+    "settings": 48001377354,
+    "rtl": 48001381059,
+    "timer": 48001385421,
+    "downloads": 48001390222,
+    "watch": 48001399806,
+    "upgrade": 48001403277,
+    "download-cut": 48001406927,
+    "native-import": 48001411317,
+    "native-history": 48001414861,
+    "native-export": 48001418166,
+    "hebrew-keyboard": 48001422094,
+    "watch-now": 48001425808,
+    "library-reset-refresh": 48001430188,
+    "playback-persistence": 48001433023,
+    "malformed-opml": 48001458845
+  },
+  "current_ledger_counts": {
+    "pass": 8,
+    "checklist_mismatch": 4,
+    "fail": 0,
+    "not_applicable": 0,
+    "unverified": 64,
+    "device_only_subset": 13
+  },
+  "latest_evidence_comment": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e"
 }
