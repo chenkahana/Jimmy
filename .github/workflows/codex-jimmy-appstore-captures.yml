@@ -63,10 +63,12 @@ jobs:
           printf '\n127.0.0.1 itunes.apple.com rss.applemarketingtools.com\n::1 itunes.apple.com rss.applemarketingtools.com\n' | sudo tee -a /etc/hosts >/dev/null
           sudo dscacheutil -flushcache
           xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl io "$sim" screenshot "$root/native-preflight.png"
+          python3 -c 'import struct,sys; p=open(sys.argv[1],"rb").read(24); size=struct.unpack(">II",p[16:24]); print("Native simulator display", size); assert size==(1320,2868),size' "$root/native-preflight.png"
           xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/JimmyBuild" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
-          xcrun simctl bootstatus "$sim" -b
           xcrun simctl ui "$sim" appearance light
           xcrun simctl status_bar "$sim" override --time 9:41 --dataNetwork wifi --wifiMode active \
             --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
