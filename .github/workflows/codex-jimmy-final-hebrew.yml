@@ -20,14 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: PENDING_FULL_MERGED_SHA
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           persist-credentials: false
       - name: Build, run and record unmodified Release
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           out="$RUNNER_TEMP/jimmy-qa-rtl-proof"
           root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-rtl.XXXXXX")"
           mkdir -p "$out" "$root/Tests"
@@ -457,7 +457,9 @@ jobs:
                   let english=app.searchFields["Search Shows"].firstMatch.exists || app.navigationBars["Library"].firstMatch.exists || jimmyAX.contains("Search Shows")
                   let hebrew=app.searchFields.matching(NSPredicate(format:"label CONTAINS %@","חיפוש")).firstMatch.exists || jimmyAX.contains("חיפוש")
                   print("QA_73_COVERAGE confirmedSystemHebrew=true appEnglishLibrary=\(english) appHebrewSearch=\(hebrew)")
-                  XCTAssertTrue(english || hebrew, "No attributable localized or fallback app surface observed")
+                  XCTAssertTrue(hebrew, "Expected Hebrew Library search under native system Hebrew")
+                  XCTAssertTrue(app.navigationBars["ספרייה"].firstMatch.exists || jimmyAX.contains("ספרייה"), "Expected Hebrew Library title under native system Hebrew")
+                  XCTAssertFalse(english, "English fallback is not a localized pass")
               }
 
               func testNativeHebrewKeyboard() throws {
@@ -630,7 +632,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           QA_MATRIX_LANE: ${{ matrix.lane }}
         run: |
           proof="$RUNNER_TEMP/jimmy-qa-rtl-proof"
