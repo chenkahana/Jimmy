@@ -13,32 +13,26 @@ jobs:
     if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA ACTIVATE download-cut: ') }}"
     runs-on: xcode-27
     timeout-minutes: 62
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - lane: interrupted-41
-            test: test41InterruptedDownload
-    name: ${{ matrix.lane }}
+    name: interrupted-41
     env:
-      QA_CASE: ${{ matrix.test }}
+      QA_CASE: test41InterruptedDownload
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          ref: e188859725cb7abf41fb351e094eda9fa4b27089
           persist-credentials: false
       - name: Verify hosted runner and exact candidate checkout
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          [[ cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 =~ ^[0-9a-f]{40}$ ]]
-          test "$(git -C . rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          [[ e188859725cb7abf41fb351e094eda9fa4b27089 =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C . rev-parse HEAD)" = e188859725cb7abf41fb351e094eda9fa4b27089
       - name: Run bounded Release simulator test
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          test "$(git rev-parse HEAD)" = e188859725cb7abf41fb351e094eda9fa4b27089
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
@@ -503,7 +497,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          CANDIDATE_SHA: e188859725cb7abf41fb351e094eda9fa4b27089
           QA_MATRIX_KIND: ''
         run: |
           proof="$RUNNER_TEMP/jimmy-checklist"
@@ -521,6 +515,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: jimmy-download-advance-${{ matrix.lane }}
+          name: jimmy-download-advance-interrupted-41
           path: ${{ runner.temp }}/jimmy-checklist
-# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / download-cut
+# Final activation for e188859725cb7abf41fb351e094eda9fa4b27089 / download-cut
