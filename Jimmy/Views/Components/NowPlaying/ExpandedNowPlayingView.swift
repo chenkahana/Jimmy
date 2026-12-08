@@ -8,6 +8,7 @@
 
 import SwiftUI
 import AVKit
+import UIKit
 import JimmyKit
 
 struct ExpandedNowPlayingView: View {
@@ -236,58 +237,26 @@ struct ExpandedNowPlayingView: View {
 
     // A paused SwiftUI Slider can emit value changes without forwarding the matching
     // editing-end callback. A simultaneous release commits the last reported native value.
-    private func commitScrub() {
-        guard let target = scrubPosition else { return }
-        scrubPosition = nil
-        viewModel.seek(to: target)
-        scrubsEnded += 1
-    }
-
     private var scrubber: some View {
         let duration = appModel.playback?.duration ?? 0
         let position = scrubPosition ?? appModel.playback?.position ?? 0
         return VStack(spacing: JimmyDesign.Spacing.xs) {
-            Slider(
-                value: Binding(
-                    get: { position },
-                    set: { newValue in
-                        if scrubPosition != nil {
-                            scrubPosition = newValue
-                        } else {
-                            viewModel.seek(to: newValue)
-                        }
-                    }
-                ),
-                in: 0...max(duration, 1),
-                onEditingChanged: { editing in
-                    if editing {
-                        scrubPosition = position
-                    } else {
-                        commitScrub()
-                    }
-                }
-            )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0).onEnded { _ in
-                    // Allow the native Slider to deliver its final binding update first.
-                    Task { @MainActor in
-                        guard appModel.playback?.isPlaying == false else { return }
-                        commitScrub()
-                    }
+            PlaybackSeekSlider(
+                position: position,
+                duration: max(duration, 1),
+                spokenValue: "\(formatTime(position)) of \(formatTime(duration))",
+                onPreview: { scrubPosition = $0 },
+                onCommit: { target in
+                    viewModel.seek(to: target)
+                    scrubPosition = nil
+                    scrubsEnded += 1
                 },
-                including: appModel.playback?.isPlaying == false ? .all : .none
+                onCancel: { scrubPosition = nil },
+                onIncrement: { viewModel.skipForward() },
+                onDecrement: { viewModel.skipBackward() }
             )
-            .tint(.accentColor)
+            .frame(height: 32)
             .sensoryFeedback(.selection, trigger: scrubsEnded)
-            .accessibilityLabel("Playback position")
-            .accessibilityValue("\(formatTime(position)) of \(formatTime(duration))")
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: viewModel.skipForward()
-                case .decrement: viewModel.skipBackward()
-                @unknown default: break
-                }
-            }
 
             // While scrubbing, the times grow and go full strength so the target reads under the finger.
             HStack {
@@ -503,6 +472,132 @@ struct ExpandedNowPlayingView: View {
         } else {
             return String(format: "%d:%02d", minutes, seconds)
         }
+    }
+}
+
+/// A native slider with explicit completion for release inside/outside the track and cancellation.
+/// Keeps finger preview out of the playback model, but never leaves the preview active after the
+/// UIKit tracking sequence finishes. VoiceOver's adjustable actions retain Jimmy's skip intervals.
+private struct PlaybackSeekSlider: UIViewRepresentable {
+    let position: TimeInterval
+    let duration: TimeInterval
+    let spokenValue: String
+    let onPreview: (TimeInterval) -> Void
+    let onCommit: (TimeInterval) -> Void
+    let onCancel: () -> Void
+    let onIncrement: () -> Void
+    let onDecrement: () -> Void
+
+    func makeUIView(context: Context) -> Control {
+        let slider = Control()
+        slider.isContinuous = true
+        slider.accessibilityLabel = "Playback position"
+        slider.accessibilityIdentifier = "Playback position"
+        slider.addTarget(slider, action: #selector(Control.touchUp), for: [.touchUpInside, .touchUpOutside])
+        return slider
+    }
+
+    func updateUIView(_ slider: Control, context: Context) {
+        slider.maximumValue = Float(duration)
+        if !slider.hasFingerPreview { slider.setValue(Float(position), animated: false) }
+        slider.accessibilityValue = spokenValue
+        slider.minimumTrackTintColor = UIColor(Color.accentColor)
+        slider.onPreview = onPreview
+        slider.onCommit = onCommit
+        slider.onCancel = onCancel
+        slider.onIncrement = onIncrement
+        slider.onDecrement = onDecrement
+    }
+
+    final class Control: UISlider {
+        var onPreview: ((TimeInterval) -> Void)?
+        var onCommit: ((TimeInterval) -> Void)?
+        var onCancel: (() -> Void)?
+        var onIncrement: (() -> Void)?
+        var onDecrement: (() -> Void)?
+        private(set) var hasFingerPreview = false
+        // UIControl can end a tracking sequence with no UITouch. Preserve the last actual
+        // touch coordinate, not the UISlider value which UIKit may update internally.
+        private var lastFingerX: CGFloat?
+
+        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            _ = super.beginTracking(touch, with: event)
+            hasFingerPreview = true
+            updatePreview(at: touch.location(in: self).x)
+            return true
+        }
+
+        override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            _ = super.continueTracking(touch, with: event)
+            updatePreview(at: touch.location(in: self).x)
+            return true
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            // UIKit can deliver touch-up without matching endTracking, notably on a brief tap.
+            finishTracking(at: touches.first?.location(in: self).x)
+            super.touchesEnded(touches, with: event)
+        }
+
+        override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+            finishTracking(at: touch?.location(in: self).x)
+            super.endTracking(touch, with: event)
+        }
+
+        @objc func touchUp() {
+            // Some UIControl paths dispatch only the public terminal action.
+            finishTracking(at: nil)
+        }
+
+        private func finishTracking(at x: CGFloat?) {
+            // UIKit may deliver both responders and a control event for the same touch.
+            guard hasFingerPreview else { return }
+            let releaseX = x ?? lastFingerX
+            hasFingerPreview = false
+            lastFingerX = nil
+            guard let releaseX else { onCancel?(); return }
+            let target = position(for: releaseX)
+            setValue(Float(target), animated: false)
+            onCommit?(target)
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            discardTracking()
+            super.touchesCancelled(touches, with: event)
+        }
+
+        override func cancelTracking(with event: UIEvent?) {
+            discardTracking()
+            super.cancelTracking(with: event)
+        }
+
+        private func discardTracking() {
+            guard hasFingerPreview else { return }
+            hasFingerPreview = false
+            lastFingerX = nil
+            onCancel?()
+        }
+
+        private func updatePreview(at x: CGFloat) {
+            lastFingerX = x
+            let target = position(for: x)
+            setValue(Float(target), animated: false)
+            onPreview?(target)
+        }
+
+        private func position(for x: CGFloat) -> TimeInterval {
+            // Use the actual rendered thumb travel and release location rather than UISlider's
+            // relative/velocity-dependent tracking value. Preserve mirrored tracks automatically.
+            let track = trackRect(forBounds: bounds)
+            let start = thumbRect(forBounds: bounds, trackRect: track, value: minimumValue).midX
+            let end = thumbRect(forBounds: bounds, trackRect: track, value: maximumValue).midX
+            guard abs(end - start) > 1 else { return TimeInterval(value) }
+            let fraction = min(1, max(0, (x - start) / (end - start)))
+            return TimeInterval(minimumValue) + TimeInterval(fraction) * TimeInterval(maximumValue - minimumValue)
+        }
+
+        override func accessibilityIncrement() { onIncrement?() }
+        override func accessibilityDecrement() { onDecrement?() }
     }
 }
 
