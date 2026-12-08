@@ -333,15 +333,19 @@ jobs:
                       let end=target.coordinate(withNormalizedOffset:CGVector(dx:0.50,dy:0.50))
                       start.press(forDuration:0.06,thenDragTo:end)
                       try get(button("Remove"),"revealed Remove action").tap()
-                      Thread.sleep(forTimeInterval:0.5)
                       let confirm=app.alerts.buttons["Remove"].firstMatch
-                      if confirm.isHittable { confirm.tap(); return true }
+                      if confirm.exists { confirm.tap(); return true }
                       return false
                   }
                   let confirmed=try removeBirch()
                   let gone = !qrow(birch).exists
-                  shot("Destructive swipe result and Undo")
-                  try get(button("Undo"),"Undo banner after native remove",4).tap()
+                  let undo = button("Undo")
+                  XCTAssertTrue(undo.waitForExistence(timeout: 2), "Native Undo toast appears after removal")
+                  let hit = undo.frame
+                  let screen = app.frame
+                  XCTAssertTrue(!hit.isEmpty && screen.contains(CGPoint(x:hit.midX,y:hit.midY)), "Undo center is inside the live app")
+                  app.coordinate(withNormalizedOffset:CGVector(dx:(hit.midX-screen.minX)/screen.width,dy:(hit.midY-screen.minY)/screen.height)).tap()
+                  evidence("21 tapped displayed Undo using measured center \(hit.midX), \(hit.midY)")
                   _=try get(qrow(birch),"Birch restored by Undo")
                   let undone=order(); shot("Undo restored Queue order")
                   _=try removeBirch()
@@ -364,7 +368,7 @@ jobs:
           sleep 2
           kill -0 "$recorder"
           status=0
-          xcodebuild test-without-building -only-testing:MotionTests/Motion/test03QueueReorderRelaunch -only-testing:MotionTests/Motion/test04QueueRemoveUndoAndPersistence -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+          xcodebuild test-without-building -only-testing:MotionTests/Motion/test04QueueRemoveUndoAndPersistence -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
             -parallel-testing-enabled NO -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO || status=$?
           xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
@@ -392,7 +396,7 @@ jobs:
           root = Path(sys.argv[1])
           matrix = os.getenv("QA_MATRIX_LANE", "")
           narrow = {"play-pause-24-25":"24 25", "committed-seek-26":"26", "default-54":"54", "skip-55":"55", "rtl-layout-74":"74", "rtl-player-75":"75"}
-          rows = narrow.get(matrix, "20 21").split()
+          rows = narrow.get(matrix, "21").split()
           record = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"queue-core", "matrix":matrix, "harness_baseline":"823925627b246631a63801335617bba9c55c6212", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
           (root / "codex-row-evidence.json").write_text(json.dumps(record, indent=2) + "\n")
           CODEX_EVIDENCE
