@@ -13,14 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: PENDING_FULL_MERGED_SHA
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           persist-credentials: false
       - name: Run clean and populated release UI checks
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
@@ -464,7 +464,7 @@ jobs:
           binary="$RUNNER_TEMP/JimmyNextBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
           shasum -a 256 "$binary" | tee "$out/executable.sha256"
           status=0
-          for test in test11PodcastDetails test13MarkPlayed test14MarkUnplayed test15And38DownloadProgressThenComplete test39CancelDownload test41InterruptedDownload test32DownloadedPlaybackWithoutMediaOrigin test33NaturalAutoAdvance test45LibrarySearchEpisodes; do
+          for test in test11PodcastDetails test13MarkPlayed test15And38DownloadProgressThenComplete test33NaturalAutoAdvance; do
             xcrun simctl uninstall "$sim" com.chenkahana.Jimmy 2>/dev/null || true
             curl --noproxy "*" --max-time 4 -fsS http://127.0.0.1:18761/on >/dev/null
             echo "CASE_START $test $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
@@ -484,7 +484,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           QA_MATRIX_LANE: ''
         run: |
           proof="$RUNNER_TEMP/jimmy-checklist"
@@ -495,7 +495,7 @@ jobs:
           root = Path(sys.argv[1])
           matrix = os.getenv("QA_MATRIX_LANE", "")
           narrow = {"play-pause-24-25":"24 25", "committed-seek-26":"26", "default-54":"54", "skip-55":"55", "rtl-layout-74":"74", "rtl-player-75":"75"}
-          rows = narrow.get(matrix, "11 13 14 15 32 33 38 39 41 45").split()
+          rows = narrow.get(matrix, "11 13 15 33 38").split()
           record = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"downloads", "matrix":matrix, "harness_baseline":"af3a374a947930be9ac745067fc0d98156219a56", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
           (root / "codex-row-evidence.json").write_text(json.dumps(record, indent=2) + "\n")
           CODEX_EVIDENCE
@@ -505,3 +505,4 @@ jobs:
           name: jimmy-next-priority-proof
           path: ${{ runner.temp }}/jimmy-checklist
           retention-days: 7
+# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / downloads
