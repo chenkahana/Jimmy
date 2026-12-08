@@ -1,6 +1,6 @@
 # Third-party notices
 
-Jimmy includes the following third-party component. The same notice appears in the app under Settings › About.
+Jimmy includes the following third-party component. The app links to this notice under Settings › About › Open-source licenses.
 
 ## GRDB.swift
 
