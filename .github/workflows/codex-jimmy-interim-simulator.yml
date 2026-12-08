@@ -1,0 +1,62 @@
+name: Jimmy unpublished interim simulator build
+on:
+  push:
+    branches: [codex/jimmy-final-simulator-gate]
+    paths: ['.github/workflows/codex-jimmy-interim-simulator.yml']
+permissions:
+  contents: read
+concurrency:
+  group: jimmy-final-simulator-gate
+  cancel-in-progress: false
+jobs:
+  build:
+    if: "${{ startsWith(github.event.head_commit.message, 'QA INTERIM: ') }}"
+    runs-on: xcode-27
+    timeout-minutes: 55
+    env:
+      EXPECTED_MAIN_SHA: PENDING_FULL_MERGED_SHA
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Build exact unsigned simulator application
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/jimmy-final-proof"
+          mkdir -p "$proof"
+          exec > >(tee -a "$proof/build.log") 2>&1
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EXPECTED_MAIN_SHA"
+          git log -1 --format='%H %s' | tee "$proof/source.txt"
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version | tee "$proof/xcode.txt"
+          xcrun simctl list runtimes available -j > "$proof/runtimes.json"
+          curl -fsSL --max-time 120 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          (cd "$RUNNER_TEMP"; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; mkdir -p xcodegen-stage; unzip -q xcodegen.zip -d xcodegen-stage)
+          "$RUNNER_TEMP/xcodegen-stage/xcodegen/bin/xcodegen" generate --quiet
+          test -z "$(git status --porcelain --untracked-files=no)"
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/JimmyFinal" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          app="$RUNNER_TEMP/JimmyFinal/Build/Products/Release-iphonesimulator/Jimmy.app"
+          test -x "$app/Jimmy"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" | tee "$proof/bundle-id.txt"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist" | tee "$proof/version.txt"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist" | tee "$proof/build-version.txt"
+          xcrun vtool -show-build "$app/Jimmy" | tee "$proof/platform.txt"
+          grep -q 'IOSSIMULATOR' "$proof/platform.txt"
+          (cd "$app"; shasum -a 256 Jimmy) | tee "$proof/executable.sha256"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$proof/Jimmy-Release-iphonesimulator.zip"
+          (cd "$proof"; shasum -a 256 Jimmy-Release-iphonesimulator.zip > archive.sha256)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: interim-jimmy-unpublished-candidate-release-simulator
+          path: ${{ runner.temp }}/jimmy-final-proof
+          retention-days: 14
+          if-no-files-found: error
