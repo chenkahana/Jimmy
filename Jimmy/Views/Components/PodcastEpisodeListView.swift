@@ -37,8 +37,8 @@ struct PodcastEpisodeListView: View {
         let legacyEpisode = item.asLegacyEpisode()
         let isFinished = item.progress?.isFinished ?? false
         let downloadState = appModel.downloadState(for: item.episode.id)
-        let toggleFinished = {
-            Task {
+        let toggleFinished: () -> Void = {
+            _ = Task {
                 if isFinished {
                     await appModel.markUnplayed(item.episode.id)
                 } else {
