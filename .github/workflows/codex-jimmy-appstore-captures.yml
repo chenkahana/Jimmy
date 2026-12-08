@@ -31,22 +31,41 @@ jobs:
           xcodebuild -version
           command -v xcodegen || brew install xcodegen
           make project
+          xcrun simctl list devicetypes --json | tee "$out/simctl-devicetypes.json"
+          xcrun simctl list runtimes --json | tee "$out/simctl-runtimes.json"
+          xcrun simctl list devices available --json | tee "$out/simctl-devices-before.json"
           cat > "$root/pick_iphone_sim.py" <<'PY'
-          import json, subprocess, shlex
-          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))["devices"]
-          for r in sorted(d, reverse=True):
-              if "iOS-27" not in r: continue
-              phones = [x for x in d[r] if x.get("isAvailable") and x["name"] in ("iPhone 17 Pro Max", "iPhone 16 Pro Max")]
-              if phones:
-                  p = next((x for x in phones if x["name"] == "iPhone 17 Pro Max"), phones[0])
-                  for k, v in {"runtime": r, "template": p["udid"], "device_name": p["name"]}.items():
-                      print(f"{k}={shlex.quote(v)}")
+          import json,pathlib,re,shlex,subprocess,sys
+          location,run=pathlib.Path(sys.argv[1]),sys.argv[2]
+          types=json.loads((location/"simctl-devicetypes.json").read_text())["devicetypes"]
+          runtimes=json.loads((location/"simctl-runtimes.json").read_text())["runtimes"]
+          candidates=[x for x in types if x["name"] in ("iPhone 17 Pro Max","iPhone 16 Pro Max")]
+          if not candidates:raise SystemExit("simctl has no iPhone 16 Pro Max or iPhone 17 Pro Max device type")
+          def version(runtime):
+              return tuple(int(x) for x in re.findall(r"\d+",runtime["version"]))
+          runtimes=sorted((r for r in runtimes if r.get("isAvailable") and ".iOS-" in r["identifier"] and version(r)>=(27,)), key=version,reverse=True)
+          if not runtimes:raise SystemExit("No available installed iOS runtime meets Jimmy's iOS 27 deployment target")
+          ok=False
+          for r in runtimes:
+              supported={x["identifier"] if isinstance(x,dict) else x for x in r.get("supportedDeviceTypes",[])}
+              for t in sorted(candidates,key=lambda x:x["name"],reverse=True):
+                  rid,tid=r["identifier"],t["identifier"]
+                  print(f"CREATE {t['name']} {tid} on {rid}; runtime advertises pairing={tid in supported if supported else 'unknown'}",file=sys.stderr)
+                  cmd=["xcrun","simctl","create","Jimmy exact App Store "+run,tid,rid]
+                  child=subprocess.run(cmd,capture_output=True,text=True)
+                  if child.returncode:
+                      print(f"CREATE rejected status={child.returncode} {child.stderr.strip()}",file=sys.stderr)
+                      continue
+                  sim=child.stdout.strip()
+                  if not re.fullmatch(r"[0-9A-Fa-f-]{36}",sim):raise SystemExit("simctl create returned invalid UDID")
+                  for k,v in {"sim":sim,"runtime":rid,"device_name":t["name"]}.items(): print(f"{k}={shlex.quote(v)}")
+                  ok=True
                   break
-          else: raise SystemExit("No iOS 27 simulator from the native 1320x2868 Pro Max device family")
+              if ok: break
+          if not ok:raise SystemExit("CoreSimulator rejected creation of both requested Pro Max device types across every installed compatible iOS runtime; see CREATE diagnostics")
           PY
-          eval "$(python3 "$root/pick_iphone_sim.py")"
-          sim="$(xcrun simctl clone "$template" "Jimmy App Store evidence $GITHUB_RUN_ID")"
-          xcrun simctl erase "$sim"
+          selection="$(python3 "$root/pick_iphone_sim.py" "$out" "$GITHUB_RUN_ID")"
+          eval "$selection"
           hosts_backup="$root/hosts.original"
           cp /etc/hosts "$hosts_backup"
           server=
@@ -138,8 +157,36 @@ jobs:
           print("fixture chart allowlist",names)
           PY
           python3 "$root/seed.py" "$db" "$root/fixture"
-          python3 -m http.server 8914 --bind 127.0.0.1 --directory "$root/fixture" > "$out/fixture-http.log" 2>&1 &
+          mkdir -p "$out/png"
+          cat > "$root/native_capture.py" <<'PY'
+          import functools,http.server,pathlib,struct,subprocess,sys,urllib.parse
+          sim,fixture,png=sys.argv[1:]
+          allowed={"01-now-playing","02-queue","03-library","04-show","05-discover","06-now-playing-dark"}
+          class Capture(http.server.SimpleHTTPRequestHandler):
+              def do_GET(self):
+                  path=urllib.parse.urlsplit(self.path).path
+                  if not path.startswith("/capture/"):return super().do_GET()
+                  name=path.rsplit("/",1)[-1]
+                  if name not in allowed:return self.send_error(404)
+                  target=pathlib.Path(png)/(name+".png")
+                  if target.exists():return self.send_error(409)
+                  try:
+                      subprocess.run(["xcrun","simctl","io",sim,"screenshot",str(target)],check=True,timeout=20)
+                      header=target.read_bytes()[:24]
+                      size=struct.unpack(">II",header[16:24])
+                      assert header[:8]==bytes.fromhex("89504e470d0a1a0a") and size==(1320,2868),size
+                  except Exception as exc:
+                      target.unlink(missing_ok=True)
+                      print("CAPTURE FAILED",repr(exc),flush=True)
+                      return self.send_error(500)
+                  print(f"CAPTURE {name} {size[0]}x{size[1]} native simctl",flush=True)
+                  msg=b"captured\n"
+                  self.send_response(200);self.send_header("Content-Length",str(len(msg)));self.end_headers();self.wfile.write(msg)
+          http.server.ThreadingHTTPServer(("127.0.0.1",8914),functools.partial(Capture,directory=fixture)).serve_forever()
+          PY
+          python3 "$root/native_capture.py" "$sim" "$root/fixture" "$out/png" > "$out/fixture-http.log" 2>&1 &
           server=$!
+          curl -fsS --retry 10 --retry-connrefused --max-time 30 http://127.0.0.1:8914/feed-0.rss >/dev/null
           cd "$root"
           cat > project.yml <<'PROJECT'
           name: JimmyMotionProbe
@@ -207,14 +254,10 @@ jobs:
               }
               func shot(_ name: String) {
                   Thread.sleep(forTimeInterval:1.5)
-                  let screenshot=XCUIScreen.main.screenshot()
-                  let bytes=[UInt8](screenshot.pngRepresentation.prefix(24))
-                  XCTAssertEqual(Array(bytes.prefix(8)),[137,80,78,71,13,10,26,10])
-                  func value(_ j: Int) -> Int {bytes[j..<j+4].reduce(0){($0 << 8) | Int($1)}}
-                  XCTAssertEqual(value(16),1320,name)
-                  XCTAssertEqual(value(20),2868,name)
-                  print("CAPTURE \(name) \(value(16))x\(value(20))")
-                  let entry=XCTAttachment(screenshot:screenshot)
+                  let url=URL(string:"http://127.0.0.1:8914/capture/"+name)!
+                  let bytes=try? Data(contentsOf:url)
+                  XCTAssertEqual(bytes.flatMap{String(data:$0,encoding:.utf8)},"captured\n",name+" native simctl screenshot")
+                  let entry=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
                   entry.name=name
                   entry.lifetime = .keepAlways
                   add(entry)
@@ -264,33 +307,18 @@ jobs:
           xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
             -parallel-testing-enabled NO -resultBundlePath "$out/captures.xcresult" CODE_SIGNING_ALLOWED=NO || status=$?
-          xcrun xcresulttool export attachments --path "$out/captures.xcresult" --output-path "$root/attachments" || status=1
-          mkdir -p "$out/png"
-          python3 - "$root/attachments" "$out/png" <<'PY' || status=1
-          import hashlib,json,re,pathlib,shutil,struct,sys
-          root,out=map(pathlib.Path,sys.argv[1:])
-          manifest=json.loads((root/"manifest.json").read_text())
-          wanted=["01-now-playing","02-queue","03-library","04-show","05-discover","06-now-playing-dark"]
-          def walk(n):
-              if isinstance(n,dict):
-                  if "exportedFileName" in n: yield n
-                  for v in n.values(): yield from walk(v)
-              elif isinstance(n,list):
-                  for v in n: yield from walk(v)
-          found={}
-          for n in walk(manifest):
-              name=n.get("suggestedHumanReadableName", "")
-              for tag in wanted:
-                  if tag in name:
-                      p=root/n["exportedFileName"]
-                      data=p.read_bytes()
-                      assert data[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",data[16:24])==(1320,2868), (tag,p)
-                      assert tag not in found,tag
-                      dest=out/f"{tag}.png"
-                      shutil.copyfile(p,dest)
-                      found[tag]={"file":dest.name,"dimensions":[1320,2868],"sha256":hashlib.sha256(data).hexdigest()}
-          assert set(found)==set(wanted),(wanted,found)
-          (out/"manifest.json").write_text(json.dumps([found[key] for key in wanted],indent=2)+"\n")
+          python3 - "$out/png" <<'PY' || status=1
+          import hashlib,json,pathlib,struct,sys
+          root=pathlib.Path(sys.argv[1])
+          names=["01-now-playing","02-queue","03-library","04-show","05-discover","06-now-playing-dark"]
+          proof=[]
+          for name in names:
+              p=root/(name+".png")
+              b=p.read_bytes()
+              assert b[:8]==bytes.fromhex("89504e470d0a1a0a") and struct.unpack(">II",b[16:24])==(1320,2868),name
+              proof.append(dict(file=p.name,dimensions=[1320,2868],sha256=hashlib.sha256(b).hexdigest(),method="xcrun simctl io screenshot"))
+          assert len({x["sha256"] for x in proof})==6,"duplicate native screenshot"
+          (root/"manifest.json").write_text(json.dumps(proof,indent=2)+"\n")
           PY
           exit "$status"
       - name: Upload exact-size captures and capture evidence
