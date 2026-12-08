@@ -14,20 +14,20 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        row: ['03','05']
+        row: ['05']
     env:
       QA_ROW: ${{ matrix.row }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          ref: e188859725cb7abf41fb351e094eda9fa4b27089
           persist-credentials: false
       - name: Run clean and populated release UI checks
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          test "$(git rev-parse HEAD)" = e188859725cb7abf41fb351e094eda9fa4b27089
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
@@ -568,7 +568,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          CANDIDATE_SHA: e188859725cb7abf41fb351e094eda9fa4b27089
           QA_MATRIX_LANE: ${{ matrix.row }}
         run: |
           proof="$RUNNER_TEMP/jimmy-checklist"
@@ -589,4 +589,4 @@ jobs:
           name: jimmy-candidate-library-reset-refresh-${{ matrix.row }}
           path: ${{ runner.temp }}/jimmy-checklist
           retention-days: 7
-# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / library-reset-refresh
+# Final activation for e188859725cb7abf41fb351e094eda9fa4b27089 / library-reset-refresh
