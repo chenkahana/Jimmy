@@ -1,49 +1,15 @@
 # Jimmy Privacy Policy
 
-Effective November 11, 2026.
+Effective December 8, 2026.
 
-Jimmy is a podcast player for iPhone. It is built so that your data stays yours: the developer does not
-collect, see or sell any of it.
+Jimmy keeps your podcast library, queue, downloads, playback progress, bookmarks and listening stats on your device. Jimmy doesn't require a Jimmy account, show ads or use app analytics to track your listening.
 
-## What Jimmy stores, and where
+- **Podcasts and search.** Jimmy connects to podcast hosts to load feeds, artwork and audio. Apple provides podcast search and charts. When you search or match a show during import, Jimmy may send search terms or show identifiers to Apple. If you choose to connect Spotify where available, Jimmy reads the podcast library data you authorize.
+- **Assistant.** Apple’s on-device model runs the assistant in Jimmy. If an action searches for a podcast or looks up a show to follow, Jimmy may send the search term to Apple’s podcast directory.
+- **Feedback.** If you submit feedback, Jimmy sends the name and comments you enter to Chen Kahana through Google’s feedback form backend. Chen uses them to read your feedback and fix problems. Feedback is optional.
+- **Sync and backups.** If iCloud Sync is enabled and available, Jimmy can read an existing sync record from your Apple Account. Backups you export are saved or shared where you choose.
+- **Diagnostics.** Apple may share crash or performance reports according to your iOS settings. Jimmy does not upload its local diagnostic logs.
 
-- **Your subscriptions, queue, playback progress, bookmarks and listening stats** are stored on your device in the
-  app's private container.
-- **Downloaded episodes** are files in the app's private container.
+Uninstalling Jimmy removes its local app data. It doesn’t delete exported backups or feedback you already sent. Questions about privacy or feedback: [open a GitHub issue](https://github.com/chenkahana/Jimmy/issues), but don’t include private information in a public issue.
 
-## iCloud sync (optional)
-
-When **iCloud Sync** is on in Settings, Jimmy saves a small sync record to your own iCloud key-value store so your other
-devices can pick it up: the feed URLs you subscribe to, the order of your queue, playback positions and which
-episodes are played. It goes through Apple's iCloud under your Apple Account; the developer cannot read it. Turn it
-off in Settings to stop syncing.
-
-## What leaves your device
-
-- **Podcast feeds, artwork and audio** are loaded directly from each podcast's host, which has its own privacy policy.
-- **Discover and search** send your search terms to Apple (iTunes Search API and Apple's podcast charts).
-- **The feedback form** sends the name and notes you type, and only when you tap Send.
-- Nothing else. There are no accounts, analytics, advertising, tracking or crash-reporting SDKs.
-
-## On-device AI (planned)
-
-The planned chat and suggestions use Apple's on-device model only. Your requests and listening history are not sent
-anywhere.
-
-## Crash reports
-
-If you choose to share analytics with app developers in iOS Settings, Apple may pass crash and performance reports
-to the developer through Xcode Organizer and MetricKit. They contain no library content.
-
-## Deleting your data
-
-Delete Jimmy to remove all data it stored on your device. Downloaded episodes are deleted with the app.
-
-## Children
-
-Jimmy is not directed at children and collects no personal information from anyone.
-
-## Changes and contact
-
-Changes to this policy will be posted on this page. Questions: open an issue at
-https://github.com/chenkahana/Jimmy/issues.
+© 2026 Chen Kahana
