@@ -381,7 +381,16 @@ jobs:
               func test03LargestType() throws {
                   launch(); defer{shot("largest type final")}
                   try routeTab("Queue")
-                  _ = try get(qrow(initial),"populated Queue fixture")
+                  let row = qrow(initial)
+                  for _ in 0..<12 where !row.isHittable {
+                      let closeTip = app.buttons.matching(NSPredicate(format:"identifier == %@ AND label == %@","xmark.circle.fill","Close")).firstMatch
+                      if closeTip.isHittable {
+                          evidence("EDI-143 first-use TipKit before dismiss")
+                          closeTip.tap()
+                      }
+                      Thread.sleep(forTimeInterval:0.6)
+                  }
+                  _ = try get(row,"populated Queue fixture after native TipKit dismissal")
                   try openPlayer()
                   let close = try get(chevron,"visible Close at maximum Dynamic Type")
                   let frame = close.frame
