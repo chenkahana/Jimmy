@@ -7,6 +7,7 @@ Jimmy keeps your podcast library, queue, downloads, playback progress, bookmarks
 - **Podcasts and search.** Jimmy connects to podcast hosts to load feeds, artwork and audio. Apple provides podcast search and charts. When you search or match a show during import, Jimmy may send search terms or show identifiers to Apple. If you choose to connect Spotify where available, Jimmy reads the podcast library data you authorize.
 - **Assistant.** Apple’s on-device model runs the assistant in Jimmy. If an action searches for a podcast or looks up a show to follow, Jimmy may send the search term to Apple’s podcast directory.
 - **Feedback.** If you submit feedback, Jimmy sends the name and comments you enter to Chen Kahana through a service hosted by Google. Chen uses them to read your feedback and fix problems. Feedback is optional.
+  Chen keeps feedback until he deletes it.
 - **Sync and backups.** If iCloud Sync is enabled and available, Jimmy can read an existing sync record from your Apple Account. Backups you export are saved or shared where you choose.
 - **Diagnostics.** Apple may share crash or performance reports according to your iOS settings. Jimmy does not upload its local diagnostic logs.
 
