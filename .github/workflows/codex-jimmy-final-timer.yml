@@ -25,13 +25,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: PENDING_FULL_MERGED_SHA
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           persist-credentials: false
       - name: Run bounded Release simulator test
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
@@ -660,7 +660,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           QA_MATRIX_LANE: ${{ matrix.lane }}
         run: |
           proof="$RUNNER_TEMP/jimmy-checklist"
@@ -680,3 +680,4 @@ jobs:
         with:
           name: jimmy-sleep-queue-${{ matrix.lane }}
           path: ${{ runner.temp }}/jimmy-checklist
+# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / timer
