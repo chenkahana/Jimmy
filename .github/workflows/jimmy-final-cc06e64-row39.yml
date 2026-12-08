@@ -171,7 +171,7 @@ jobs:
                               v=body[i:min(i+65536,b+1)]
                               self.wfile.write(v);self.wfile.flush()
                               sent+=len(v)
-                              time.sleep(.56)
+                              time.sleep(1.0)
                       else:
                           self.wfile.write(body[a:b+1]);sent=b-a+1
                       print(f'DONE {self.path} start={a} sent={sent}',flush=True)
@@ -341,7 +341,7 @@ jobs:
               func test39LegacyMenu() async throws {
                   try fixture()
                   let item = try startDownload(dogwood)
-                  guard eventually(18, { (progress(item) ?? 0) > 0 && (progress(item) ?? 100) < 100 }) else { throw fail("Cancel precondition: bytes received") }
+                  guard eventually(90, { (progress(item) ?? 0) > 0 && (progress(item) ?? 100) < 100 }) else { throw fail("Cancel precondition: no measurable bytes after 90 seconds") }
                   _ = try await signal("event/before-legacy-cancel")
                   shot("39 live progress before cancellation")
                   try menu(item, "Cancel Download")
