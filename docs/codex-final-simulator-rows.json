@@ -283,6 +283,18 @@
       "expected_rows": [
         "52"
       ]
+    },
+    {
+      "id": "combined-seek",
+      "path": ".github/workflows/codex-jimmy-final-combined-seek.yml",
+      "harness_baseline": "6b214060176ec54e98260ec60b7325a076750a09",
+      "harness_workflow": ".github/workflows/codex-edi-156-native-coordinate-proof.yml",
+      "expected_rows": [
+        "26",
+        "27"
+      ],
+      "run_id": 47995424572,
+      "note": "Scratch native release-coordinate / commit trace and read-only SQLite; separate AX proof remains distinct."
     }
   ],
   "rows": [
@@ -546,7 +558,8 @@
       "strict_gate": "staged-hosted",
       "lanes": [
         "queue-core",
-        "player"
+        "player",
+        "combined-seek"
       ],
       "notes": null,
       "verdict": null,
@@ -556,7 +569,8 @@
       "row": "27",
       "strict_gate": "staged-hosted",
       "lanes": [
-        "queue-core"
+        "queue-core",
+        "combined-seek"
       ],
       "notes": null,
       "verdict": null,
@@ -1051,5 +1065,10 @@
     "not_applicable": 0,
     "unverified": 76
   },
-  "build_workflow": ".github/workflows/codex-jimmy-final-simulator.yml"
+  "build_workflow": ".github/workflows/codex-jimmy-final-simulator.yml",
+  "current_runs": {
+    "unsigned_build": 47991453867,
+    "smoke": 47995266528,
+    "combined_seek": 47995424572
+  }
 }
