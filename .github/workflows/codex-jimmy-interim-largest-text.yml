@@ -20,14 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: PENDING_FULL_MERGED_SHA
+          ref: 68af3a16f9ead50eed4631d8fe448a34e63a1795
           persist-credentials: false
       - name: Build, run and record unmodified Release
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          test "$(git rev-parse HEAD)" = 68af3a16f9ead50eed4631d8fe448a34e63a1795
           out="$RUNNER_TEMP/jimmy-qa-settings-proof"
           root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-settings.XXXXXX")"
           mkdir -p "$out" "$root/Tests"
@@ -472,7 +472,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          INTERIM_SHA: PENDING_FULL_MERGED_SHA
+          INTERIM_SHA: 68af3a16f9ead50eed4631d8fe448a34e63a1795
         run: |
           proof="$RUNNER_TEMP/jimmy-qa-settings-proof"
           mkdir -p "$proof"
