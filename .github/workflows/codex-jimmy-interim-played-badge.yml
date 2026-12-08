@@ -25,14 +25,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: PENDING_FULL_MERGED_SHA
+          ref: bb01190b8945ce7cd10fdc992960469057208adf
           fetch-depth: 6
           persist-credentials: false
       - name: Run bounded Release simulator test
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          test "$(git rev-parse HEAD)" = bb01190b8945ce7cd10fdc992960469057208adf
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
@@ -615,7 +615,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          INTERIM_SHA: PENDING_FULL_MERGED_SHA
+          INTERIM_SHA: bb01190b8945ce7cd10fdc992960469057208adf
         run: |
           proof="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$proof"
