@@ -1,0 +1,210 @@
+name: Jimmy EDI-87 About legal navigation proof
+on:
+  push:
+    branches: [codex/jimmy-edi87-legal-qa]
+    paths: [.github/workflows/codex-jimmy-edi87-legal-qa.yml]
+permissions:
+  contents: read
+jobs:
+  checklist:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/jimmy-edi87-legal-qa'
+    runs-on: xcode-27
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 6212b0e168a61aa578d0a1dc9cce0f3009dee3ce
+          persist-credentials: false
+      - name: Run clean and populated release UI checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 6212b0e168a61aa578d0a1dc9cce0f3009dee3ce
+          out="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$out" .qa-scratch
+          exec > >(tee -a "$out/run.log") 2>&1
+          xcodebuild -version
+          git log -1 --format='SOURCE %H %s'
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          selection="$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key|contains("SimRuntime.iOS-27-"))) | sort_by(.key) | reverse |
+            [.[] as $entry | $entry.value[] | select(.isAvailable and (.name|startswith("iPhone"))) |
+            {runtime:$entry.key,name,udid}] | (map(select(.name =="iPhone 17 Pro")) + .) | first |
+            [.runtime,.name,.udid] | @tsv')"
+          IFS=$'	' read -r runtime device template <<< "$selection"
+          test -n "$runtime" && test -n "$device" && test -n "$template"
+          sim="$(xcrun simctl clone "$template" "Jimmy Release QA $GITHUB_RUN_ID")"
+          xcrun simctl erase "$sim"
+          server=
+          cleanup() {
+            xcrun simctl shutdown "$sim" || true
+            xcrun simctl delete "$sim" || true
+          }
+          trap cleanup EXIT
+          echo "SIMULATOR $runtime $device"
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          curl -fsSL --max-time 60 -o .qa-scratch/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          (cd .qa-scratch; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
+          mkdir -p QASimulatorTests
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.yml")
+          s = p.read_text()
+          patch = """  ChecklistUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [QASimulatorTests]
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.ChecklistUITests
+                  GENERATE_INFOPLIST_FILE: YES
+                  TEST_TARGET_NAME: Jimmy
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+          """
+          assert s.count("\nschemes:\n") == 1
+          p.write_text(s.replace("\nschemes:\n", "\n"+patch+"""schemes:
+            ChecklistQA:
+              build:
+                targets:
+                  Jimmy: all
+                  ChecklistUITests: [test]
+              test:
+                config: Release
+                targets:
+                  - ChecklistUITests
+          """))
+          PY
+          for route in docs/privacy.md LICENSE THIRD_PARTY_NOTICES.md; do
+            url="https://github.com/chenkahana/Jimmy/blob/main/$route"
+            echo "QA_LEGAL url=$url"
+            curl -fsSL --max-time 30 "$url" -o "$out/public-${route##*/}.html"
+          done
+          grep -qi 'Jimmy Privacy Policy' "$out/public-privacy.md.html"
+          grep -qi 'Mozilla Public License' "$out/public-LICENSE.html"
+          grep -qi 'GRDB.swift' "$out/public-THIRD_PARTY_NOTICES.md.html"
+          rm -- "$out"/public-*.html
+          cat > QASimulatorTests/ReleaseChecklist.swift <<'SWIFT'
+          import XCTest
+
+          final class ReleaseChecklist: XCTestCase {
+              @MainActor private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              @MainActor private func snapshot(_ name: String) {
+                  let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  attachment.name = name
+                  attachment.lifetime = .keepAlways
+                  add(attachment)
+              }
+              @MainActor private func need(_ element: XCUIElement, _ label: String, seconds: TimeInterval = 8) throws {
+                  guard element.waitForExistence(timeout: seconds) else {
+                      snapshot("Missing " + label)
+                      print("QA UI " + app.debugDescription)
+                      throw NSError(domain: "JimmyChecklist", code: 1, userInfo: [NSLocalizedDescriptionKey: label])
+                  }
+              }
+              @MainActor private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+              @MainActor private func title(_ name: String) -> XCUIElement { app.staticTexts[name].firstMatch }
+              @MainActor private func queueRow(_ name: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch
+              }
+              @MainActor private func tab(_ name: String) throws {
+                  let symbol = name == "Queue" ? "list.bullet" : "music.note.list"
+                  let tab = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", symbol, name)).firstMatch
+                  try need(tab, "Tab " + name)
+                  tab.tap()
+              }
+              @MainActor private func named(_ value: String) -> XCUIElement {
+                  let link = app.links[value].firstMatch
+                  if link.exists { return link }
+                  return button(value)
+              }
+              @MainActor private func openAbout() throws {
+                  app.launch()
+                  if button("Skip").exists { button("Skip").tap() }
+                  try tab("Library")
+                  try need(button("More"), "Library More")
+                  button("More").tap()
+                  try need(button("Settings"), "Settings")
+                  button("Settings").tap()
+                  for _ in 0..<8 where !named("Privacy Policy").isHittable { app.swipeUp() }
+                  try need(named("Privacy Policy"), "About Privacy Policy link")
+                  try need(button("Open-source licenses"), "About Open-source licenses")
+                  snapshot("Settings About - Privacy Policy and Open-source licenses")
+              }
+              @MainActor private func checkBrowser(_ label: String, _ expectedPath: String, _ headings: [String]) throws {
+                  let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+                  XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 25), "Link must bring browser to foreground")
+                  for prompt in ["Continue", "Not Now"] {
+                      let control = safari.buttons[prompt].firstMatch
+                      if control.isHittable { control.tap() }
+                  }
+                  let knownHeading = safari.staticTexts.matching(NSPredicate(format: "label IN %@", headings)).firstMatch
+                  let showedHeading = knownHeading.waitForExistence(timeout: 12)
+                  let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  screen.name = "Browser landing - " + label
+                  screen.lifetime = .keepAlways
+                  add(screen)
+                  var dump = safari.debugDescription
+                  if !dump.contains(expectedPath) {
+                      let address = safari.textFields.matching(NSPredicate(format: "label CONTAINS[c] %@", "Address")).firstMatch
+                      if address.isHittable { address.tap() }
+                      else {
+                          let domain = safari.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "github.com")).firstMatch
+                          if domain.isHittable { domain.tap() }
+                      }
+                      dump += safari.debugDescription
+                  }
+                  XCTAssertTrue(dump.contains(expectedPath) || showedHeading, "Expected exact Safari path or destination-specific heading for " + label)
+                  let evidence = XCTAttachment(string: dump)
+                  evidence.name = "Safari URL AX - " + label
+                  evidence.lifetime = .keepAlways
+                  add(evidence)
+                  print("QA_LEGAL destination \(label) path=\(dump.contains(expectedPath)) heading=\(showedHeading)")
+              }
+              @MainActor func test01PrivacyPolicy() throws {
+                  try openAbout()
+                  named("Privacy Policy").tap()
+                  try checkBrowser("Privacy Policy", "/docs/privacy.md", ["Jimmy Privacy Policy", "privacy.md"])
+              }
+              @MainActor func test02License() throws {
+                  try openAbout()
+                  button("Open-source licenses").tap()
+                  try need(named("Mozilla Public License 2.0"), "MPL-2.0")
+                  try need(named("Third-party notices"), "Third-party notices")
+                  snapshot("Open-source licenses")
+                  named("Mozilla Public License 2.0").tap()
+                  try checkBrowser("Mozilla Public License", "/blob/main/LICENSE", ["Mozilla Public License Version 2.0", "LICENSE"])
+              }
+              @MainActor func test03ThirdPartyNotice() throws {
+                  try openAbout()
+                  button("Open-source licenses").tap()
+                  try need(named("Third-party notices"), "Third-party notices")
+                  named("Third-party notices").tap()
+                  try checkBrowser("Third-party notices", "/THIRD_PARTY_NOTICES.md", ["Third-party notices", "THIRD_PARTY_NOTICES.md", "GRDB.swift"])
+              }
+          }
+          SWIFT
+          .qa-scratch/xcodegen/bin/xcodegen generate --quiet
+          status=0
+          xcodebuild -project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" \
+            -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" -resultBundlePath "$out/JimmyChecklist.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test || status=$?
+          xcrun simctl io "$sim" screenshot "$out/simulator-end.png" || true
+          binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
+          if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
+          if [ -d "$out/JimmyChecklist.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$out/JimmyChecklist.xcresult" --output-path "$out/screenshots" || true
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-checklist-simulator-proof
+          path: ${{ runner.temp }}/jimmy-checklist
+          retention-days: 7
