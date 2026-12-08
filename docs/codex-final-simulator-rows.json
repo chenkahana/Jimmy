@@ -25,7 +25,14 @@
       ],
       "run_id": 48001364005,
       "activation_commit": "6d6143fd99da7fa343196b91383ee74005f4ef0f",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "checklist",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "queue-core",
@@ -38,7 +45,14 @@
       ],
       "run_id": 48001368469,
       "activation_commit": "9ce6c325eee137a15b3fe85b8ef685022db2b411",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "release-motion",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "discover",
@@ -53,7 +67,14 @@
       ],
       "run_id": 48001373151,
       "activation_commit": "8cd39c8f7fc3020042eff7a7c94d8c6793d10b0f",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "checklist",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "player",
@@ -86,7 +107,19 @@
       ],
       "run_id": 48001377354,
       "activation_commit": "203678c84f989233209b912ade58543a44bb4d63",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "skip-55",
+          "in_progress",
+          null
+        ],
+        [
+          "default-54",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "rtl",
@@ -99,7 +132,19 @@
       ],
       "run_id": 48001381059,
       "activation_commit": "803e0eea4b270c3e27d44a0846bac3074cc86db1",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "rtl-player-75",
+          "queued",
+          null
+        ],
+        [
+          "rtl-layout-74",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "hebrew",
@@ -111,7 +156,14 @@
       ],
       "run_id": 48001360841,
       "activation_commit": "76b06f0d16068499aa4bd873d45966625452bc98",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "system-hebrew-73",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "timer",
@@ -123,7 +175,14 @@
       ],
       "run_id": 48001385421,
       "activation_commit": "4c4f66e88e768fd42b1e144628676a5cb59aa592",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "end-of-episode-three-minute-fixture-30",
+          "completed",
+          "success"
+        ]
+      ]
     },
     {
       "id": "downloads",
@@ -139,7 +198,14 @@
       ],
       "run_id": 48001390222,
       "activation_commit": "8c2f010bc9a0804d0494a9d7bd0d151aeca65f76",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "checklist",
+          "in_progress",
+          null
+        ]
+      ]
     },
     {
       "id": "access",
@@ -172,7 +238,14 @@
       ],
       "run_id": 48001399806,
       "activation_commit": "8b91697ffd44b4c26ea19db2076f5e9c91b7d06b",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "paired-watch-65-67",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "smoke",
@@ -202,7 +275,14 @@
       ],
       "run_id": 48001403277,
       "activation_commit": "b1ca597d66950125b0f62b1d75ac8a00b0d6f67b",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "upgrade",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "download-cut",
@@ -214,7 +294,14 @@
       ],
       "run_id": 48001406927,
       "activation_commit": "caa11df4e12b377ad68fd635cd92c8c25cadaf1e",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "interrupted-41",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "native-import",
@@ -228,7 +315,24 @@
       ],
       "run_id": 48001411317,
       "activation_commit": "404b1c2ff00c821661b7854a77a33cc5377f295f",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "Native Files Google",
+          "queued",
+          null
+        ],
+        [
+          "Native Files OPML",
+          "queued",
+          null
+        ],
+        [
+          "Native Files Spotify",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "native-history",
@@ -240,7 +344,14 @@
       ],
       "run_id": 48001414861,
       "activation_commit": "b9c2e78539e3d379670db9664ad0edc91165b048",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "Native Files PodcastHistory",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "native-export",
@@ -252,7 +363,14 @@
       ],
       "run_id": 48001418166,
       "activation_commit": "340a7df380ffec74582c8f4ba702a9e69e62494c",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "Native Files AppleStyleOPMLExport",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "hebrew-keyboard",
@@ -264,7 +382,14 @@
       ],
       "run_id": 48001422094,
       "activation_commit": "60d25f5dda00d23e7201f7df062f52fb99750b21",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "hebrew-keyboard-76",
+          "in_progress",
+          null
+        ]
+      ]
     },
     {
       "id": "watch-now",
@@ -276,7 +401,14 @@
       ],
       "run_id": 48001425808,
       "activation_commit": "5154f6ca9f69df5cbcce6728f0cd395667c61345",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "paired-watch-64-68",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "library-reset-refresh",
@@ -289,7 +421,19 @@
       ],
       "run_id": 48001430188,
       "activation_commit": "50660d250f647d1bbbe451d603adbb8a043954c4",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "checklist (03)",
+          "queued",
+          null
+        ],
+        [
+          "checklist (05)",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "playback-persistence",
@@ -303,7 +447,24 @@
       ],
       "run_id": 48001433023,
       "activation_commit": "d6681928cfc60d67649e96dc53024e4adb3a8362",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "release-motion (29)",
+          "queued",
+          null
+        ],
+        [
+          "release-motion (31)",
+          "queued",
+          null
+        ],
+        [
+          "release-motion (28)",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "download-storage",
@@ -316,7 +477,19 @@
       ],
       "run_id": 48001350011,
       "activation_commit": "dbd0565e8aa065094df68318d7f96acc8439e642",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "offline-32 (40)",
+          "queued",
+          null
+        ],
+        [
+          "offline-32 (42)",
+          "queued",
+          null
+        ]
+      ]
     },
     {
       "id": "malformed-opml",
@@ -328,7 +501,14 @@
       ],
       "run_id": 48001458845,
       "activation_commit": "39fbbdfa0485c93d2a6915f50f5ce48a4fec3048",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "Native Files MalformedOPML",
+          "in_progress",
+          null
+        ]
+      ]
     },
     {
       "id": "combined-seek",
@@ -350,7 +530,14 @@
       ],
       "run_id": 48001345493,
       "activation_commit": "69f734f5f3765bdeabb16fa7311729f1f9fcedee",
-      "status": "queued"
+      "status": "queued",
+      "jobs_at_timer_checkpoint": [
+        [
+          "checklist",
+          "completed",
+          "success"
+        ]
+      ]
     },
     {
       "id": "played-badge",
@@ -360,7 +547,14 @@
       ],
       "run_id": 48001356174,
       "activation_commit": "a74a2a18cb42445be8d5bd95302a5f59c828dca6",
-      "status": "in_progress"
+      "status": "in_progress",
+      "jobs_at_timer_checkpoint": [
+        [
+          "literal-played-badge-14",
+          "completed",
+          "success"
+        ]
+      ]
     }
   ],
   "rows": [
@@ -374,7 +568,8 @@
       "verdict": "checklist-mismatch",
       "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
       "state": "evidenced",
-      "linked_mismatch": "EDI-112"
+      "linked_mismatch": "EDI-112",
+      "revised_criterion_status": "Owner revised criterion; old literal mismatch remains historical until fresh exact proof of new criterion. https://linear.app/edison-copy-tool/issue/EDI-41#comment-b34047a6-819f-4a9d-b9a0-c579757466c7"
     },
     {
       "row": "02",
@@ -472,7 +667,8 @@
       "verdict": "checklist-mismatch",
       "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
       "state": "evidenced",
-      "linked_mismatch": "EDI-116"
+      "linked_mismatch": "EDI-116",
+      "revised_criterion_status": "Owner revised criterion; old literal mismatch remains historical until fresh exact proof of new criterion. https://linear.app/edison-copy-tool/issue/EDI-41#comment-b34047a6-819f-4a9d-b9a0-c579757466c7"
     },
     {
       "row": "11",
@@ -512,11 +708,12 @@
       "lanes": [
         "played-badge"
       ],
-      "notes": "Literal Played badge tap",
-      "verdict": "unverified",
-      "proof": null,
-      "state": "runtime-queued",
-      "separate_coverage": "Dedicated earlier strict Played badge 48001135958; later duplicate not counted."
+      "notes": "Literal Played badge tap; native state and count +1 persisted. Count once only.",
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-bd68082e-c817-4f6d-8b31-b906a3781dd0",
+      "state": "evidenced",
+      "separate_coverage": "Dedicated earlier strict Played badge 48001135958; later duplicate not counted.",
+      "observed_run_id": 48001356174
     },
     {
       "row": "15",
@@ -695,10 +892,11 @@
       "lanes": [
         "timer"
       ],
-      "notes": "2-minute episode, 3-minute preset",
+      "notes": "Native End-of-Episode works with 180s clip, next queued episode remains unplayed. Does not prove literal 2-minute clip / 3-minute timer; 3-minute preset absent.",
       "verdict": "unverified",
-      "proof": null,
-      "state": "runtime-queued"
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-7ba3ac66-bb3e-4127-ace7-0696fcc17f13",
+      "state": "partial",
+      "observed_run_id": 48001385421
     },
     {
       "row": "31",
@@ -791,7 +989,7 @@
       "lanes": [
         "cancel"
       ],
-      "notes": null,
+      "notes": "Older green workflow got UI/database disappearance but is not authoritative strict transport proof. Dedicated final 48001286524 pending.",
       "verdict": "unverified",
       "proof": null,
       "state": "runtime-queued",
@@ -951,7 +1149,8 @@
       "verdict": "checklist-mismatch",
       "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e",
       "state": "evidenced",
-      "linked_mismatch": "EDI-86"
+      "linked_mismatch": "EDI-86",
+      "revised_criterion_status": "Owner revised criterion; old literal mismatch remains historical until fresh exact proof of new criterion. https://linear.app/edison-copy-tool/issue/EDI-41#comment-b34047a6-819f-4a9d-b9a0-c579757466c7"
     },
     {
       "row": "54",
@@ -1248,12 +1447,12 @@
     "malformed-opml": 48001458845
   },
   "current_ledger_counts": {
-    "pass": 8,
+    "pass": 9,
     "checklist_mismatch": 4,
     "fail": 0,
     "not_applicable": 0,
-    "unverified": 64,
+    "unverified": 63,
     "device_only_subset": 13
   },
-  "latest_evidence_comment": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-8707da93-46ee-48b1-83eb-b0a1af6f4b2e"
+  "latest_evidence_comment": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-7ba3ac66-bb3e-4127-ace7-0696fcc17f13"
 }
