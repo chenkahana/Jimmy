@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "candidate_sha": null,
+  "candidate_sha": "cc06e64e10c546798a5fafb2bf453e40a1f8a9c7",
   "activation": {
     "branch": "codex/jimmy-final-simulator-gate",
     "file_pattern": ".github/workflows/codex-jimmy-final-{lane}.yml",
@@ -1043,5 +1043,13 @@
       "verdict": null,
       "proof": null
     }
-  ]
+  ],
+  "phase": "final-simulator-candidate",
+  "baseline_ledger_counts": {
+    "pass": 0,
+    "fail": 0,
+    "not_applicable": 0,
+    "unverified": 76
+  },
+  "build_workflow": ".github/workflows/codex-jimmy-final-simulator.yml"
 }
