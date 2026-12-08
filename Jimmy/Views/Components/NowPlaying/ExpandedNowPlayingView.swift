@@ -494,25 +494,38 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         var onIncrement: (() -> Void)?
         var onDecrement: (() -> Void)?
         private(set) var hasFingerPreview = false
+        // UIControl can end a tracking sequence with no UITouch. Preserve the last actual
+        // touch coordinate, not the UISlider value which UIKit may update internally.
+        private var lastFingerX: CGFloat?
 
         override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
             _ = super.beginTracking(touch, with: event)
             hasFingerPreview = true
-            updatePreview(for: touch)
+            updatePreview(at: touch.location(in: self).x)
             return true
         }
 
         override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
             _ = super.continueTracking(touch, with: event)
-            updatePreview(for: touch)
+            updatePreview(at: touch.location(in: self).x)
             return true
         }
 
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if hasFingerPreview, let touch = touches.first {
+                lastFingerX = touch.location(in: self).x
+            }
+            super.touchesEnded(touches, with: event)
+        }
+
         override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
-            let target = touch.map(position(for:)) ?? TimeInterval(value)
+            let releaseX = touch?.location(in: self).x ?? lastFingerX
             super.endTracking(touch, with: event)
             guard hasFingerPreview else { return }
             hasFingerPreview = false
+            lastFingerX = nil
+            guard let releaseX else { onCancel?(); return }
+            let target = position(for: releaseX)
             setValue(Float(target), animated: false)
             onCommit?(target)
         }
@@ -520,23 +533,25 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         override func cancelTracking(with event: UIEvent?) {
             super.cancelTracking(with: event)
             hasFingerPreview = false
+            lastFingerX = nil
             onCancel?()
         }
 
-        private func updatePreview(for touch: UITouch) {
-            let target = position(for: touch)
+        private func updatePreview(at x: CGFloat) {
+            lastFingerX = x
+            let target = position(for: x)
             setValue(Float(target), animated: false)
             onPreview?(target)
         }
 
-        private func position(for touch: UITouch) -> TimeInterval {
+        private func position(for x: CGFloat) -> TimeInterval {
             // Use the actual rendered thumb travel and release location rather than UISlider's
             // relative/velocity-dependent tracking value. Preserve mirrored tracks automatically.
             let track = trackRect(forBounds: bounds)
             let start = thumbRect(forBounds: bounds, trackRect: track, value: minimumValue).midX
             let end = thumbRect(forBounds: bounds, trackRect: track, value: maximumValue).midX
             guard abs(end - start) > 1 else { return TimeInterval(value) }
-            let fraction = min(1, max(0, (touch.location(in: self).x - start) / (end - start)))
+            let fraction = min(1, max(0, (x - start) / (end - start)))
             return TimeInterval(minimumValue) + TimeInterval(fraction) * TimeInterval(maximumValue - minimumValue)
         }
 
