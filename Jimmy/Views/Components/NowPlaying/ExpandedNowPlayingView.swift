@@ -14,6 +14,7 @@ struct ExpandedNowPlayingView: View {
     @StateObject private var viewModel = CurrentPlayViewModel.shared
     @ObservedObject private var settings = SettingsViewModel.shared
     @Environment(AppModel.self) private var appModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -47,7 +48,7 @@ struct ExpandedNowPlayingView: View {
             (backdrop?.color ?? Color(.systemBackground)).ignoresSafeArea()
 
             if let episode = viewModel.currentPlayingEpisode {
-                player(for: episode)
+                playerLayout(for: episode)
                     .accessibilityHidden(panel != nil)
                     .task(id: artworkURL(for: episode)) {
                         guard let url = artworkURL(for: episode),
@@ -83,15 +84,33 @@ struct ExpandedNowPlayingView: View {
 
     // MARK: - Player
 
-    private func player(for episode: Episode) -> some View {
+    @ViewBuilder
+    private func playerLayout(for episode: Episode) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ScrollView {
+                player(for: episode, includesTopBar: false)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topBar(for: episode)
+                    .padding(.horizontal, JimmyDesign.Spacing.xl)
+                    .padding(.vertical, JimmyDesign.Spacing.xs)
+                    .background(backdrop?.color ?? Color(.systemBackground))
+            }
+        } else {
+            player(for: episode)
+        }
+    }
+
+    private func player(for episode: Episode, includesTopBar: Bool = true) -> some View {
         VStack(spacing: JimmyDesign.Spacing.lg) {
-            topBar(for: episode)
+            if includesTopBar { topBar(for: episode) }
             artwork(for: episode)
 
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                 Text(episode.title)
                     .font(.title3.weight(.semibold))
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
                 if let show = viewModel.getPodcast(for: episode)?.title {
                     Text(show)
                         .foregroundStyle(secondaryText)
@@ -114,7 +133,7 @@ struct ExpandedNowPlayingView: View {
         HStack {
             Button(action: closePlayer) {
                 Image(systemName: "chevron.down")
-                    .font(.title3.weight(.semibold))
+                    .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 22, weight: .semibold) : .title3.weight(.semibold))
                     .hitTarget()
             }
             .accessibilityLabel("Close Now Playing")
@@ -135,7 +154,7 @@ struct ExpandedNowPlayingView: View {
                 downloadButton(for: episode)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.title3.weight(.semibold))
+                    .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 22, weight: .semibold) : .title3.weight(.semibold))
                     .hitTarget()
             }
             // `Menu` leaves its own unlabeled button in the accessibility tree alongside the
