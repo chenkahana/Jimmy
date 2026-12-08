@@ -198,6 +198,12 @@ jobs:
                   }
                   shot("04-show")
               }
+              func test06DarkNowPlaying() {
+                  enter("dark")
+                  _=shown(title)
+                  nowPlaying()
+                  shot("06-now-playing-dark")
+              }
               func test05Discover() {
                   enter("light")
                   tab("Search")
@@ -234,34 +240,69 @@ jobs:
           done
           xcrun simctl terminate "$sim" com.chenkahana.Jimmy
           mkdir -p "$root/fixture"
+          cat > "$root/render-art.swift" <<'SWIFT'
+          import CoreGraphics
+          import Foundation
+          import ImageIO
+          import UniformTypeIdentifiers
+          
+          let resolution = 3200
+          let edge = CGFloat(resolution)
+          let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+          let colors: [[Double]] = [[20,62,84],[106,69,105],[29,88,73],[55,60,104],[155,72,65],[134,82,49],[61,92,119],[28,91,120],[134,97,49],[91,64,118]]
+          let target = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+          func color(_ rgb: [Double], _ factor: Double = 1) -> CGColor {
+              CGColor(srgbRed: rgb[0] * factor / 255, green: rgb[1] * factor / 255, blue: rgb[2] * factor / 255, alpha: 1)
+          }
+          for (i, base) in colors.enumerated() {
+              let c = CGContext(data: nil, width: resolution, height: resolution, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+              c.setAllowsAntialiasing(true)
+              c.setShouldAntialias(true)
+              c.translateBy(x: 0, y: edge)
+              c.scaleBy(x: edge, y: -edge)
+              let gradient = CGGradient(colorsSpace: colorSpace, colors: [color(base, 0.91), color(base, 1.09)] as CFArray, locations: [0, 1])!
+              c.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 1, y: 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+              let phase = Double(i) * 0.61
+              c.setFillColor(color([Double(247 - i * 3), Double(205 - i * 2), Double(151 + i * 5)]))
+              c.fillEllipse(in: CGRect(x: 0.48 + 0.18 * cos(phase) - 0.28, y: 0.39 + 0.14 * sin(phase) - 0.28, width: 0.56, height: 0.56))
+              func hill(_ center: Double, _ amplitude: Double, _ cycles: Double, _ offset: Double, _ shade: Double) {
+                  c.beginPath()
+                  for n in 0...1024 {
+                      let x = Double(n) / 1024
+                      let p = CGPoint(x: x, y: center + amplitude * sin(x * .pi * cycles + phase + offset))
+                      if n == 0 { c.move(to: p) } else { c.addLine(to: p) }
+                  }
+                  c.addLine(to: CGPoint(x: 1, y: 1))
+                  c.addLine(to: CGPoint(x: 0, y: 1))
+                  c.closePath()
+                  c.setFillColor(color(base, shade))
+                  c.fillPath()
+              }
+              hill(0.65, 0.08, 1.4, 0, 0.83)
+              hill(0.79, 0.06, 1.8, 1.7, 0.66)
+              let image = c.makeImage()!
+              let file = target.appendingPathComponent("cover-\(i).png")
+              let png = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)!
+              CGImageDestinationAddImage(png, image, nil)
+              precondition(CGImageDestinationFinalize(png), "PNG write failed")
+              print("VECTOR_ART cover-\(i).png \(image.width)x\(image.height) CoreGraphics antialiasing enabled")
+          }
+          SWIFT
+          xcrun swiftc "$root/render-art.swift" -o "$root/render-art"
+          "$root/render-art" "$root/fixture"
           cat > "$root/seed.py" <<'PY'
           import datetime,json,math,pathlib,sqlite3,struct,sys,wave,zlib
           dbfile, served = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
           names = ["Harbor Notes","Window Seat","Field Study","Small Hours","Open Studio","Slow Roads","Paper Trails","After the Rain","Common Ground","Wayside"]
           authors = ["Harbor Studio","Window Seat Studio","Field Study Studio","Small Hours Studio","Open Studio","Slow Roads Studio","Paper Trails Studio","After the Rain Studio","Common Ground Studio","Wayside Studio"]
           titles = ["Where the Tide Turns","Above the Clouds","A Walk in the Pines","The Quiet Hour","Working in Color","The Long Way Home","A Page at a Time","After the Storm","Shared Spaces","A Place to Pause"]
-          colors = [(20,62,84),(106,69,105),(29,88,73),(55,60,104),(155,72,65),(134,82,49),(61,92,119),(28,91,120),(134,97,49),(91,64,118)]
           server = "http://127.0.0.1:8914"
           def uid(kind, i): return f"AA510000-0000-4000-8000-{kind:04d}{i:08d}"
-          def chunk(tag, data): return struct.pack("!I",len(data))+tag+data+struct.pack("!I",zlib.crc32(tag+data))
           for i, name in enumerate(names):
-              w=360; base=colors[i]
-              rows=[]
-              phase=i*0.61
-              for y in range(w):
-                  line=bytearray([0])
-                  for x in range(w):
-                      left=(0.48+0.18*math.cos(phase))*w; top=(0.39+0.14*math.sin(phase))*w
-                      disk=(x-left)**2+(y-top)**2 < (w*.28)**2
-                      horizon=y > w*(.65+.08*math.sin(x/w*math.pi*1.4+phase))
-                      wave2=y > w*(.79+.06*math.sin(x/w*math.pi*1.8+phase+1.7))
-                      if disk and not horizon: rgb=(247-i*3,205-i*2,151+i*5)
-                      else:
-                          factor=.66 if wave2 else .83 if horizon else .91+.18*x/w
-                          rgb=tuple(round(v*factor) for v in base)
-                      line.extend(rgb)
-                  rows.append(line)
-              served.joinpath(f"cover-{i}.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack("!IIBBBBB",w,w,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(b"".join(rows)))+chunk(b"IEND",b""))
+              path = served / f"cover-{i}.png"
+              with path.open("rb") as image:
+                  header = image.read(24)
+              assert header[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack("!II", header[16:24]) == (3200,3200), path
               served.joinpath(f"feed-{i}.rss").write_text(f'<?xml version="1.0"?><rss version="2.0"><channel><title>{name}</title><description>Original demo show for Jimmy screenshots.</description><link>{server}/</link></channel></rss>')
           with wave.open(str(dbfile.parent / "AppStoreDemo.wav"),"wb") as w:
               w.setparams((1,2,8000,0,"NONE","not compressed"))
@@ -322,7 +363,7 @@ jobs:
           python3 - "$out/png" <<'PY' || status=1
           import hashlib,json,pathlib,struct,sys
           root=pathlib.Path(sys.argv[1])
-          names=["01-now-playing","02-queue","03-library","04-show","05-discover"]
+          names=["01-now-playing","02-queue","03-library","04-show","05-discover","06-now-playing-dark"]
           proof=[]
           for name in names:
               p=root/(name+".png")
