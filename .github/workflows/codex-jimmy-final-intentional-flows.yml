@@ -1,0 +1,219 @@
+name: Jimmy final candidate - intentional flows
+on:
+  push:
+    branches: [codex/jimmy-final-intentional-flows]
+    paths: ['.github/workflows/codex-jimmy-final-intentional-flows.yml']
+permissions:
+  contents: read
+jobs:
+  checklist:
+    if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA FINAL FLOWS: ') }}"
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          persist-credentials: false
+      - name: Verify hosted runner and exact candidate checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          [[ cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C . rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+      - name: Verify onboarding, empty Library, and Settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          out="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$out" .qa-scratch
+          exec > >(tee -a "$out/run.log") 2>&1
+          xcodebuild -version
+          git log -1 --format='SOURCE %H %s'
+          xcode="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          selection="$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key|contains("SimRuntime.iOS-27-"))) | sort_by(.key) | reverse |
+            [.[] as $entry | $entry.value[] | select(.isAvailable and (.name|startswith("iPhone"))) |
+            {runtime:$entry.key,name,udid}] | (map(select(.name =="iPhone 17 Pro")) + .) | first |
+            [.runtime,.name,.udid] | @tsv')"
+          IFS=$'	' read -r runtime device template <<< "$selection"
+          test -n "$runtime" && test -n "$device" && test -n "$template"
+          sim="$(xcrun simctl clone "$template" "Jimmy Release QA $GITHUB_RUN_ID")"
+          xcrun simctl erase "$sim"
+          server=
+          cleanup() {
+            xcrun simctl shutdown "$sim" || true
+            xcrun simctl delete "$sim" || true
+            if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          echo "SIMULATOR $runtime $device"
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          curl -fsSL --max-time 60 -o .qa-scratch/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          (cd .qa-scratch; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; unzip -q xcodegen.zip)
+          mkdir -p QASimulatorTests
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.yml")
+          s = p.read_text()
+          patch = """  ChecklistUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [QASimulatorTests]
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.Jimmy.ChecklistUITests
+                  GENERATE_INFOPLIST_FILE: YES
+                  TEST_TARGET_NAME: Jimmy
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+          """
+          assert s.count("\nschemes:\n") == 1
+          p.write_text(s.replace("\nschemes:\n", "\n"+patch+"""schemes:
+            ChecklistQA:
+              build:
+                targets:
+                  Jimmy: all
+                  ChecklistUITests: [test]
+              test:
+                config: Release
+                targets:
+                  - ChecklistUITests
+          """))
+          PY
+          cat > QASimulatorTests/ReleaseChecklist.swift <<'SWIFT'
+          import XCTest
+
+          final class ReleaseChecklist: XCTestCase {
+              @MainActor private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
+              @MainActor private func snapshot(_ name: String) {
+                  let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  attachment.name = name
+                  attachment.lifetime = .keepAlways
+                  add(attachment)
+              }
+              @MainActor private func need(_ element: XCUIElement, _ label: String, seconds: TimeInterval = 8) throws {
+                  guard element.waitForExistence(timeout: seconds) else {
+                      snapshot("Missing " + label)
+                      print("QA UI " + app.debugDescription)
+                      throw NSError(domain: "JimmyChecklist", code: 1, userInfo: [NSLocalizedDescriptionKey: label])
+                  }
+              }
+              @MainActor private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+              @MainActor private func title(_ name: String) -> XCUIElement { app.staticTexts[name].firstMatch }
+              @MainActor private func tab(_ name: String) throws {
+                  let symbol = name == "Queue" ? "list.bullet" : "music.note.list"
+                  let tab = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", symbol, name)).firstMatch
+                  try need(tab, "Tab " + name)
+                  tab.tap()
+              }
+              @MainActor private func action(containing token: String) -> XCUIElement {
+                  app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", token)).firstMatch
+              }
+              @MainActor private func section(_ name: String) throws {
+                  let target = title(name)
+                  for _ in 0..<8 where !target.isHittable { app.swipeUp() }
+                  try need(target, "Settings section " + name)
+                  XCTAssertTrue(target.isHittable, "Settings section should be visibly reachable: " + name)
+                  snapshot("53 Settings " + name)
+                  print("QA53 visible=\(name)")
+              }
+              @MainActor func test01WelcomeSkipAndQueue() throws {
+                  app.launch()
+                  try need(title("Welcome to Jimmy"), "First-run onboarding")
+                  snapshot("01 clean Welcome")
+                  let importAction = action(containing: "Import")
+                  let browseAction = action(containing: "Browse")
+                  try need(importAction, "Welcome Import")
+                  try need(browseAction, "Welcome Browse")
+                  try need(button("Skip"), "Welcome Skip")
+                  XCTAssertTrue(importAction.isHittable)
+                  XCTAssertTrue(browseAction.isHittable)
+                  XCTAssertTrue(button("Skip").isHittable)
+                  print("QA01 actions=\(importAction.label)|\(browseAction.label)|\(button("Skip").label)")
+                  button("Skip").tap()
+                  try need(title("No Shows Yet"), "Skip destination empty Library")
+                  snapshot("01 Skip to Library")
+                  try tab("Queue")
+                  try need(title("Queue Is Empty"), "Queue accessible")
+                  snapshot("01 Queue reachable")
+                  print("QA01 Skip -> Library; Queue reachable")
+              }
+              @MainActor func test10EmptyLibraryBrowseShowsOpensDiscover() throws {
+                  app.launch()
+                  if button("Skip").exists { button("Skip").tap() }
+                  try tab("Library")
+                  try need(title("No Shows Yet"), "Empty Library")
+                  try need(button("Browse Shows"), "Primary Browse Shows")
+                  try need(button("Add Sample Shows"), "Secondary Add Sample Shows")
+                  XCTAssertTrue(button("Browse Shows").isHittable)
+                  XCTAssertLessThan(button("Browse Shows").frame.minY, button("Add Sample Shows").frame.minY)
+                  snapshot("10 Empty Library native actions")
+                  button("Browse Shows").tap()
+                  let discoverHeading = app.navigationBars["Discover"].firstMatch
+                  try need(discoverHeading, "Discover navigation heading after literal Browse Shows tap")
+                  XCTAssertFalse(title("No Shows Yet").isHittable)
+                  snapshot("10 Browse Shows opens Discover")
+                  print("QA10 literal Browse Shows -> Discover")
+              }
+              @MainActor func test53ShippedSettingsSectionsReachable() throws {
+                  app.launch()
+                  if button("Skip").exists { button("Skip").tap() }
+                  try tab("Library")
+                  try need(button("More"), "Library More")
+                  button("More").tap()
+                  try need(button("Settings"), "Settings menu item")
+                  button("Settings").tap()
+                  try need(title("Settings"), "Native Settings")
+                  for name in ["Playback", "Appearance", "Sync & Backup", "Import & Export", "About"] {
+                      try section(name)
+                  }
+                  print("QA53 all five shipped sections observed; global Notifications not in scope")
+              }
+          }
+          SWIFT
+          .qa-scratch/xcodegen/bin/xcodegen generate --quiet
+          status=0
+          xcodebuild -project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" \
+            -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" -resultBundlePath "$out/JimmyChecklist.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test || status=$?
+          xcrun simctl io "$sim" screenshot "$out/simulator-end.png" || true
+          binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
+          if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
+          if [ -d "$out/JimmyChecklist.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$out/JimmyChecklist.xcresult" --output-path "$out/screenshots" || true
+          fi
+          exit "$status"
+      - name: Index row evidence (no inferred verdicts)
+        if: always()
+        shell: bash
+        env:
+          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          QA_MATRIX_KIND: ''
+        run: |
+          proof="$RUNNER_TEMP/jimmy-checklist"
+          mkdir -p "$proof"
+          python3 - "$proof" <<'CODEX_EVIDENCE'
+          import json, os, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          rows_by_kind = {"OPML":"47", "Spotify":"49", "Google":"50", "PodcastHistory":"48", "AppleStyleOPMLExport":"51"}
+          kind = os.getenv("QA_MATRIX_KIND", "")
+          rows = rows_by_kind.get(kind, "01 10 53").split()
+          output = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"intentional-flows", "matrix":kind, "harness_baseline":"76d81d677ed6745adcafff0968d8b637646e3eb9", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
+          (root / "codex-row-evidence.json").write_text(json.dumps(output, indent=2) + "\n")
+          CODEX_EVIDENCE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-final-intentional-flows-proof
+          path: ${{ runner.temp }}/jimmy-checklist
+          retention-days: 7
