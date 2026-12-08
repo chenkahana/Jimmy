@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: main
+          ref: 68af3a16f9ead50eed4631d8fe448a34e63a1795
           persist-credentials: false
       - name: Build exact unsigned simulator application
         shell: bash
@@ -40,8 +40,13 @@ jobs:
           (cd "$RUNNER_TEMP"; echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip' | shasum -a 256 -c; mkdir -p xcodegen-stage; unzip -q xcodegen.zip -d xcodegen-stage)
           "$RUNNER_TEMP/xcodegen-stage/xcodegen/bin/xcodegen" generate --quiet
           test -z "$(git status --porcelain --untracked-files=no)"
+          template="$(xcrun simctl list devices available -j | jq -er '[.devices|to_entries[]|select(.key|contains("SimRuntime.iOS-27-"))|.value[]|select(.isAvailable and (.name|startswith("iPhone")))] | (map(select(.name=="iPhone 17 Pro")) + .) | first | .udid')"
+          sim="$(xcrun simctl clone "$template" "Jimmy interim build $GITHUB_RUN_ID")"
+          trap 'xcrun simctl shutdown "$sim" 2>/dev/null || true; xcrun simctl delete "$sim" 2>/dev/null || true' EXIT
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
           xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -destination "platform=iOS Simulator,id=$sim" \
             -derivedDataPath "$RUNNER_TEMP/JimmyFinal" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           app="$RUNNER_TEMP/JimmyFinal/Build/Products/Release-iphonesimulator/Jimmy.app"
           test -x "$app/Jimmy"
@@ -50,6 +55,14 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist" | tee "$proof/build-version.txt"
           xcrun vtool -show-build "$app/Jimmy" | tee "$proof/platform.txt"
           grep -q 'IOSSIMULATOR' "$proof/platform.txt"
+          watch="$app/Watch/JimmyWatch.app"
+          test -x "$watch/JimmyWatch"
+          xcrun vtool -show-build "$watch/JimmyWatch" | tee "$proof/watch-platform.txt"
+          grep -q 'WATCHOSSIMULATOR' "$proof/watch-platform.txt"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$watch/Info.plist" | tee "$proof/watch-bundle-id.txt"
+          (cd "$watch"; shasum -a 256 JimmyWatch) | tee "$proof/watch-executable.sha256"
+          xcrun simctl install "$sim" "$app"
+          xcrun simctl launch "$sim" com.chenkahana.Jimmy -skipOnboarding | tee "$proof/simulator-launch.txt"
           (cd "$app"; shasum -a 256 Jimmy) | tee "$proof/executable.sha256"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$proof/Jimmy-Release-iphonesimulator.zip"
           (cd "$proof"; shasum -a 256 Jimmy-Release-iphonesimulator.zip > archive.sha256)
