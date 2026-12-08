@@ -159,7 +159,7 @@ jobs:
                       day_offset={"/checklist.xml":0,"/acorn.xml":-1,"/zenith.xml":2}[self.path]
                       art_path=self.path.replace(".xml",".png").replace("checklist.png","fixture.png")
                       for i,name in [(3,"Cedar QA Episode"),(2,"Birch QA Episode"),(1,"Alder QA Episode")]:
-                          items.append(f"<item><title>{name}</title><guid>{feed_name}-qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime((datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc)+datetime.timedelta(days=day_offset)), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
+                          items.append(f"<item><title>{name}</title><guid>{feed_name}-qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime((datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc)+datetime.timedelta(days=day_offset)), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={art_path.removesuffix(".png").lstrip(chr(47))}-{i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
                       data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>{feed_name}</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}{art_path}'/>"+ "".join(items)+"</channel></rss>").encode()
                       ctype="application/rss+xml"
                   elif self.path.startswith("/tone.wav?"):
@@ -260,9 +260,16 @@ jobs:
                   if button("Skip").exists { button("Skip").tap() }
                   try addFixture("checklist.xml", "Orchard Checklist QA")
                   try addFixture("acorn.xml", "Acorn Checklist QA")
-                  let before = try await refreshProof("before")
-                  XCTAssertEqual(before.0.count,6)
-                  XCTAssertEqual(before.2,0)
+                  let required = Set(["Orchard Checklist QA", "Acorn Checklist QA"].flatMap { feed in
+                      ["Cedar QA Episode", "Birch QA Episode", "Alder QA Episode"].map { episode in feed + "/" + episode }
+                  })
+                  var ready: (Set<String>, [String:Int], Int)?
+                  for attempt in 1...30 {
+                      let probe = try await refreshProof("baseline-\(attempt)")
+                      if probe.0 == required && probe.2 == 0 { ready = probe; break }
+                      try await Task.sleep(for:.seconds(1))
+                  }
+                  let before = try XCTUnwrap(ready, "Fixture precondition: both independent feeds must seed six distinct episode keys before refresh")
                   _ = try await signal("advance")
                   let grid = app.scrollViews.allElementsBoundByIndex.first { $0.isHittable && $0.frame.height > 160 }
                   let surface = try XCTUnwrap(grid, "Native Library shows scroll surface")
