@@ -1,2 +1,3 @@
 Approved capture: six native 1320x2868 App Store PNGs on cc06e64.
 Authorized retry: create Pro Max by device type and capture native-size PNG files.
+Retry: plain XCTest taps, native PNGs, and individual partial artifacts.

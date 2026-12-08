@@ -85,6 +85,127 @@ jobs:
           xcrun simctl bootstatus "$sim" -b
           xcrun simctl io "$sim" screenshot "$root/native-preflight.png"
           python3 -c 'import struct,sys; p=open(sys.argv[1],"rb").read(24); size=struct.unpack(">II",p[16:24]); print("Native simulator display", size); assert size==(1320,2868),size' "$root/native-preflight.png"
+          # Compile the small UI probe first so syntax issues never wait for the app build.
+          (
+          cd "$root"
+          cat > project.yml <<'PROJECT'
+          name: JimmyMotionProbe
+          options:
+            deploymentTarget:
+              iOS: "27.0"
+          targets:
+            MotionTests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [Tests]
+              settings:
+                base:
+                  TARGETED_DEVICE_FAMILY: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  PRODUCT_BUNDLE_IDENTIFIER: com.edison.qa.jimmymotion
+          schemes:
+            JimmyMotionProbe:
+              build:
+                targets:
+                  MotionTests: [test]
+              test:
+                targets: [MotionTests]
+          PROJECT
+          cat > Tests/Motion.swift <<'SWIFT'
+          import Foundation
+          import XCTest
+          final class Motion: XCTestCase {
+              let title = "Where the Tide Turns"
+              let show = "Harbor Notes"
+              let allow = ["Harbor Notes","Window Seat","Field Study","Small Hours","Open Studio","Slow Roads","Paper Trails","After the Rain","Common Ground","Wayside"]
+              let app = XCUIApplication(bundleIdentifier:"com.chenkahana.Jimmy")
+              func enter(_ mode: String) {
+                  continueAfterFailure = false
+                  app.launchArguments = ["-skipOnboarding","-selectedTab","queue","-appearanceMode",mode,"-autoRestoreLastEpisode","YES","-lastPlayingEpisodeID","AA510000-0000-4000-8000-000200000000"]
+                  app.launch()
+              }
+              func shown(_ text: String, time: Double = 20) -> XCUIElement {
+                  let q = app.staticTexts[text].firstMatch
+                  if q.waitForExistence(timeout: time), q.isHittable { return q }
+                  let any = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",text)).firstMatch
+                  XCTAssertTrue(any.waitForExistence(timeout: 5),text)
+                  return any
+              }
+              func tab(_ name: String) {
+                  let b = app.buttons.matching(identifier: name).firstMatch
+                  XCTAssertTrue(b.waitForExistence(timeout: 10), "Missing tab \(name)")
+                  b.tap()
+              }
+              func closeTip() {
+                  for name in ["Got It","Dismiss Tip","Close Tip"] {
+                      let b=app.buttons[name].firstMatch
+                      if b.isHittable { b.tap() }
+                  }
+              }
+              func nowPlaying() {
+                  closeTip()
+                  let close=app.buttons["Close Now Playing"].firstMatch
+                  if close.isHittable {return}
+                  let options=app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",title))
+                  let mini = options.firstMatch
+                  if mini.exists && mini.isHittable && mini.frame.midY > app.frame.height * 0.73 { mini.tap() }
+                  else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.86)).tap() }
+                  XCTAssertTrue(close.waitForExistence(timeout:12),"Native Now Playing: \(app.debugDescription)")
+                  _=shown(title)
+              }
+              func shot(_ name: String) {
+                  Thread.sleep(forTimeInterval:1.5)
+                  let url=URL(string:"http://127.0.0.1:8914/capture/"+name)!
+                  let bytes=try? Data(contentsOf:url)
+                  XCTAssertEqual(bytes.flatMap{String(data:$0,encoding:.utf8)},"captured\n",name+" native simctl screenshot")
+                  let entry=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+                  entry.name=name
+                  entry.lifetime = .keepAlways
+                  add(entry)
+              }
+              func test01LightFiveScreens() {
+                  enter("light")
+                  _=shown(title)
+                  nowPlaying()
+                  shot("01-now-playing")
+                  app.buttons["Close Now Playing"].firstMatch.tap()
+                  _=shown(title)
+                  _=shown("Above the Clouds")
+                  shot("02-queue")
+                  tab("Library")
+                  let podcast=shown(show)
+                  _=shown("Window Seat")
+                  shot("03-library")
+                  podcast.tap()
+                  let header=shown(show)
+                  let bar=app.statusBars.firstMatch
+                  let floor=max(CGFloat(60),bar.exists ? bar.frame.maxY + 4 : 0)
+                  XCTAssertGreaterThanOrEqual(header.frame.minY,floor,"Show title overlaps status bar/safe area")
+                  print("CAPTURE_SAFE_AREA title=\(header.frame) status=\(bar.exists ? bar.frame : .zero) minimum=\(floor)")
+                  let artwork = app.images.firstMatch
+                  if artwork.exists && artwork.frame.width > 80 && artwork.frame.midY < app.frame.height * 0.5 {
+                      XCTAssertGreaterThanOrEqual(artwork.frame.minY,floor,"Show cover overlaps status bar")
+                      print("CAPTURE_SAFE_AREA artwork=\(artwork.frame)")
+                  }
+                  shot("04-show")
+                  tab("Search")
+                  _=shown("Top Shows")
+                  for name in allow.prefix(4){_ = shown(name)}
+                  print("CAPTURE_DISCOVER_ALLOWLIST \(app.debugDescription)")
+                  shot("05-discover")
+              }
+              func test02DarkNowPlaying() {
+                  enter("dark")
+                  _=shown(title)
+                  nowPlaying()
+                  shot("06-now-playing-dark")
+              }
+          }
+          SWIFT
+          xcodegen generate --quiet
+          xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
+          )
           xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/JimmyBuild" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build
@@ -188,121 +309,6 @@ jobs:
           server=$!
           curl -fsS --retry 10 --retry-connrefused --max-time 30 http://127.0.0.1:8914/feed-0.rss >/dev/null
           cd "$root"
-          cat > project.yml <<'PROJECT'
-          name: JimmyMotionProbe
-          options:
-            deploymentTarget:
-              iOS: "27.0"
-          targets:
-            MotionTests:
-              type: bundle.ui-testing
-              platform: iOS
-              sources: [Tests]
-              settings:
-                base:
-                  TARGETED_DEVICE_FAMILY: "1"
-                  GENERATE_INFOPLIST_FILE: YES
-                  PRODUCT_BUNDLE_IDENTIFIER: com.edison.qa.jimmymotion
-          schemes:
-            JimmyMotionProbe:
-              build:
-                targets:
-                  MotionTests: [test]
-              test:
-                targets: [MotionTests]
-          PROJECT
-          cat > Tests/Motion.swift <<'SWIFT'
-          import Foundation
-          import XCTest
-          final class Motion: XCTestCase {
-              let title = "Where the Tide Turns"
-              let show = "Harbor Notes"
-              let allow = ["Harbor Notes","Window Seat","Field Study","Small Hours","Open Studio","Slow Roads","Paper Trails","After the Rain","Common Ground","Wayside"]
-              let app = XCUIApplication(bundleIdentifier:"com.chenkahana.Jimmy")
-              func enter(_ mode: String) {
-                  continueAfterFailure = false
-                  app.launchArguments = ["-skipOnboarding","-selectedTab","queue","-appearanceMode",mode,"-autoRestoreLastEpisode","YES","-lastPlayingEpisodeID","AA510000-0000-4000-8000-000200000000"]
-                  app.launch()
-              }
-              func shown(_ text: String, time: Double = 20) -> XCUIElement {
-                  let q = app.staticTexts[text].firstMatch
-                  if q.waitForExistence(timeout: time), q.isHittable { return q }
-                  let any = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",text)).firstMatch
-                  XCTAssertTrue(any.waitForExistence(timeout: 5),text)
-                  return any
-              }
-              func tab(_ name: String) {
-                  let b=app.buttons[name].allElementsBoundByIndex.first { $0.isHittable }
-                  XCTAssertNotNil(b, "Missing native tab \(name): \(app.debugDescription)")
-                  b?.tap()
-              }
-              func closeTip() {
-                  for name in ["Got It","Dismiss Tip","Close Tip"] {
-                      let b=app.buttons[name].firstMatch
-                      if b.isHittable { b.tap() }
-                  }
-              }
-              func nowPlaying() {
-                  closeTip()
-                  let close=app.buttons["Close Now Playing"].firstMatch
-                  if close.isHittable {return}
-                  let options=app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",title))
-                  if let mini=options.allElementsBoundByIndex.first(where:{$0.isHittable && $0.frame.midY > app.frame.height * 0.73 }) {mini.tap()}
-                  else { app.coordinate(withNormalizedOffset:CGVector(dx:0.22,dy:0.86)).tap() }
-                  XCTAssertTrue(close.waitForExistence(timeout:12),"Native Now Playing: \(app.debugDescription)")
-                  _=shown(title)
-              }
-              func shot(_ name: String) {
-                  Thread.sleep(forTimeInterval:1.5)
-                  let url=URL(string:"http://127.0.0.1:8914/capture/"+name)!
-                  let bytes=try? Data(contentsOf:url)
-                  XCTAssertEqual(bytes.flatMap{String(data:$0,encoding:.utf8)},"captured\n",name+" native simctl screenshot")
-                  let entry=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
-                  entry.name=name
-                  entry.lifetime = .keepAlways
-                  add(entry)
-              }
-              func test01LightFiveScreens() {
-                  enter("light")
-                  _=shown(title)
-                  nowPlaying()
-                  shot("01-now-playing")
-                  app.buttons["Close Now Playing"].firstMatch.tap()
-                  _=shown(title)
-                  _=shown("Above the Clouds")
-                  shot("02-queue")
-                  tab("Library")
-                  let podcast=shown(show)
-                  _=shown("Window Seat")
-                  shot("03-library")
-                  podcast.tap()
-                  let header=shown(show)
-                  let bar=app.statusBars.firstMatch
-                  let floor=max(CGFloat(60),bar.exists ? bar.frame.maxY + 4 : 0)
-                  XCTAssertGreaterThanOrEqual(header.frame.minY,floor,"Show title overlaps status bar/safe area")
-                  print("CAPTURE_SAFE_AREA title=\(header.frame) status=\(bar.exists ? bar.frame : .zero) minimum=\(floor)")
-                  if let artwork=app.images.allElementsBoundByIndex.first(where:{$0.isHittable && $0.frame.width>80 && $0.frame.midY<app.frame.height*0.5}) {
-                      XCTAssertGreaterThanOrEqual(artwork.frame.minY,floor,"Show cover overlaps status bar")
-                      print("CAPTURE_SAFE_AREA artwork=\(artwork.frame)")
-                  }
-                  shot("04-show")
-                  tab("Search")
-                  _=shown("Top Shows")
-                  for name in allow.prefix(4){_ = shown(name)}
-                  print("CAPTURE_DISCOVER_ALLOWLIST \(app.debugDescription)")
-                  shot("05-discover")
-              }
-              func test02DarkNowPlaying() {
-                  enter("dark")
-                  _=shown(title)
-                  nowPlaying()
-                  shot("06-now-playing-dark")
-              }
-          }
-          SWIFT
-          xcodegen generate --quiet
-          xcodebuild build-for-testing -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
-            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" CODE_SIGNING_ALLOWED=NO -quiet
           status=0
           xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
@@ -321,10 +327,58 @@ jobs:
           (root/"manifest.json").write_text(json.dumps(proof,indent=2)+"\n")
           PY
           exit "$status"
+      - name: Upload 01-now-playing
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: 01-now-playing-1320x2868
+          path: ${{ runner.temp }}/jimmy-appstore-qa/png/01-now-playing.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload 02-queue
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: 02-queue-1320x2868
+          path: ${{ runner.temp }}/jimmy-appstore-qa/png/02-queue.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload 03-library
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: 03-library-1320x2868
+          path: ${{ runner.temp }}/jimmy-appstore-qa/png/03-library.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload 04-show
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: 04-show-1320x2868
+          path: ${{ runner.temp }}/jimmy-appstore-qa/png/04-show.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload 05-discover
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: 05-discover-1320x2868
+          path: ${{ runner.temp }}/jimmy-appstore-qa/png/05-discover.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload 06-now-playing-dark
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: 06-now-playing-dark-1320x2868
+          path: ${{ runner.temp }}/jimmy-appstore-qa/png/06-now-playing-dark.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload exact-size captures and capture evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: jimmy-appstore-1320x2868
-          path: ${{ runner.temp }}/jimmy-edi43-proof
+          path: ${{ runner.temp }}/jimmy-appstore-qa
           retention-days: 7
