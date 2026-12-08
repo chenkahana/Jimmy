@@ -472,15 +472,12 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         slider.isContinuous = true
         slider.accessibilityLabel = "Playback position"
         slider.accessibilityIdentifier = "Playback position"
-        slider.addTarget(slider, action: #selector(Control.valueDidChange), for: .valueChanged)
-        slider.addTarget(slider, action: #selector(Control.touchDidEnd), for: [.touchUpInside, .touchUpOutside])
-        slider.addTarget(slider, action: #selector(Control.touchDidCancel), for: .touchCancel)
         return slider
     }
 
     func updateUIView(_ slider: Control, context: Context) {
         slider.maximumValue = Float(duration)
-        if !slider.isTracking { slider.setValue(Float(position), animated: false) }
+        if !slider.hasFingerPreview { slider.setValue(Float(position), animated: false) }
         slider.accessibilityValue = spokenValue
         slider.minimumTrackTintColor = UIColor(Color.accentColor)
         slider.onPreview = onPreview
@@ -496,30 +493,51 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         var onCancel: (() -> Void)?
         var onIncrement: (() -> Void)?
         var onDecrement: (() -> Void)?
-        private var didChangeDuringTracking = false
+        private(set) var hasFingerPreview = false
 
-        @objc func valueDidChange() {
-            if isTracking {
-                didChangeDuringTracking = true
-                onPreview?(TimeInterval(value))
-            } else {
-                // Non-tracking updates (e.g. direct accessibility adjustment) are commits.
-                // A final valueChanged immediately after UIKit ends tracking is committed once by
-                // the touch-up event below.
-                guard !didChangeDuringTracking else { return }
-                onCommit?(TimeInterval(value))
-            }
+        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            _ = super.beginTracking(touch, with: event)
+            hasFingerPreview = true
+            updatePreview(for: touch)
+            return true
         }
 
-        @objc func touchDidEnd() {
-            guard didChangeDuringTracking else { onCancel?(); return }
-            didChangeDuringTracking = false
-            onCommit?(TimeInterval(value))
+        override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            _ = super.continueTracking(touch, with: event)
+            updatePreview(for: touch)
+            return true
         }
 
-        @objc func touchDidCancel() {
-            didChangeDuringTracking = false
+        override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+            let target = touch.map(position(for:)) ?? TimeInterval(value)
+            super.endTracking(touch, with: event)
+            guard hasFingerPreview else { return }
+            hasFingerPreview = false
+            setValue(Float(target), animated: false)
+            onCommit?(target)
+        }
+
+        override func cancelTracking(with event: UIEvent?) {
+            super.cancelTracking(with: event)
+            hasFingerPreview = false
             onCancel?()
+        }
+
+        private func updatePreview(for touch: UITouch) {
+            let target = position(for: touch)
+            setValue(Float(target), animated: false)
+            onPreview?(target)
+        }
+
+        private func position(for touch: UITouch) -> TimeInterval {
+            // Use the actual rendered thumb travel and release location rather than UISlider's
+            // relative/velocity-dependent tracking value. Preserve mirrored tracks automatically.
+            let track = trackRect(forBounds: bounds)
+            let start = thumbRect(forBounds: bounds, trackRect: track, value: minimumValue).midX
+            let end = thumbRect(forBounds: bounds, trackRect: track, value: maximumValue).midX
+            guard abs(end - start) > 1 else { return TimeInterval(value) }
+            let fraction = min(1, max(0, (touch.location(in: self).x - start) / (end - start)))
+            return TimeInterval(minimumValue) + TimeInterval(fraction) * TimeInterval(maximumValue - minimumValue)
         }
 
         override func accessibilityIncrement() { onIncrement?() }
