@@ -596,10 +596,11 @@
       "lanes": [
         "upgrade"
       ],
-      "notes": null,
-      "verdict": "unverified",
-      "proof": null,
-      "state": "runtime-queued"
+      "notes": "Native simulator in-place replace from known predecessor; before/after two subscriptions, three episodes, 47s saved and finished flag, queue, downloaded bytes all precisely equal. Not a signed-device upgrade.",
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-3e337d73-80f4-4533-beb9-85bcd34b385e",
+      "state": "evidenced",
+      "observed_run_id": 48001403277
     },
     {
       "row": "03",
@@ -607,10 +608,11 @@
       "lanes": [
         "library-reset-refresh"
       ],
-      "notes": "Corrupt synthetic DB, prove Reset and empty relaunch",
-      "verdict": "unverified",
-      "proof": null,
-      "state": "runtime-queued"
+      "notes": "Intentional invalid disposable SQLite; native Reset confirmation, empty Library immediately and on cold relaunch, healthy new DB with counts 0/0.",
+      "verdict": "pass",
+      "proof": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-3e337d73-80f4-4533-beb9-85bcd34b385e",
+      "state": "evidenced",
+      "observed_run_id": 48001430188
     },
     {
       "row": "04",
@@ -632,7 +634,9 @@
       "notes": "Two distinct synthetic feeds, replace each response, pull refresh and prove both new episodes exactly once",
       "verdict": "unverified",
       "proof": null,
-      "state": "runtime-queued"
+      "state": "cancelled-unverified",
+      "observed_run_id": 48001430188,
+      "note": "Sibling 05 was canceled; successful Reset 03 does not prove Refresh."
     },
     {
       "row": "06",
@@ -1481,14 +1485,14 @@
     "malformed-opml": 48001458845
   },
   "current_ledger_counts": {
-    "pass": 9,
+    "pass": 11,
     "checklist_mismatch": 4,
     "fail": 0,
     "not_applicable": 0,
-    "unverified": 63,
+    "unverified": 61,
     "device_only_subset": 13
   },
-  "latest_evidence_comment": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-3c4272a0-e9a0-4041-a14a-9abd5d344ad4",
+  "latest_evidence_comment": "https://linear.app/edison-copy-tool/issue/EDI-41#comment-3e337d73-80f4-4533-beb9-85bcd34b385e",
   "cancellation_boundary": "No result may be inherited from a canceled job, even if fixture setup completed.",
   "requeue_priority_notes": [
     {
