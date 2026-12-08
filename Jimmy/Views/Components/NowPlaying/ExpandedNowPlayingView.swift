@@ -234,6 +234,15 @@ struct ExpandedNowPlayingView: View {
         }
     }
 
+    // A paused SwiftUI Slider can emit value changes without forwarding the matching
+    // editing-end callback. A simultaneous release commits the last reported native value.
+    private func commitScrub() {
+        guard let target = scrubPosition else { return }
+        scrubPosition = nil
+        viewModel.seek(to: target)
+        scrubsEnded += 1
+    }
+
     private var scrubber: some View {
         let duration = appModel.playback?.duration ?? 0
         let position = scrubPosition ?? appModel.playback?.position ?? 0
@@ -253,12 +262,20 @@ struct ExpandedNowPlayingView: View {
                 onEditingChanged: { editing in
                     if editing {
                         scrubPosition = position
-                    } else if let target = scrubPosition {
-                        viewModel.seek(to: target)
-                        scrubPosition = nil
-                        scrubsEnded += 1
+                    } else {
+                        commitScrub()
                     }
                 }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0).onEnded { _ in
+                    // Allow the native Slider to deliver its final binding update first.
+                    Task { @MainActor in
+                        guard appModel.playback?.isPlaying == false else { return }
+                        commitScrub()
+                    }
+                },
+                including: appModel.playback?.isPlaying == false ? .all : .none
             )
             .tint(.accentColor)
             .sensoryFeedback(.selection, trigger: scrubsEnded)
