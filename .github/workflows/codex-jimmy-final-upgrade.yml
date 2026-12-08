@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: PENDING_FULL_MERGED_SHA
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           path: new
           persist-credentials: false
       - name: Verify hosted runner and exact candidate checkout
@@ -26,8 +26,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          [[ PENDING_FULL_MERGED_SHA =~ ^[0-9a-f]{40}$ ]]
-          test "$(git -C new rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          [[ cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C new rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
       - name: Verify a populated simulator install across build replacement
         shell: bash
         run: |
@@ -68,7 +68,7 @@ jobs:
             shasum -a 256 "$app/Jimmy" | tee -a "$out/executables.sha256"
           }
           build_app old 0153df423bb2f06e46206a0e92841b67fd85476a 202612031146
-          build_app new PENDING_FULL_MERGED_SHA 202612060944
+          build_app new cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 202612060944
           old_app="$RUNNER_TEMP/old/Build/Products/Release-iphonesimulator/Jimmy.app"
           new_app="$RUNNER_TEMP/new/Build/Products/Release-iphonesimulator/Jimmy.app"
           test "$(shasum -a 256 "$old_app/Jimmy" | cut -d' ' -f1)" != "$(shasum -a 256 "$new_app/Jimmy" | cut -d' ' -f1)"
@@ -156,7 +156,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           QA_MATRIX_KIND: ''
         run: |
           proof="$RUNNER_TEMP/jimmy-upgrade-proof"
@@ -178,3 +178,4 @@ jobs:
           path: ${{ runner.temp }}/jimmy-upgrade-proof/
           if-no-files-found: warn
           retention-days: 7
+# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / upgrade
