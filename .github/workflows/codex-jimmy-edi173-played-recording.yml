@@ -597,10 +597,15 @@ jobs:
           SEED
           shasum -a 256 "$db" | tee "$out/synthetic-fixture-sha256.txt"
           status=0
-          xcrun simctl io "$sim" recordVideo --codec=h264 --force "$out/edi173-row14.mp4" >"$out/recording.log" 2>&1 &
+          xcrun simctl io "$sim" recordVideo --display=1 --codec=h264 --force "$out/edi173-row14.mp4" >"$out/recording.log" 2>&1 &
           recorder=$!
           sleep 3
-          kill -0 "$recorder"
+          if ! kill -0 "$recorder" 2>/dev/null; then
+            wait "$recorder" || true
+            echo "Recorder failed to start; continuing to strict XCTest" | tee -a "$out/recording.log"
+            cat "$out/recording.log"
+            recorder=
+          fi
           for test in "$QA_CASE"; do
             curl --noproxy "*" --max-time 4 -fsS http://127.0.0.1:18761/on >/dev/null
             echo "CASE_START $test $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
@@ -615,7 +620,8 @@ jobs:
             echo "CASE_END $test rc=$rc $(date -u +%FT%TZ)" | tee -a "$out/verdicts.txt"
             if [ "$rc" -ne 0 ]; then status=1; fi
           done
-          kill -INT "$recorder"
+          if [[ -n "$recorder" ]]; then
+          kill -INT "$recorder" 2>/dev/null || true
           for i in {1..20}; do
             kill -0 "$recorder" 2>/dev/null || break
             sleep .5
@@ -627,6 +633,8 @@ jobs:
           fi
           wait "$recorder" || true
           recorder=
+          fi
+          cat "$out/recording.log"
           test -s "$out/edi173-row14.mp4"
           cat > "$RUNNER_TEMP/verify-edi173-media.swift" <<'SWIFTVALIDATE'
           import AVFoundation
