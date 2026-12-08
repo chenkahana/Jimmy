@@ -92,6 +92,25 @@ private struct DownloadRow: View {
     @Environment(AppModel.self) private var appModel
 
     var body: some View {
+        HStack(spacing: JimmyDesign.Spacing.sm) {
+            episodeButton
+            if state == .queued || state == .downloading {
+                // Keep Cancel out of the episode-opening button and independent of the
+                // context menu's interaction while the download progress is updating.
+                Button(action: cancelDownload) {
+                    Image(systemName: "xmark.circle")
+                        .font(.title3)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Cancel Download")
+            }
+        }
+    }
+
+    private var episodeButton: some View {
         Button { onOpen(item) } label: {
             HStack(alignment: .top, spacing: JimmyDesign.Spacing.md) {
                 EpisodeArtwork(
@@ -134,9 +153,7 @@ private struct DownloadRow: View {
     private var actions: some View {
         switch state {
         case .queued, .downloading:
-            Button("Cancel Download", systemImage: "xmark.circle", role: .destructive) {
-                appModel.cancelDownload(item.id)
-            }
+            Button("Cancel Download", systemImage: "xmark.circle", role: .destructive, action: cancelDownload)
         case .failed:
             Button("Try Again", systemImage: "arrow.clockwise") { appModel.download(item.episode) }
                 .tint(JimmyDesign.SwipeTint.download)
@@ -151,6 +168,10 @@ private struct DownloadRow: View {
     }
 
     /// "Show · 42 min" plus the download's own state while it isn't finished.
+    private func cancelDownload() {
+        appModel.cancelDownload(item.id)
+    }
+
     private var details: String {
         var parts: [String] = []
         if let title = podcast?.title, !title.isEmpty { parts.append(title) }
