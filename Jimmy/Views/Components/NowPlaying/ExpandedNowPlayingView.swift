@@ -472,6 +472,7 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         slider.isContinuous = true
         slider.accessibilityLabel = "Playback position"
         slider.accessibilityIdentifier = "Playback position"
+        slider.addTarget(slider, action: #selector(Control.touchUp), for: [.touchUpInside, .touchUpOutside])
         return slider
     }
 
@@ -512,16 +513,25 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-            if hasFingerPreview, let touch = touches.first {
-                lastFingerX = touch.location(in: self).x
-            }
+            // UIKit can deliver touch-up without matching endTracking, notably on a brief tap.
+            finishTracking(at: touches.first?.location(in: self).x)
             super.touchesEnded(touches, with: event)
         }
 
         override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
-            let releaseX = touch?.location(in: self).x ?? lastFingerX
+            finishTracking(at: touch?.location(in: self).x)
             super.endTracking(touch, with: event)
+        }
+
+        @objc func touchUp() {
+            // Some UIControl paths dispatch only the public terminal action.
+            finishTracking(at: nil)
+        }
+
+        private func finishTracking(at x: CGFloat?) {
+            // UIKit may deliver both responders and a control event for the same touch.
             guard hasFingerPreview else { return }
+            let releaseX = x ?? lastFingerX
             hasFingerPreview = false
             lastFingerX = nil
             guard let releaseX else { onCancel?(); return }
@@ -530,8 +540,18 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
             onCommit?(target)
         }
 
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            discardTracking()
+            super.touchesCancelled(touches, with: event)
+        }
+
         override func cancelTracking(with event: UIEvent?) {
+            discardTracking()
             super.cancelTracking(with: event)
+        }
+
+        private func discardTracking() {
+            guard hasFingerPreview else { return }
             hasFingerPreview = false
             lastFingerX = nil
             onCancel?()
