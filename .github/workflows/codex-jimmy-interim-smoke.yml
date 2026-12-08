@@ -13,21 +13,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 64b3419322deacaa05075f06836e2a41f675a9bd
+          ref: bb01190b8945ce7cd10fdc992960469057208adf
           persist-credentials: false
       - name: Verify hosted runner and exact candidate checkout
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          [[ 64b3419322deacaa05075f06836e2a41f675a9bd =~ ^[0-9a-f]{40}$ ]]
-          test "$(git -C . rev-parse HEAD)" = 64b3419322deacaa05075f06836e2a41f675a9bd
+          [[ bb01190b8945ce7cd10fdc992960469057208adf =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C . rev-parse HEAD)" = bb01190b8945ce7cd10fdc992960469057208adf
       - name: Run clean and populated release UI checks
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = 64b3419322deacaa05075f06836e2a41f675a9bd
+          test "$(git rev-parse HEAD)" = bb01190b8945ce7cd10fdc992960469057208adf
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
@@ -295,7 +295,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: 64b3419322deacaa05075f06836e2a41f675a9bd
+          CANDIDATE_SHA: bb01190b8945ce7cd10fdc992960469057208adf
           QA_MATRIX_KIND: ''
         run: |
           proof="$RUNNER_TEMP/jimmy-checklist"
