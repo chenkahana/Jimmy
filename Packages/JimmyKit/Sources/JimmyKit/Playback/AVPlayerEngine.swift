@@ -83,11 +83,13 @@ public final class AVPlayerEngine: PlayerEngine {
     /// Where to seek once the current item becomes ready; set by `load`, consumed and cleared once
     /// applied.
     private var pendingStartPosition: TimeInterval = 0
-    /// Whether the current item has become ready (and, if it had a non-zero `pendingStartPosition`,
-    /// had that seek applied). `onTimeUpdate` ticks are suppressed until this is true: a tick that
-    /// arrives before the restore seek lands would otherwise report (and let `Playback` save) the
-    /// pre-seek position, e.g. 0, overwriting the real saved position.
+    /// An item can be ready while its restore or latest user seek is still in flight.
     private var isItemReady = false
+    private var seekGeneration: UInt64 = 0
+    private var isSeeking = false
+    /// A small tolerance lets AVPlayer use a nearby decoder entry point instead of decoding up to
+    /// an exact sample. It is much smaller than either the scrubber's clock or the skip intervals.
+    private static let seekTolerance = CMTime(seconds: 0.1, preferredTimescale: 600)
 
     public init() {}
 
@@ -145,14 +147,14 @@ public final class AVPlayerEngine: PlayerEngine {
             guard observedItem.status == .readyToPlay else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.currentItem === observedItem, !self.isItemReady else { return }
-                if self.pendingStartPosition > 0 {
-                    await observedItem.seek(to: CMTime(seconds: self.pendingStartPosition, preferredTimescale: 600))
-                }
+                let restorePosition = self.pendingStartPosition
+                self.pendingStartPosition = 0
                 self.isItemReady = true
                 self.statusObserver = nil
-                if self.isPlayingFlag {
-                    self.player?.rate = self.rate
-                    self.player?.play()
+                if restorePosition > 0 {
+                    self.performSeek(to: restorePosition)
+                } else {
+                    self.resumeIfRequested()
                 }
             }
         }
@@ -170,10 +172,12 @@ public final class AVPlayerEngine: PlayerEngine {
 
         // Passing `queue: nil` delivers the block on the main queue.
         let interval = CMTime(seconds: 1, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-        timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: nil) { [weak self] time in
-            let seconds = time.seconds
+        timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: nil) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.currentItem === item, self.isItemReady else { return }
+                guard let self, self.currentItem === item, self.isItemReady, !self.isSeeking,
+                      let seconds = self.player?.currentTime().seconds, seconds.isFinite else { return }
+                // Read current time after the actor hop: a queued callback can otherwise carry a
+                // pre-seek timestamp even after the latest seek completion already ran.
                 await self.onTimeUpdate?(seconds)
             }
         }
@@ -181,11 +185,12 @@ public final class AVPlayerEngine: PlayerEngine {
 
     public func play() {
         isPlayingFlag = true
-        // If the item isn't ready yet, the status-readiness callback above starts playback once it
-        // is (applying the restore seek first); nothing to do here until then.
-        guard isItemReady else { return }
-        player?.rate = rate
-        player?.play()
+        resumeIfRequested()
+    }
+
+    private func resumeIfRequested() {
+        guard isItemReady, !isSeeking, isPlayingFlag else { return }
+        player?.playImmediately(atRate: rate)
     }
 
     public func pause() {
@@ -194,8 +199,33 @@ public final class AVPlayerEngine: PlayerEngine {
     }
 
     public func seek(to time: TimeInterval) {
+        guard time.isFinite, time >= 0, currentItem != nil else { return }
+        guard isItemReady else {
+            // A user seek before AVPlayer readiness supersedes the saved restore position.
+            pendingStartPosition = time
+            return
+        }
+        performSeek(to: time)
+    }
+
+    private func performSeek(to time: TimeInterval) {
+        guard let player else { return }
+        seekGeneration &+= 1
+        let generation = seekGeneration
+        isSeeking = true
         let target = CMTime(seconds: time, preferredTimescale: 600)
-        player?.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+        player.seek(to: target, toleranceBefore: Self.seekTolerance, toleranceAfter: Self.seekTolerance) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.seekGeneration == generation else { return }
+                self.isSeeking = false
+                // Retain the user's current intent, including Pause during a pending seek.
+                self.resumeIfRequested()
+                // Confirm the actual native position promptly even if playback remains paused.
+                if let seconds = self.player?.currentTime().seconds, seconds.isFinite {
+                    await self.onTimeUpdate?(seconds)
+                }
+            }
+        }
     }
 
     public func setSilenceRanges(_ ranges: [SilenceRange], enabled: Bool) {
@@ -228,7 +258,7 @@ public final class AVPlayerEngine: PlayerEngine {
         guard !times.isEmpty else { return }
         boundaryObserver = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.currentItem === item, self.isItemReady, self.isPlayingFlag,
+                guard let self, self.currentItem === item, self.isItemReady, !self.isSeeking, self.isPlayingFlag,
                       let seconds = self.player?.currentTime().seconds, seconds.isFinite else { return }
                 self.onSilenceBoundary?(seconds)
             }
@@ -280,6 +310,8 @@ public final class AVPlayerEngine: PlayerEngine {
     }
 
     private func tearDownCurrentItem() {
+        seekGeneration &+= 1
+        isSeeking = false
         durationLoadTask?.cancel()
         durationLoadTask = nil
         #if canImport(MediaToolbox)
