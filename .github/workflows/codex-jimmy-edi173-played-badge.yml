@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 5
+          fetch-depth: 6
           persist-credentials: false
       - name: Run bounded Release simulator test
         run: |
@@ -261,6 +261,7 @@ jobs:
           import Foundation
           import XCTest
           import Vision
+          import UIKit
           
           @MainActor final class NextPriority: XCTestCase {
               private lazy var app = XCUIApplication(bundleIdentifier: "com.chenkahana.Jimmy")
@@ -342,30 +343,41 @@ jobs:
                   }
                   return result
               }
-              private func visibleLibraryCount(_ stage: String) throws -> Int {
+              private func visibleLibraryCount(_ stage: String) throws -> Int? {
                   let showCell = try require(row(show), "Library fixture show for count", 16)
                   shot("173 Library count " + stage)
                   let image = XCUIScreen.main.screenshot().image
-                  guard let cg = image.cgImage else { throw fail("Count screenshot not readable") }
+                  guard let cg = image.cgImage else { return nil }
+                  let screen = app.frame
+                  let cell = showCell.frame
+                  let sx = CGFloat(cg.width) / screen.width
+                  let sy = CGFloat(cg.height) / screen.height
+                  // Only the known top-leading artwork corner; exclude adjacent cards and metadata digits.
+                  let pixelBounds = CGRect(x: (cell.minX - screen.minX + 3) * sx,
+                                           y: (cell.minY - screen.minY + 2) * sy,
+                                           width: 40 * sx, height: 31 * sy).integral
+                  guard let mask = cg.cropping(to: pixelBounds) else { return nil }
+                  let cropAttachment = XCTAttachment(image: UIImage(cgImage: mask))
+                  cropAttachment.name = "173 Orchard artwork mask - " + stage
+                  cropAttachment.lifetime = .keepAlways
+                  add(cropAttachment)
+                  let format = UIGraphicsImageRendererFormat()
+                  format.scale = 1
+                  let size = CGSize(width: mask.width * 4, height: mask.height * 4)
+                  let enlarged = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                      UIImage(cgImage: mask).draw(in: CGRect(origin: .zero, size: size))
+                  }
                   let request = VNRecognizeTextRequest()
                   request.recognitionLevel = .accurate
-                  request.recognitionLanguages = ["en-US"]
-                  request.minimumTextHeight = 0.006
-                  try VNImageRequestHandler(cgImage: cg, orientation: .up).perform([request])
-                  let full = app.frame
-                  let cell = showCell.frame
-                  let candidates: [Int] = (request.results ?? []).compactMap { observation in
-                      guard let raw = observation.topCandidates(1).first?.string,
-                            let n = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
-                      let box = observation.boundingBox
-                      let p = CGPoint(x: full.minX + box.midX * full.width,
-                                      y: full.minY + (1 - box.midY) * full.height)
-                      guard cell.contains(p), p.y < cell.minY + cell.height * 0.62 else { return nil }
-                      print("QA173_COUNT_CANDIDATE stage=\(stage) value=\(n) point=\(p) cell=\(cell)")
-                      return n
+                  request.usesLanguageCorrection = false
+                  request.minimumTextHeight = 0.03
+                  if let enlargedCG = enlarged.cgImage {
+                      try VNImageRequestHandler(cgImage: enlargedCG, orientation: .up).perform([request])
                   }
-                  guard candidates.count == 1, let count = candidates.first else { throw fail("Could not uniquely OCR the visible number on Orchard artwork at " + stage) }
-                  print("QA173_COUNT stage=\(stage) value=\(count)")
+                  let tokens = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+                  let values = tokens.compactMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                  let count = values.count == 1 ? values.first : nil
+                  print("QA173_COUNT stage=\(stage) value=\(count.map(String.init) ?? "read from preserved crop") cell=\(cell) mask=\(pixelBounds) tokens=\(tokens)")
                   return count
               }
               func testLiteralPlayedBadge() async throws {
@@ -403,15 +415,19 @@ jobs:
                   app.terminate()
                   launch()
                   let after = try visibleLibraryCount("after relaunch")
-                  XCTAssertEqual(after, before + 1, "Library artwork count should increase by exactly one")
                   try openOrchard()
                   let restored = try require(row(self.birch), "Birch after relaunch", 15)
                   XCTAssertTrue(restored.label.localizedCaseInsensitiveContains("unplayed"))
                   XCTAssertFalse(hit.exists)
                   restored.press(forDuration: 0.9)
                   _ = try require(button("Mark Played"), "Unplayed Birch stays unplayed after relaunch")
-                  print("QA173_RELAUNCH beforeCount=\(before) afterCount=\(after) row=\(restored.label) menu=Mark Played")
+                  print("QA173_RELAUNCH beforeCount=\(String(describing: before)) afterCount=\(String(describing: after)) row=\(restored.label) menu=Mark Played")
                   shot("173 Birch unplayed persists after relaunch")
+                  if let before, let after {
+                      XCTAssertEqual(after, before + 1, "Library artwork count should increase by exactly one")
+                  } else {
+                      XCTFail("Count OCR inconclusive; read the preserved before/after artwork badges independently")
+                  }
               }
               private func detailDownload() throws -> XCUIElement {
                   launch()
