@@ -1,0 +1,736 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Library": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ספרייה"
+          }
+        }
+      }
+    },
+    "Shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות"
+          }
+        }
+      }
+    },
+    "Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים"
+          }
+        }
+      }
+    },
+    "Downloads": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הורדות"
+          }
+        }
+      }
+    },
+    "Search Shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש תוכניות"
+          }
+        }
+      }
+    },
+    "Search Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש פרקים"
+          }
+        }
+      }
+    },
+    "Search Downloads": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש בהורדות"
+          }
+        }
+      }
+    },
+    "Loading episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טוען פרקים"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ביטול"
+          }
+        }
+      }
+    },
+    "Unfollow": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפסקת מעקב"
+          }
+        }
+      }
+    },
+    "Unfollow All": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפסקת מעקב אחר הכול"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניסיון חוזר"
+          }
+        }
+      }
+    },
+    "Episodes you download play without a connection and stay on this iPhone.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים שהורדת נשארים ב-iPhone הזה וזמינים להאזנה ללא חיבור."
+          }
+        }
+      }
+    },
+    "Episodes from the shows you follow appear here.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים מהתוכניות שבמעקב מופיעים כאן."
+          }
+        }
+      }
+    },
+    "Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תור"
+          }
+        }
+      }
+    },
+    "Discover": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גילוי"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הגדרות"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עוד"
+          }
+        }
+      }
+    },
+    "Now Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מתנגן כעת"
+          }
+        }
+      }
+    },
+    "Suggestions": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצעות"
+          }
+        }
+      }
+    },
+    "Clear All": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי הכול"
+          }
+        }
+      }
+    },
+    "Clear Played": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי פרקים שהושמעו"
+          }
+        }
+      }
+    },
+    "Shuffle": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערבוב"
+          }
+        }
+      }
+    },
+    "Every episode leaves the queue. Your shows and progress stay.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כל הפרקים יוסרו מהתור. התוכניות והתקדמות ההאזנה יישמרו."
+          }
+        }
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ביטול פעולה"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השהיה"
+          }
+        }
+      }
+    },
+    "Play": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון"
+          }
+        }
+      }
+    },
+    "Move to End": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העברה לסוף"
+          }
+        }
+      }
+    },
+    "Play Next": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נגן בהמשך"
+          }
+        }
+      }
+    },
+    "Mark Unplayed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סימון כלא הושמע"
+          }
+        }
+      }
+    },
+    "Mark Played": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סימון כהושמע"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסרה"
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הורדה"
+          }
+        }
+      }
+    },
+    "Cancel Download": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ביטול הורדה"
+          }
+        }
+      }
+    },
+    "Remove Download": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסרת הורדה"
+          }
+        }
+      }
+    },
+    "Playback": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השמעה"
+          }
+        }
+      }
+    },
+    "Playback Speed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מהירות השמעה"
+          }
+        }
+      }
+    },
+    "Skip Back": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג אחורה"
+          }
+        }
+      }
+    },
+    "Skip Forward": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג קדימה"
+          }
+        }
+      }
+    },
+    "Volume Boost": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הגברת עוצמה"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כבוי"
+          }
+        }
+      }
+    },
+    "Normal": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רגיל"
+          }
+        }
+      }
+    },
+    "High": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גבוה"
+          }
+        }
+      }
+    },
+    "Voice Clarity": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהירות קול"
+          }
+        }
+      }
+    },
+    "Skip Silence": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג על שקט"
+          }
+        }
+      }
+    },
+    "Auto-Load Last Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טעינה אוטומטית של הפרק האחרון"
+          }
+        }
+      }
+    },
+    "Appearance": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מראה"
+          }
+        }
+      }
+    },
+    "Color Scheme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערכת צבעים"
+          }
+        }
+      }
+    },
+    "System": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מערכת"
+          }
+        }
+      }
+    },
+    "Light": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהיר"
+          }
+        }
+      }
+    },
+    "Dark": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כהה"
+          }
+        }
+      }
+    },
+    "High Contrast Mode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מצב ניגודיות גבוהה"
+          }
+        }
+      }
+    },
+    "iCloud Sync": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סנכרון iCloud"
+          }
+        }
+      }
+    },
+    "Sync & Backup": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סנכרון וגיבוי"
+          }
+        }
+      }
+    },
+    "Export Full Backup": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייצוא גיבוי מלא"
+          }
+        }
+      }
+    },
+    "Import Backup": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא גיבוי"
+          }
+        }
+      }
+    },
+    "Import & Export": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא וייצוא"
+          }
+        }
+      }
+    },
+    "Import from Another App": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא מאפליקציה אחרת"
+          }
+        }
+      }
+    },
+    "Add Podcast by URL": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת פודקאסט לפי כתובת"
+          }
+        }
+      }
+    },
+    "Import JSON File": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא קובץ JSON"
+          }
+        }
+      }
+    },
+    "Export App Data": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייצוא נתוני האפליקציה"
+          }
+        }
+      }
+    },
+    "Assistant": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עוזר"
+          }
+        }
+      }
+    },
+    "About": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אודות"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גרסה"
+          }
+        }
+      }
+    },
+    "Send Feedback": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שליחת משוב"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סגירה"
+          }
+        }
+      }
+    },
+    "No Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים"
+          }
+        }
+      }
+    },
+    "No Downloads": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין הורדות"
+          }
+        }
+      }
+    },
+    "Browse Shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עיון בתוכניות"
+          }
+        }
+      }
+    },
+    "Add Sample Shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת תוכניות לדוגמה"
+          }
+        }
+      }
+    },
+    "Your Library Is Empty": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הספרייה ריקה"
+          }
+        }
+      }
+    },
+    "Your Queue Is Empty": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התור ריק"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

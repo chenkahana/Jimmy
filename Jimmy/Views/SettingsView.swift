@@ -183,7 +183,7 @@ struct SettingsView: View {
         Section("Appearance") {
             Picker("Color Scheme", selection: $viewModel.appearanceMode) {
                 ForEach(AppearanceMode.allCases, id: \.self) { mode in
-                    Text(mode.displayName).tag(mode)
+                    Text(LocalizedStringKey(mode.displayName)).tag(mode)
                 }
             }
             .pickerStyle(.menu)
@@ -309,7 +309,7 @@ struct SettingsView: View {
 
     // MARK: - Rows
 
-    private func progressButton(_ title: String, isLoading: Bool, action: @escaping () -> Void) -> some View {
+    private func progressButton(_ title: LocalizedStringKey, isLoading: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
                 Text(title)

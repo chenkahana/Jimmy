@@ -116,7 +116,7 @@ struct LibraryView: View {
         allEpisodeItems.map { $0.asLegacyEpisode() }
     }
 
-    private var searchPrompt: String {
+    private var searchPrompt: LocalizedStringKey {
         switch viewMode {
         case .shows: "Search Shows"
         case .episodes: "Search Episodes"
@@ -231,7 +231,7 @@ struct LibraryView: View {
     private var viewModePicker: some View {
         Picker("View", selection: $viewMode) {
             ForEach(LibraryViewMode.allCases, id: \.self) { mode in
-                Text(mode.rawValue).tag(mode)
+                Text(LocalizedStringKey(mode.rawValue)).tag(mode)
             }
         }
         .pickerStyle(.segmented)
