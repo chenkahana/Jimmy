@@ -13,14 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: PENDING_FULL_MERGED_SHA
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           persist-credentials: false
       - name: Build, run and record unmodified Release
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           out="$RUNNER_TEMP/jimmy-qa-b-proof"
           root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-b.XXXXXX")"
           mkdir -p "$out" "$root/Tests"
@@ -364,7 +364,7 @@ jobs:
           sleep 2
           kill -0 "$recorder"
           status=0
-          xcodebuild test-without-building -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
+          xcodebuild test-without-building -only-testing:MotionTests/Motion/test03QueueReorderRelaunch -only-testing:MotionTests/Motion/test04QueueRemoveUndoAndPersistence -project JimmyMotionProbe.xcodeproj -scheme JimmyMotionProbe \
             -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$root/ProbeBuild" \
             -parallel-testing-enabled NO -resultBundlePath "$out/motion.xcresult" CODE_SIGNING_ALLOWED=NO || status=$?
           xcrun simctl io "$sim" screenshot --display=1 "$out/final.png" || true
@@ -381,7 +381,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           QA_MATRIX_LANE: ''
         run: |
           proof="$RUNNER_TEMP/jimmy-qa-b-proof"
@@ -392,7 +392,7 @@ jobs:
           root = Path(sys.argv[1])
           matrix = os.getenv("QA_MATRIX_LANE", "")
           narrow = {"play-pause-24-25":"24 25", "committed-seek-26":"26", "default-54":"54", "skip-55":"55", "rtl-layout-74":"74", "rtl-player-75":"75"}
-          rows = narrow.get(matrix, "20 21 24 25 26 27").split()
+          rows = narrow.get(matrix, "20 21").split()
           record = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"queue-core", "matrix":matrix, "harness_baseline":"823925627b246631a63801335617bba9c55c6212", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
           (root / "codex-row-evidence.json").write_text(json.dumps(record, indent=2) + "\n")
           CODEX_EVIDENCE
@@ -403,3 +403,4 @@ jobs:
           name: jimmy-qa-b-motion-proof
           path: ${{ runner.temp }}/jimmy-qa-b-proof
           retention-days: 7
+# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / queue-core
