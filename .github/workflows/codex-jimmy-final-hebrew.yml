@@ -654,3 +654,4 @@ jobs:
           name: jimmy-qa-rtl-${{ matrix.lane }}-proof
           path: ${{ runner.temp }}/jimmy-qa-rtl-proof
           retention-days: 7
+# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / hebrew
