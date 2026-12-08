@@ -213,8 +213,10 @@ jobs:
                           labels.allElementsBoundByIndex.first { $0.isHittable && $0.frame.midY > app.frame.height * 0.74 }
                       }
                       if accessory() == nil {
+                          row.tap()
+                          try need(button("Copy Apple Podcasts Link"), "Episode Detail from combined Queue row")
                           let play = button("Play")
-                          try need(play, "Queue play starts the native accessory")
+                          try need(play, "Episode Detail Play starts the native accessory")
                           play.tap()
                           Thread.sleep(forTimeInterval: 2)
                       }
