@@ -20,14 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: PENDING_FULL_MERGED_SHA
+          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           persist-credentials: false
       - name: Build, run and record unmodified Release
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = PENDING_FULL_MERGED_SHA
+          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           out="$RUNNER_TEMP/jimmy-qa-b-proof"
           root="$(mktemp -d "$RUNNER_TEMP/jimmy-qa-b.XXXXXX")"
           mkdir -p "$out" "$root/Tests"
@@ -487,7 +487,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: PENDING_FULL_MERGED_SHA
+          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
           QA_MATRIX_LANE: ${{ matrix.row }}
         run: |
           proof="$RUNNER_TEMP/jimmy-qa-b-proof"
@@ -509,3 +509,4 @@ jobs:
           name: jimmy-candidate-playback-persistence-${{ matrix.row }}
           path: ${{ runner.temp }}/jimmy-qa-b-proof
           retention-days: 7
+# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / playback-persistence
