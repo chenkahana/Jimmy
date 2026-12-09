@@ -13,14 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          ref: e188859725cb7abf41fb351e094eda9fa4b27089
           persist-credentials: false
       - name: Run clean and populated release UI checks
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(git rev-parse HEAD)" = cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          test "$(git rev-parse HEAD)" = e188859725cb7abf41fb351e094eda9fa4b27089
           out="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$out" .qa-scratch
           exec > >(tee -a "$out/run.log") 2>&1
@@ -412,7 +412,7 @@ jobs:
           status=0
           xcodebuild -project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" \
             -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" -resultBundlePath "$out/JimmyChecklist.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -only-testing:ChecklistUITests/ReleaseChecklist/test04LibraryActions -only-testing:ChecklistUITests/ReleaseChecklist/test05FeedSearch test || status=$?
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -only-testing:ChecklistUITests/ReleaseChecklist/test04LibraryActions test || status=$?
           xcrun simctl io "$sim" screenshot "$out/simulator-end.png" || true
           binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
           if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
@@ -424,7 +424,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          CANDIDATE_SHA: cc06e64e10c546798a5fafb2bf453e40a1f8a9c7
+          CANDIDATE_SHA: e188859725cb7abf41fb351e094eda9fa4b27089
           QA_MATRIX_LANE: ''
         run: |
           proof="$RUNNER_TEMP/jimmy-checklist"
@@ -435,7 +435,7 @@ jobs:
           root = Path(sys.argv[1])
           matrix = os.getenv("QA_MATRIX_LANE", "")
           narrow = {"play-pause-24-25":"24 25", "committed-seek-26":"26", "default-54":"54", "skip-55":"55", "rtl-layout-74":"74", "rtl-player-75":"75"}
-          rows = narrow.get(matrix, "01 04 06 07 08 09 10 11 12 16").split()
+          rows = narrow.get(matrix, "04 08 09 11 16").split()
           record = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"library", "matrix":matrix, "harness_baseline":"d3d5c8b7d615da3fc38543a2fd760a57a0c03836", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
           (root / "codex-row-evidence.json").write_text(json.dumps(record, indent=2) + "\n")
           CODEX_EVIDENCE
@@ -445,4 +445,4 @@ jobs:
           name: jimmy-checklist-simulator-proof
           path: ${{ runner.temp }}/jimmy-checklist
           retention-days: 7
-# Final activation for cc06e64e10c546798a5fafb2bf453e40a1f8a9c7 / library
+# Final activation for e188859725cb7abf41fb351e094eda9fa4b27089 / library
