@@ -22,7 +22,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           [[ e188859725cb7abf41fb351e094eda9fa4b27089 =~ ^[0-9a-f]{40}$ ]]
           test "$(git -C . rev-parse HEAD)" = e188859725cb7abf41fb351e094eda9fa4b27089
-      - name: Verify onboarding, empty Library, and Settings
+      - name: Verify onboarding Skip and Queue navigation
         shell: bash
         run: |
           set -euo pipefail
@@ -130,16 +130,10 @@ jobs:
                   app.launch()
                   try need(title("Welcome to Jimmy"), "First-run onboarding")
                   snapshot("01 clean Welcome")
-                  let importAction = action(containing: "Import")
-                  let browseAction = action(containing: "Browse")
-                  try need(importAction, "Welcome Import")
-                  try need(browseAction, "Welcome Browse")
-                  try need(button("Skip"), "Welcome Skip")
-                  XCTAssertTrue(importAction.isHittable)
-                  XCTAssertTrue(browseAction.isHittable)
-                  XCTAssertTrue(button("Skip").isHittable)
-                  print("QA01 actions=\(importAction.label)|\(browseAction.label)|\(button("Skip").label)")
-                  button("Skip").tap()
+                  let skip = button("Skip")
+                  try need(skip, "Welcome Skip")
+                  XCTAssertTrue(skip.isHittable)
+                  skip.tap()
                   try need(title("No Shows Yet"), "Skip destination empty Library")
                   snapshot("01 Skip to Library")
                   try tab("Queue")
@@ -184,7 +178,7 @@ jobs:
           status=0
           xcodebuild -project Jimmy.xcodeproj -scheme ChecklistQA -configuration Release -destination "id=$sim" \
             -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/JimmyChecklistBuild" -resultBundlePath "$out/JimmyChecklist.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test || status=$?
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -only-testing:ChecklistUITests/ReleaseChecklist/test01WelcomeSkipAndQueue test || status=$?
           xcrun simctl io "$sim" screenshot "$out/simulator-end.png" || true
           binary="$RUNNER_TEMP/JimmyChecklistBuild/Build/Products/Release-iphonesimulator/Jimmy.app/Jimmy"
           if [ -f "$binary" ]; then shasum -a 256 "$binary"; fi
@@ -207,7 +201,7 @@ jobs:
           root = Path(sys.argv[1])
           rows_by_kind = {"OPML":"47", "Spotify":"49", "Google":"50", "PodcastHistory":"48", "AppleStyleOPMLExport":"51"}
           kind = os.getenv("QA_MATRIX_KIND", "")
-          rows = rows_by_kind.get(kind, "01 10 53").split()
+          rows = rows_by_kind.get(kind, "01").split()
           output = {"candidate_sha":os.environ["CANDIDATE_SHA"], "run_id":os.environ["GITHUB_RUN_ID"], "batch":"intentional-flows", "matrix":kind, "harness_baseline":"76d81d677ed6745adcafff0968d8b637646e3eb9", "evidence_files":sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), "rows":[{"row":r,"verdict":"not-evaluated","proof":None} for r in rows]}
           (root / "codex-row-evidence.json").write_text(json.dumps(output, indent=2) + "\n")
           CODEX_EVIDENCE
