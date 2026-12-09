@@ -10,13 +10,8 @@ jobs:
     if: "${{ github.repository == 'chenkahana/Jimmy' && startsWith(github.event.head_commit.message, 'QA ACTIVATE library-reset-refresh: ') }}"
     runs-on: xcode-27
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        row: ['05']
     env:
-      QA_ROW: ${{ matrix.row }}
+      QA_ROW: '05'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -159,7 +154,7 @@ jobs:
                       day_offset={"/checklist.xml":0,"/acorn.xml":-1,"/zenith.xml":2}[self.path]
                       art_path=self.path.replace(".xml",".png").replace("checklist.png","fixture.png")
                       for i,name in [(3,"Cedar QA Episode"),(2,"Birch QA Episode"),(1,"Alder QA Episode")]:
-                          items.append(f"<item><title>{name}</title><guid>{feed_name}-qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime((datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc)+datetime.timedelta(days=day_offset)), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={art_path.removesuffix(".png").lstrip(chr(47))}-{i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
+                          items.append(f"<item><title>{name}</title><guid>{feed_name}-qa-{i}</guid><description>Synthetic checklist episode {i}</description><pubDate>{email.utils.format_datetime((datetime.datetime(2026, 7, i, 12, tzinfo=datetime.timezone.utc)+datetime.timedelta(days=day_offset)), usegmt=True)}</pubDate><enclosure url='{origin}/tone.wav?q={art_path.removesuffix('.png').lstrip('/')}-{i}' length='{len(audio)}' type='audio/wav'/><itunes:duration>60</itunes:duration></item>")
                       data=(f"<?xml version='1.0'?><rss version='2.0' xmlns:itunes='http://www.itunes.com/dtds/podcast-1.0.dtd'><channel><title>{feed_name}</title><link>{origin}</link><description>Disposable synthetic library</description><itunes:image href='{origin}{art_path}'/>"+ "".join(items)+"</channel></rss>").encode()
                       ctype="application/rss+xml"
                   elif self.path.startswith("/tone.wav?"):
@@ -271,13 +266,25 @@ jobs:
                   }
                   let before = try XCTUnwrap(ready, "Fixture precondition: both independent feeds must seed six distinct episode keys before refresh")
                   _ = try await signal("advance")
-                  let grid = app.scrollViews.allElementsBoundByIndex.first { $0.isHittable && $0.frame.height > 160 }
-                  let surface = try XCTUnwrap(grid, "Native Library shows scroll surface")
+                  let orchard = has("Orchard Checklist QA")
+                  try need(orchard, "Native visible Library card")
+                  let grid = app.scrollViews.allElementsBoundByIndex.first { $0.isHittable && $0.frame.contains(orchard.frame.origin) && $0.frame.height > 250 }
+                  let surface = try XCTUnwrap(grid, "Native Library scroll surface containing the visible Orchard card")
+                  snapshot("05 populated Library before real pull-to-refresh")
                   let expected = before.0.union(["Orchard Checklist QA/Fresh Orchard QA","Acorn Checklist QA/Fresh Acorn QA"])
                   for round in 1...2 {
-                      let start = surface.coordinate(withNormalizedOffset:CGVector(dx:0.52,dy:0.18))
-                      let end = surface.coordinate(withNormalizedOffset:CGVector(dx:0.52,dy:0.82))
-                      start.press(forDuration:0.08,thenDragTo:end)
+                      let card = orchard.frame
+                      let frame = surface.frame
+                      let viewport = app.frame
+                      let sx = card.midX
+                      let sy = card.midY
+                      let ey = min(frame.maxY - 20, viewport.maxY - 85)
+                      XCTAssertTrue(frame.contains(CGPoint(x:sx,y:sy)) && ey-sy > 170, "Pull must start on visible show and reach down within Library")
+                      print("QA_REFRESH_PULL round=\(round) show_frame=\(card) scroll_frame=\(frame) points=(\(sx),\(sy))->(\(sx),\(ey))")
+                      let start = app.coordinate(withNormalizedOffset:CGVector(dx:(sx-viewport.minX)/viewport.width,dy:(sy-viewport.minY)/viewport.height))
+                      let end = app.coordinate(withNormalizedOffset:CGVector(dx:(sx-viewport.minX)/viewport.width,dy:(ey-viewport.minY)/viewport.height))
+                      start.press(forDuration:0.05,thenDragTo:end)
+                      snapshot("05 native gesture round \(round)")
                       var observed: (Set<String>,[String:Int],Int)?
                       for probe in 1...22 {
                           let report = try await refreshProof("round-\(round)-\(probe)")
@@ -576,7 +583,7 @@ jobs:
         shell: bash
         env:
           CANDIDATE_SHA: e188859725cb7abf41fb351e094eda9fa4b27089
-          QA_MATRIX_LANE: ${{ matrix.row }}
+          QA_MATRIX_LANE: '05'
         run: |
           proof="$RUNNER_TEMP/jimmy-checklist"
           mkdir -p "$proof"
@@ -593,7 +600,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: jimmy-candidate-library-reset-refresh-${{ matrix.row }}
+          name: jimmy-candidate-library-reset-refresh-05
           path: ${{ runner.temp }}/jimmy-checklist
           retention-days: 7
 # Final activation for e188859725cb7abf41fb351e094eda9fa4b27089 / library-reset-refresh
