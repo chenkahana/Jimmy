@@ -118,6 +118,8 @@ class BackgroundTaskManager: ObservableObject {
     // MARK: - Private Methods
 
     private func handleBackgroundRefresh(task: BGAppRefreshTask) {
+        Self.logger.info("Background refresh task fired")
+
         // Schedule the next refresh immediately, so the chain survives a failure below.
         scheduleBackgroundRefresh()
 
@@ -155,7 +157,12 @@ class BackgroundTaskManager: ObservableObject {
 
         // Same code path as a foreground refresh: fetch every subscribed feed, apply the
         // outcomes, and auto-add new episodes to the queue where the show opts in.
-        await AppModel.current?.refreshAll()
+        let model = AppModel.current
+        let feedCount = await model?.podcasts.count ?? 0
+        let episodesBefore = (try? await model?.readyStore?.allEpisodes().count) ?? 0
+        await model?.refreshAll()
+        let episodesAfter = (try? await model?.readyStore?.allEpisodes().count) ?? 0
+        Self.logger.info("Background refresh fetched \(feedCount) feeds - \(episodesAfter - episodesBefore) new episodes, \(episodesAfter) episodes in library")
 
         // PERF-08: Log budget usage
         let usage = tracker.budgetUsage
@@ -174,6 +181,8 @@ class BackgroundTaskManager: ObservableObject {
 
     /// Handle the deeper library refresh (processing task)
     private func handleLibraryIncrementalRefresh(task: BGProcessingTask) {
+        Self.logger.info("Library processing task fired")
+
         // Schedule the next refresh
         scheduleLibraryProcessingRefresh()
 

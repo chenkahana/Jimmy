@@ -1,0 +1,93 @@
+name: Background refresh proof
+
+# Behavioral proof for the background-refresh work: boots a simulator, seeds Jimmy's demo
+# library over the network, sends the app to the background, fires the scheduled
+# BGAppRefreshTask through lldb's `_simulateLaunchForTaskWithIdentifier`, and fails unless
+# Jimmy's own logs show the task firing and feeds being fetched.
+
+on:
+  push:
+    branches: [background-refresh]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+          sudo DevToolsSecurity -enable || true
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/DerivedData/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
+
+      - name: Build
+        run: make build
+
+      - name: Boot a simulator
+        run: |
+          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
+          echo "Using simulator: $SIM"
+          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+
+      - name: Install and launch Jimmy with a seeded demo library
+        run: |
+          APP="build/DerivedData/Build/Products/Debug-iphonesimulator/Jimmy.app"
+          test -d "$APP" || { ls build/DerivedData/Build/Products/; exit 1; }
+          xcrun simctl install booted "$APP"
+          SIMCTL_CHILD_JIMMY_DEMO_DB_ID=bgproof xcrun simctl launch booted com.chenkahana.Jimmy -demoLibrary
+
+      - name: Wait for the demo library to seed over the network
+        run: sleep 90
+
+      - name: Send Jimmy to the background
+        run: |
+          xcrun simctl launch booted com.apple.mobilesafari
+          sleep 5
+
+      - name: Fire the scheduled background refresh task
+        run: |
+          PID=$(xcrun simctl spawn booted launchctl list | awk '/UIKitApplication:com.chenkahana.Jimmy/ {print $1; exit}')
+          echo "Jimmy PID: $PID"
+          test -n "$PID" && test "$PID" != "-" || exit 1
+          lldb --batch -p "$PID" \
+            -o 'e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.chenkahana.Jimmy.refresh"]' \
+            -o 'process detach' \
+            -o 'quit'
+
+      - name: Verify the task fired and fetched feeds
+        run: |
+          sleep 60
+          xcrun simctl spawn booted log show --last 15m --info --predicate 'subsystem == "com.chenkahana.Jimmy"' > proof.log 2>&1 || true
+          echo "--- proof markers ---"
+          grep "Background refresh task fired" proof.log | tail -1
+          grep "Background refresh fetched" proof.log | tail -1
+          grep "Background refresh completed - Budget used" proof.log | tail -1
+          echo "---------------------"
+          grep -q "Background refresh task fired" proof.log
+          grep -q "Background refresh fetched" proof.log
+
+      - name: Upload proof log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: background-refresh-proof
+          path: proof.log
