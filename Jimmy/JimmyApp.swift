@@ -221,6 +221,18 @@ struct JimmyApp: App {
                 await BackgroundTaskManager.shared.scheduleBackgroundRefresh()
                 await BackgroundTaskManager.shared.scheduleLibraryProcessingRefresh()
             }
+            #if DEBUG
+            // CI proof hook (.github/workflows/background-refresh-proof.yml): BGTaskScheduler is
+            // unavailable on the simulator (submit throws `.unavailable` and the lldb
+            // `_simulateLaunch…` debug functions are device-only), so this runs the same
+            // refresh operations the task handler would, while the app is backgrounded.
+            if ProcessInfo.processInfo.arguments.contains("-simulateBackgroundRefresh") {
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    await BackgroundTaskManager.shared.performImmediateRefresh()
+                }
+            }
+            #endif
         default:
             break
         }

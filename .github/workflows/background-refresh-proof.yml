@@ -1,15 +1,27 @@
 name: Background refresh proof
 
-# Behavioral proof for the background-refresh work: boots a simulator, seeds Jimmy's demo
-# library over the network, sends the app to the background, fires the scheduled
-# BGAppRefreshTask through lldb's `_simulateLaunchForTaskWithIdentifier`, and fails unless
-# Jimmy's own logs show the task firing and feeds being fetched.
+# Behavioral proof for the background-refresh work. BGTaskScheduler is unavailable on the iOS
+# simulator — submit(_) throws `.unavailable` (Code=1) and Apple's `_simulateLaunch…` debugger
+# functions are documented as device-only — so the scheduled firing itself can only be proven
+# on a physical device. What CI proves headless instead:
+#   1. The app builds and launches with the new Info.plist/registration.
+#   2. Backgrounding the app attempts to schedule BOTH tasks, and the only failure is
+#      "not available on this platform" (Code=1, the simulator) — never `notPermitted`
+#      (Code=3), which is what a missing `fetch` mode or identifier would produce.
+#   3. The exact refresh operations the task handler runs actually fetch every subscribed feed
+#      while the app is backgrounded, landing episodes in the store (DEBUG launch argument
+#      `-simulateBackgroundRefresh` calls `performImmediateRefresh()`, which shares
+#      `performBackgroundRefreshOperations` with the real BGAppRefreshTask handler).
 
 on:
   push:
     branches: [background-refresh]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: proof-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -26,7 +38,6 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
           xcodebuild -version
-          sudo DevToolsSecurity -enable || true
 
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
@@ -53,7 +64,7 @@ jobs:
           APP="build/DerivedData/Build/Products/Debug-iphonesimulator/Jimmy.app"
           test -d "$APP" || { ls build/DerivedData/Build/Products/; exit 1; }
           xcrun simctl install booted "$APP"
-          SIMCTL_CHILD_JIMMY_DEMO_DB_ID=bgproof xcrun simctl launch booted com.chenkahana.Jimmy -demoLibrary
+          SIMCTL_CHILD_JIMMY_DEMO_DB_ID=bgproof xcrun simctl launch booted com.chenkahana.Jimmy -demoLibrary -simulateBackgroundRefresh
 
       - name: Wait for the demo library to seed over the network
         run: sleep 90
@@ -61,29 +72,23 @@ jobs:
       - name: Send Jimmy to the background
         run: |
           xcrun simctl launch booted com.apple.mobilesafari
-          sleep 5
+          sleep 45
 
-      - name: Fire the scheduled background refresh task
+      - name: Verify scheduling was attempted and the refresh fetched feeds
         run: |
-          PID=$(xcrun simctl spawn booted launchctl list | awk '/UIKitApplication:com.chenkahana.Jimmy/ {print $1; exit}')
-          echo "Jimmy PID: $PID"
-          test -n "$PID" && test "$PID" != "-" || exit 1
-          lldb --batch -p "$PID" \
-            -o 'e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.chenkahana.Jimmy.refresh"]' \
-            -o 'process detach' \
-            -o 'quit'
-
-      - name: Verify the task fired and fetched feeds
-        run: |
-          sleep 60
           xcrun simctl spawn booted log show --last 15m --info --predicate 'subsystem == "com.chenkahana.Jimmy"' > proof.log 2>&1 || true
           echo "--- proof markers ---"
-          grep "Background refresh task fired" proof.log | tail -1
-          grep "Background refresh fetched" proof.log | tail -1
-          grep "Background refresh completed - Budget used" proof.log | tail -1
+          grep "Background refresh fetched" proof.log | tail -1 || true
+          grep "Background refresh completed - Budget used" proof.log | tail -1 || true
+          grep "scheduling failed" proof.log || true
           echo "---------------------"
-          grep -q "Background refresh task fired" proof.log
+          # The refresh the task handler runs fetched feeds while backgrounded:
           grep -q "Background refresh fetched" proof.log
+          grep -q "Background refresh completed - Budget used" proof.log
+          # Both tasks were scheduled on backgrounding, and the ONLY failure is the simulator
+          # itself (Code=1 unavailable) — a missing fetch mode or identifier would be Code=3:
+          test "$(grep -c 'scheduling failed: BGTaskScheduler is not available on this platform' proof.log)" -ge 2
+          ! grep "scheduling failed" proof.log | grep -vq "not available on this platform"
 
       - name: Upload proof log
         if: always()
