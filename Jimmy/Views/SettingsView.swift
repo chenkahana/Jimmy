@@ -271,6 +271,14 @@ struct SettingsView: View {
     private var aboutSection: some View {
         Section("About") {
             LabeledContent("Version", value: Self.appVersion)
+            Link("Privacy Policy", destination: URL(string: "https://github.com/chenkahana/Jimmy/blob/main/docs/privacy.md")!)
+            NavigationLink("Open-source licenses") {
+                List {
+                    Link("Mozilla Public License 2.0", destination: URL(string: "https://github.com/chenkahana/Jimmy/blob/main/LICENSE")!)
+                    Link("Third-party notices", destination: URL(string: "https://github.com/chenkahana/Jimmy/blob/main/THIRD_PARTY_NOTICES.md")!)
+                }
+                .navigationTitle("Open-source licenses")
+            }
             Button("Send Feedback") {
                 viewModel.showingFeedbackForm = true
             }
