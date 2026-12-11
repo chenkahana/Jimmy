@@ -110,11 +110,28 @@ make run  # Build, install, launch, and screenshot
 
 ### CarPlay
 
-- [ ] CarPlay simulator: Launch CarPlay through the iOS Simulator's Window menu (if available)
-- [ ] Queue on CarPlay: CarPlay shows the current queue as a scrollable list
-- [ ] Play/Pause on CarPlay: Tap play/pause in CarPlay; audio output changes and the main app updates
-- [ ] Skip on CarPlay: Skip forward/backward controls work in CarPlay and sync with the main player
-- [ ] Search and browse on CarPlay: CarPlay allows browsing the library and searching for podcasts (if implemented)
+**Setup.** CarPlay is tested from a real iPhone, not the iOS Simulator. You need Xcode 27 on a Mac, a dedicated
+test iPhone on iOS 27 connected by USB, and a development profile for `com.chenkahana.Jimmy` that includes
+`com.apple.developer.carplay-audio`. Run the Jimmy scheme on the iPhone, then open Device Hub > your device >
+CarPlay Simulator. If that isn't offered, use the standalone CarPlay Simulator from Xcode's Additional Tools. Don't
+use the iOS Simulator's external-display CarPlay window, and don't lower the deployment target to get one. To catch
+a crash, attach on launch with an Objective-C exception breakpoint. Keep episode titles, feed URLs and device
+identifiers out of any shared logs or recordings.
+
+- [ ] Cold launch: With Jimmy not running, tap Jimmy on the CarPlay Home screen without opening it on the iPhone. Queue and Library tabs appear, with no crash, for an empty library and for a small one
+- [ ] Warm launch: Connect with Jimmy already open on the iPhone; the same two tabs appear
+- [ ] Queue on CarPlay: The Queue tab lists the queue in order; an empty queue says so
+- [ ] Library on CarPlay: Library lists followed shows; tap one to see its episodes. A show with no episodes shows an empty list
+- [ ] Play from CarPlay: Tap an episode; it plays and the system Now Playing screen opens. The playing episode is marked in the list
+- [ ] Now Playing controls: Pause, resume, and skip forward/back work from Now Playing and match the iPhone player
+- [ ] Back: Back from an episode list or Now Playing returns to the tab you came from
+- [ ] Quick taps: Double-tap a show, or tap several episodes fast; one list opens, and playback ends on the last episode tapped (the first may start briefly)
+- [ ] Disconnect while loading: Tap a show and disconnect before its episodes appear; reconnect, and nothing stray is pushed
+- [ ] Tab away while loading: Tap a show, switch to Queue and back to Library before its episodes appear; no list opens on its own
+- [ ] Tap across a reconnect: Tap an episode, disconnect and reconnect at once, then tap a different episode; the second one ends up playing, and what was already playing isn't stopped by the disconnect alone
+- [ ] Restore: With a paused episode saved from last time, connect; nothing plays until you tap play
+- [ ] Reconnect during playback: Disconnect and reconnect while playing; the tabs come back with the playing marker on the right row
+- [ ] Long lists: A queue or show longer than the car allows shows the first items without error
 
 ### Apple Watch
 
