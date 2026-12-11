@@ -93,4 +93,11 @@ final class AppModelCarPlayTests: XCTestCase {
         XCTAssertEqual(AppModel.carPlayDuration(nil), "")
         XCTAssertEqual(AppModel.carPlayDuration(0), "")
     }
+
+    func testDurationFormattingIsBlankForValuesThatArentDurations() {
+        for value in [TimeInterval.nan, .infinity, -.infinity, -60, 1e300, Double(Int.max)] {
+            XCTAssertEqual(AppModel.carPlayDuration(value), "", "\(value)")
+        }
+        XCTAssertEqual(AppModel.carPlayDuration(100 * 24 * 3_600), "2400 hr 0 min")
+    }
 }

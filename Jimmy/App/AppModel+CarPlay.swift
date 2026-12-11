@@ -46,9 +46,11 @@ extension AppModel {
         }
     }
 
-    /// e.g. "1 hr 5 min", "12 min" — blank for an episode with no known (or zero) duration.
+    /// e.g. "1 hr 5 min", "12 min" — blank for an episode with no known (or zero) duration, and
+    /// for a feed value that isn't a real duration (NaN, infinite, negative, or over 100 days),
+    /// which would otherwise trap converting to `Int`.
     static func carPlayDuration(_ duration: TimeInterval?) -> String {
-        guard let duration, duration > 0 else { return "" }
+        guard let duration, duration.isFinite, duration > 0, duration <= 100 * 24 * 3_600 else { return "" }
         let totalMinutes = Int(duration.rounded()) / 60
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
