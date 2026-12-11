@@ -57,20 +57,34 @@ Reviews are screenshot reviews, not code-value reviews: numerically equal but op
 player is `.tabViewBottomAccessory` showing art, title, time left and play. Settings, Import, Stats and Feedback open
 from Library's `ellipsis.circle` menu.
 
-**Queue.** A plain `List`. Row: artwork (56–64 pt), title in two lines, then "Show · 42 min left · 3d" in footnote
-secondary, a thin accent progress line. The playing episode is first, marked by an animated `waveform`. Native
-reorder and swipe actions (Play Next, Remove, Played), `contextMenu`. Footer: "4 episodes · 2 h 10 min left". Empty:
-"Queue Is Empty" / "Episodes you add appear here." / Browse Shows.
+**Episode rows.** One row everywhere, starting from the Queue: artwork, then the title in `.headline`, then
+footnote secondary metadata, then a thin accent progress line once an episode is started. Artwork is square, 56 pt
+(60 pt in the Queue), scaled with Dynamic Type up to 88 pt, radius 0.18 × side; it is the episode's own cover, else
+the show's, else a neutral slot that never changes the row's height. Rows sit on the system background with 8 pt
+vertical padding, 12 pt between artwork and text and one hairline that starts where the text does. Opening the
+episode is the artwork and text; Play/Pause or More is a sibling control with a 44 pt target. At accessibility
+sizes the row stacks: artwork and the control on top, the text across the full width below.
+
+**Queue.** A plain `List` of episode rows. Title in two lines, then "Show · 42 min left · 3d", and Play/Pause at the
+end. When the episode loaded in the player is first, it sits under "Now Playing" (with a `waveform` in its row) and
+the next row starts "Up Next"; otherwise the queue stays one list in its own order and the loaded episode is marked
+in its row. Native reorder and swipe actions (Play Next and Played leading; Remove from Queue and Download trailing,
+Remove has to be tapped, not full-swiped), `contextMenu`, Undo after a removal. Footer: "4 episodes · 2 h 10 min
+left". Empty: "Queue Is Empty" / "Episodes you add appear here." / Browse Shows.
 
 **Now Playing.** Large artwork with a soft shadow on a flat backdrop sampled from it. Title (title3 semibold, two
 lines), show (secondary), scrubber with elapsed and remaining time. Transport (15 back, play, 30 forward) in one glass
 capsule. Speed, Sleep and Chapters open one shared bottom panel; chapters show their lengths.
 
 **Library.** Artwork grid, adaptive columns, title under each, small accent unplayed count. Segmented Shows / Episodes
-/ Downloads. `.searchable`.
+/ Downloads. `.searchable`. Episodes uses the episode row with the show name and no description; its actions are in
+the context menu.
 
 **Podcast.** The artwork as a full-width hero behind the bars, faded into the page top and bottom, then title, author, Follow (`.glassProminent`), description in three lines
-with More. Episodes use the Queue row. Episode show notes in New York, tint only on links.
+with More. Then an "Episodes" heading and episode rows: title in up to three lines, a two-line plain-text description,
+then "3d · 22 min" (no show name), an accent dot while unplayed, and a More menu with the row's commands. A played
+episode shows a tappable Played that marks it unplayed. A show seen from Search before it is followed offers Play
+only, since its episodes aren't saved yet. Episode show notes in New York, tint only on links.
 
 **Search / Discover.** Recent searches, Top Shows as a numbered list (it's a ranking), categories as a list. Loading
 uses `redacted(.placeholder)` on real rows.
