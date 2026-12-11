@@ -177,17 +177,26 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
     /// Plays `episode`, then shows Now Playing if this request installed a media item for it (the
     /// stream may still be buffering; Now Playing shows that itself). Taps are handled in order,
     /// across reconnects too (see `CarPlayPlayOrder`); a tap still waiting when a newer one arrives
-    /// is skipped, so a burst of taps ends on the last one.
+    /// is skipped, so a burst of taps ends on the last one. Only the load waits its turn; Now Playing
+    /// is pushed afterwards, if this is still the newest tap.
     func play(_ episode: JimmyKit.Episode) async {
         await requestPlay(episode).value
     }
 
     @discardableResult
     func requestPlay(_ episode: JimmyKit.Episode) -> Task<Void, Never> {
-        playOrder.enqueue { [weak self] isLatest in
-            guard let self, self.isActive, isLatest() else { return }
-            let installed = await self.source.play(episode)
-            guard installed, self.isActive, isLatest() else { return }
+        // A late row callback on an ended connection must not take a turn, or it would mark a live
+        // tap on the new connection as superseded.
+        guard isActive else { return Task {} }
+        let (load, isLatest) = playOrder.enqueue { [weak self] isLatest in
+            // The session may have ended while this tap waited its turn.
+            guard let self, self.isActive, isLatest() else { return false }
+            return await self.source.play(episode)
+        }
+        // Outside the shared order, so a push CarPlay hasn't answered yet, maybe on a controller
+        // that's gone, never holds up the next tap's load.
+        return Task { [weak self] in
+            guard await load.value, let self, self.isActive, isLatest() else { return }
             await self.showNowPlaying()
         }
     }
@@ -290,27 +299,29 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
     }
 }
 
-/// Runs CarPlay play requests one at a time, in tap order. `CarPlayManager` shares one across
-/// connections, so a tap on a new connection waits for a load the old one already handed to the
-/// player instead of racing it. Nothing here pauses or cancels what's already playing.
+/// Runs CarPlay loads one at a time, in tap order, so loads and their queue writes land in that
+/// order. `CarPlayManager` shares one across connections, so a tap on a new connection waits for a
+/// load the old one already handed to the player instead of racing it. Nothing here pauses or
+/// cancels what's already playing.
 @MainActor
 final class CarPlayPlayOrder {
     private var latest = 0
-    private var tail: Task<Void, Never>?
+    private var tail: Task<Bool, Never>?
 
-    /// Runs `work` after every earlier request finished. `isLatest` tells it whether a newer
-    /// request has arrived since.
+    /// Runs `work` after every earlier request's `work` finished. Returns its result, and a check,
+    /// also passed to `work`, for whether this is still the newest request.
     func enqueue(
-        _ work: @escaping @MainActor (_ isLatest: @escaping @MainActor () -> Bool) async -> Void
-    ) -> Task<Void, Never> {
+        _ work: @escaping @MainActor (_ isLatest: @escaping @MainActor () -> Bool) async -> Bool
+    ) -> (result: Task<Bool, Never>, isLatest: @MainActor () -> Bool) {
         latest += 1
         let request = latest
+        let isLatest: @MainActor () -> Bool = { [weak self] in self?.latest == request }
         let previous = tail
-        let task = Task { [weak self] in
-            await previous?.value
-            await work { self?.latest == request }
+        let task = Task {
+            _ = await previous?.value
+            return await work(isLatest)
         }
         tail = task
-        return task
+        return (task, isLatest)
     }
 }

@@ -356,6 +356,26 @@ extension CarPlaySessionTests {
         XCTAssertEqual(controller.pushes.count, 1, "only the episode list, no Now Playing racing it")
     }
 
+    func testTapStillWaitingWhenTheSessionEndsIsSkipped() async {
+        let gate = Gate()
+        playGate = gate
+        let episodes = rows(2).map(\.episode)
+        let session = makeSession()
+        session.start()
+
+        let first = session.requestPlay(episodes[0])
+        await gate.untilWaiting()
+        let waiting = session.requestPlay(episodes[1])
+        session.end()
+        playGate = nil
+        gate.open()
+        await first.value
+        await waiting.value
+
+        XCTAssertEqual(plays, [episodes[0].id], "the load already in the player finishes; the waiting tap is skipped")
+        XCTAssertTrue(controller.pushes.isEmpty)
+    }
+
     func testNoPlayOrNowPlayingAfterDisconnect() async {
         let session = makeSession()
         session.start()

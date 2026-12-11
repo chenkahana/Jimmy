@@ -12,6 +12,7 @@ final class CarPlayConnectionTests: XCTestCase {
     private var plays: [UUID] = []
     private var finishedPlays: [UUID] = []
     private var playGate: Gate?
+    private var onPlay: ((UUID) -> Void)?
 
     private lazy var manager = CarPlayManager { [unowned self] controller, playOrder in
         CarPlaySession(
@@ -32,6 +33,7 @@ final class CarPlayConnectionTests: XCTestCase {
             play: { [weak self] episode in
                 guard let self else { return false }
                 self.plays.append(episode.id)
+                self.onPlay?(episode.id)
                 await self.playGate?.wait()
                 self.finishedPlays.append(episode.id)
                 return true
@@ -171,6 +173,76 @@ final class CarPlayConnectionTests: XCTestCase {
         XCTAssertEqual(plays, [first.id, second.id])
         XCTAssertEqual(finishedPlays, [first.id, second.id], "the older load finished, it wasn't cut off")
         XCTAssertEqual(nowPlayingPushes(on: old), 0, "the ended connection shows nothing")
+        XCTAssertEqual(nowPlayingPushes(on: new), 1)
+    }
+
+    func testLoadThatFinishesAfterDisconnectShowsNoNowPlaying() async throws {
+        let gate = Gate()
+        playGate = gate
+        let old = FakeInterfaceController()
+        manager.connect(old)
+        // Kept alive, as a lingering CarPlay callback would.
+        let oldSession = try XCTUnwrap(manager.session)
+        let tap = oldSession.requestPlay(episode("Loading at disconnect"))
+        await gate.untilWaiting()
+
+        manager.disconnect(old)
+        playGate = nil
+        gate.open()
+        await tap.value
+
+        XCTAssertEqual(finishedPlays.count, 1, "the load already in the player isn't cut off")
+        XCTAssertEqual(nowPlayingPushes(on: old), 0)
+        XCTAssertFalse(oldSession.isActive)
+    }
+
+    func testLateTapOnAnEndedConnectionDoesNotSupersedeATapOnTheNewOne() async throws {
+        let gate = Gate()
+        playGate = gate
+        let first = episode("Loading during the reconnect")
+        let second = episode("Tapped on the new connection")
+        let late = episode("Late row callback on the old connection")
+        manager.connect(FakeInterfaceController())
+        let oldSession = try XCTUnwrap(manager.session)
+        let firstTap = oldSession.requestPlay(first)
+        await gate.untilWaiting()
+
+        let new = FakeInterfaceController()
+        manager.connect(new)
+        let secondTap = try XCTUnwrap(manager.session).requestPlay(second)
+        let lateTap = oldSession.requestPlay(late)
+        playGate = nil
+        gate.open()
+        await firstTap.value
+        await secondTap.value
+        await lateTap.value
+
+        XCTAssertEqual(plays, [first.id, second.id], "the late callback takes no turn and supersedes nothing")
+        XCTAssertEqual(nowPlayingPushes(on: new), 1)
+    }
+
+    func testNowPlayingPendingOnTheOldControllerDoesNotHoldUpTheNextLoad() async throws {
+        let pushGate = Gate()
+        let old = FakeInterfaceController()
+        old.pushGate = pushGate
+        manager.connect(old)
+        let first = episode("Played before the reconnect")
+        let oldTap = try XCTUnwrap(manager.session).requestPlay(first)
+        await pushGate.untilWaiting()
+        XCTAssertEqual(finishedPlays, [first.id], "its load and queue write are done; only the push is pending")
+
+        let new = FakeInterfaceController()
+        manager.connect(new)
+        let second = episode("Tapped on the new connection")
+        let secondLoads = expectation(description: "the second load starts while the old push is pending")
+        onPlay = { if $0 == second.id { secondLoads.fulfill() } }
+        let newTap = try XCTUnwrap(manager.session).requestPlay(second)
+        await fulfillment(of: [secondLoads], timeout: 2)
+        pushGate.open()
+        await oldTap.value
+        await newTap.value
+
+        XCTAssertEqual(finishedPlays, [first.id, second.id])
         XCTAssertEqual(nowPlayingPushes(on: new), 1)
     }
 
