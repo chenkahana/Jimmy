@@ -205,6 +205,24 @@ final class EpisodeSnippetTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 1, "a malformed description can't stall a row")
     }
 
+    func testLongMarkupOnlyDescriptionReadsOnlyTheBudget() {
+        let markup = String(repeating: "<span></span>", count: String.snippetScanLimit)
+        XCTAssertNil(markup.plainTextSnippet)
+        XCTAssertNil((markup + "Text past the budget").plainTextSnippet,
+                     "text beyond the scan limit is never reached")
+        XCTAssertEqual(("<p></p>Early text" + markup).plainTextSnippet, "Early text")
+    }
+
+    func testOversizedTagIsDroppedWithinTheBudgetAndEndsTheScanPastIt() {
+        let style = String(repeating: "x", count: 2_000)
+        XCTAssertEqual("Before <span style=\"\(style)\">after".plainTextSnippet, "Before after",
+                       "a long tag that closes in time is dropped like any other")
+        let huge = String(repeating: "x", count: String.snippetScanLimit * 4)
+        XCTAssertEqual("Before <img src=\"\(huge)\">after".plainTextSnippet, "Before",
+                       "a tag still open at the limit ends the scan; its attributes never show")
+        XCTAssertNil("<img src=\"\(huge)\">after".plainTextSnippet)
+    }
+
     func testEmojiAndMixedHebrewEnglishAreKept() {
         XCTAssertEqual("<p>שיחה עם guest 🎙️ על AI</p>".plainTextSnippet, "שיחה עם guest 🎙️ על AI")
     }

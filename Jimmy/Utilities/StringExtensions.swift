@@ -153,27 +153,41 @@ nonisolated extension String {
         "&#8230;": "…"
     ]
 
+    /// How many characters of a description `plainTextSnippet` reads at most, tags and tag
+    /// lookahead included, so a long markup-only description costs no more than a short one.
+    static let snippetScanLimit = 16_384
+
     /// A short plain-text line from HTML or plain show notes, for a list row: block boundaries
     /// become spaces, tags are dropped, entities are decoded once (so "&amp;lt;" stays "&lt;"),
     /// and whitespace collapses. Nil when nothing readable is left. Capped, since a row shows at
     /// most a few lines and the full text stays on the episode page.
     ///
-    /// Feed text is untrusted, so this is one linear scan rather than regular expressions: a "<"
-    /// that meets another "<" before its ">" is plain text, so nothing is read more than twice,
-    /// and the scan stops once there is enough text for the row.
+    /// Feed text is untrusted, so this is one bounded scan rather than regular expressions: every
+    /// character read, including a tag's lookahead, counts against `snippetScanLimit`. A "<" that
+    /// meets another "<" before its ">" is plain text. A tag still open when the budget runs out
+    /// ends the scan, so its attributes never show up as text.
     var plainTextSnippet: String? {
         let scalars = unicodeScalars
+        var budget = Self.snippetScanLimit
         var text = String.UnicodeScalarView()
         var length = 0
         var pendingSpace = false
         var index = scalars.startIndex
-        while index < scalars.endIndex, length < 1_200 {
+        scan: while index < scalars.endIndex, length < 1_200, budget > 0 {
             let scalar = scalars[index]
-            if scalar == "<", let tag = Self.tag(in: scalars, at: index) {
-                if tag.isBlock { pendingSpace = true }
-                index = tag.end
-                continue
+            if scalar == "<" {
+                switch Self.snippetTag(in: scalars, at: index, budget: &budget) {
+                case .tag(let end, let isBlock):
+                    if isBlock { pendingSpace = true }
+                    index = end
+                    continue scan
+                case .unfinished:
+                    break scan
+                case .text:
+                    guard budget > 0 else { break scan }
+                }
             }
+            budget -= 1
             if scalar.properties.isWhitespace {
                 pendingSpace = true
             } else {
@@ -199,23 +213,34 @@ nonisolated extension String {
         "tr", "td", "th", "table", "section", "article", "header", "footer", "pre"
     ]
 
-    /// The tag starting at `start` ("<" then a letter, "/" or "!"), up to its ">": where it ends
-    /// and whether it breaks a block. Nil when it isn't a tag, or another "<" comes first.
-    private static func tag(
-        in scalars: String.UnicodeScalarView, at start: String.UnicodeScalarView.Index
-    ) -> (end: String.UnicodeScalarView.Index, isBlock: Bool)? {
+    private enum SnippetTag {
+        /// A complete tag: where it ends and whether it breaks a block.
+        case tag(end: String.UnicodeScalarView.Index, isBlock: Bool)
+        /// Not a tag ("<" then a space, or another "<" before ">"): the "<" is text.
+        case text
+        /// Looks like a tag but has no ">" within the budget (or before the end).
+        case unfinished
+    }
+
+    /// Reads the tag starting at `start` ("<" then a letter, "/" or "!"), charging every character
+    /// it reads to `budget`.
+    private static func snippetTag(
+        in scalars: String.UnicodeScalarView, at start: String.UnicodeScalarView.Index, budget: inout Int
+    ) -> SnippetTag {
         var index = scalars.index(after: start)
-        guard index < scalars.endIndex else { return nil }
+        guard index < scalars.endIndex else { return .text }
         let first = scalars[index]
-        guard first == "/" || first == "!" || first.properties.isAlphabetic else { return nil }
+        guard first == "/" || first == "!" || first.properties.isAlphabetic else { return .text }
         var name = ""
         var readingName = true
         while index < scalars.endIndex {
+            guard budget > 0 else { return .unfinished }
+            budget -= 1
             let scalar = scalars[index]
             if scalar == ">" {
-                return (scalars.index(after: index), blockTags.contains(name.lowercased()))
+                return .tag(end: scalars.index(after: index), isBlock: blockTags.contains(name.lowercased()))
             }
-            if scalar == "<" { return nil }
+            if scalar == "<" { return .text }
             if readingName {
                 if scalar.properties.isAlphabetic || ("0"..."9").contains(scalar) {
                     name.unicodeScalars.append(scalar)
@@ -225,7 +250,7 @@ nonisolated extension String {
             }
             index = scalars.index(after: index)
         }
-        return nil
+        return .unfinished
     }
 
     /// Decodes each entity in one pass; unknown entities are left as written.
