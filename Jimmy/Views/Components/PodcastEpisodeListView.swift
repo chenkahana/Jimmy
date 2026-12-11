@@ -47,9 +47,16 @@ struct PodcastEpisodeListView: View {
             }
         }
 
-        return EpisodeCard(
-            episode: episodeWithStatus(item, legacyEpisode: legacyEpisode),
-            onTap: {
+        return EpisodeRow(
+            style: .show,
+            model: EpisodeRowModel(
+                item: item,
+                showTitle: podcastTitle,
+                showArtworkURL: podcastArtworkURL,
+                playback: appModel.playback
+            ),
+            onPlayedTap: isFinished ? toggleFinished : nil,
+            onOpen: {
                 onEpisodeTap(EpisodeWithPlaybackState(
                     episode: legacyEpisode,
                     playbackState: PlaybackState(
@@ -60,32 +67,48 @@ struct PodcastEpisodeListView: View {
                     )
                 ))
             },
-            onPlayedBadgeTap: isFinished ? toggleFinished : nil,
-            showsArtwork: false
+            trailing: {
+                EpisodeMoreMenu {
+                    actions(item, legacyEpisode: legacyEpisode, isFinished: isFinished,
+                            downloadState: downloadState, toggleFinished: toggleFinished)
+                }
+            }
         )
         .swipeActions(edge: .leading) {
             queueButtons(item.episode)
         }
         .swipeActions(edge: .trailing) {
-            Button(isFinished ? "Mark Unplayed" : "Mark Played", systemImage: isFinished ? "circle" : "checkmark.circle") {
-                toggleFinished()
-            }
-            .tint(JimmyDesign.SwipeTint.played)
+            Button(isFinished ? "Mark Unplayed" : "Mark Played",
+                   systemImage: isFinished ? "circle" : "checkmark.circle", action: toggleFinished)
+                .tint(JimmyDesign.SwipeTint.played)
             downloadButton(item.episode, state: downloadState)
         }
         .contextMenu {
-            Button("Play", systemImage: "play") {
-                Task { await appModel.play(item.episode) }
-            }
-            queueButtons(item.episode)
-            Button(isFinished ? "Mark Unplayed" : "Mark Played",
-                   systemImage: isFinished ? "circle" : "checkmark.circle") {
-                toggleFinished()
-            }
-            downloadButton(item.episode, state: downloadState)
-            if let audioURL = legacyEpisode.audioURL {
-                ShareLink(item: audioURL)
-            }
+            actions(item, legacyEpisode: legacyEpisode, isFinished: isFinished,
+                    downloadState: downloadState, toggleFinished: toggleFinished)
+        }
+    }
+
+    /// The row's commands, shared by its More menu and its context menu.
+    @ViewBuilder
+    private func actions(
+        _ item: EpisodeListItem,
+        legacyEpisode: Jimmy.Episode,
+        isFinished: Bool,
+        downloadState: JimmyKit.DownloadState?,
+        toggleFinished: @escaping () -> Void
+    ) -> some View {
+        Button("Play", systemImage: "play") {
+            Task { await appModel.play(item.episode) }
+        }
+        queueButtons(item.episode)
+        Button(isFinished ? "Mark Unplayed" : "Mark Played",
+               systemImage: isFinished ? "circle" : "checkmark.circle") {
+            toggleFinished()
+        }
+        downloadButton(item.episode, state: downloadState)
+        if let audioURL = legacyEpisode.audioURL {
+            ShareLink(item: audioURL)
         }
     }
 
@@ -143,57 +166,5 @@ struct PodcastEpisodeListView: View {
         }
 
         return filtered
-    }
-
-    private func episodeWithStatus(_ item: EpisodeListItem, legacyEpisode: Jimmy.Episode) -> EpisodeWithStatus {
-        let isCurrentlyPlaying = (appModel.playback?.isPlaying ?? false)
-            && appModel.playback?.currentEpisode?.id == item.episode.id
-        let duration = item.progress?.duration ?? item.episode.duration
-        let playProgress: Double
-        if let duration, duration > 0 {
-            playProgress = (item.progress?.position ?? 0) / duration
-        } else {
-            playProgress = 0
-        }
-
-        let status = EpisodeWithStatus.deriveStatus(
-            episode: legacyEpisode,
-            playProgress: playProgress,
-            isQueued: item.isQueued,
-            isCurrentlyPlaying: isCurrentlyPlaying
-        )
-
-        return EpisodeWithStatus(
-            episode: legacyEpisode,
-            podcastTitle: podcastTitle,
-            playProgress: playProgress,
-            status: status,
-            podcastArtworkURL: podcastArtworkURL
-        )
-    }
-}
-
-/// Rows shaped like episodes, redacted, while a show's episodes load.
-struct EpisodePlaceholderRows: View {
-    var body: some View {
-        ForEach(0..<5, id: \.self) { _ in
-            EpisodeCard(
-                episode: EpisodeWithStatus(
-                    episode: Jimmy.Episode(
-                        id: UUID(),
-                        title: "An episode title that runs to two lines",
-                        publishedDate: Date(),
-                        duration: 2700,
-                        artworkURL: nil,
-                        description: nil
-                    ),
-                    podcastTitle: ""
-                ),
-                onTap: {},
-                showsArtwork: false
-            )
-            .redacted(reason: .placeholder)
-            .disabled(true)
-        }
     }
 }

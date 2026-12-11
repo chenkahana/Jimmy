@@ -106,26 +106,57 @@ struct PreviewPodcastDetailView: View {
             )
             .listRowSeparator(.hidden)
         } else {
+            let canQueue = appModel.podcasts.contains { $0.feedURL == podcast.feedURL }
             ForEach(filteredAndSortedEpisodes, id: \.id) { episode in
-                EpisodeCard(
-                    episode: episodeWithStatus(episode),
-                    onTap: {
-                        selectedEpisode = EpisodeWithPlaybackState(
-                            episode: episode,
-                            playbackState: PlaybackState(
-                                episodeID: episode.id,
-                                position: episode.playbackPosition,
-                                finished: episode.played || episode.status.contains(.played),
-                                updatedAt: Date()
-                            )
-                        )
-                    },
-                    onPlay: { Task { await appModel.play(episode.asPlaybackEpisode()) } },
-                    onAddToQueue: { Task { await appModel.enqueue(episode.id) } },
-                    showsArtwork: false
-                )
+                previewRow(episode, canQueue: canQueue)
             }
         }
+    }
+
+    /// A row of a show seen from Search or Discover: the same row, with only what a preview can back
+    /// up. Its episodes are saved only once the show is followed, so until then queueing one
+    /// wouldn't stick and the row offers Play alone.
+    private func previewRow(_ episode: Episode, canQueue: Bool) -> some View {
+        EpisodeRow(
+            style: .show,
+            model: EpisodeRowModel(
+                episode: episode,
+                showTitle: podcast.title,
+                showArtworkURL: podcast.artworkURL,
+                playback: appModel.playback
+            ),
+            onOpen: {
+                selectedEpisode = EpisodeWithPlaybackState(
+                    episode: episode,
+                    playbackState: PlaybackState(
+                        episodeID: episode.id,
+                        position: episode.playbackPosition,
+                        finished: episode.played || episode.status.contains(.played),
+                        updatedAt: Date()
+                    )
+                )
+            },
+            trailing: { EpisodeMoreMenu { previewActions(episode, canQueue: canQueue) } }
+        )
+        .swipeActions(edge: .leading) {
+            if canQueue { addToQueueButton(episode) }
+        }
+        .contextMenu { previewActions(episode, canQueue: canQueue) }
+    }
+
+    @ViewBuilder
+    private func previewActions(_ episode: Episode, canQueue: Bool) -> some View {
+        Button("Play", systemImage: "play") {
+            Task { await appModel.play(episode.asPlaybackEpisode()) }
+        }
+        if canQueue { addToQueueButton(episode) }
+    }
+
+    private func addToQueueButton(_ episode: Episode) -> some View {
+        Button("Add to Queue", systemImage: "text.badge.plus") {
+            Task { await appModel.enqueue(episode.id) }
+        }
+        .tint(JimmyDesign.SwipeTint.queue)
     }
 
     private var filteredAndSortedEpisodes: [Episode] {
@@ -154,26 +185,6 @@ struct PreviewPodcastDetailView: View {
         }
 
         return filtered
-    }
-
-    private func episodeWithStatus(_ episode: Episode) -> EpisodeWithStatus {
-        // Preview episodes aren't persisted, so the only progress is the freshly parsed (zero) position.
-        let playProgress: Double = episode.duration.map { $0 > 0 ? episode.playbackPosition / $0 : 0.0 } ?? 0.0
-        let isCurrentlyPlaying = (appModel.playback?.isPlaying ?? false)
-            && appModel.playback?.currentEpisode?.id == episode.id
-
-        return EpisodeWithStatus(
-            episode: episode,
-            podcastTitle: podcast.title,
-            playProgress: playProgress,
-            status: EpisodeWithStatus.deriveStatus(
-                episode: episode,
-                playProgress: playProgress,
-                isQueued: appModel.isQueued(episode.id),
-                isCurrentlyPlaying: isCurrentlyPlaying
-            ),
-            podcastArtworkURL: podcast.artworkURL
-        )
     }
 
     private func subscribeToPodcast() async {

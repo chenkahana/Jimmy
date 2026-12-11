@@ -70,36 +70,7 @@ nonisolated extension String {
         )
         
         // Decode common HTML entities
-        let htmlEntities = [
-            "&amp;": "&",
-            "&lt;": "<",
-            "&gt;": ">",
-            "&quot;": "\"",
-            "&apos;": "'",
-            "&nbsp;": " ",
-            "&#39;": "'",
-            "&#x27;": "'",
-            "&rsquo;": "'",
-            "&lsquo;": "'",
-            "&rdquo;": "\u{201D}",
-            "&ldquo;": "\u{201C}",
-            "&mdash;": "—",
-            "&ndash;": "–",
-            "&hellip;": "…",
-            "&bull;": "•",
-            "&copy;": "©",
-            "&reg;": "®",
-            "&trade;": "™",
-            "&#8211;": "–",
-            "&#8212;": "—",
-            "&#8216;": "'",
-            "&#8217;": "'",
-            "&#8220;": "\u{201C}",
-            "&#8221;": "\u{201D}",
-            "&#8230;": "…"
-        ]
-        
-        for (entity, replacement) in htmlEntities {
+        for (entity, replacement) in Self.htmlEntities {
             cleaned = cleaned.replacingOccurrences(of: entity, with: replacement)
         }
         
@@ -150,6 +121,75 @@ nonisolated extension String {
         )
         
         return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Named and numeric entities that feeds commonly use, keyed by the full entity text.
+    private static let htmlEntities: [String: String] = [
+        "&amp;": "&",
+        "&lt;": "<",
+        "&gt;": ">",
+        "&quot;": "\"",
+        "&apos;": "'",
+        "&nbsp;": " ",
+        "&#39;": "'",
+        "&#x27;": "'",
+        "&rsquo;": "'",
+        "&lsquo;": "'",
+        "&rdquo;": "\u{201D}",
+        "&ldquo;": "\u{201C}",
+        "&mdash;": "—",
+        "&ndash;": "–",
+        "&hellip;": "…",
+        "&bull;": "•",
+        "&copy;": "©",
+        "&reg;": "®",
+        "&trade;": "™",
+        "&#8211;": "–",
+        "&#8212;": "—",
+        "&#8216;": "'",
+        "&#8217;": "'",
+        "&#8220;": "\u{201C}",
+        "&#8221;": "\u{201D}",
+        "&#8230;": "…"
+    ]
+
+    /// A short plain-text line from HTML or plain show notes, for a list row: block boundaries
+    /// become spaces, tags are dropped, entities are decoded once (so "&amp;lt;" stays "&lt;"),
+    /// and whitespace collapses. Nil when nothing readable is left. Capped, since a row shows at
+    /// most a few lines and the full text stays on the episode page.
+    var plainTextSnippet: String? {
+        var text = replacingOccurrences(
+            of: "<(?:br|hr|/?(?:p|div|li|ul|ol|h[1-6]|blockquote|tr|td|th|table|section|article|header|footer|pre))\\b[^>]*>",
+            with: " ",
+            options: [.regularExpression, .caseInsensitive]
+        )
+        text = text.replacingOccurrences(of: "<[a-zA-Z/!][^>]*>", with: "", options: .regularExpression)
+        text = text.decodingHTMLEntitiesOnce
+        text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        return text.count > 300 ? String(text.prefix(300)) : text
+    }
+
+    /// Decodes each entity in one pass; unknown entities are left as written.
+    var decodingHTMLEntitiesOnce: String {
+        guard contains("&") else { return self }
+        return replacing(/&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});/) { match in
+            let name = match.output.1
+            let scalarValue: UInt32? = if name.hasPrefix("#x") || name.hasPrefix("#X") {
+                UInt32(name.dropFirst(2), radix: 16)
+            } else if name.hasPrefix("#") {
+                UInt32(name.dropFirst())
+            } else {
+                nil
+            }
+            if let scalarValue {
+                // A control character (e.g. "&#0;") would be invisible or break layout; a space collapses away.
+                guard let scalar = Unicode.Scalar(scalarValue) else { return String(match.output.0) }
+                return scalar.properties.generalCategory == .control ? " " : String(Character(scalar))
+            }
+            return Self.htmlEntities[String(match.output.0)] ?? String(match.output.0)
+        }
     }
 
     /// Parses a date from a string using a list of common RSS date formats.
