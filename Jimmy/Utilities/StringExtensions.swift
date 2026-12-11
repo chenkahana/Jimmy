@@ -158,21 +158,74 @@ nonisolated extension String {
     /// and whitespace collapses. Nil when nothing readable is left. Capped, since a row shows at
     /// most a few lines and the full text stays on the episode page.
     ///
-    /// Feed text is untrusted: only a bounded prefix is cleaned, and a tag may run at most 1,000
-    /// characters, so text full of unclosed "<" stays linear instead of rescanning to the end.
+    /// Feed text is untrusted, so this is one linear scan rather than regular expressions: a "<"
+    /// that meets another "<" before its ">" is plain text, so nothing is read more than twice,
+    /// and the scan stops once there is enough text for the row.
     var plainTextSnippet: String? {
-        var text = count > 8_000 ? String(prefix(8_000)) : self
-        text = text.replacingOccurrences(
-            of: "<(?:br|hr|/?(?:p|div|li|ul|ol|h[1-6]|blockquote|tr|td|th|table|section|article|header|footer|pre))\\b[^>]{0,1000}>",
-            with: " ",
-            options: [.regularExpression, .caseInsensitive]
-        )
-        text = text.replacingOccurrences(of: "<[a-zA-Z/!][^>]{0,1000}>", with: "", options: .regularExpression)
-        text = text.decodingHTMLEntitiesOnce
-        text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        return text.count > 300 ? String(text.prefix(300)) : text
+        let scalars = unicodeScalars
+        var text = String.UnicodeScalarView()
+        var length = 0
+        var pendingSpace = false
+        var index = scalars.startIndex
+        while index < scalars.endIndex, length < 1_200 {
+            let scalar = scalars[index]
+            if scalar == "<", let tag = Self.tag(in: scalars, at: index) {
+                if tag.isBlock { pendingSpace = true }
+                index = tag.end
+                continue
+            }
+            if scalar.properties.isWhitespace {
+                pendingSpace = true
+            } else {
+                if pendingSpace, length > 0 {
+                    text.append(" ")
+                    length += 1
+                }
+                pendingSpace = false
+                text.append(scalar)
+                length += 1
+            }
+            index = scalars.index(after: index)
+        }
+        let decoded = String(text).decodingHTMLEntitiesOnce
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        guard !decoded.isEmpty else { return nil }
+        return decoded.count > 300 ? String(decoded.prefix(300)) : decoded
+    }
+
+    private static let blockTags: Set<String> = [
+        "br", "hr", "p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote",
+        "tr", "td", "th", "table", "section", "article", "header", "footer", "pre"
+    ]
+
+    /// The tag starting at `start` ("<" then a letter, "/" or "!"), up to its ">": where it ends
+    /// and whether it breaks a block. Nil when it isn't a tag, or another "<" comes first.
+    private static func tag(
+        in scalars: String.UnicodeScalarView, at start: String.UnicodeScalarView.Index
+    ) -> (end: String.UnicodeScalarView.Index, isBlock: Bool)? {
+        var index = scalars.index(after: start)
+        guard index < scalars.endIndex else { return nil }
+        let first = scalars[index]
+        guard first == "/" || first == "!" || first.properties.isAlphabetic else { return nil }
+        var name = ""
+        var readingName = true
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            if scalar == ">" {
+                return (scalars.index(after: index), blockTags.contains(name.lowercased()))
+            }
+            if scalar == "<" { return nil }
+            if readingName {
+                if scalar.properties.isAlphabetic || ("0"..."9").contains(scalar) {
+                    name.unicodeScalars.append(scalar)
+                } else if !(scalar == "/" && name.isEmpty) {
+                    readingName = false
+                }
+            }
+            index = scalars.index(after: index)
+        }
+        return nil
     }
 
     /// Decodes each entity in one pass; unknown entities are left as written.
