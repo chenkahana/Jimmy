@@ -239,3 +239,82 @@ struct PlaybackTests {
         #expect(playback.position == 125, "a tick after readiness is honored normally")
     }
 }
+
+/// `load`'s result: whether that call installed a media item, which is what CarPlay waits for
+/// before showing Now Playing. `currentEpisode` naming the episode is not the same thing.
+@MainActor
+struct PlaybackLoadResultTests {
+    private func makeSUT() -> (Playback, FakePlayerEngine) {
+        let engine = FakePlayerEngine()
+        return (Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: FakeQueueSource()), engine)
+    }
+
+    @Test func loadReportsItInstalledAnItem() async {
+        let (playback, engine) = makeSUT()
+        let episode = Episode(title: "Playable", audioURL: URL(string: "https://example.com/a.mp3"))
+
+        let installed = await playback.load(episode: episode)
+
+        #expect(installed)
+        #expect(engine.loadedURLs == [episode.audioURL])
+    }
+
+    @Test func loadWithoutAPlayableURLNamesTheEpisodeButInstallsNothing() async {
+        let (playback, engine) = makeSUT()
+        let episode = Episode(title: "No audio", audioURL: nil)
+
+        let installed = await playback.load(episode: episode, startPlaying: true)
+
+        #expect(playback.currentEpisode?.id == episode.id)
+        #expect(!installed)
+        #expect(engine.loadedURLs.isEmpty)
+        #expect(!playback.isPlaying)
+    }
+
+    @Test func loadReplacedByANewerOneReportsNothingInstalled() async {
+        let (playback, engine) = makeSUT()
+        let first = Episode(title: "First", audioURL: URL(string: "https://example.com/1.mp3"))
+        let second = Episode(title: "Second", audioURL: URL(string: "https://example.com/2.mp3"))
+        let gate = LoadGate()
+        playback.audioAnalysisProvider = { id in
+            if id == first.id { await gate.hold() }
+            return nil
+        }
+
+        let firstLoad = Task { await playback.load(episode: first) }
+        await gate.untilHeld()
+        let secondInstalled = await playback.load(episode: second)
+        gate.release()
+        let firstInstalled = await firstLoad.value
+
+        #expect(secondInstalled)
+        #expect(!firstInstalled)
+        #expect(engine.loadedURLs == [second.audioURL])
+        #expect(playback.currentEpisode?.id == second.id)
+    }
+}
+
+/// Holds one async call until the test releases it, and lets the test wait until it's held.
+@MainActor
+private final class LoadGate {
+    private var held: CheckedContinuation<Void, Never>?
+    private var arrival: CheckedContinuation<Void, Never>?
+    private var isHeld = false
+
+    func hold() async {
+        isHeld = true
+        arrival?.resume()
+        arrival = nil
+        await withCheckedContinuation { held = $0 }
+    }
+
+    func untilHeld() async {
+        guard !isHeld else { return }
+        await withCheckedContinuation { arrival = $0 }
+    }
+
+    func release() {
+        held?.resume()
+        held = nil
+    }
+}

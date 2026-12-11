@@ -20,9 +20,9 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
         var episodeRows: @MainActor (UUID) async -> [EpisodeRow]
         /// The episode playing right now, or nil while paused or idle.
         var playingEpisodeID: @MainActor () -> UUID?
-        /// The episode loaded in the player, playing or paused.
-        var loadedEpisodeID: @MainActor () -> UUID?
-        var play: @MainActor (JimmyKit.Episode) async -> Void
+        /// Plays an episode. Returns whether that call installed a media item for it; the player
+        /// naming the episode isn't enough, since it does so before finding a URL.
+        var play: @MainActor (JimmyKit.Episode) async -> Bool
 
         static let live = DataSource(
             queueRows: { AppModel.current?.carPlayQueueRows ?? [] },
@@ -32,8 +32,7 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
                 guard let playback = AppModel.current?.playback, playback.isPlaying else { return nil }
                 return playback.currentEpisode?.id
             },
-            loadedEpisodeID: { AppModel.current?.playback?.currentEpisode?.id },
-            play: { await AppModel.current?.play($0) }
+            play: { await AppModel.current?.play($0) ?? false }
         )
     }
 
@@ -159,7 +158,8 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
 
     // MARK: - Playing
 
-    /// Plays `episode`, then shows Now Playing if the player actually loaded it. Taps are handled
+    /// Plays `episode`, then shows Now Playing if this request installed a media item for it (the
+    /// stream may still be buffering; Now Playing shows that itself). Taps are handled
     /// in order; a tap still waiting when a newer one arrives is skipped, so a burst of taps ends
     /// on the last one.
     func play(_ episode: JimmyKit.Episode) async {
@@ -174,9 +174,8 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
         let task = Task { [weak self] in
             await previous?.value
             guard let self, self.isActive, request == self.playRequest else { return }
-            await self.source.play(episode)
-            guard self.isActive, request == self.playRequest,
-                  self.source.loadedEpisodeID() == episode.id else { return }
+            let installed = await self.source.play(episode)
+            guard installed, self.isActive, request == self.playRequest else { return }
             await self.showNowPlaying()
         }
         playTask = task

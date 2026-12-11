@@ -133,11 +133,16 @@ public final class Playback {
     /// it actually just finished, because `finishCurrentEpisode` saves its position as 0. (An
     /// episode merely in its last few percent, or one the legacy "played" flag was set on by the
     /// one-time migration, keeps its saved position instead of restarting.)
+    ///
+    /// Returns whether this call handed the engine a media item for `episode`. False when the
+    /// episode has no playable URL, or when a newer `load` replaced it first; `currentEpisode` can
+    /// name `episode` either way. True says nothing about a remote stream being buffered or ready.
+    @discardableResult
     public func load(
         episode: Episode,
         chapters: [Chapter] = [],
         startPlaying: Bool = false
-    ) async {
+    ) async -> Bool {
         await flush()
 
         let progress = await progressStore.loadProgress(for: episode.id)
@@ -163,14 +168,14 @@ public final class Playback {
             ranges = await silenceRangesProvider(episode.id)
         }
         // A newer load may have started while the lookup ran; keep only this episode's state.
-        guard currentEpisode?.id == episode.id else { return }
+        guard currentEpisode?.id == episode.id else { return false }
         silenceRanges = ranges
         hasCompleteAnalysis = analysis.map { !$0.isStreamEstimate } ?? false
         engine.measuredLUFS = analysis?.integratedLUFS
 
         guard let url = resolveAudioURL(episode) else {
             isPlaying = false
-            return
+            return false
         }
 
         // The engine defers actually seeking to `position` until the item reports ready, instead
@@ -186,6 +191,7 @@ public final class Playback {
         } else {
             isPlaying = false
         }
+        return true
     }
 
     // MARK: - Transport

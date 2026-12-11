@@ -10,9 +10,10 @@ final class CarPlaySessionTests: XCTestCase {
     // XCTest makes a fresh instance for every test, so these start clean each time.
     private lazy var controller = FakeInterfaceController()
     private var plays: [UUID] = []
-    private var loadedID: UUID?
-    /// When false, `play` leaves the player empty, like an unavailable stream.
-    private var playLoads = true
+    /// The episode the fake player names, set before it tries to install anything, as `Playback` does.
+    private var selectedID: UUID?
+    /// Episodes `play` names but installs no media item for, like a missing audio URL.
+    private var notInstalled: Set<UUID> = []
     private var episodeFetch: Gate?
     private var playGate: Gate?
 
@@ -47,12 +48,12 @@ final class CarPlaySessionTests: XCTestCase {
                 return episodes
             },
             playingEpisodeID: { nil },
-            loadedEpisodeID: { [weak self] in self?.loadedID },
             play: { [weak self] episode in
-                guard let self else { return }
+                guard let self else { return false }
                 self.plays.append(episode.id)
+                self.selectedID = episode.id
                 await self.playGate?.wait()
-                if self.playLoads { self.loadedID = episode.id }
+                return !self.notInstalled.contains(episode.id)
             }
         )
         return CarPlaySession(
@@ -220,9 +221,11 @@ final class CarPlaySessionTests: XCTestCase {
         await fulfillment(of: [second], timeout: 0.3)
         XCTAssertEqual(calls, 1, file: file, line: line)
     }
+}
 
-    // MARK: - Playing
+// MARK: - Playing
 
+extension CarPlaySessionTests {
     func testTapPlaysThenShowsNowPlayingOnce() async {
         let episode = rows(1)[0].episode
         let session = makeSession()
@@ -254,15 +257,46 @@ final class CarPlaySessionTests: XCTestCase {
         XCTAssertEqual(controller.pushes.filter { $0 === controller.nowPlaying }.count, 1)
     }
 
-    func testNowPlayingIsNotPushedWhenThePlayerDidntLoadTheEpisode() async {
-        playLoads = false
+    func testNowPlayingIsNotPushedWhenTheIDMatchesButNoItemWasInstalled() async {
+        let episode = rows(1)[0].episode
+        notInstalled = [episode.id]
         let session = makeSession()
         await session.start()
 
-        await session.play(rows(1)[0].episode)
+        await session.play(episode)
 
-        XCTAssertEqual(plays.count, 1)
-        XCTAssertTrue(controller.pushes.isEmpty)
+        XCTAssertEqual(selectedID, episode.id, "the player names the episode")
+        XCTAssertTrue(controller.pushes.isEmpty, "but nothing was installed, so no Now Playing")
+    }
+
+    func testNowPlayingIsPushedWhenThisRequestInstalledItsItem() async {
+        let episode = rows(1)[0].episode
+        let session = makeSession()
+        await session.start()
+
+        await session.play(episode)
+
+        XCTAssertEqual(controller.pushes.count, 1)
+        XCTAssertTrue(controller.pushes.first === controller.nowPlaying)
+    }
+
+    func testStaleRequestThatInstalledDoesNotShowNowPlayingForANewerOneThatDidnt() async {
+        let gate = Gate()
+        playGate = gate
+        let episodes = rows(2).map(\.episode)
+        let session = makeSession()
+        await session.start()
+
+        session.requestPlay(episodes[0])
+        await gate.untilWaiting()
+        let newer = session.requestPlay(episodes[1])
+        playGate = nil
+        notInstalled = [episodes[1].id]
+        gate.open()
+        await newer.value
+
+        XCTAssertEqual(plays, [episodes[0].id, episodes[1].id])
+        XCTAssertTrue(controller.pushes.isEmpty, "the stale request's install doesn't count for the newer tap")
     }
 
     func testNowPlayingWaitsOutAnEpisodeListThatIsStillOpening() async {
