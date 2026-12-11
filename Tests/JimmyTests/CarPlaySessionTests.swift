@@ -12,6 +12,8 @@ final class CarPlaySessionTests: XCTestCase {
     private var plays: [UUID] = []
     /// The episode the fake player names, set before it tries to install anything, as `Playback` does.
     private var selectedID: UUID?
+    /// What the fake player reports as playing.
+    private var playingID: UUID?
     /// Episodes `play` names but installs no media item for, like a missing audio URL.
     private var notInstalled: Set<UUID> = []
     private var episodeFetch: Gate?
@@ -47,7 +49,7 @@ final class CarPlaySessionTests: XCTestCase {
                 await self?.episodeFetch?.wait()
                 return episodes
             },
-            playingEpisodeID: { nil },
+            playingEpisodeID: { [weak self] in self?.playingID },
             play: { [weak self] episode in
                 guard let self else { return false }
                 self.plays.append(episode.id)
@@ -72,7 +74,7 @@ final class CarPlaySessionTests: XCTestCase {
 
     func testRootIsATabBarOfQueueAndLibraryWithoutNowPlaying() async throws {
         let session = makeSession()
-        await session.start()
+        session.start()
 
         let root = try XCTUnwrap(controller.templates.first as? CPTabBarTemplate)
         XCTAssertEqual(controller.templates.count, 1)
@@ -82,7 +84,7 @@ final class CarPlaySessionTests: XCTestCase {
 
     func testTabsRespectTheVehicleTabLimit() async throws {
         let session = makeSession(tabs: 1)
-        await session.start()
+        session.start()
 
         let root = try XCTUnwrap(controller.templates.first as? CPTabBarTemplate)
         XCTAssertEqual(root.templates.count, 1)
@@ -91,7 +93,7 @@ final class CarPlaySessionTests: XCTestCase {
     func testRejectedRootBlocksNavigation() async {
         controller.acceptsRoot = false
         let session = makeSession(library: [makePodcast()], episodes: rows(2))
-        await session.start()
+        session.start()
 
         XCTAssertFalse(session.isRootInstalled)
         let opened = await session.openEpisodes(of: makePodcast())
@@ -101,7 +103,7 @@ final class CarPlaySessionTests: XCTestCase {
 
     func testEmptyStoreGivesEmptyListsWithEmptyViewText() async {
         let session = makeSession()
-        await session.start()
+        session.start()
 
         XCTAssertEqual(itemCount(session.queueTemplate), 0)
         XCTAssertEqual(itemCount(session.libraryTemplate), 0)
@@ -114,7 +116,7 @@ final class CarPlaySessionTests: XCTestCase {
     func testListsAreCappedAtTheVehicleItemLimit() async throws {
         let library = (0..<10).map { _ in makePodcast() }
         let session = makeSession(queue: rows(10), library: library, episodes: rows(10), listItems: 3)
-        await session.start()
+        session.start()
         controller.select(session.libraryTemplate)
 
         XCTAssertEqual(itemCount(session.queueTemplate), 3)
@@ -131,7 +133,7 @@ final class CarPlaySessionTests: XCTestCase {
         let gate = Gate()
         episodeFetch = gate
         let session = makeSession(episodes: rows(2))
-        await session.start()
+        session.start()
         controller.select(session.libraryTemplate)
 
         let first = Task { await session.openEpisodes(of: makePodcast()) }
@@ -149,7 +151,7 @@ final class CarPlaySessionTests: XCTestCase {
         let gate = Gate()
         episodeFetch = gate
         let session = makeSession(episodes: rows(2))
-        await session.start()
+        session.start()
         controller.select(session.libraryTemplate)
 
         let open = Task { await session.openEpisodes(of: makePodcast()) }
@@ -166,7 +168,7 @@ final class CarPlaySessionTests: XCTestCase {
         let gate = Gate()
         episodeFetch = gate
         let session = makeSession(episodes: rows(2))
-        await session.start()
+        session.start()
         controller.select(session.libraryTemplate)
 
         let open = Task { await session.openEpisodes(of: makePodcast()) }
@@ -179,9 +181,47 @@ final class CarPlaySessionTests: XCTestCase {
         XCTAssertTrue(controller.pushes.isEmpty)
     }
 
+    func testFetchThatOutlivesLeavingAndReturningToLibraryIsDropped() async {
+        let gate = Gate()
+        episodeFetch = gate
+        let session = makeSession(episodes: rows(2))
+        session.start()
+        controller.select(session.libraryTemplate)
+
+        let open = Task { await session.openEpisodes(of: makePodcast()) }
+        await gate.untilWaiting()
+        controller.select(session.queueTemplate)
+        controller.select(session.libraryTemplate)
+        gate.open()
+        let opened = await open.value
+
+        XCTAssertFalse(opened, "the driver left Library, so this fetch no longer answers a tap on screen")
+        XCTAssertTrue(controller.pushes.isEmpty)
+    }
+
+    func testPlayingMarkerFollowsPlaybackThatChangedDuringTheListPush() async throws {
+        let pushGate = Gate()
+        controller.pushGate = pushGate
+        let episodes = rows(2)
+        let session = makeSession(episodes: episodes)
+        session.start()
+        controller.select(session.libraryTemplate)
+
+        let open = Task { await session.openEpisodes(of: makePodcast()) }
+        await pushGate.untilWaiting()
+        playingID = episodes[1].episode.id
+        pushGate.open()
+        let opened = await open.value
+
+        XCTAssertTrue(opened)
+        let pushed = try XCTUnwrap(controller.pushes.last as? CPListTemplate)
+        let items = try XCTUnwrap(pushed.sections.first?.items as? [CPListItem])
+        XCTAssertEqual(items.map(\.isPlaying), [false, true])
+    }
+
     func testShowWithNoEpisodesPushesAnEmptyList() async throws {
         let session = makeSession(episodes: [])
-        await session.start()
+        session.start()
         controller.select(session.libraryTemplate)
 
         let opened = await session.openEpisodes(of: makePodcast())
@@ -193,7 +233,7 @@ final class CarPlaySessionTests: XCTestCase {
 
     func testRowHandlersCompleteExactlyOnce() async throws {
         let session = makeSession(queue: rows(1), library: [makePodcast()], episodes: rows(1))
-        await session.start()
+        session.start()
         controller.select(session.libraryTemplate)
         let showRow = try XCTUnwrap(session.libraryTemplate.sections.first?.items.first as? CPListItem)
         let episodeRow = try XCTUnwrap(session.queueTemplate.sections.first?.items.first as? CPListItem)
@@ -229,7 +269,7 @@ extension CarPlaySessionTests {
     func testTapPlaysThenShowsNowPlayingOnce() async {
         let episode = rows(1)[0].episode
         let session = makeSession()
-        await session.start()
+        session.start()
 
         await session.play(episode)
         await session.play(episode)
@@ -243,7 +283,7 @@ extension CarPlaySessionTests {
         playGate = gate
         let episodes = rows(3).map(\.episode)
         let session = makeSession()
-        await session.start()
+        session.start()
 
         session.requestPlay(episodes[0])
         await gate.untilWaiting()
@@ -261,7 +301,7 @@ extension CarPlaySessionTests {
         let episode = rows(1)[0].episode
         notInstalled = [episode.id]
         let session = makeSession()
-        await session.start()
+        session.start()
 
         await session.play(episode)
 
@@ -272,7 +312,7 @@ extension CarPlaySessionTests {
     func testNowPlayingIsPushedWhenThisRequestInstalledItsItem() async {
         let episode = rows(1)[0].episode
         let session = makeSession()
-        await session.start()
+        session.start()
 
         await session.play(episode)
 
@@ -285,7 +325,7 @@ extension CarPlaySessionTests {
         playGate = gate
         let episodes = rows(2).map(\.episode)
         let session = makeSession()
-        await session.start()
+        session.start()
 
         session.requestPlay(episodes[0])
         await gate.untilWaiting()
@@ -303,7 +343,7 @@ extension CarPlaySessionTests {
         let gate = Gate()
         episodeFetch = gate
         let session = makeSession(episodes: rows(1))
-        await session.start()
+        session.start()
         controller.select(session.libraryTemplate)
 
         let open = Task { await session.openEpisodes(of: makePodcast()) }
@@ -318,7 +358,7 @@ extension CarPlaySessionTests {
 
     func testNoPlayOrNowPlayingAfterDisconnect() async {
         let session = makeSession()
-        await session.start()
+        session.start()
         session.end()
 
         await session.play(rows(1)[0].episode)
@@ -329,71 +369,11 @@ extension CarPlaySessionTests {
 
     func testNowPlayingIsNotPushedPastTheTemplateDepthLimit() async {
         let session = makeSession()
-        await session.start()
+        session.start()
         controller.fill(toDepth: 5)
 
         await session.play(rows(1)[0].episode)
 
         XCTAssertFalse(controller.pushes.contains { $0 === controller.nowPlaying })
-    }
-}
-
-// MARK: - Fakes
-
-@MainActor
-private final class FakeInterfaceController: CarPlayInterfaceControlling {
-    let nowPlaying = CPListTemplate(title: "Now Playing stand-in", sections: [])
-    var acceptsRoot = true
-    private(set) var templates: [CPTemplate] = []
-    private(set) var pushes: [CPTemplate] = []
-    var topTemplate: CPTemplate? { templates.last }
-
-    func setRootTemplate(_ rootTemplate: CPTemplate, animated: Bool) async throws -> Bool {
-        guard acceptsRoot else { return false }
-        templates = [rootTemplate]
-        return true
-    }
-
-    func pushTemplate(_ templateToPush: CPTemplate, animated: Bool) async throws -> Bool {
-        pushes.append(templateToPush)
-        templates.append(templateToPush)
-        return true
-    }
-
-    /// What CarPlay does when the driver taps a tab.
-    func select(_ tab: CPTemplate) {
-        guard let root = templates.first as? CPTabBarTemplate else { return }
-        root.delegate?.tabBarTemplate(root, didSelect: tab)
-    }
-
-    func fill(toDepth depth: Int) {
-        while templates.count < depth {
-            templates.append(CPListTemplate(title: "Filler", sections: []))
-        }
-    }
-}
-
-/// Holds an async call until the test opens it, and lets the test wait until the call arrived.
-@MainActor
-private final class Gate {
-    private var waiter: CheckedContinuation<Void, Never>?
-    private var arrival: CheckedContinuation<Void, Never>?
-    private var hasArrived = false
-
-    func wait() async {
-        hasArrived = true
-        arrival?.resume()
-        arrival = nil
-        await withCheckedContinuation { waiter = $0 }
-    }
-
-    func untilWaiting() async {
-        guard !hasArrived else { return }
-        await withCheckedContinuation { arrival = $0 }
-    }
-
-    func open() {
-        waiter?.resume()
-        waiter = nil
     }
 }

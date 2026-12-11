@@ -127,6 +127,8 @@ identifiers out of any shared logs or recordings.
 - [ ] Back: Back from an episode list or Now Playing returns to the tab you came from
 - [ ] Quick taps: Double-tap a show, or tap several episodes fast; one list opens, and playback ends on the last episode tapped (the first may start briefly)
 - [ ] Disconnect while loading: Tap a show and disconnect before its episodes appear; reconnect, and nothing stray is pushed
+- [ ] Tab away while loading: Tap a show, switch to Queue and back to Library before its episodes appear; no list opens on its own
+- [ ] Tap across a reconnect: Tap an episode, disconnect and reconnect at once, then tap a different episode; the second one ends up playing, and what was already playing isn't stopped by the disconnect alone
 - [ ] Restore: With a paused episode saved from last time, connect; nothing plays until you tap play
 - [ ] Reconnect during playback: Disconnect and reconnect while playing; the tabs come back with the playing marker on the right row
 - [ ] Long lists: A queue or show longer than the car allows shows the first items without error

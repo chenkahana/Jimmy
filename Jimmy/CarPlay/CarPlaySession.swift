@@ -63,8 +63,9 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
     /// True while an episode list is loading or any push is in flight; only one at a time.
     private var isNavigating = false
     private var pushedEpisodeList: (template: CPListTemplate, rows: [EpisodeRow])?
-    private var playRequest = 0
-    private var playTask: Task<Void, Never>?
+    /// Counts tab changes, so a Library fetch is dropped once the driver left Library, even if they came back.
+    private var tabChanges = 0
+    private let playOrder: CarPlayPlayOrder
 
     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "CarPlay")
 
@@ -72,12 +73,14 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
         interfaceController: any CarPlayInterfaceControlling,
         source: DataSource = .live,
         limits: Limits = .live,
-        nowPlayingTemplate: CPTemplate = CPNowPlayingTemplate.shared
+        nowPlayingTemplate: CPTemplate = CPNowPlayingTemplate.shared,
+        playOrder: CarPlayPlayOrder = CarPlayPlayOrder()
     ) {
         self.interfaceController = interfaceController
         self.source = source
         self.limits = limits
         self.nowPlayingTemplate = nowPlayingTemplate
+        self.playOrder = playOrder
         queueTemplate = Self.tab(
             "Queue", symbol: "list.bullet",
             empty: "Your queue is empty", hint: "Episodes you add on iPhone appear here."
@@ -99,22 +102,30 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
         return template
     }
 
-    /// Installs the tab bar as root. Refreshes and observation only start once CarPlay accepted it.
-    func start() async {
-        guard isActive else { return }
+    /// Sends the tab bar to CarPlay as root before returning, so `didConnect` has set a root by the
+    /// time it returns, as CarPlay requires. Refreshes, observation and navigation wait for CarPlay
+    /// to report the root installed.
+    func start() {
+        guard isActive, rootTemplate == nil else { return }
         let tabs = Array([queueTemplate, libraryTemplate].prefix(max(limits.tabs, 1)))
         let root = CPTabBarTemplate(templates: tabs)
         root.delegate = self
         rootTemplate = root
         selectedTab = tabs.first
-        let installed: Bool
-        do {
-            installed = try await interfaceController.setRootTemplate(root, animated: false)
-        } catch {
-            Self.logger.error("CarPlay rejected the root template: \(error.localizedDescription, privacy: .public)")
-            installed = false
+        interfaceController.installRoot(root) { [weak self] installed, error in
+            self?.rootInstallFinished(installed: installed, error: error)
         }
-        guard isActive, installed else { return }
+    }
+
+    /// CarPlay's answer to `start()`. After a failure, or an answer arriving after `end()`, the lists
+    /// aren't refreshed or observed and nothing is pushed.
+    private func rootInstallFinished(installed: Bool, error: (any Error)?) {
+        guard installed else {
+            let reason = error?.localizedDescription ?? "no error given"
+            Self.logger.error("CarPlay rejected the root template: \(reason, privacy: .public)")
+            return
+        }
+        guard isActive, !isRootInstalled else { return }
         isRootInstalled = true
         // The store may have published while the root was being installed.
         refreshQueue()
@@ -129,23 +140,26 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
     }
 
     func tabBarTemplate(_ tabBarTemplate: CPTabBarTemplate, didSelect selectedTemplate: CPTemplate) {
+        if selectedTemplate !== selectedTab { tabChanges += 1 }
         selectedTab = selectedTemplate
     }
 
     // MARK: - Library -> episodes
 
     /// Pushes `podcast`'s episodes. Returns false, without pushing, while another list or push is
-    /// still in flight, after the session ended, or when the user left the Library tab during the fetch.
+    /// still in flight, after the session ended, or when the user left the Library tab during the
+    /// fetch (even if they came back to it).
     @discardableResult
     func openEpisodes(of podcast: JimmyKit.Podcast) async -> Bool {
         guard isActive, isRootInstalled, !isNavigating else { return false }
         isNavigating = true
         defer { isNavigating = false }
+        let tabChangesAtTap = tabChanges
 
         let rows = await source.episodeRows(podcast.id)
         guard isActive, let rootTemplate,
               interfaceController.topTemplate === rootTemplate,
-              selectedTab === libraryTemplate,
+              selectedTab === libraryTemplate, tabChanges == tabChangesAtTap,
               interfaceController.templates.count < limits.templateDepth else { return false }
 
         let template = CPListTemplate(title: podcast.title, sections: [section(for: rows)])
@@ -153,33 +167,29 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
         let pushed = (try? await interfaceController.pushTemplate(template, animated: true)) ?? false
         guard pushed, isActive else { return false }
         pushedEpisodeList = (template, rows)
+        // Playback may have changed during the push, before the list was registered to follow it.
+        refreshPushedEpisodeList()
         return true
     }
 
     // MARK: - Playing
 
     /// Plays `episode`, then shows Now Playing if this request installed a media item for it (the
-    /// stream may still be buffering; Now Playing shows that itself). Taps are handled
-    /// in order; a tap still waiting when a newer one arrives is skipped, so a burst of taps ends
-    /// on the last one.
+    /// stream may still be buffering; Now Playing shows that itself). Taps are handled in order,
+    /// across reconnects too (see `CarPlayPlayOrder`); a tap still waiting when a newer one arrives
+    /// is skipped, so a burst of taps ends on the last one.
     func play(_ episode: JimmyKit.Episode) async {
         await requestPlay(episode).value
     }
 
     @discardableResult
     func requestPlay(_ episode: JimmyKit.Episode) -> Task<Void, Never> {
-        playRequest += 1
-        let request = playRequest
-        let previous = playTask
-        let task = Task { [weak self] in
-            await previous?.value
-            guard let self, self.isActive, request == self.playRequest else { return }
+        playOrder.enqueue { [weak self] isLatest in
+            guard let self, self.isActive, isLatest() else { return }
             let installed = await self.source.play(episode)
-            guard installed, self.isActive, request == self.playRequest else { return }
+            guard installed, self.isActive, isLatest() else { return }
             await self.showNowPlaying()
         }
-        playTask = task
-        return task
     }
 
     private func showNowPlaying() async {
@@ -277,5 +287,30 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
                 self.observePlayback()
             }
         }
+    }
+}
+
+/// Runs CarPlay play requests one at a time, in tap order. `CarPlayManager` shares one across
+/// connections, so a tap on a new connection waits for a load the old one already handed to the
+/// player instead of racing it. Nothing here pauses or cancels what's already playing.
+@MainActor
+final class CarPlayPlayOrder {
+    private var latest = 0
+    private var tail: Task<Void, Never>?
+
+    /// Runs `work` after every earlier request finished. `isLatest` tells it whether a newer
+    /// request has arrived since.
+    func enqueue(
+        _ work: @escaping @MainActor (_ isLatest: @escaping @MainActor () -> Bool) async -> Void
+    ) -> Task<Void, Never> {
+        latest += 1
+        let request = latest
+        let previous = tail
+        let task = Task { [weak self] in
+            await previous?.value
+            await work { self?.latest == request }
+        }
+        tail = task
+        return task
     }
 }
