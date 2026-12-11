@@ -198,6 +198,13 @@ final class EpisodeSnippetTests: XCTestCase {
         XCTAssertEqual(snippet?.count, 300)
     }
 
+    func testUnclosedTagsStayFast() {
+        let hostile = String(repeating: "<a", count: 50_000) + "<p>Real text</p>"
+        let start = Date()
+        _ = hostile.plainTextSnippet
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1, "a malformed description can't stall a row")
+    }
+
     func testEmojiAndMixedHebrewEnglishAreKept() {
         XCTAssertEqual("<p>שיחה עם guest 🎙️ על AI</p>".plainTextSnippet, "שיחה עם guest 🎙️ על AI")
     }

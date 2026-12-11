@@ -157,13 +157,17 @@ nonisolated extension String {
     /// become spaces, tags are dropped, entities are decoded once (so "&amp;lt;" stays "&lt;"),
     /// and whitespace collapses. Nil when nothing readable is left. Capped, since a row shows at
     /// most a few lines and the full text stays on the episode page.
+    ///
+    /// Feed text is untrusted: only a bounded prefix is cleaned, and a tag may run at most 1,000
+    /// characters, so text full of unclosed "<" stays linear instead of rescanning to the end.
     var plainTextSnippet: String? {
-        var text = replacingOccurrences(
-            of: "<(?:br|hr|/?(?:p|div|li|ul|ol|h[1-6]|blockquote|tr|td|th|table|section|article|header|footer|pre))\\b[^>]*>",
+        var text = count > 8_000 ? String(prefix(8_000)) : self
+        text = text.replacingOccurrences(
+            of: "<(?:br|hr|/?(?:p|div|li|ul|ol|h[1-6]|blockquote|tr|td|th|table|section|article|header|footer|pre))\\b[^>]{0,1000}>",
             with: " ",
             options: [.regularExpression, .caseInsensitive]
         )
-        text = text.replacingOccurrences(of: "<[a-zA-Z/!][^>]*>", with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: "<[a-zA-Z/!][^>]{0,1000}>", with: "", options: .regularExpression)
         text = text.decodingHTMLEntitiesOnce
         text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
