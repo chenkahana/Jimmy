@@ -16,7 +16,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 80
     env:
-      PRODUCT_SHA: a9dcdb22cc75c9022268c183a2a7f9555a82b24a
+      PRODUCT_SHA: 72784fe9b8ddfc9deacc75e9bb1cd1d908bf938a
       HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
       - name: Record expected provenance

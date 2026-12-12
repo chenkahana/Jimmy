@@ -1,8 +1,8 @@
 # CK-248 / one manual hosted proof slot
 
-**Staged locally only. Do not publish or dispatch until explicitly authorized after CK-244.**
+**Published manual QA ref. Dispatch once only after exact-head standard CI is green and CK-244 priority permits.**
 This QA-only branch is `codex/ck-248-hosted-proof`. Product source is pinned to
-`a9dcdb22cc75c9022268c183a2a7f9555a82b24a`; this QA commit is not a product PR and
+`72784fe9b8ddfc9deacc75e9bb1cd1d908bf938a`; this QA commit is not a product PR and
 must never be merged to main. Opening a PR from it is unnecessary and can trigger
 other repository PR workflows. The product/implementation branch keeps its normal CI.
 
