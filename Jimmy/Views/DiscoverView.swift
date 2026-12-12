@@ -1,3 +1,5 @@
+import JimmyKit
+import Network
 import SwiftUI
 
 struct DiscoverView: View {
@@ -5,6 +7,8 @@ struct DiscoverView: View {
     @Environment(ShellStore.self) private var shell
     @FocusState private var isSearchFieldFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    @State private var recommendations: DiscoverRecommendationAdapter.Section?
     @Namespace private var discoverNamespace
     @State private var selectedDestination: DiscoverNavigationDestination?
     @State private var selectedCatalog: DiscoverCatalogDestination?
@@ -61,6 +65,9 @@ struct DiscoverView: View {
             .task {
                 await viewModel.loadDataIfNeeded()
             }
+            .task(id: locale.identifier) {
+                await observeRecommendationAvailability()
+            }
             // The checkmark confirms a subscribe; only a failure interrupts.
             .alert("Couldn’t Follow", isPresented: Binding(
                 get: { viewModel.subscribeFailure != nil },
@@ -103,9 +110,28 @@ struct DiscoverView: View {
 
     // MARK: - Landing
 
-    // No playable episode catalog is cleared for distribution. Do not turn shows, listening
-    // history, or directory results into episode candidates; the episode shelf stays absent.
-    private let episodeCandidates: [DiscoverEpisodeFeature] = []
+    private func observeRecommendationAvailability() async {
+        recommendations = nil
+        // Only a reviewed resource in the signed app bundle can enter this adapter.
+        // The first Play path needs a real identity check: AppModel.play also changes Queue.
+        guard let languageCode = locale.language.languageCode?.identifier,
+              let language = DiscoverEpisodeRanker.Language(rawValue: languageCode),
+              let url = Bundle.main.url(forResource: "DiscoverApprovedCatalog", withExtension: "json"),
+              let data = await Task.detached(priority: .utility, operation: { try? Data(contentsOf: url) }).value
+        else { return }
+
+        for await online in DiscoverRecommendationConnectivity.updates() {
+            guard !Task.isCancelled else { break }
+            let section = await Task.detached(priority: .utility) {
+                DiscoverRecommendationAdapter.present(
+                    approvedSnapshotData: data, isOnline: online, language: language, now: .now,
+                    playbackVerified: false, requiredScope: .englishTopicPilot, pilotOptIn: false
+                ).section
+            }.value
+            guard !Task.isCancelled else { break }
+            recommendations = section
+        }
+    }
 
     private var topics: [String] {
         Array(Set(viewModel.charts.map(\.genre).filter {
@@ -119,10 +145,18 @@ struct DiscoverView: View {
 
     private var landing: some View {
         List {
-            if let episode = episodeCandidates.first {
+            if let recommendations {
                 Section {
-                    DiscoverEpisodeFeatureCard(episode: episode)
-                        .listRowSeparator(.hidden)
+                    ForEach(recommendations.cards) { episode in
+                        DiscoverEpisodeFeatureCard(episode: episode)
+                            .listRowSeparator(.hidden)
+                    }
+                } header: {
+                    switch recommendations.shelf {
+                    case .forYou: Text("For You")
+                    case .editorial: Text("Editor’s Picks")
+                    case .topicPilot: Text("TTS and open-source licensing")
+                    }
                 }
             }
 
@@ -378,4 +412,17 @@ private enum DiscoverNavigationDestination: Identifiable, Hashable {
 private enum DiscoverCatalogDestination: Hashable {
     case popular
     case topic(String)
+}
+
+
+private nonisolated enum DiscoverRecommendationConnectivity {
+    static func updates() -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            // Read the OS path state; do not probe a feed, audio URL or external service.
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in continuation.yield(path.status == .satisfied) }
+            continuation.onTermination = { _ in monitor.cancel() }
+            monitor.start(queue: DispatchQueue(label: "Jimmy.DiscoverRecommendationConnectivity"))
+        }
+    }
 }

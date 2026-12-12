@@ -1,3 +1,4 @@
+import JimmyKit
 import SwiftUI
 
 private enum DiscoverRowMetrics {
@@ -155,55 +156,50 @@ struct DiscoverTopicGrid: View {
     }
 }
 
-/// Presentation only. A future catalog adapter must supply verified content and real actions.
-/// This type deliberately knows neither catalog GUIDs nor Store Queue IDs.
-struct DiscoverEpisodeFeature {
-    let title: String
-    let show: String
-    let reason: String?
-    let artworkURL: URL?
-    let isQueued: Bool
-    let onPlay: () -> Void
-    let onAddToQueue: () -> Void
-}
-
+/// An eligible catalog ID is not a Store ID. This card deliberately offers no playback
+/// or Queue mutation until the catalog adapter has a separately verified Store mapping.
 struct DiscoverEpisodeFeatureCard: View {
-    let episode: DiscoverEpisodeFeature
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let episode: DiscoverRecommendationAdapter.Card
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: JimmyDesign.Spacing.sm))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: JimmyDesign.Spacing.sm))
-        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.md) {
-            PodcastArtworkView(artworkURL: episode.artworkURL, size: 76, cornerRadius: 13.68)
+        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
+            Image(systemName: "waveform")
+                .font(.title2)
+                .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(episode.title)
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text(episode.show)
+            Text("Hosted by \(episode.host) · \(episode.show)")
                 .foregroundStyle(.secondary)
-            if let reason = episode.reason {
-                Text(reason).font(.footnote).foregroundStyle(.secondary)
-            }
-            layout {
-                Button(action: episode.onPlay) {
-                    DiscoverActionCapsule("Play", symbol: "play.fill", foreground: .white,
-                                          fill: .accentColor, expands: true)
-                }
-                .buttonStyle(.plain)
-                Button(action: episode.onAddToQueue) {
-                    DiscoverActionCapsule(episode.isQueued ? "In Queue" : "Add to Queue",
-                                          symbol: episode.isQueued ? "checkmark" : "text.badge.plus",
-                                          foreground: .primary, fill: JimmyDesign.Palette.fieldFill, expands: true)
-                }
-                .buttonStyle(.plain)
-                .disabled(episode.isQueued)
-            }
+            Link("Episode source", destination: episode.sourceURL)
+                .font(.footnote)
+            Link(episode.licenseTitle, destination: episode.licenseURL)
+                .font(.footnote)
+            reason
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text("Playback and Queue aren’t available from this card yet.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .padding(JimmyDesign.Spacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(JimmyDesign.Palette.fieldFill.opacity(0.55), in: .rect(cornerRadius: JimmyDesign.Radius.md))
+    }
+
+    private var reason: Text {
+        switch episode.reason {
+        case .selectedTopic(let id):
+            if id == DiscoverRecommendationAdapter.pilotTopic {
+                Text("Matches your selected TTS and open-source licensing topic")
+            } else {
+                Text("Matches a topic you selected")
+            }
+        case .observedListeningTopic: Text("Matches a topic you listened to")
+        case .editorial: Text("Editor’s pick")
+        case .popular: Text("From the episode charts")
+        }
     }
 }
 
