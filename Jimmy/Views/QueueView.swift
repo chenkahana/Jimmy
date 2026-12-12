@@ -123,6 +123,17 @@ struct QueueView: View {
             .listSectionSeparator(.hidden)
         }
         .listStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            // List rows do not reliably expose a SwiftUI .scrollView ancestor.
+            // Measure the actual Queue clipping area in the same space as the art.
+            let frame = proxy.frame(in: .global)
+            let insets = proxy.safeAreaInsets
+            return CGRect(x: frame.minX, y: frame.minY + insets.top, width: frame.width,
+                          height: max(0, frame.height - insets.top - insets.bottom))
+        } action: { frame in
+            queueArtworkHandoff?.updateQueueViewport(frame)
+        }
+        .onDisappear { queueArtworkHandoff?.updateQueueViewport(nil) }
         .onScrollPhaseChange { _, phase in
             if phase != .idle { queueArtworkHandoff?.invalidate() }
         }

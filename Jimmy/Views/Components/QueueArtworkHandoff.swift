@@ -19,6 +19,7 @@ final class QueueArtworkHandoff {
     }
 
     @ObservationIgnored private var sources: [UUID: Source] = [:]
+    @ObservationIgnored private var queueViewport: CGRect?
     @ObservationIgnored private var destination: CGRect?
     @ObservationIgnored private var generation: UInt64 = 0
     @ObservationIgnored private var lastTap: ContinuousClock.Instant?
@@ -32,6 +33,13 @@ final class QueueArtworkHandoff {
         } else if sources[episodeID]?.owner == owner {
             sources.removeValue(forKey: episodeID)
         }
+    }
+
+    func updateQueueViewport(_ frame: CGRect?) {
+        let frame = frame.flatMap { Self.valid($0) ? $0 : nil }
+        if let previous = queueViewport, let frame, Self.matches(previous, frame) { return }
+        if queueViewport != frame { invalidate() }
+        queueViewport = frame
     }
 
     func updateDestination(_ frame: CGRect?) {
@@ -49,7 +57,9 @@ final class QueueArtworkHandoff {
         lastTap = now
         invalidate()
         guard !isBurst, hasCurrentEpisode, !reduceMotion, let episodeID,
-              let source = sources[episodeID], let destination else { return nil }
+              let source = sources[episodeID], let queueViewport,
+              queueViewport.insetBy(dx: -1, dy: -1).contains(source.frame),
+              let destination else { return nil }
         let candidate = Flight(token: generation, episodeID: episodeID, image: source.image,
                                source: source.frame, destination: destination)
         pending = candidate

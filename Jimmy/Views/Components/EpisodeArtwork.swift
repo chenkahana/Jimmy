@@ -13,7 +13,7 @@ struct EpisodeArtwork: View {
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     @State private var loader = EpisodeArtworkLoader()
     @State private var anchorOwner = UUID()
-    @State private var visibleFrame: CGRect?
+    @State private var artworkFrame: CGRect?
 
     private var candidates: [URL] {
         EpisodeArtworkLoader.candidates(episode: episodeArtworkURL, show: podcastArtworkURL)
@@ -39,17 +39,12 @@ struct EpisodeArtwork: View {
 
         if let episodeID = queueEpisodeID, let handoff = queueArtworkHandoff {
             artwork
-                .onGeometryChange(for: CGRect?.self) { proxy in
-                    guard let bounds = proxy.bounds(of: .scrollView) else { return nil }
-                    let local = CGRect(origin: .zero, size: proxy.size)
-                    guard bounds.insetBy(dx: -1, dy: -1).contains(local) else { return nil }
-                    return proxy.frame(in: .global)
-                } action: { frame in
-                    visibleFrame = frame
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    artworkFrame = frame
                     handoff.updateSource(episodeID: episodeID, owner: anchorOwner, image: image, frame: frame)
                 }
                 .onChange(of: image.map(ObjectIdentifier.init)) { _, _ in
-                    handoff.updateSource(episodeID: episodeID, owner: anchorOwner, image: image, frame: visibleFrame)
+                    handoff.updateSource(episodeID: episodeID, owner: anchorOwner, image: image, frame: artworkFrame)
                 }
                 .onDisappear {
                     handoff.updateSource(episodeID: episodeID, owner: anchorOwner, image: nil, frame: nil)
