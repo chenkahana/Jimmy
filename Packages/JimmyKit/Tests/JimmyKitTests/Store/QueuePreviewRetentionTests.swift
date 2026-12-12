@@ -147,7 +147,10 @@ struct QueuePreviewRetentionTests {
         #expect(try await store.episode(id: f.a1.id) == nil)
         #expect(try await store.queue().map(\.id) == [retained])
         let original = try DatabaseQueue(path: f.original.path)
-        #expect(try original.read { try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations") }.contains("v27_queue_retention") == false)
+        let originalMigrations = try await original.read {
+            try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations")
+        }
+        #expect(originalMigrations.contains("v27_queue_retention") == false)
     }
 
     @Test func failedQueueInsertRollsBackSourceEpisodeAndMarker() async throws {
