@@ -1,0 +1,374 @@
+name: Jimmy Show motion feasibility
+on:
+  push:
+    branches: [qa/jimmy-show-motion-feasibility]
+    paths: [.github/workflows/jimmy-show-motion-feasibility.yml]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: xcode-27
+    timeout-minutes: 28
+    steps:
+      - name: Build and record standalone fixture
+        id: proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/show-fixture.XXXXXX")
+          cd "$work"
+          mkdir App UITests
+          cat > project.yml <<'FIXTURE_0_END'
+          name: JimmyShowSpike
+          options:
+            deploymentTarget:
+              iOS: '27.0'
+          settings:
+            base:
+              SWIFT_VERSION: '5.0'
+              CODE_SIGNING_ALLOWED: NO
+              ENABLE_USER_SCRIPT_SANDBOXING: YES
+          targets:
+            JimmyShowSpike:
+              type: application
+              platform: iOS
+              sources: [App]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.jimmyshowspike
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+            JimmyShowSpikeUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources: [UITests]
+              dependencies:
+                - target: JimmyShowSpike
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.chenkahana.jimmyshowspike.uitests
+                  GENERATE_INFOPLIST_FILE: YES
+          schemes:
+            JimmyShowSpike:
+              build:
+                targets:
+                  JimmyShowSpike: all
+                  JimmyShowSpikeUITests: [test]
+              test:
+                targets:
+                  - name: JimmyShowSpikeUITests
+                    parallelizable: false
+          FIXTURE_0_END
+          cat > App/JimmyShowSpike.swift <<'FIXTURE_1_END'
+          import SwiftUI
+          
+          @main
+          struct JimmyShowSpikeApp: App {
+              var body: some Scene {
+                  WindowGroup { ShowFixture() }
+              }
+          }
+          
+          private struct FixtureEpisode: Identifiable, Hashable {
+              let id: Int
+              let title: String
+              let summary: String
+              let duration: String
+              // 0 is the synthetic show cover, used for the missing episode image case.
+              let cover: Int
+          
+              static let all: [Self] = [
+                  .init(id: 1, title: "Why the city sounds different after midnight", summary: "A night bus, a bakery, and the city before dawn.", duration: "2d · 38 min", cover: 1),
+                  .init(id: 2, title: "The secret life of a street tree", summary: "A walk with the people who keep city trees alive.", duration: "1w · 31 min", cover: 0),
+                  .init(id: 3, title: "מי יכול לשבת כאן? A story about park benches", summary: "The surprising politics of a park bench.", duration: "2w · 42 min", cover: 2)
+              ] + (4...28).map { index in
+                  .init(id: index, title: "Field recording \(index)", summary: "A short story from the city.", duration: "3w · 28 min", cover: index % 3)
+              }
+          }
+          
+          private struct ShowFixture: View {
+              @Environment(\.accessibilityReduceMotion) private var reduceMotion
+              @Environment(\.dynamicTypeSize) private var typeSize
+              @Namespace private var artworkNamespace
+              @State private var selection: FixtureEpisode?
+          
+              private var useZoom: Bool {
+                  !reduceMotion && !ProcessInfo.processInfo.arguments.contains("-forceDefaultNavigation")
+              }
+          
+              var body: some View {
+                  NavigationStack {
+                      List {
+                          VStack(alignment: .leading, spacing: 12) {
+                              ViewThatFits(in: .horizontal) {
+                                  HStack(spacing: 16) { Cover(kind: 0, side: 96); showTitle }
+                                  VStack(alignment: .leading, spacing: 12) { Cover(kind: 0, side: 96); showTitle }
+                              }
+                              Text("Small stories about how cities work, told from the pavement up.")
+                                  .foregroundStyle(.secondary)
+                          }
+                          .listRowSeparator(.hidden)
+                          Section("Episodes") {
+                              ForEach(FixtureEpisode.all) { episode in row(episode) }
+                          }
+                      }
+                      .listStyle(.plain)
+                      .navigationTitle("Show Fixture")
+                      .navigationBarTitleDisplayMode(.inline)
+                      .navigationDestination(item: $selection) { episode in
+                          if useZoom {
+                              DetailFixture(episode: episode)
+                                  .navigationTransition(.zoom(sourceID: episode.id, in: artworkNamespace))
+                          } else {
+                              DetailFixture(episode: episode)
+                          }
+                      }
+                  }
+                  .safeAreaInset(edge: .bottom, spacing: 0) {
+                      HStack(spacing: 12) {
+                          Cover(kind: 2, side: 32)
+                          VStack(alignment: .leading) {
+                              Text("The Long Way Home").font(.subheadline.weight(.semibold))
+                              Text("19 min left").font(.caption).foregroundStyle(.secondary)
+                          }
+                          Spacer()
+                          Image(systemName: "play.fill").accessibilityHidden(true)
+                      }
+                      .padding(12)
+                      .background(.regularMaterial, in: Capsule())
+                      .padding(.horizontal, 16)
+                      .padding(.vertical, 8)
+                      .background(Color(uiColor: .systemBackground))
+                      .accessibilityElement(children: .combine)
+                      .accessibilityIdentifier("fixture.miniplayer")
+                  }
+              }
+          
+              private var showTitle: some View {
+                  VStack(alignment: .leading, spacing: 4) {
+                      Text("Side Streets").font(.title.bold()).fixedSize(horizontal: false, vertical: true)
+                      Text("Field Notes Audio").foregroundStyle(.secondary)
+                  }
+              }
+          
+              private func row(_ episode: FixtureEpisode) -> some View {
+                  Button {
+                      selection = episode
+                  } label: {
+                      let layout = typeSize.isAccessibilitySize
+                          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                          : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                      layout {
+                          if useZoom {
+                              Cover(kind: episode.cover, side: 56)
+                                  .matchedTransitionSource(id: episode.id, in: artworkNamespace)
+                          } else {
+                              Cover(kind: episode.cover, side: 56)
+                          }
+                          VStack(alignment: .leading, spacing: 4) {
+                              Text(episode.title).font(.headline).lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+                              Text(episode.summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                              Text(episode.duration).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                          }
+                          .frame(maxWidth: .infinity, alignment: .leading)
+                      }
+                      .padding(.vertical, 6)
+                      .contentShape(Rectangle())
+                  }
+                  .buttonStyle(.plain)
+                  .accessibilityLabel(episode.title)
+                  .accessibilityIdentifier("fixture.episode.\(episode.id)")
+              }
+          }
+          
+          private struct DetailFixture: View {
+              let episode: FixtureEpisode
+          
+              var body: some View {
+                  ScrollView {
+                      VStack(alignment: .leading, spacing: 16) {
+                          // Do not add another matchedTransitionSource here: it denotes the origin,
+                          // not an alignment rectangle on the destination.
+                          Cover(kind: episode.cover, side: 144)
+                          Text("Side Streets").font(.subheadline).foregroundStyle(.secondary)
+                          Text(episode.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                              .accessibilityIdentifier("fixture.detail.\(episode.id)")
+                          Text(episode.duration).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                          ViewThatFits(in: .horizontal) {
+                              HStack { controls }
+                              VStack(alignment: .leading) { controls }
+                          }
+                          Divider().padding(.vertical, 8)
+                          Text("Show Notes").font(.headline)
+                          Text(episode.summary).font(.body).fontDesign(.serif)
+                      }
+                      .frame(maxWidth: .infinity, alignment: .leading)
+                      .padding(20)
+                  }
+                  .navigationTitle("Episode")
+                  .navigationBarTitleDisplayMode(.inline)
+              }
+          
+              private var controls: some View {
+                  Group {
+                      Button("Play", systemImage: "play.fill") {}.buttonStyle(.glassProminent)
+                      Button("Add to Queue", systemImage: "text.badge.plus") {}.labelStyle(.iconOnly).buttonStyle(.glass)
+                      Button("Download", systemImage: "arrow.down") {}.labelStyle(.iconOnly).buttonStyle(.glass)
+                  }
+              }
+          }
+          
+          private struct Cover: View {
+              let kind: Int
+              let side: CGFloat
+          
+              var body: some View {
+                  let palette: [(Color, Color, Color)] = [
+                      (Color(red: 0.07, green: 0.17, blue: 0.16), Color(red: 0.69, green: 0.89, blue: 0.72), .mint),
+                      (Color(red: 0.14, green: 0.15, blue: 0.26), Color(red: 0.98, green: 0.58, blue: 0.42), Color(red: 0.81, green: 0.75, blue: 0.99)),
+                      (Color(red: 0.50, green: 0.17, blue: 0.27), Color(red: 1, green: 0.82, blue: 0.59), .pink)
+                  ]
+                  let (background, highlight, ink) = palette[kind]
+                  Canvas { context, size in
+                      let s = size.width
+                      for index in 0..<6 {
+                          let offset = CGFloat(index) * s * 0.065
+                          let height = s * (0.25 + CGFloat(index) * 0.047)
+                          let rect = CGRect(x: s * 0.29 + offset, y: (s-height) / 2, width: s * 0.035, height: height)
+                          context.fill(Path(roundedRect: rect, cornerRadius: s * 0.018), with: .color(index.isMultiple(of: 3) ? highlight : ink))
+                      }
+                      context.stroke(Path(ellipseIn: CGRect(x: s * 0.15, y: s * 0.15, width: s * 0.70, height: s * 0.70)), with: .color(ink.opacity(0.65)), lineWidth: max(1, s * 0.005))
+                      context.fill(Path(ellipseIn: CGRect(x: s * 0.64, y: s * 0.19, width: s * 0.14, height: s * 0.14)), with: .color(highlight))
+                  }
+                  .frame(width: side, height: side)
+                  .background(background)
+                  .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
+                  .accessibilityHidden(true)
+              }
+          }
+          FIXTURE_1_END
+          cat > UITests/ShowFixtureTests.swift <<'FIXTURE_2_END'
+          import XCTest
+          
+          final class ShowFixtureTests: XCTestCase {
+              override func setUpWithError() throws { continueAfterFailure = false }
+          
+              func testForwardBackAndReopenFallbackArtwork() {
+                  let app = XCUIApplication()
+                  app.launch()
+                  let row = app.buttons["fixture.episode.1"]
+                  XCTAssertTrue(row.waitForExistence(timeout: 8))
+                  let rowStart = row.frame
+                  let mini = app.descendants(matching: .any)["fixture.miniplayer"].firstMatch
+                  XCTAssertTrue(mini.exists)
+                  let miniStart = mini.frame
+                  capture("01-show")
+          
+                  row.tap()
+                  XCTAssertTrue(app.staticTexts["fixture.detail.1"].waitForExistence(timeout: 5))
+                  XCTAssertEqual(mini.frame.minY, miniStart.minY, accuracy: 1)
+                  capture("02-first-detail")
+                  app.navigationBars.firstMatch.buttons.firstMatch.tap()
+                  XCTAssertTrue(row.waitForExistence(timeout: 5))
+                  XCTAssertEqual(row.frame.minY, rowStart.minY, accuracy: 1)
+                  capture("03-back-to-row")
+          
+                  let fallback = app.buttons["fixture.episode.2"]
+                  XCTAssertTrue(fallback.isHittable)
+                  fallback.tap()
+                  XCTAssertTrue(app.staticTexts["fixture.detail.2"].waitForExistence(timeout: 5))
+                  capture("04-show-art-fallback")
+              }
+          
+              func testDefaultNavigationWithZoomDisabled() {
+                  let app = XCUIApplication()
+                  app.launchArguments.append("-forceDefaultNavigation")
+                  app.launch()
+                  let row = app.buttons["fixture.episode.1"]
+                  XCTAssertTrue(row.waitForExistence(timeout: 8))
+                  row.tap()
+                  XCTAssertTrue(app.staticTexts["fixture.detail.1"].waitForExistence(timeout: 5))
+                  app.navigationBars.firstMatch.buttons.firstMatch.tap()
+                  XCTAssertTrue(row.waitForExistence(timeout: 5))
+              }
+          
+              func testEdgeGestureCancelsThenCompletes() {
+                  let app = XCUIApplication()
+                  app.launch()
+                  let row = app.buttons["fixture.episode.1"]
+                  XCTAssertTrue(row.waitForExistence(timeout: 8))
+                  row.tap()
+                  let detail = app.staticTexts["fixture.detail.1"]
+                  XCTAssertTrue(detail.waitForExistence(timeout: 5))
+                  let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.009, dy: 0.49))
+                  let shortEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.49))
+                  let longEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.49))
+                  start.press(forDuration: 0.05, thenDragTo: shortEnd, withVelocity: .slow, thenHoldForDuration: 0.2)
+                  XCTAssertTrue(detail.waitForExistence(timeout: 5))
+                  capture("05-after-short-edge-drag")
+                  start.press(forDuration: 0.05, thenDragTo: longEnd, withVelocity: .default, thenHoldForDuration: 0.1)
+                  XCTAssertTrue(row.waitForExistence(timeout: 5))
+                  capture("06-after-completed-edge-drag")
+              }
+          
+              private func capture(_ name: String) {
+                  let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                  attachment.name = name
+                  attachment.lifetime = .keepAlways
+                  add(attachment)
+              }
+          }
+          FIXTURE_2_END
+          cat > run-on-hosted-mac.sh <<'FIXTURE_3_END'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          here=$(cd -- "$(dirname -- "$0")" && pwd)
+          cd "$here"
+          : "${SIMULATOR_UDID:?Set the UDID of a fresh, dedicated hosted iOS 27 simulator}"
+          : "${GITHUB_ACTIONS:?Run only in a GitHub Actions job on a dedicated hosted Mac}"
+          [[ "$GITHUB_ACTIONS" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || {
+            echo 'Refusing to run outside a GitHub-hosted runner.' >&2; exit 1;
+          }
+          [[ "$SIMULATOR_UDID" =~ ^[A-Fa-f0-9-]{36}$ ]]
+          output=$(mktemp -d "${RUNNER_TEMP:-/tmp}/jimmy-show-spike.XXXXXX")
+          printf 'Artifacts: %s\n' "$output"
+          if [[ -n "${GITHUB_OUTPUT:-}" ]]; then printf 'evidence_dir=%s\n' "$output" >> "$GITHUB_OUTPUT"; fi
+          command -v xcodegen
+          xcodebuild -version
+          xcodegen generate
+          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+          xcrun simctl status_bar "$SIMULATOR_UDID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          set +e
+          status=0
+          for test in testForwardBackAndReopenFallbackArtwork testEdgeGestureCancelsThenCompletes testDefaultNavigationWithZoomDisabled; do
+            xcrun simctl io "$SIMULATOR_UDID" recordVideo --codec=h264 --force "$output/$test.mp4" &
+            recorder=$!
+            sleep 1
+            xcodebuild test -project JimmyShowSpike.xcodeproj -scheme JimmyShowSpike -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -parallel-testing-enabled NO -derivedDataPath "$output/DerivedData" -resultBundlePath "$output/$test.xcresult" -only-testing:"JimmyShowSpikeUITests/ShowFixtureTests/$test" > "$output/$test.log" 2>&1
+            result=$?
+            kill -INT "$recorder"
+            recording_signal=$?
+            wait "$recorder" # simctl may exit nonzero when interrupted after flushing the MP4
+            if (( result || recording_signal )) || [[ ! -s "$output/$test.mp4" ]]; then
+              status=1
+              tail -60 "$output/$test.log"
+            fi
+          done
+          exit "$status"
+          FIXTURE_3_END
+          command -v xcodegen || brew install xcodegen
+          RUNTIME=$(xcrun simctl list runtimes -j | jq -er '[.runtimes[]|select(.isAvailable and (.version|startswith("27.")) and (.identifier|contains(".iOS-")))]|last.identifier')
+          TYPE=$(xcrun simctl list devicetypes -j | jq -er '[.devicetypes[] | select(.name == "iPhone 17 Pro")]|first.identifier')
+          export SIMULATOR_UDID=$(xcrun simctl create "ShowProof-${GITHUB_RUN_ID}" "$TYPE" "$RUNTIME")
+          xcrun simctl boot "$SIMULATOR_UDID"
+          bash run-on-hosted-mac.sh
+      - name: Keep test recordings, logs and results
+        if: ${{ always() && steps.proof.outputs.evidence_dir != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: jimmy-show-motion-native-proof
+          path: |
+            ${{ steps.proof.outputs.evidence_dir }}/*.mp4
+            ${{ steps.proof.outputs.evidence_dir }}/*.log
+            ${{ steps.proof.outputs.evidence_dir }}/*.xcresult
+          retention-days: 1
