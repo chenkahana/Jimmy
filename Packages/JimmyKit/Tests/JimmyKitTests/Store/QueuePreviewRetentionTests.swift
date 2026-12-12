@@ -95,6 +95,10 @@ struct QueuePreviewRetentionTests {
         #expect(try await store.podcasts().map(\.id) == [f.a.id])
         #expect(try await store.queue().map(\.id) == [f.a1.id, f.a2.id, retained])
         #expect(try await store.downloads().isEmpty)
+        #expect(try await store.episodeCount(matching: .recentlyAdded) == 2)
+        #expect(try await store.episodeCount(matching: .unplayed) == 2)
+        #expect(try await store.episodes(matching: .recentlyAdded).contains { $0.episode.id == retained } == false)
+        #expect(try await store.episodes(matching: .unplayed).contains { $0.episode.id == retained } == false)
         #expect(try await store.progress(for: retained) == nil)
         try await store.setAutoAddToQueue(true, podcastID: f.c.id)
         let cFlags = try await store.pool.read { db in try Podcast.fetchOne(db, key: show.id.uuidString) }
