@@ -1,47 +1,68 @@
-name: CI
+name: CK-248 hosted proof (manual QA branch only)
 
-on:
-  pull_request:
-  workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+# main already has a manual trigger at this path. Do not send this QA override to main.
+on: workflow_dispatch
 
 permissions:
   contents: read
 
+concurrency:
+  group: ck248-hosted-native-proof
+  cancel-in-progress: false
+
 jobs:
-  build:
+  native-proof:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/ck-248-hosted-proof' && github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 80
+    env:
+      PRODUCT_SHA: a9dcdb22cc75c9022268c183a2a7f9555a82b24a
+      HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Select the newest Xcode 27
+      - name: Record expected provenance
+        shell: bash
         run: |
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
-          xcodebuild -version
+          mkdir -p "$RUNNER_TEMP/ck248-evidence"
+          {
+            printf 'product=%s\nqa_event_sha=%s\nqa_ref=%s\n' "$PRODUCT_SHA" "$GITHUB_SHA" "$GITHUB_REF"
+            printf 'run=%s/attempt=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'runner=%s\n' "$RUNNER_ENVIRONMENT"
+          } > "$RUNNER_TEMP/ck248-evidence/dispatch.txt"
 
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
-
-      - name: Cache Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: build/DerivedData/SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: JimmyKit tests
-        run: make kit
-
-      - name: Build
-        run: make build
-
-      - name: Test
+      - name: Validate pinned checkout and prepare XcodeGen
+        shell: bash
         run: |
-          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
-          echo "Using simulator: $SIM"
-          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make test SIM="$SIM"
+          {
+            test "$RUNNER_ENVIRONMENT" = github-hosted
+            test "$(uname -s)" = Darwin
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+            git cat-file -e "$PRODUCT_SHA^{commit}"
+            git merge-base --is-ancestor "$PRODUCT_SHA" HEAD
+            command -v python3
+            command -v jq
+            command -v xcodegen >/dev/null || brew install xcodegen
+            xcodegen --version
+          } 2>&1 | tee "$RUNNER_TEMP/ck248-evidence/bootstrap.log"
+
+      - name: Run the separately authorized hosted proof
+        timeout-minutes: 65
+        env:
+          CK248_APPROVED_HOSTED_SLOT: "1"
+        shell: bash
+        run: |
+          bash Tools/ck248-proof/run.sh "$PRODUCT_SHA" "$RUNNER_TEMP/ck248-evidence" \
+            2>&1 | tee "$RUNNER_TEMP/ck248-evidence/hosted.log"
+
+      - name: Upload complete or partial evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ck248-native-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ck248-evidence
+          if-no-files-found: error
+          retention-days: 14

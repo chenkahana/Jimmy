@@ -5,3 +5,17 @@
 - Existing Remove deletes queue membership, not audio/episode state. Existing transient Undo re-inserts the same ID at the old position; no new Undo persistence. Explicitly retained episode metadata remains even after removal so existing progress, download and positional Undo do not lose their references. Follow then Unfollow keeps explicit retention but removes subscription-only episodes and closes their Queue gaps. There is no new purge policy and no automatic media download. Completed downloaded or listened items still belong to their existing explicit state surfaces. The existing v2 Library-only backup does not serialize queue-only membership and filters those sources and their references rather than importing them as Follow.
 - `QueuePreviewRetentionTests` generates a real v26 Store, writes A1/A2 and a known 3-second sine fixture, closes it, and migrates a separate copy. It drives 12 concurrent appends, injected SQL rollback, exclusion from Library/refresh/auto-add/download, reopen and the normal Playback API, legacy enclosure collision, Follow/Unfollow, progress/download references, and existing positional Remove/Undo. The AppModel-level test uses stubbed URLSession to check no request on Add or refresh of an empty subscription list. These are not a substitute for native end-to-end recording.
 - Hosted proof, only after CK-244's priority work: launch a fresh copy of the seeded v26 store; start followed A1 from Queue, see A2 still queued; open the existing unfollowed C preview; explicitly Add C; verify [A1, A2, C] and Library count unchanged; terminate/relaunch; verify C still appears and press its existing Queue Play action. Use known fixture audio and assert the loaded episode/engine state. Capture existing Remove/Undo and later Follow identity separately. Publish current-head CI and clip. No real subscriptions or user stores in the fixture.
+
+## Staged native harness (not dispatched)
+On an approved GitHub-hosted Xcode 27 job only, run
+`CK248_APPROVED_HOSTED_SLOT=1 bash Tools/ck248-proof/run.sh EXACT_PRODUCT_SHA "$RUNNER_TEMP/ck248-evidence"`
+and upload that evidence directory even if the run fails. The harness archives the exact pinned
+product commit, adds two fixture-only sources and an XCTest target in disposable runner scratch, and
+boots its own iPhone clone. Do not add a build trigger or run it while CK-244 owns the slot. The only UI
+hook opens the existing unfollowed preview and exposes read-only checkpoints to XCTest. Native Queue
+controls handle Play and Remove/Undo. The disposable proof build uses existing test-mode startup to
+avoid external refresh, onboarding, and automatic playback restoration; this run does not certify
+those behaviors. User actions test real playback before Add and after a full process relaunch.
+Inspect and trim the actual `native.mp4` around Add → relaunch → Play; retain raw capture, xcresult,
+provenance, and HTTP/SQLite reconciliation. If native assertion or route finding fails, report it as
+failed or unverified; a local harness smoke check or unit test is not native proof.
