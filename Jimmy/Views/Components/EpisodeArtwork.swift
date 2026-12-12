@@ -8,7 +8,12 @@ struct EpisodeArtwork: View {
     let podcastArtworkURL: URL?
     let size: CGFloat
 
+    var queueEpisodeID: UUID? = nil
+
+    @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     @State private var loader = EpisodeArtworkLoader()
+    @State private var anchorOwner = UUID()
+    @State private var visibleFrame: CGRect?
 
     private var candidates: [URL] {
         EpisodeArtworkLoader.candidates(episode: episodeArtworkURL, show: podcastArtworkURL)
@@ -16,7 +21,7 @@ struct EpisodeArtwork: View {
 
     var body: some View {
         let image = loader.displayImage(for: candidates)
-        ZStack {
+        let artwork = ZStack {
             JimmyDesign.Palette.fieldFill
             if let image {
                 Image(uiImage: image)
@@ -31,6 +36,27 @@ struct EpisodeArtwork: View {
             await loader.resolve(candidates)
         }
         .accessibilityHidden(true)
+
+        if let episodeID = queueEpisodeID, let handoff = queueArtworkHandoff {
+            artwork
+                .onGeometryChange(for: CGRect?.self) { proxy in
+                    guard let bounds = proxy.bounds(of: .scrollView) else { return nil }
+                    let local = CGRect(origin: .zero, size: proxy.size)
+                    guard bounds.insetBy(dx: -1, dy: -1).contains(local) else { return nil }
+                    return proxy.frame(in: .global)
+                } action: { frame in
+                    visibleFrame = frame
+                    handoff.updateSource(episodeID: episodeID, owner: anchorOwner, image: image, frame: frame)
+                }
+                .onChange(of: image.map(ObjectIdentifier.init)) { _, _ in
+                    handoff.updateSource(episodeID: episodeID, owner: anchorOwner, image: image, frame: visibleFrame)
+                }
+                .onDisappear {
+                    handoff.updateSource(episodeID: episodeID, owner: anchorOwner, image: nil, frame: nil)
+                }
+        } else {
+            artwork
+        }
     }
 }
 

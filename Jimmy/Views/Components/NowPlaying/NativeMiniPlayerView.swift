@@ -9,6 +9,7 @@ struct NativeMiniPlayerView: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     let onTap: () -> Void
 
     var body: some View {
@@ -18,6 +19,11 @@ struct NativeMiniPlayerView: View {
                 Button(action: onTap) {
                     HStack(spacing: JimmyDesign.Spacing.md) {
                         artwork(episode.artworkURL ?? showArtworkURL(for: episode), side: isExpanded ? 36 : 28)
+                            .opacity(queueArtworkHandoff?.flight?.episodeID == episode.id ? 0 : 1)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                queueArtworkHandoff?.updateDestination(frame)
+                            }
+                            .onDisappear { queueArtworkHandoff?.updateDestination(nil) }
                         VStack(alignment: .leading, spacing: 0) {
                             Text(episode.title)
                                 .font(.subheadline.weight(.semibold))
