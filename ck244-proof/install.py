@@ -9,7 +9,7 @@ def patch(path, old, new):
     p.write_text(s.replace(old, new))
 (dest/'Jimmy/CK244Fixture.swift').write_text((proof/'fixture.swift').read_text())
 patch('Jimmy/JimmyApp.swift', '                await DemoLibrary.seed(into: model)',
-      '                if CK244Fixture.enabled { await CK244Fixture.seed(model) }\n                else { await DemoLibrary.seed(into: model) }')
+      '                if CK244Fixture.enabled { CK244Fixture.installTouchObserver(); await CK244Fixture.seed(model) }\n                else { await DemoLibrary.seed(into: model) }')
 patch('Jimmy/Utilities/BulletproofImageCache.swift', '    func memoryCachedImage(for url: URL) -> UIImage? {',
       '    func ck244Seed(_ image: UIImage, for url: URL) { cacheImage(image, for: url) }\n\n    func memoryCachedImage(for url: URL) -> UIImage? {')
 p = dest/'Jimmy/Views/QueueView.swift'
@@ -35,6 +35,8 @@ if p.exists():
 qa = dest/'CK244UITests'
 qa.mkdir()
 (qa/'MotionCases.swift').write_text((proof/'ui.swift').read_text())
+for file in ['CK244Touch.h', 'CK244Touch.m']:
+    (qa/file).write_text((proof/file).read_text())
 p = dest/'project.yml'
 s = p.read_text()
 assert s.count('\nschemes:\n') == 1
@@ -51,6 +53,7 @@ p.write_text(s.replace('\nschemes:\n', '''
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: Jimmy
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        SWIFT_OBJC_BRIDGING_HEADER: CK244UITests/CK244Touch.h
 schemes:
   CK244Proof:
     build:

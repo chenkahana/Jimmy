@@ -16,8 +16,19 @@ final class MotionCases: XCTestCase {
         motion.tap()
         let toggle = settings.switches["Reduce Motion"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 8))
-        if (toggle.value as? String == "1") != enabled { toggle.tap() }
-        XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
+        let desired = enabled ? "1" : "0"
+        // This Settings switch exposes the whole row as its accessibility frame.
+        // Hit the right-hand switch, not the center of the text row.
+        for _ in 0..<2 where (toggle.value as? String) != desired {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+            let expected = NSPredicate(format: "value == %@", desired)
+            let settled = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: expected, object: toggle)], timeout: 3)
+            if settled == .completed { break }
+        }
+        guard (toggle.value as? String) == desired else {
+            XCTFail("Settings could not set Reduce Motion to " + desired + ": " + settings.debugDescription)
+            throw NSError(domain: "CK244.ReduceMotion", code: 1)
+        }
         settings.terminate()
     }
 
@@ -76,8 +87,9 @@ final class MotionCases: XCTestCase {
         let app = app("rapid", current: "Alder")
         let birch = try coordinate(app, "Birch")
         let cedar = try coordinate(app, "Cedar")
-        birch.tap()
-        cedar.tap()
+        let issue = CK244RapidPairError(birch.screenPoint, cedar.screenPoint)
+        XCTAssertNil(issue, issue ?? "")
+        guard issue == nil else { return }
         verifyMini(app, "Cedar")
     }
 

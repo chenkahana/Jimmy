@@ -10,7 +10,7 @@ issues = []
 for side in ("baseline", "candidate"):
     log = (root / f"{side}-trace.log").read_text()
     for case, n in cases.items():
-        rs = re.findall(rf"REQUEST {case} (\w+) start=(\d+) delta_ns=(\d+)", log)
+        rs = re.findall(rf"REQUEST {case} (\w+) start=(\d+) delta_ns=(\d+) touch_ns=(-?\d+)", log)
         seen = [x[0] for x in rs]
         flights = len(re.findall(rf"FLIGHT {case} ", log))
         reduce = re.search(rf"FIXTURE {case} reduce=(true|false)", log)
@@ -27,10 +27,17 @@ for side in ("baseline", "candidate"):
         if side == "candidate" and ((case == "handoff" and flights == 0) or (case != "handoff" and flights)):
             issues.append(f"{case}: unexpected candidate flight count {flights}")
         if case == "handoff" and rs:
-            values = sorted(int(x[2]) / 1e6 for x in rs)
-            timings[side] = median(values)
-            print(f"{side}, action handler to existing AppModel.play entry: n={len(values)} median={median(values):.3f}ms max={max(values):.3f}ms")
-            print("samples_ms", values)
+            handler = sorted(int(x[2]) / 1e6 for x in rs)
+            values = sorted(int(x[3]) / 1e6 for x in rs if int(x[3]) >= 0)
+            if len(values) != n:
+                issues.append(f"{side}: {len(values)}/{n} requests linked to actual UIKit touch-up")
+            if values:
+                timings[side] = median(values)
+                p95 = values[max(0, int(len(values) * .95 + .99999)-1)]
+                print(f"{side}, UIKit touch-up receipt to existing AppModel.play entry: n={len(values)} median={median(values):.3f}ms p95={p95:.3f}ms max={max(values):.3f}ms")
+                print("touch_samples_ms", values)
+            print(f"{side}, Queue button handler to request entry: n={len(handler)} median={median(handler):.3f}ms max={max(handler):.3f}ms")
+            print("handler_samples_ms", handler)
 if len(timings) == 2:
     delta = timings["candidate"] - timings["baseline"]
     print(f"candidate minus baseline median: {delta:+.3f}ms")

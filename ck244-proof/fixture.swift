@@ -1,6 +1,7 @@
 import Foundation
 import JimmyKit
 import OSLog
+import ObjectiveC
 import UIKit
 
 @MainActor
@@ -8,17 +9,31 @@ enum CK244Fixture {
     static let enabled = ProcessInfo.processInfo.environment["CK244_MODE"] != nil
     static let mode = ProcessInfo.processInfo.environment["CK244_MODE"] ?? ""
     static let log = Logger(subsystem: "com.chenkahana.Jimmy.CK244", category: "proof")
-    private static var taps: [String: UInt64] = [:]
+    private static var taps: [String: (action: UInt64, touchEnd: UInt64?)] = [:]
+    fileprivate static var lastTouchEnd: UInt64?
+    private static var touchObserverInstalled = false
+
+    static func installTouchObserver() {
+        guard enabled, !touchObserverInstalled,
+              let original = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.sendEvent(_:))),
+              let trace = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.ck244SendEvent(_:))) else { return }
+        method_exchangeImplementations(original, trace)
+        touchObserverInstalled = true
+    }
 
     static func tap(_ title: String) {
         guard enabled else { return }
-        taps[title] = DispatchTime.now().uptimeNanoseconds
+        let action = DispatchTime.now().uptimeNanoseconds
+        let touch = lastTouchEnd.flatMap { $0 <= action && action - $0 < 250_000_000 ? $0 : nil }
+        lastTouchEnd = nil
+        taps[title] = (action, touch)
     }
 
     static func request(_ title: String) {
         guard enabled, let start = taps.removeValue(forKey: title) else { return }
         let now = DispatchTime.now().uptimeNanoseconds
-        log.notice("REQUEST \(mode, privacy: .public) \(title, privacy: .public) start=\(start) delta_ns=\(now - start)")
+        let touchDelta = start.touchEnd.map { Int64(now - $0) } ?? -1
+        log.notice("REQUEST \(mode, privacy: .public) \(title, privacy: .public) start=\(start.action) delta_ns=\(now - start.action) touch_ns=\(touchDelta)")
     }
 
     static func seed(_ model: AppModel) async {
@@ -68,5 +83,14 @@ enum CK244Fixture {
         } catch {
             log.error("FIXTURE_ERROR \(String(describing: error), privacy: .public)")
         }
+    }
+}
+
+@MainActor private extension UIApplication {
+    @objc dynamic func ck244SendEvent(_ event: UIEvent) {
+        if event.type == .touches, event.allTouches?.contains(where: { $0.phase == .ended }) == true {
+            CK244Fixture.lastTouchEnd = DispatchTime.now().uptimeNanoseconds
+        }
+        ck244SendEvent(event) // exchanged with the original implementation in this fixture only
     }
 }
