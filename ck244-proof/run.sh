@@ -22,7 +22,7 @@ xcrun simctl boot "$sim"
 xcrun simctl bootstatus "$sim" -b
 xcrun simctl status_bar "$sim" override --time "9:41" --batteryState unplugged --batteryLevel 100 || true
 status=0
-for product in baseline candidate; do
+for product in ${CK244_PRODUCTS:-baseline candidate}; do
     if [ "$product" = baseline ]; then expected="$BASELINE_SHA"; else expected="$CANDIDATE_SHA"; fi
     dir="$RUNNER_TEMP/$product"
     git worktree add --detach "$dir" "$expected"
@@ -30,6 +30,7 @@ for product in baseline candidate; do
     test "$(git rev-parse HEAD)" = "$expected"
     printf '%s %s\n' "$product" "$expected" | tee -a "$out/sources.txt"
     python3 "$root/ck244-proof/install.py" "$root/ck244-proof"
+    if [ "${CK244_DIAGNOSE:-0}" = 1 ]; then python3 "$root/ck244-proof/diagnose.py"; fi
     xcodegen generate --quiet
     dd="$RUNNER_TEMP/ck244-derived"
     args=(-project Jimmy.xcodeproj -scheme CK244Proof -configuration Release -destination "id=$sim"
@@ -39,7 +40,7 @@ for product in baseline candidate; do
         exit 1
     }
     log_start=$(date "+%Y-%m-%d %H:%M:%S")
-    for case in Handoff FirstPlay Rapid InvalidAnchor ReduceMotion; do
+    for case in ${CK244_CASES:-Handoff FirstPlay Rapid InvalidAnchor ReduceMotion}; do
         name="$product-$case"
         xcrun simctl io "$sim" recordVideo --codec=h264 --force "$out/$name.mp4" < /dev/null > "$out/$name-recorder.log" 2>&1 &
         rec=$!
@@ -52,8 +53,13 @@ for product in baseline candidate; do
     done
     xcrun simctl spawn "$sim" log show --start "$log_start" --style compact --info \
         --predicate 'subsystem == "com.chenkahana.Jimmy.CK244"' > "$out/$product-trace.log"
+    if [ "${CK244_DIAGNOSE:-0}" = 1 ]; then
+        grep -E 'GATE|ROW|MINI|LOAD' "$out/$product-trace.log" || status=1
+    fi
     xcrun simctl uninstall "$sim" com.chenkahana.Jimmy || true
     popd
 done
-python3 "$root/ck244-proof/report.py" "$out" | tee "$out/comparison.txt" || status=1
+if [ "${CK244_DIAGNOSE:-0}" != 1 ]; then
+    python3 "$root/ck244-proof/report.py" "$out" | tee "$out/comparison.txt" || status=1
+fi
 exit "$status"

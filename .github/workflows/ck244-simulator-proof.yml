@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 95
     env:
       BASELINE_SHA: 07bdda29ee88d9d6e2e94cb939b9df1d656a16a6
+      CK244_DIAGNOSE: "1"
+      CK244_PRODUCTS: candidate
       CANDIDATE_SHA: 62cf1161e87476784fbb911e927d360827c3083a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
