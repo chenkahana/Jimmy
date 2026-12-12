@@ -154,8 +154,10 @@ final class QueueArtworkHandoff {
             pending = nil
             artworkRevision &+= 1
         }
-        flight = nil
-        arrived = false
+        // An idle handoff has nothing to cancel. Avoid notifying SwiftUI
+        // observers for no-op resets on the playback request path.
+        if flight != nil { flight = nil }
+        if arrived { arrived = false }
     }
 
     private static func valid(_ rect: CGRect) -> Bool {

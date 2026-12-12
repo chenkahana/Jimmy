@@ -316,13 +316,19 @@ struct QueueView: View {
     /// Plays the episode, or pauses and resumes it when it's the one already in the player.
     private func play(_ episode: Episode, isCurrent: Bool, fromExplicitButton: Bool = false) {
         guard !editMode.isEditing else { return }
-        let handoff = queueArtworkHandoff
-        let token = handoff?.tapped(
-            episodeID: fromExplicitButton && !isCurrent ? episode.id : nil,
-            currentEpisodeID: appModel.playback?.currentEpisode?.id,
-            reduceMotion: reduceMotion
-        )
+        // Preserve gesture timing for burst detection, but don't notify artwork
+        // observers before submitting the existing playback task.
+        let tappedAt = ContinuousClock.now
         Task {
+            let handoff = queueArtworkHandoff
+            // Snapshot the visible source before playback can promote the row.
+            // There is no suspension between the snapshot and the request.
+            let token = handoff?.tapped(
+                episodeID: fromExplicitButton && !isCurrent ? episode.id : nil,
+                currentEpisodeID: appModel.playback?.currentEpisode?.id,
+                reduceMotion: reduceMotion,
+                at: tappedAt
+            )
             if isCurrent {
                 await appModel.playback?.togglePlayPause()
             } else {
