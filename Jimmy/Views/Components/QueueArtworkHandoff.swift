@@ -83,7 +83,7 @@ final class QueueArtworkHandoff {
         withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.22), completionCriteria: .logicallyComplete) {
             arrived = true
         } completion: {
-            if flight?.token == token { invalidate() }
+            if self.flight?.token == token { self.invalidate() }
         }
     }
 
