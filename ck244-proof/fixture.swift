@@ -36,6 +36,15 @@ enum CK244Fixture {
         log.notice("REQUEST \(mode, privacy: .public) \(title, privacy: .public) start=\(start.action) delta_ns=\(now - start.action) touch_ns=\(touchDelta)")
     }
 
+    /// Hosted fixture only: keep the visible mini player and render its artwork normally,
+    /// but feed an invalid target rect into the visual handoff registration.
+    static func destinationFrame(_ frame: CGRect) -> CGRect {
+        guard mode == "invalid-anchor" else { return frame }
+        let wasVisible = frame.width > 0 && frame.height > 0
+        log.notice("INVALID_DESTINATION visibleSlot=\(wasVisible) forcedZero=true")
+        return .zero
+    }
+
     static func seed(_ model: AppModel) async {
         guard let store = model.readyStore else { return }
         do {
@@ -59,8 +68,7 @@ enum CK244Fixture {
             let colors: [UIColor] = [.systemCyan, .systemOrange, .systemPurple, .systemGreen]
             var first: JimmyKit.Episode?
             for (index, name) in names.enumerated() {
-                let url = mode == "invalid-anchor" && name == "Birch" ? nil
-                    : URL(string: "https://example.invalid/ck244/\(name).png")!
+                let url: URL? = URL(string: "https://example.invalid/ck244/\(name).png")
                 if let url {
                     let size = CGSize(width: 120, height: 120)
                     let image = UIGraphicsImageRenderer(size: size).image { ctx in

@@ -29,6 +29,12 @@ patch('Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift', '.accessib
 patch('Jimmy/JimmyApp.swift', '            configureTips()', '            if !CK244Fixture.enabled { configureTips() }')
 p = dest/'Jimmy/Views/Components/QueueArtworkHandoff.swift'
 if p.exists():
+    mini = dest/'Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift'
+    import re
+    text = mini.read_text()
+    text, count = re.subn(r'(updateDestination\()frame(?=[,)])', r'\1CK244Fixture.destinationFrame(frame)', text)
+    assert count == 1, ("candidate destination registration", count)
+    mini.write_text(text)
     patch(str(p), '        flight = candidate',
           '        flight = candidate\n        if CK244Fixture.enabled { CK244Fixture.log.notice("FLIGHT \\(CK244Fixture.mode, privacy: .public) \\(candidate.episodeID.uuidString, privacy: .public)") }')
     p.write_text('import OSLog\n' + p.read_text())

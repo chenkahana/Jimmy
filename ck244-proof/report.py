@@ -24,8 +24,14 @@ for side in ("baseline", "candidate"):
             print("rapid tap separation (ms):", separation)
             if seen != ["Birch", "Cedar"] or not 0 < separation < 180:
                 issues.append(f"{side}: the test did not deliver distinct rapid taps inside 180 ms")
-        if side == "candidate" and ((case == "handoff" and flights == 0) or (case != "handoff" and flights)):
+        if case == "invalid-anchor" and side == "candidate" and "INVALID_DESTINATION visibleSlot=true forcedZero=true" not in log:
+            issues.append("candidate invalid-anchor: no proof a visible accessory registration received invalid bounds")
+        expected_flights = n if side == "candidate" and case == "handoff" else 0
+        if flights != expected_flights:
             issues.append(f"{case}: unexpected candidate flight count {flights}")
+        expected_names = (["Birch", "Alder"] * 8 if case == "handoff" else ["Birch", "Cedar"] if case == "rapid" else ["Birch"])
+        if seen != expected_names:
+            issues.append(f"{side} {case}: unexpected request ordering {seen}")
         if case == "handoff" and rs:
             handler = sorted(int(x[2]) / 1e6 for x in rs)
             values = sorted(int(x[3]) / 1e6 for x in rs if int(x[3]) >= 0)
