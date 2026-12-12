@@ -12,19 +12,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Verify base and materialize the exact parked fixture
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 07bdda29ee88d9d6e2e94cb939b9df1d656a16a6
-          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/ci.yml
+          test "$(git rev-parse HEAD^)" = d4330e7c118bb10b9bda784e69120a16920a2f67
+          test "$(git rev-parse HEAD^^)" = 07bdda29ee88d9d6e2e94cb939b9df1d656a16a6
+          test "$(git diff --name-only HEAD^^ HEAD)" = .github/workflows/ci.yml
           OUT="$RUNNER_TEMP/discover-proof"
           mkdir -p "$OUT/attachments"
-          git rev-parse HEAD HEAD^ | tee "$OUT/provenance.txt"
+          git rev-parse HEAD HEAD^ HEAD^^ | tee "$OUT/provenance.txt"
           echo 'Fixture sources match local parked tree 66ccb6265db2f79158baa346accd73fa519b67c3 (b236832313ea6e26e31b58d5572f58fe16180bd9)' | tee -a "$OUT/provenance.txt"
-          base64 -D | gzip -d > "$OUT/fixture.patch" <<'FIXTURE_PATCH'
+          python3 -c 'import base64,gzip,sys; sys.stdout.buffer.write(gzip.decompress(base64.b64decode(sys.stdin.buffer.read())))' > "$OUT/fixture.patch" <<'FIXTURE_PATCH'
           H4sIAAAAAAAC/+0923LcyHXv+or2rLPGWDMQKVLSesqyluJlSVuUtBpqFZdWpWAGPTMIMQCMxpCc3VVVPsFVsSvlxImTVKrs
           yg/kLQ/5iPA9X5JzTncDjetghpTjqph2rQZA9+nu0+fep7tdbzJh/f7US5hz76fefL6895XHL8W9A0+MwwseDxdRFMYJvbTF
           pTdJ2KhlwTte4PIrNrn/6OHOaNu2x5+NxqOtCdve2nq4u3un3++3bvPO3bt327f7+eesv/3oQW+H3cV/Huw8YvBKJPFinLC0
