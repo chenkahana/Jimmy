@@ -337,7 +337,6 @@ jobs:
           xcodebuild -version
           xcodegen generate
           xcrun simctl bootstatus "$SIMULATOR_UDID" -b
-          xcrun simctl status_bar "$SIMULATOR_UDID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
           set +e
           status=0
           for test in testForwardBackAndReopenFallbackArtwork testEdgeGestureCancelsThenCompletes testDefaultNavigationWithZoomDisabled; do
