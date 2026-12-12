@@ -7,6 +7,8 @@ import JimmyKit
 /// the same `EpisodeListItem` pattern (via `observeQueueItems`) `PodcastEpisodeListView`/`LibraryView` use.
 struct QueueView: View {
     @Environment(AppModel.self) private var appModel
+    @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editMode: EditMode = .inactive
     @State private var episodes: [Episode] = []
     /// False until the store's first answer, so launch never flashes "Queue Is Empty" over a full queue.
@@ -121,6 +123,20 @@ struct QueueView: View {
             .listSectionSeparator(.hidden)
         }
         .listStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            // List rows do not reliably expose a SwiftUI .scrollView ancestor.
+            // Measure the actual Queue clipping area in the same space as the art.
+            let frame = proxy.frame(in: .global)
+            let insets = proxy.safeAreaInsets
+            return CGRect(x: frame.minX, y: frame.minY + insets.top, width: frame.width,
+                          height: max(0, frame.height - insets.top - insets.bottom))
+        } action: { frame in
+            queueArtworkHandoff?.updateQueueViewport(frame)
+        }
+        .onDisappear { queueArtworkHandoff?.updateQueueViewport(nil) }
+        .onScrollPhaseChange { _, phase in
+            if phase != .idle { queueArtworkHandoff?.invalidate() }
+        }
         .safeAreaInset(edge: .bottom) { undoBar }
         .motionGated(.snappy, value: lastRemoval?.episode.id)
     }
@@ -282,6 +298,7 @@ struct QueueView: View {
 
     private func showDetail(for episode: Episode, sourceID: String) {
         guard !editMode.isEditing else { return }
+        queueArtworkHandoff?.invalidate()
         selectedEpisodeDestination = QueueNavigationDestination(
             episode: EpisodeWithPlaybackState(
                 episode: episode,
@@ -297,13 +314,29 @@ struct QueueView: View {
     }
 
     /// Plays the episode, or pauses and resumes it when it's the one already in the player.
-    private func play(_ episode: Episode, isCurrent: Bool) {
+    private func play(_ episode: Episode, isCurrent: Bool, fromExplicitButton: Bool = false) {
         guard !editMode.isEditing else { return }
+        let handoff = queueArtworkHandoff
+        let token = handoff?.tapped(
+            episodeID: fromExplicitButton && !isCurrent ? episode.id : nil,
+            currentEpisodeID: appModel.playback?.currentEpisode?.id,
+            reduceMotion: reduceMotion
+        )
         Task {
             if isCurrent {
                 await appModel.playback?.togglePlayPause()
             } else {
                 await appModel.play(episode.asPlaybackEpisode())
+                if let token {
+                    await handoff?.accepted(token) {
+                        appModel.playback?.currentEpisode?.id == episode.id
+                            && ShellStore.shared.selectedTab == .queue
+                            && ShellStore.shared.presentation == nil
+                            && ShellStore.shared.sheet == nil
+                            && selectedEpisodeDestination == nil
+                            && !editMode.isEditing
+                    }
+                }
             }
         }
     }
@@ -371,7 +404,7 @@ extension QueueView {
     private func playPauseButton(_ episode: Episode, model: EpisodeRowModel) -> some View {
         if !editMode.isEditing {
             Button {
-                play(episode, isCurrent: model.isCurrent)
+                play(episode, isCurrent: model.isCurrent, fromExplicitButton: true)
             } label: {
                 Image(systemName: model.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                     .font(.title)

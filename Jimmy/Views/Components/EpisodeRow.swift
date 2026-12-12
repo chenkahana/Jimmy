@@ -237,7 +237,8 @@ struct EpisodeRow<Trailing: View>: View {
         EpisodeArtwork(
             episodeArtworkURL: model.episodeArtworkURL,
             podcastArtworkURL: model.showArtworkURL,
-            size: artworkSide
+            size: artworkSide,
+            queueEpisodeID: style == .queue ? model.id : nil
         )
     }
 
