@@ -77,18 +77,7 @@ struct DiscoverView: View {
             } message: {
                 Text(viewModel.subscribeFailure ?? "")
             }
-            .navigationDestination(item: $selectedDestination) { destination in
-                switch destination {
-                case .podcast(let result, let sourceID):
-                    let detail = AsyncPodcastDetailView(searchResult: result)
-                        .task { finishDetailOpenMeasurement() }
-                    if reduceMotion {
-                        detail
-                    } else {
-                        detail.navigationTransition(.zoom(sourceID: sourceID, in: discoverNamespace))
-                    }
-                }
-            }
+            .navigationDestination(item: $selectedDestination, destination: showDetail)
             .navigationDestination(item: $selectedCatalog) { destination in
                 switch destination {
                 case .popular:
@@ -181,7 +170,10 @@ struct DiscoverView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    chartRows(Array(viewModel.charts.prefix(3)), source: "landing", showRank: !viewModel.isLoading)
+                    chartRows(
+                        Array(viewModel.charts.prefix(3)), source: "landing",
+                        showRank: !viewModel.isLoading, onOpen: openPodcast
+                    )
                     if viewModel.charts.count > 3 {
                         Button("See All Popular Shows") { selectedCatalog = .popular }
                             .frame(minHeight: JimmyDesign.minHit, alignment: .leading)
@@ -241,20 +233,19 @@ struct DiscoverView: View {
     }
 
     private func catalogPage(title: String, shows: [PodcastSearchResult], source: String) -> some View {
-        List {
-            if shows.isEmpty {
-                Text("No shows are available right now.")
-                    .foregroundStyle(.secondary)
-            } else {
-                chartRows(shows, source: source, showRank: source == "popular" && !viewModel.isLoading)
+        DiscoverCatalogPage(title: title, isEmpty: shows.isEmpty) { selection in
+            chartRows(shows, source: source, showRank: source == "popular" && !viewModel.isLoading) { result, sourceID in
+                selection.wrappedValue = prepareShowDetail(result, sourceID: sourceID)
             }
+        } detail: { destination in
+            showDetail(destination)
         }
-        .listStyle(.plain)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func chartRows(_ shows: [PodcastSearchResult], source: String, showRank: Bool) -> some View {
+    private func chartRows(
+        _ shows: [PodcastSearchResult], source: String, showRank: Bool,
+        onOpen: @escaping (PodcastSearchResult, String) -> Void
+    ) -> some View {
         let subscribedFeedURLs = viewModel.subscribedFeedURLs()
         return ForEach(Array(shows.enumerated()), id: \.element.id) { index, result in
             let sourceID = "discover-\(source)-\(result.id)"
@@ -263,7 +254,7 @@ struct DiscoverView: View {
                 result: result,
                 isSubscribed: subscribedFeedURLs.contains(result.feedURL),
                 isProcessing: viewModel.isProcessing(result),
-                onOpen: { openPodcast(result, sourceID: sourceID) },
+                onOpen: { onOpen(result, sourceID) },
                 onSubscribe: { Task { await viewModel.subscribe(to: result) } }
             )
             .matchedTransitionSource(id: sourceID, in: discoverNamespace)
@@ -376,8 +367,26 @@ extension DiscoverView {
 
 extension DiscoverView {
     private func openPodcast(_ result: PodcastSearchResult, sourceID: String) {
+        selectedDestination = prepareShowDetail(result, sourceID: sourceID)
+    }
+
+    private func prepareShowDetail(_ result: PodcastSearchResult, sourceID: String) -> DiscoverNavigationDestination {
         detailOpenToken = InteractionLatencyTracker.shared.begin(.podcastDetailOpen, detail: result.title)
-        selectedDestination = .podcast(result: result, sourceID: sourceID)
+        return .podcast(result: result, sourceID: sourceID)
+    }
+
+    @ViewBuilder
+    private func showDetail(_ destination: DiscoverNavigationDestination) -> some View {
+        switch destination {
+        case .podcast(let result, let sourceID):
+            let detail = AsyncPodcastDetailView(searchResult: result)
+                .task { finishDetailOpenMeasurement() }
+            if reduceMotion {
+                detail
+            } else {
+                detail.navigationTransition(.zoom(sourceID: sourceID, in: discoverNamespace))
+            }
+        }
     }
 
     private func finishDetailOpenMeasurement() {
@@ -387,6 +396,31 @@ extension DiscoverView {
 
         InteractionLatencyTracker.shared.end(detailOpenToken)
         self.detailOpenToken = nil
+    }
+}
+
+/// Catalog show pushes belong to the visible catalog page, not to Discover's
+/// root show binding. Native Back therefore pops the show before the catalog.
+private struct DiscoverCatalogPage<Rows: View, Detail: View>: View {
+    let title: String
+    let isEmpty: Bool
+    let rows: (Binding<DiscoverNavigationDestination?>) -> Rows
+    let detail: (DiscoverNavigationDestination) -> Detail
+    @State private var selectedShow: DiscoverNavigationDestination?
+
+    var body: some View {
+        List {
+            if isEmpty {
+                Text("No shows are available right now.")
+                    .foregroundStyle(.secondary)
+            } else {
+                rows($selectedShow)
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $selectedShow, destination: detail)
     }
 }
 
