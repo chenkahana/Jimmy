@@ -356,9 +356,27 @@ jobs:
           exit "$status"
           FIXTURE_3_END
           command -v xcodegen || brew install xcodegen
-          RUNTIME=$(xcrun simctl list runtimes -j | jq -er '[.runtimes[]|select(.isAvailable and (.version|startswith("27.")) and (.identifier|contains(".iOS-")))]|last.identifier')
-          TYPE=$(xcrun simctl list devicetypes -j | jq -er '[.devicetypes[] | select(.name == "iPhone 17 Pro")]|first.identifier')
-          export SIMULATOR_UDID=$(xcrun simctl create "ShowProof-${GITHUB_RUN_ID}" "$TYPE" "$RUNTIME")
+          # Select an installed device/runtime pair, as normal Jimmy CI does.
+          inventory=$(xcrun simctl list devices available)
+          SIMULATOR_UDID=$(printf '%s\n' "$inventory" | awk '
+            /^-- iOS 27([. ]|$)/ { ios=1; next }
+            /^--/ { ios=0 }
+            ios && /iPhone/ {
+              for (i=1; i<=NF; i++) {
+                id=$i
+                if (id ~ /^\([0-9a-fA-F-]+\)$/ && length(id)==38) {
+                  print substr(id, 2, 36); exit
+                }
+              }
+            }')
+          if [[ -z "$SIMULATOR_UDID" ]]; then
+            echo '::error::No compatible available iPhone on iOS 27 in this hosted runner inventory.'
+            printf '%s\n' "$inventory"
+            xcodebuild -version
+            exit 1
+          fi
+          echo "Using available iOS 27 iPhone simulator: $SIMULATOR_UDID"
+          export SIMULATOR_UDID
           xcrun simctl boot "$SIMULATOR_UDID"
           bash run-on-hosted-mac.sh
       - name: Keep test recordings, logs and results
