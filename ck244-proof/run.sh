@@ -31,6 +31,7 @@ for product in ${CK244_PRODUCTS:-baseline candidate}; do
     printf '%s %s\n' "$product" "$expected" | tee -a "$out/sources.txt"
     python3 "$root/ck244-proof/install.py" "$root/ck244-proof"
     if [ "${CK244_DIAGNOSE:-0}" = 1 ]; then python3 "$root/ck244-proof/diagnose.py"; fi
+    if [ "${CK244_TIMING_EXPERIMENT:-0}" = 1 ]; then python3 "$root/ck244-proof/timing.py" "$root/ck244-proof"; fi
     xcodegen generate --quiet
     dd="$RUNNER_TEMP/ck244-derived"
     args=(-project Jimmy.xcodeproj -scheme CK244Proof -configuration Release -destination "id=$sim"
@@ -59,7 +60,9 @@ for product in ${CK244_PRODUCTS:-baseline candidate}; do
     xcrun simctl uninstall "$sim" com.chenkahana.Jimmy || true
     popd
 done
-if [ "${CK244_DIAGNOSE:-0}" != 1 ]; then
+if [ "${CK244_TIMING_EXPERIMENT:-0}" = 1 ]; then
+    python3 "$root/ck244-proof/timing_report.py" "$out" | tee "$out/timing-control.txt" || status=1
+elif [ "${CK244_DIAGNOSE:-0}" != 1 ]; then
     python3 "$root/ck244-proof/report.py" "$out" | tee "$out/comparison.txt" || status=1
 fi
 exit "$status"

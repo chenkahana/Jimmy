@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 95
     env:
       BASELINE_SHA: 07bdda29ee88d9d6e2e94cb939b9df1d656a16a6
+      CK244_TIMING_EXPERIMENT: "1"
+      CK244_CASES: Timing
       CANDIDATE_SHA: f152f2b055d57a9df538bd95d07f72548da9fae2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
