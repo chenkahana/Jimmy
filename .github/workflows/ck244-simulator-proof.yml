@@ -1,18 +1,20 @@
-name: CK-244 native motion proof
+name: CK-244 rapid ordering discriminator
 on:
   push:
-    branches: [codex/ck-244-proof-6397d74]
+    branches: [codex/ck-244-rapid-6397d74]
     paths: [.github/workflows/ck244-simulator-proof.yml, ck244-proof/**]
 permissions:
   contents: read
 jobs:
   evidence:
-    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/ck-244-proof-6397d74'
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/ck-244-rapid-6397d74'
     runs-on: xcode-27
     timeout-minutes: 95
     env:
       BASELINE_SHA: 07bdda29ee88d9d6e2e94cb939b9df1d656a16a6
       CANDIDATE_SHA: 6397d74ea4ede7123cb5fdc0a96a7189a00b75d0
+      CK244_RAPID_PROBE: 1
+      CK244_CASES: RapidProbe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -23,6 +25,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: ck244-simulator-recordings-and-timing
+          name: ck244-rapid-ordering
           path: ${{ runner.temp }}/ck244-evidence
           retention-days: 14
