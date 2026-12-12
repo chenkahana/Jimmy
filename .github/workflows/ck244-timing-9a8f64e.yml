@@ -1,0 +1,30 @@
+name: CK-244 timing isolation 9a8f64e
+on:
+  push:
+    branches: [codex/ck-244-timing-9a8f64e]
+    paths: [.github/workflows/ck244-timing-9a8f64e.yml, ck244-proof/**]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/ck-244-timing-9a8f64e'
+    runs-on: xcode-27
+    timeout-minutes: 95
+    env:
+      BASELINE_SHA: 07bdda29ee88d9d6e2e94cb939b9df1d656a16a6
+      CANDIDATE_SHA: 9a8f64ec68db3e355dfdc1eb7623db6a1cf1dbb2
+      CK244_TIMING_EXPERIMENT: 1
+      CK244_CASES: Timing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Trace the UIKit-to-request stages and A/A control
+        run: bash ck244-proof/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ck244-timing-isolation-9a8f64e
+          path: ${{ runner.temp }}/ck244-evidence
+          retention-days: 14
