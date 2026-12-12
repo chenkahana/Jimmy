@@ -4,12 +4,20 @@ import UIKit
 /// Visual-only state for the explicit Queue Play button. The player never waits for this object.
 @MainActor @Observable
 final class QueueArtworkHandoff {
+    enum AccessoryArtwork {
+        case live
+        case outgoing(URL?, UIImage?)
+        case landed(UIImage)
+    }
+
     struct Flight {
         let token: UInt64
         let episodeID: UUID
         let image: UIImage
         let source: CGRect
         let destination: CGRect
+        let outgoingURL: URL?
+        let outgoingImage: UIImage?
     }
 
     private struct Source {
@@ -21,9 +29,14 @@ final class QueueArtworkHandoff {
     @ObservationIgnored private var sources: [UUID: Source] = [:]
     @ObservationIgnored private var queueViewport: CGRect?
     @ObservationIgnored private var destination: CGRect?
+    @ObservationIgnored private var accessoryReference: (episodeID: UUID, url: URL?)?
     @ObservationIgnored private var generation: UInt64 = 0
     @ObservationIgnored private var lastTap: ContinuousClock.Instant?
     @ObservationIgnored private var pending: Flight?
+    // View updates on playback identity to enter the hold, and on invalidation to leave it.
+    // Do not publish a new artwork state before sending every ordinary playback request.
+    private var artworkRevision: UInt64 = 0
+    private var landed: (episodeID: UUID, image: UIImage)?
     private(set) var flight: Flight?
     private(set) var arrived = false
 
@@ -49,19 +62,37 @@ final class QueueArtworkHandoff {
         destination = frame
     }
 
+    func updateAccessoryArtwork(episodeID: UUID, url: URL?) {
+        accessoryReference = (episodeID, url)
+    }
+
+    func accessoryArtwork(for episodeID: UUID) -> AccessoryArtwork {
+        _ = artworkRevision
+        if let active = flight ?? pending, active.episodeID == episodeID {
+            return .outgoing(active.outgoingURL, active.outgoingImage)
+        }
+        if let landed, landed.episodeID == episodeID {
+            return .landed(landed.image)
+        }
+        return .live
+    }
+
     /// Capture the tapped row's original position before playback promotes it in the list.
     /// No fetch or decode: only the image already drawn in that row is eligible.
-    func tapped(episodeID: UUID?, hasCurrentEpisode: Bool, reduceMotion: Bool,
+    func tapped(episodeID: UUID?, currentEpisodeID: UUID?, reduceMotion: Bool,
                 at now: ContinuousClock.Instant = ContinuousClock.now) -> UInt64? {
         let isBurst = lastTap.map { $0.duration(to: now) < .milliseconds(180) } ?? false
         lastTap = now
         invalidate()
-        guard !isBurst, hasCurrentEpisode, !reduceMotion, let episodeID,
+        guard !isBurst, !reduceMotion, let episodeID, let currentEpisodeID,
+              let accessoryReference, accessoryReference.episodeID == currentEpisodeID,
               let source = sources[episodeID], let queueViewport,
               queueViewport.insetBy(dx: -1, dy: -1).contains(source.frame),
               let destination else { return nil }
+        let outgoingImage: UIImage? = landed.flatMap { $0.episodeID == currentEpisodeID ? $0.image : nil }
         let candidate = Flight(token: generation, episodeID: episodeID, image: source.image,
-                               source: source.frame, destination: destination)
+                               source: source.frame, destination: destination,
+                               outgoingURL: accessoryReference.url, outgoingImage: outgoingImage)
         pending = candidate
         return candidate.token
     }
@@ -76,13 +107,16 @@ final class QueueArtworkHandoff {
                 try? await ContinuousClock().sleep(until: remaining)
             }
         }
-        guard !Task.isCancelled, let candidate = pending, candidate.token == token else { return }
-        pending = nil
-        guard isStillEligible(), !UIAccessibility.isReduceMotionEnabled,
-              let destination, Self.matches(candidate.destination, destination) else { return }
+        guard let candidate = pending, candidate.token == token else { return }
+        guard !Task.isCancelled, isStillEligible(), !UIAccessibility.isReduceMotionEnabled,
+              let destination, Self.matches(candidate.destination, destination) else {
+            invalidate()
+            return
+        }
 
         arrived = false
         flight = candidate
+        pending = nil
     }
 
     func animate(_ token: UInt64) {
@@ -93,17 +127,33 @@ final class QueueArtworkHandoff {
         withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.22), completionCriteria: .logicallyComplete) {
             arrived = true
         } completion: {
-            if self.flight?.token == token { self.invalidate() }
+            self.finishFlight(token)
+        }
+    }
+
+    func finishFlight(_ token: UInt64) {
+        guard let flight, flight.token == token else { return }
+        // Same bitmap and ownership on arrival: the slot never exposes a placeholder
+        // between removal of the floating artwork and display of the final cover.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            landed = (flight.episodeID, flight.image)
+            invalidate()
         }
     }
 
     func playbackChanged(to episodeID: UUID?) {
         if let flight, flight.episodeID != episodeID { invalidate() }
+        if let landed, landed.episodeID != episodeID { self.landed = nil }
     }
 
     func invalidate() {
         generation &+= 1
-        pending = nil
+        if pending != nil {
+            pending = nil
+            artworkRevision &+= 1
+        }
         flight = nil
         arrived = false
     }

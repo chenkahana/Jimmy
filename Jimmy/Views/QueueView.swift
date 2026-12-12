@@ -319,7 +319,7 @@ struct QueueView: View {
         let handoff = queueArtworkHandoff
         let token = handoff?.tapped(
             episodeID: fromExplicitButton && !isCurrent ? episode.id : nil,
-            hasCurrentEpisode: appModel.playback?.currentEpisode != nil,
+            currentEpisodeID: appModel.playback?.currentEpisode?.id,
             reduceMotion: reduceMotion
         )
         Task {

@@ -1,5 +1,6 @@
 import JimmyKit
 import SwiftUI
+import UIKit
 
 /// The tab bar's bottom accessory. Inline: art, title, play. Expanded adds time left and skip
 /// forward. Tapping the art or title opens Now Playing. At accessibility text sizes skip forward goes, so
@@ -12,14 +13,22 @@ struct NativeMiniPlayerView: View {
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     let onTap: () -> Void
 
+    private struct ArtworkReference: Equatable {
+        let episodeID: UUID
+        let url: URL?
+    }
+
     var body: some View {
         if let playback = appModel.playback, let episode = playback.currentEpisode {
             let isExpanded = placement == .expanded
+            let reference = ArtworkReference(episodeID: episode.id, url: episode.artworkURL ?? showArtworkURL(for: episode))
             HStack(spacing: JimmyDesign.Spacing.md) {
                 Button(action: onTap) {
                     HStack(spacing: JimmyDesign.Spacing.md) {
-                        artwork(episode.artworkURL ?? showArtworkURL(for: episode), side: isExpanded ? 36 : 28)
-                            .opacity(queueArtworkHandoff?.flight?.episodeID == episode.id ? 0 : 1)
+                        artworkSlot(reference, side: isExpanded ? 36 : 28)
+                            .onChange(of: reference, initial: true) { _, reference in
+                                queueArtworkHandoff?.updateAccessoryArtwork(episodeID: reference.episodeID, url: reference.url)
+                            }
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                                 queueArtworkHandoff?.updateDestination(frame)
                             }
@@ -96,6 +105,31 @@ struct NativeMiniPlayerView: View {
         }
     }
 
+    @ViewBuilder
+    private func artworkSlot(_ reference: ArtworkReference, side: CGFloat) -> some View {
+        let cover = displayedCover(for: reference)
+        if let image = cover.image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: side, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
+                .accessibilityHidden(true)
+        } else {
+            // Keep the already-rendered loader and URL while holding the outgoing
+            // cover. A skipped or cancelled handoff uses the new URL's own loader.
+            artwork(cover.url, side: side)
+        }
+    }
+
+    private func displayedCover(for reference: ArtworkReference) -> (image: UIImage?, url: URL?) {
+        switch queueArtworkHandoff?.accessoryArtwork(for: reference.episodeID) ?? .live {
+        case .landed(let image): (image, nil)
+        case .outgoing(let url, let image): (image, url)
+        case .live: (nil, reference.url)
+        }
+    }
+
     private func artwork(_ url: URL?, side: CGFloat) -> some View {
         BulletproofAsyncImage(url: url) { image in
             image
@@ -104,6 +138,7 @@ struct NativeMiniPlayerView: View {
         } placeholder: {
             Color(.secondarySystemFill)
         }
+        .id(url)
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
         .accessibilityHidden(true)
