@@ -153,6 +153,71 @@ struct QueuePreviewRetentionTests {
         #expect(originalMigrations.contains("v27_queue_retention") == false)
     }
 
+    @Test func restoringFollowedBackupPromotesQueueOnlySourceWithoutDuplicatingEnclosure() async throws {
+        let f = try fixture()
+        defer { try? FileManager.default.removeItem(at: f.root) }
+        let store = try Store(path: f.copy.path)
+        let external = try Store(path: f.root.appendingPathComponent("backup-source.sqlite").path)
+        let appended = try await store.appendPreviewEpisode(f.c1, from: f.c)
+        guard case .appended(let retainedID) = appended else {
+            Issue.record("Expected a newly retained queue entry")
+            return
+        }
+        let queueBefore = try await store.queue().map(\.id)
+        #expect(queueBefore == [f.a1.id, f.a2.id, retainedID])
+        #expect(try await store.podcasts().map(\.id) == [f.a.id])
+        try await store.saveProgress(Progress(episodeID: f.a1.id, position: 0.75))
+        try await store.saveDownload(Download(episodeID: retainedID, relativePath: "Downloads/c.wav", state: .done))
+
+        // The other installation follows this same feed ID, but uses the legacy enclosure ID
+        // which is owned by a different feed on the target installation.
+        var incoming = f.c1
+        incoming.title = "Backup metadata for C1"
+        let remote = ParsedFeed(podcast: .init(title: "Followed C"), episodes: [incoming])
+        let followed = try await external.subscribe(feedURL: f.c.feedURL, parsed: remote)
+        let backupEpisodes = try await external.episodes(podcastID: followed.id)
+        let backupEpisode = try #require(backupEpisodes.first)
+        #expect(followed.id == f.c.id)
+        #expect(backupEpisode.id == f.a1.id)
+        #expect(backupEpisode.id != retainedID)
+        let backupProgress = Progress(episodeID: backupEpisode.id, position: 1.75)
+        let backupBookmark = Bookmark(episodeID: backupEpisode.id, timestamp: 1.25, note: "From backup")
+
+        // A second import must still reconcile IDs after the first cleared queue_only_sources.
+        for _ in 0..<2 {
+            try await store.restore(podcasts: [followed], episodes: backupEpisodes,
+                                    progress: [backupProgress], bookmarks: [backupBookmark])
+            #expect(Set(try await store.podcasts().map(\.id)) == Set([f.a.id, f.c.id]))
+            #expect(try await store.queue().map(\.id) == queueBefore)
+            let episodes = try await store.episodes(podcastID: f.c.id)
+            #expect(episodes.map(\.id) == [retainedID])
+            #expect(episodes.first?.title == f.c1.title)
+        }
+        #expect(try await store.episode(id: f.a1.id)?.podcastID == f.a.id)
+        #expect(try await store.progress(for: f.a1.id)?.position == 0.75)
+        #expect(try await store.progress(for: retainedID)?.position == 1.75)
+        let bookmarks = try await store.bookmarks(for: retainedID)
+        #expect(bookmarks.map(\.id) == [backupBookmark.id])
+        #expect(try await store.downloads().map(\.episodeID) == [retainedID])
+        let raw = try await store.pool.read { db in
+            try QueueEntry.fetchOne(db, key: retainedID.uuidString)
+        }
+        #expect(raw?.position == 3)
+
+        // Run the actual Store refresh gate without external network, not just a raw flag check.
+        let newEpisode = Episode(podcastID: f.c.id, title: "C2", audioURL: URL(string: "https://fixture.invalid/c2.wav"))
+        let result = FeedRefreshOutcome(podcastID: f.c.id, result: .success(.updated(
+            ParsedFeed(podcast: .init(title: "Refreshed C"), episodes: [incoming, newEpisode]),
+            etag: "proof-restore", lastModified: nil
+        )))
+        #expect(try await store.apply(result) == [newEpisode.id])
+        let overlap = incoming.audioURL
+        #expect(try await store.episodes(podcastID: f.c.id).filter { $0.audioURL == overlap }.map(\.id) == [retainedID])
+        try await store.unsubscribe(f.c.id)
+        // Original explicit retention survives restore and a later Unfollow.
+        #expect(try await store.queue().map(\.id) == queueBefore)
+    }
+
     @Test func failedQueueInsertRollsBackSourceEpisodeAndMarker() async throws {
         let f = try fixture()
         defer { try? FileManager.default.removeItem(at: f.root) }
