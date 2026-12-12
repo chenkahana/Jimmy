@@ -38,7 +38,11 @@ nonisolated extension Store {
                 .order(Column("publishedDate").desc)
                 .fetchAll(db)
         } else {
-            episodes = try Episode.order(Column("publishedDate").desc).fetchAll(db)
+            episodes = try Episode.fetchAll(db, sql: """
+                SELECT episodes.* FROM episodes
+                WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = episodes.podcastID)
+                ORDER BY publishedDate DESC
+                """)
         }
         return try wrapAsListItems(episodes, db: db)
     }

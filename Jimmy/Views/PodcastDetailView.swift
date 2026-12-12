@@ -62,6 +62,7 @@ struct PreviewPodcastDetailView: View {
     @Environment(AppModel.self) private var appModel
     @State private var selectedEpisode: EpisodeWithPlaybackState?
     @State private var subscriptionError: SubscriptionError?
+    @State private var queueAddFailed = false
     @State private var isSubscribing = false
     @State private var filterOption: PodcastDetailViewModel.EpisodeFilter = .all
     @State private var sortOrder: PodcastDetailViewModel.EpisodeSortOrder = .newestFirst
@@ -69,7 +70,9 @@ struct PreviewPodcastDetailView: View {
     var body: some View {
         PodcastPage(
             podcast: podcast,
-            isFollowing: appModel.podcasts.contains { $0.feedURL == podcast.feedURL },
+            isFollowing: appModel.podcasts.contains {
+                FeedURLNormalizer.key(for: $0.feedURL) == FeedURLNormalizer.key(for: podcast.feedURL)
+            },
             isUpdatingFollow: isSubscribing,
             onFollow: { Task { await subscribeToPodcast() } },
             onUnfollow: nil,
@@ -83,6 +86,11 @@ struct PreviewPodcastDetailView: View {
             podcastTitle: podcast.title,
             onRetry: { Task { await subscribeToPodcast() } }
         )
+        .alert("Couldn't Add to Queue", isPresented: $queueAddFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The episode wasn't added. You can try again.")
+        }
     }
 
     @ViewBuilder
@@ -106,17 +114,14 @@ struct PreviewPodcastDetailView: View {
             )
             .listRowSeparator(.hidden)
         } else {
-            let canQueue = appModel.podcasts.contains { $0.feedURL == podcast.feedURL }
             ForEach(filteredAndSortedEpisodes, id: \.id) { episode in
-                previewRow(episode, canQueue: canQueue)
+                previewRow(episode)
             }
         }
     }
 
-    /// A row of a show seen from Search or Discover: the same row, with only what a preview can back
-    /// up. Its episodes are saved only once the show is followed, so until then queueing one
-    /// wouldn't stick and the row offers Play alone.
-    private func previewRow(_ episode: Episode, canQueue: Bool) -> some View {
+    /// Reuse the preview's existing Queue action without following the show.
+    private func previewRow(_ episode: Episode) -> some View {
         EpisodeRow(
             style: .show,
             model: EpisodeRowModel(
@@ -136,25 +141,35 @@ struct PreviewPodcastDetailView: View {
                     )
                 )
             },
-            trailing: { EpisodeMoreMenu { previewActions(episode, canQueue: canQueue) } }
+            trailing: { EpisodeMoreMenu { previewActions(episode) } }
         )
         .swipeActions(edge: .leading) {
-            if canQueue { addToQueueButton(episode) }
+            if episode.audioURL != nil { addToQueueButton(episode) }
         }
-        .contextMenu { previewActions(episode, canQueue: canQueue) }
+        .contextMenu { previewActions(episode) }
     }
 
     @ViewBuilder
-    private func previewActions(_ episode: Episode, canQueue: Bool) -> some View {
+    private func previewActions(_ episode: Episode) -> some View {
         Button("Play", systemImage: "play") {
             Task { await appModel.play(episode.asPlaybackEpisode()) }
         }
-        if canQueue { addToQueueButton(episode) }
+        if episode.audioURL != nil { addToQueueButton(episode) }
     }
 
     private func addToQueueButton(_ episode: Episode) -> some View {
         Button("Add to Queue", systemImage: "text.badge.plus") {
-            Task { await appModel.enqueue(episode.id) }
+            Task {
+                do {
+                    switch try await appModel.appendPreviewEpisode(episode.asPlaybackEpisode(), from: podcast) {
+                    case .appended: ToastCenter.shared.show("Added to Queue")
+                    case .alreadyQueued: ToastCenter.shared.show("Already in Queue")
+                    }
+                } catch {
+                    logger.error("Couldn't persist preview episode in Queue: \(error)")
+                    queueAddFailed = true
+                }
+            }
         }
         .tint(JimmyDesign.SwipeTint.queue)
     }

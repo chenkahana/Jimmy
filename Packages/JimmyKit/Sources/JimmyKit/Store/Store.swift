@@ -60,7 +60,11 @@ public nonisolated final class Store: Sendable {
 
     public func podcasts() async throws -> [Podcast] {
         try await pool.read { db in
-            try Podcast.order(Column("title")).fetchAll(db)
+            try Podcast.fetchAll(db, sql: """
+                SELECT podcasts.* FROM podcasts
+                WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id)
+                ORDER BY title
+                """)
         }
     }
 
@@ -160,7 +164,7 @@ public nonisolated final class Store: Sendable {
         )
     }
 
-    private static func removeFromQueue(_ episodeID: UUID, db: Database) throws {
+    static func removeFromQueue(_ episodeID: UUID, db: Database) throws {
         guard let removedPosition = try Int.fetchOne(
             db, sql: "SELECT position FROM queue WHERE episodeID = ?", arguments: [episodeID.uuidString]
         ) else {

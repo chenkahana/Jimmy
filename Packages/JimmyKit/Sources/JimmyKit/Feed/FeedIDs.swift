@@ -38,6 +38,14 @@ nonisolated public enum FeedIDs: Sendable {
         generateDeterministicUUID(from: feedURL.absoluteString)
     }
 
+    /// Separate identity namespace for newly retained posts or legacy cross-feed collisions.
+    /// Length-prefix the normalized feed to avoid ambiguous concatenation.
+    static func generateFeedScopedEpisodeID(feedURL: URL, audioURL: URL?, fallbackID: UUID) -> UUID {
+        let feed = FeedURLNormalizer.key(for: feedURL)
+        let item = audioURL.map { "enclosure:" + $0.absoluteString } ?? "id:" + fallbackID.uuidString
+        return generateDeterministicUUID(from: "queue-preview-v1:\(feed.utf8.count):\(feed)\(item)")
+    }
+
     // MARK: - Private Implementation
 
     /// Core deterministic UUID generation using SHA-256. Same input always produces the same UUID.
