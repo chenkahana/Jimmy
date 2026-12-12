@@ -1,0 +1,28 @@
+name: CK-244 native motion proof
+on:
+  push:
+    branches: [codex/ck-244-simulator-proof]
+    paths: [.github/workflows/ck244-simulator-proof.yml, ck244-proof/**]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/codex/ck-244-simulator-proof'
+    runs-on: xcode-27
+    timeout-minutes: 95
+    env:
+      BASELINE_SHA: 07bdda29ee88d9d6e2e94cb939b9df1d656a16a6
+      CANDIDATE_SHA: 29c84dc32043be445e06447b1086e95898b14509
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Record baseline and candidate on the same simulator
+        run: bash ck244-proof/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ck244-simulator-recordings-and-timing
+          path: ${{ runner.temp }}/ck244-evidence
+          retention-days: 14

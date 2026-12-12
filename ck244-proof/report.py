@@ -1,0 +1,43 @@
+import re
+from pathlib import Path
+from statistics import median
+import sys
+
+root = Path(sys.argv[1])
+cases = {"handoff": 16, "first-play": 1, "rapid": 2, "invalid-anchor": 1, "reduce-motion": 1}
+timings = {}
+issues = []
+for side in ("baseline", "candidate"):
+    log = (root / f"{side}-trace.log").read_text()
+    for case, n in cases.items():
+        rs = re.findall(rf"REQUEST {case} (\w+) start=(\d+) delta_ns=(\d+)", log)
+        seen = [x[0] for x in rs]
+        flights = len(re.findall(rf"FLIGHT {case} ", log))
+        reduce = re.search(rf"FIXTURE {case} reduce=(true|false)", log)
+        print(side, case, "requests", seen, "flights", flights, "Reduce Motion", reduce.group(1) if reduce else "unknown")
+        if len(rs) != n:
+            issues.append(f"{side} {case}: expected {n} actual Queue requests, saw {len(rs)}")
+        if not reduce or (reduce.group(1) == "true") != (case == "reduce-motion"):
+            issues.append(f"{side} {case}: wrong or unverified system Reduce Motion state")
+        if case == "rapid" and len(rs) == 2:
+            separation = (int(rs[1][1]) - int(rs[0][1])) / 1e6
+            print("rapid tap separation (ms):", separation)
+            if seen != ["Birch", "Cedar"] or not 0 < separation < 180:
+                issues.append(f"{side}: the test did not deliver distinct rapid taps inside 180 ms")
+        if side == "candidate" and ((case == "handoff" and flights == 0) or (case != "handoff" and flights)):
+            issues.append(f"{case}: unexpected candidate flight count {flights}")
+        if case == "handoff" and rs:
+            values = sorted(int(x[2]) / 1e6 for x in rs)
+            timings[side] = median(values)
+            print(f"{side}, action handler to existing AppModel.play entry: n={len(values)} median={median(values):.3f}ms max={max(values):.3f}ms")
+            print("samples_ms", values)
+if len(timings) == 2:
+    delta = timings["candidate"] - timings["baseline"]
+    print(f"candidate minus baseline median: {delta:+.3f}ms")
+    if delta > 1.0:
+        issues.append("median tap-to-request regression exceeds 1 ms")
+else:
+    issues.append("comparison samples unavailable")
+for issue in issues:
+    print("UNVERIFIED:", issue)
+sys.exit(bool(issues))
