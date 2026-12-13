@@ -9,7 +9,6 @@ struct EpisodeDetailView: View {
     @StateObject private var bookmarkViewModel: BookmarkViewModel
     @Environment(AppModel.self) private var appModel
     @State private var isTitleVisible = true
-    @State private var showingCopiedMessage = false
 
     /// Show notes with tappable links and timestamps; `nil` when the feed has none.
     private let showNotes: AttributedString?
@@ -50,11 +49,6 @@ struct EpisodeDetailView: View {
                 Button("Copy Apple Podcasts Link", systemImage: "square.and.arrow.up", action: copyApplePodcastsURL)
             }
         }
-        .alert("Link Copied", isPresented: $showingCopiedMessage) {
-            Button("OK") { }
-        } message: {
-            Text("Apple Podcasts link has been copied to your clipboard.")
-        }
     }
 
     // MARK: - Header
@@ -78,17 +72,17 @@ struct EpisodeDetailView: View {
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                 if let podcast = viewModel.podcast {
                     Text(podcast.title)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.jimmy(.subheadline))
+                        .foregroundStyle(JimmyDesign.Palette.mutedText)
                 }
                 Text(title)
-                    .font(.title2.weight(.bold))
+                    .font(.jimmy(.title2).weight(.bold))
                     .accessibilityAddTraits(.isHeader)
                     .onScrollVisibilityChange { isTitleVisible = $0 }
                 if !details.isEmpty {
                     Text(details)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.jimmy(.footnote))
+                        .foregroundStyle(JimmyDesign.Palette.mutedText)
                         .monospacedDigit()
                 }
             }
@@ -149,8 +143,7 @@ struct EpisodeDetailView: View {
     private var showNotesSection: some View {
         if let showNotes {
             Text(showNotes)
-                .font(.body)
-                .fontDesign(.serif)
+                .font(.jimmy(.body))
                 .lineSpacing(6)
                 .textSelection(.enabled)
                 .environment(\.openURL, OpenURLAction { url in
@@ -163,15 +156,19 @@ struct EpisodeDetailView: View {
         }
     }
 
-    // MARK: - Chapters, Transcript, Bookmarks
+    // MARK: - Additional episode details
 
     private var episodeDetailsSection: some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xl) {
-            detailSubsection(title: "Chapters") {
-                ChapterListView(viewModel: chapterViewModel, onSeek: seek)
+            if !chapterViewModel.chapters.isEmpty {
+                detailSubsection(title: "Chapters") {
+                    ChapterListView(viewModel: chapterViewModel, onSeek: seek)
+                }
             }
-            detailSubsection(title: "Transcript") {
-                TranscriptView(viewModel: transcriptViewModel, onSeek: seek)
+            if transcriptViewModel.hasTranscript {
+                detailSubsection(title: "Transcript") {
+                    TranscriptView(viewModel: transcriptViewModel, onSeek: seek)
+                }
             }
             detailSubsection(title: "Bookmarks", trailing: addBookmarkButton) {
                 BookmarkListView(viewModel: bookmarkViewModel, onSeek: seek)
@@ -185,7 +182,7 @@ struct EpisodeDetailView: View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
             HStack {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.jimmy(.title3).weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 trailing
@@ -210,7 +207,8 @@ struct EpisodeDetailView: View {
     private func seek(to timestamp: TimeInterval) {
         Task {
             if appModel.playback?.currentEpisode?.id != episode.id {
-                await appModel.play(episode.asPlaybackEpisode())
+                // If a newer Play overtook this one, the timestamp isn't for what's playing.
+                guard await appModel.play(episode.asPlaybackEpisode()) else { return }
             }
             await appModel.playback?.seek(to: timestamp)
         }
@@ -276,7 +274,7 @@ struct EpisodeDetailView: View {
         } else {
             UIPasteboard.general.string = "https://podcasts.apple.com/search?term=\(episodeTitle)"
         }
-        showingCopiedMessage = true
+        ToastCenter.shared.show("Link copied")
     }
 }
 

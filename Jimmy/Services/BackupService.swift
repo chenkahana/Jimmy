@@ -25,14 +25,20 @@ actor BackupService {
         guard let store = await AppModel.current?.readyStore else { throw AppModelError.storeNotReady }
 
         let podcasts = try await store.podcasts()
-        let episodes = try await store.allEpisodes()
-        let progress = try await store.allProgress()
-        let bookmarks = try await store.allBookmarks()
+        // The v2 Library backup cannot encode queue-only membership. Do not export orphan
+        // references or restore those feeds as subscriptions. Their own local Store is unchanged.
+        let podcastIDs = Set(podcasts.map(\.id))
+        let episodes = try await store.allEpisodes().filter { episode in
+            episode.podcastID.map { podcastIDs.contains($0) } ?? true
+        }
+        let episodeIDs = Set(episodes.map(\.id))
+        let progress = try await store.allProgress().filter { episodeIDs.contains($0.episodeID) }
+        let bookmarks = try await store.allBookmarks().filter { episodeIDs.contains($0.episodeID) }
 
         // Collect relevant UserDefaults settings
         let settingsKeys = ["playbackSpeed", "skipForwardDuration", "skipBackwardDuration",
                            "appearanceMode", "episodeSwipeAction", "queueSwipeAction",
-                           "autoRestoreLastEpisode", "highContrastMode"]
+                           "autoRestoreLastEpisode", "highContrastMode", "volumeBoost", "voiceClarity", "skipSilence"]
         var settings: [String: String] = [:]
         for key in settingsKeys {
             if let value = UserDefaults.standard.object(forKey: key) {

@@ -8,15 +8,18 @@
 
 import SwiftUI
 import AVKit
+import UIKit
 import JimmyKit
 
 struct ExpandedNowPlayingView: View {
     @StateObject private var viewModel = CurrentPlayViewModel.shared
     @ObservedObject private var settings = SettingsViewModel.shared
     @Environment(AppModel.self) private var appModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ScaledMetric(relativeTo: .title) private var skipGlyph: CGFloat = 28
     @ScaledMetric(relativeTo: .title) private var playGlyph: CGFloat = 30
 
@@ -46,7 +49,7 @@ struct ExpandedNowPlayingView: View {
             (backdrop?.color ?? Color(.systemBackground)).ignoresSafeArea()
 
             if let episode = viewModel.currentPlayingEpisode {
-                player(for: episode)
+                playerLayout(for: episode)
                     .accessibilityHidden(panel != nil)
                     .task(id: artworkURL(for: episode)) {
                         guard let url = artworkURL(for: episode),
@@ -82,15 +85,33 @@ struct ExpandedNowPlayingView: View {
 
     // MARK: - Player
 
-    private func player(for episode: Episode) -> some View {
+    @ViewBuilder
+    private func playerLayout(for episode: Episode) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ScrollView {
+                player(for: episode, includesTopBar: false)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topBar(for: episode)
+                    .padding(.horizontal, JimmyDesign.Spacing.xl)
+                    .padding(.vertical, JimmyDesign.Spacing.xs)
+                    .background(backdrop?.color ?? Color(.systemBackground))
+            }
+        } else {
+            player(for: episode)
+        }
+    }
+
+    private func player(for episode: Episode, includesTopBar: Bool = true) -> some View {
         VStack(spacing: JimmyDesign.Spacing.lg) {
-            topBar(for: episode)
+            if includesTopBar { topBar(for: episode) }
             artwork(for: episode)
 
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                 Text(episode.title)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(2)
+                    .font(.jimmy(.title3).weight(.semibold))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
                 if let show = viewModel.getPodcast(for: episode)?.title {
                     Text(show)
                         .foregroundStyle(secondaryText)
@@ -113,7 +134,7 @@ struct ExpandedNowPlayingView: View {
         HStack {
             Button(action: closePlayer) {
                 Image(systemName: "chevron.down")
-                    .font(.title3.weight(.semibold))
+                    .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 22, weight: .semibold) : .title3.weight(.semibold))
                     .hitTarget()
             }
             .accessibilityLabel("Close Now Playing")
@@ -134,7 +155,7 @@ struct ExpandedNowPlayingView: View {
                 downloadButton(for: episode)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.title3.weight(.semibold))
+                    .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 22, weight: .semibold) : .title3.weight(.semibold))
                     .hitTarget()
             }
             // `Menu` leaves its own unlabeled button in the accessibility tree alongside the
@@ -162,10 +183,11 @@ struct ExpandedNowPlayingView: View {
 
     private func artwork(for episode: Episode) -> some View {
         let podcastName = viewModel.getPodcast(for: episode)?.title ?? ""
+        let url = artworkURL(for: episode)
         return Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                BulletproofAsyncImage(url: artworkURL(for: episode)) { image in
+                BulletproofAsyncImage(url: url) { image in
                     image
                         .resizable()
                         .scaledToFill()
@@ -174,8 +196,7 @@ struct ExpandedNowPlayingView: View {
                 }
             }
             .clipShape(ArtworkShape())
-            .shadow(color: JimmyDesign.Shadow.artworkColor, radius: JimmyDesign.Shadow.artworkRadius,
-                    x: 0, y: JimmyDesign.Shadow.artworkY)
+            .background { artworkGlow(url: url) }
             .frame(maxWidth: 400)
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
@@ -185,43 +206,57 @@ struct ExpandedNowPlayingView: View {
             .accessibilityAddTraits(.isImage)
     }
 
+    /// The glow is the cover itself, blurred, pushed in saturation and scaled a little past the edges, behind
+    /// the cover. It follows any artwork with no color extraction (craft rule 23). It is one static image, so
+    /// it costs one blur when the artwork changes and nothing per frame. With Reduce Transparency it is the
+    /// plain shadow instead.
+    @ViewBuilder
+    private func artworkGlow(url: URL?) -> some View {
+        if reduceTransparency {
+            ArtworkShape()
+                .fill(Color.black)
+                .shadow(color: JimmyDesign.Shadow.artworkColor, radius: JimmyDesign.Shadow.artworkRadius,
+                        x: 0, y: JimmyDesign.Shadow.artworkY)
+        } else {
+            BulletproofAsyncImage(url: url) { image in
+                image
+                    .resizable()
+                    .scaledToFill()
+            } placeholder: {
+                Color.clear
+            }
+            .clipShape(ArtworkShape())
+            .saturation(JimmyDesign.ArtworkGlow.saturation)
+            .blur(radius: JimmyDesign.ArtworkGlow.blur)
+            .scaleEffect(JimmyDesign.ArtworkGlow.scale)
+            .opacity(JimmyDesign.ArtworkGlow.opacity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    // A paused SwiftUI Slider can emit value changes without forwarding the matching
+    // editing-end callback. A simultaneous release commits the last reported native value.
     private var scrubber: some View {
         let duration = appModel.playback?.duration ?? 0
         let position = scrubPosition ?? appModel.playback?.position ?? 0
         return VStack(spacing: JimmyDesign.Spacing.xs) {
-            Slider(
-                value: Binding(
-                    get: { position },
-                    set: { newValue in
-                        if scrubPosition != nil {
-                            scrubPosition = newValue
-                        } else {
-                            viewModel.seek(to: newValue)
-                        }
-                    }
-                ),
-                in: 0...max(duration, 1),
-                onEditingChanged: { editing in
-                    if editing {
-                        scrubPosition = position
-                    } else if let target = scrubPosition {
-                        viewModel.seek(to: target)
-                        scrubPosition = nil
-                        scrubsEnded += 1
-                    }
-                }
+            PlaybackSeekSlider(
+                position: position,
+                duration: max(duration, 1),
+                spokenValue: "\(formatTime(position)) of \(formatTime(duration))",
+                onPreview: { scrubPosition = $0 },
+                onCommit: { target in
+                    viewModel.seek(to: target)
+                    scrubPosition = nil
+                    scrubsEnded += 1
+                },
+                onCancel: { scrubPosition = nil },
+                onIncrement: { viewModel.skipForward() },
+                onDecrement: { viewModel.skipBackward() }
             )
-            .tint(.accentColor)
+            .frame(height: 32)
             .sensoryFeedback(.selection, trigger: scrubsEnded)
-            .accessibilityLabel("Playback position")
-            .accessibilityValue("\(formatTime(position)) of \(formatTime(duration))")
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: viewModel.skipForward()
-                case .decrement: viewModel.skipBackward()
-                @unknown default: break
-                }
-            }
 
             // While scrubbing, the times grow and go full strength so the target reads under the finger.
             HStack {
@@ -229,10 +264,9 @@ struct ExpandedNowPlayingView: View {
                 Spacer()
                 Text("\u{2212}\(formatTime(duration - position))")
             }
-            .font(scrubPosition == nil ? .caption : .subheadline.weight(.semibold))
+            .font(scrubPosition == nil ? .jimmy(.caption) : .jimmy(.subheadline).weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(scrubPosition == nil ? AnyShapeStyle(secondaryText) : AnyShapeStyle(.primary))
-            .animation(.snappy(duration: 0.2), value: scrubPosition == nil)
             .accessibilityHidden(true)
         }
     }
@@ -248,7 +282,6 @@ struct ExpandedNowPlayingView: View {
             } label: {
                 Image(systemName: "gobackward.\(back)")
                     .font(.system(size: min(skipGlyph, 40), weight: .semibold))
-                    .symbolEffect(.bounce, value: skipsBack)
                     .frame(width: 56, height: 56)
             }
             .accessibilityLabel("Skip back \(back) seconds")
@@ -269,7 +302,6 @@ struct ExpandedNowPlayingView: View {
             } label: {
                 Image(systemName: "goforward.\(forward)")
                     .font(.system(size: min(skipGlyph, 40), weight: .semibold))
-                    .symbolEffect(.bounce, value: skipsForward)
                     .frame(width: 56, height: 56)
             }
             .accessibilityLabel("Skip forward \(forward) seconds")
@@ -304,7 +336,7 @@ struct ExpandedNowPlayingView: View {
                 .frame(width: 44, height: 44)
                 .accessibilityLabel("AirPlay")
         }
-        .font(.subheadline.weight(.medium))
+        .font(.jimmy(.subheadline).weight(.medium))
         .buttonStyle(.plain)
         .frame(minHeight: 44)
     }
@@ -318,11 +350,11 @@ struct ExpandedNowPlayingView: View {
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.lg) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Playback Speed")
-                        .font(.headline)
+                        .font(.jimmy(.headline))
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Text(speedText(settings.playbackSpeed))
-                        .font(.title2.weight(.semibold))
+                        .font(.jimmy(.title2).weight(.semibold))
                         .monospacedDigit()
                         .accessibilityHidden(true)
                 }
@@ -338,7 +370,7 @@ struct ExpandedNowPlayingView: View {
                 } maximumValueLabel: {
                     Text(speedText(Self.speedRange.upperBound))
                 }
-                .font(.footnote)
+                .font(.jimmy(.footnote))
                 .accessibilityValue(speedText(settings.playbackSpeed))
                 HStack(spacing: JimmyDesign.Spacing.sm) {
                     ForEach(Self.speeds, id: \.self) { speed in
@@ -440,6 +472,132 @@ struct ExpandedNowPlayingView: View {
         } else {
             return String(format: "%d:%02d", minutes, seconds)
         }
+    }
+}
+
+/// A native slider with explicit completion for release inside/outside the track and cancellation.
+/// Keeps finger preview out of the playback model, but never leaves the preview active after the
+/// UIKit tracking sequence finishes. VoiceOver's adjustable actions retain Jimmy's skip intervals.
+private struct PlaybackSeekSlider: UIViewRepresentable {
+    let position: TimeInterval
+    let duration: TimeInterval
+    let spokenValue: String
+    let onPreview: (TimeInterval) -> Void
+    let onCommit: (TimeInterval) -> Void
+    let onCancel: () -> Void
+    let onIncrement: () -> Void
+    let onDecrement: () -> Void
+
+    func makeUIView(context: Context) -> Control {
+        let slider = Control()
+        slider.isContinuous = true
+        slider.accessibilityLabel = "Playback position"
+        slider.accessibilityIdentifier = "Playback position"
+        slider.addTarget(slider, action: #selector(Control.touchUp), for: [.touchUpInside, .touchUpOutside])
+        return slider
+    }
+
+    func updateUIView(_ slider: Control, context: Context) {
+        slider.maximumValue = Float(duration)
+        if !slider.hasFingerPreview { slider.setValue(Float(position), animated: false) }
+        slider.accessibilityValue = spokenValue
+        slider.minimumTrackTintColor = UIColor(Color.accentColor)
+        slider.onPreview = onPreview
+        slider.onCommit = onCommit
+        slider.onCancel = onCancel
+        slider.onIncrement = onIncrement
+        slider.onDecrement = onDecrement
+    }
+
+    final class Control: UISlider {
+        var onPreview: ((TimeInterval) -> Void)?
+        var onCommit: ((TimeInterval) -> Void)?
+        var onCancel: (() -> Void)?
+        var onIncrement: (() -> Void)?
+        var onDecrement: (() -> Void)?
+        private(set) var hasFingerPreview = false
+        // UIControl can end a tracking sequence with no UITouch. Preserve the last actual
+        // touch coordinate, not the UISlider value which UIKit may update internally.
+        private var lastFingerX: CGFloat?
+
+        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            _ = super.beginTracking(touch, with: event)
+            hasFingerPreview = true
+            updatePreview(at: touch.location(in: self).x)
+            return true
+        }
+
+        override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            _ = super.continueTracking(touch, with: event)
+            updatePreview(at: touch.location(in: self).x)
+            return true
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            // UIKit can deliver touch-up without matching endTracking, notably on a brief tap.
+            finishTracking(at: touches.first?.location(in: self).x)
+            super.touchesEnded(touches, with: event)
+        }
+
+        override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+            finishTracking(at: touch?.location(in: self).x)
+            super.endTracking(touch, with: event)
+        }
+
+        @objc func touchUp() {
+            // Some UIControl paths dispatch only the public terminal action.
+            finishTracking(at: nil)
+        }
+
+        private func finishTracking(at x: CGFloat?) {
+            // UIKit may deliver both responders and a control event for the same touch.
+            guard hasFingerPreview else { return }
+            let releaseX = x ?? lastFingerX
+            hasFingerPreview = false
+            lastFingerX = nil
+            guard let releaseX else { onCancel?(); return }
+            let target = position(for: releaseX)
+            setValue(Float(target), animated: false)
+            onCommit?(target)
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            discardTracking()
+            super.touchesCancelled(touches, with: event)
+        }
+
+        override func cancelTracking(with event: UIEvent?) {
+            discardTracking()
+            super.cancelTracking(with: event)
+        }
+
+        private func discardTracking() {
+            guard hasFingerPreview else { return }
+            hasFingerPreview = false
+            lastFingerX = nil
+            onCancel?()
+        }
+
+        private func updatePreview(at x: CGFloat) {
+            lastFingerX = x
+            let target = position(for: x)
+            setValue(Float(target), animated: false)
+            onPreview?(target)
+        }
+
+        private func position(for x: CGFloat) -> TimeInterval {
+            // Use the actual rendered thumb travel and release location rather than UISlider's
+            // relative/velocity-dependent tracking value. Preserve mirrored tracks automatically.
+            let track = trackRect(forBounds: bounds)
+            let start = thumbRect(forBounds: bounds, trackRect: track, value: minimumValue).midX
+            let end = thumbRect(forBounds: bounds, trackRect: track, value: maximumValue).midX
+            guard abs(end - start) > 1 else { return TimeInterval(value) }
+            let fraction = min(1, max(0, (x - start) / (end - start)))
+            return TimeInterval(minimumValue) + TimeInterval(fraction) * TimeInterval(maximumValue - minimumValue)
+        }
+
+        override func accessibilityIncrement() { onIncrement?() }
+        override func accessibilityDecrement() { onDecrement?() }
     }
 }
 

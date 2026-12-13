@@ -32,7 +32,14 @@ struct WidgetEpisode: Codable, Identifiable {
 
 /// Shared by the app (which writes `WidgetData` and reloads) and the widget extension (which reads it).
 enum WidgetShared {
-    static let appGroupID = "group.com.chenkahana.jimmy"
+    static let appGroupID: String = {
+        if let value = Bundle.main.object(forInfoDictionaryKey: "JIMMY_APP_GROUP") as? String,
+           !value.isEmpty,
+           !value.hasPrefix("$(") {
+            return value
+        }
+        return "group.com.chenkahana.jimmy"
+    }()
     static let widgetDataKey = "jimmy.widgetData"
     static let nowPlayingKind = "com.chenkahana.Jimmy.NowPlaying"
     static let playPauseControlKind = "com.chenkahana.Jimmy.PlayPauseControl"

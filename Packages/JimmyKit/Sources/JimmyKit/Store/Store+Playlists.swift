@@ -24,7 +24,10 @@ nonisolated extension Store {
             let sql: String
             switch rule {
             case .recentlyAdded:
-                sql = "SELECT COUNT(*) FROM episodes"
+                sql = """
+                    SELECT COUNT(*) FROM episodes e
+                    WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
+                    """
             case .inProgress:
                 sql = "SELECT COUNT(*) FROM progress WHERE position > 0 AND isFinished = 0"
             case .downloaded:
@@ -34,6 +37,7 @@ nonisolated extension Store {
                     SELECT COUNT(*) FROM episodes e
                     LEFT JOIN progress p ON e.id = p.episodeID
                     WHERE p.isFinished IS NOT 1
+                    AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
                     """
             case .starred:
                 sql = "SELECT COUNT(*) FROM episodes WHERE starred = 1"
@@ -46,7 +50,12 @@ nonisolated extension Store {
     private static func fetchEpisodes(matching rule: PlaylistRule, limit: Int, db: Database) throws -> [Episode] {
         switch rule {
         case .recentlyAdded:
-            return try Episode.order(Column("publishedDate").desc).limit(limit).fetchAll(db)
+            return try Episode.fetchAll(db, sql: """
+                SELECT e.* FROM episodes e
+                WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
+                ORDER BY publishedDate DESC
+                LIMIT ?
+                """, arguments: [limit])
 
         case .inProgress:
             return try Episode.fetchAll(db, sql: """
@@ -71,6 +80,7 @@ nonisolated extension Store {
                 SELECT e.* FROM episodes e
                 LEFT JOIN progress p ON e.id = p.episodeID
                 WHERE p.isFinished IS NOT 1
+                AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
                 ORDER BY e.publishedDate DESC
                 LIMIT ?
                 """, arguments: [limit])

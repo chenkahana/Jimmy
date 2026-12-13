@@ -45,6 +45,22 @@ final class OnboardingTests: XCTestCase {
         XCTAssertNil(Onboarding.importText(from: try XCTUnwrap(URL(string: "jimmy://queue"))))
     }
 
+    func testOnlyTheAutomaticFirstRunIsAWelcomeYouSkip() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "OnboardingTests-\(UUID().uuidString)"))
+        let onboarding = Onboarding(defaults: defaults)
+
+        onboarding.presentIfNeeded(podcastCount: 0, arguments: [])
+        XCTAssertTrue(onboarding.isFirstRun)
+
+        // Opened from Settings, the menu or the shortcut it is a normal screen with Close.
+        onboarding.present()
+        XCTAssertFalse(onboarding.isFirstRun)
+        onboarding.presentIfNeeded(podcastCount: 0, arguments: ["-resetOnboarding"])
+        XCTAssertTrue(onboarding.isFirstRun)
+        onboarding.present(text: "1200361736")
+        XCTAssertFalse(onboarding.isFirstRun)
+    }
+
     func testSharedFilesThatAreImports() {
         XCTAssertTrue(Onboarding.isImportFile(URL(fileURLWithPath: "/tmp/overcast.opml")))
         XCTAssertTrue(Onboarding.isImportFile(URL(fileURLWithPath: "/tmp/YourLibrary.JSON")))

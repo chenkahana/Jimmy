@@ -30,7 +30,7 @@ struct ErrorBannerView: View {
                     
                     // Error message
                     Text(message)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.jimmy(.subheadline))
                         .foregroundColor(.primary)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
@@ -43,18 +43,18 @@ struct ErrorBannerView: View {
                         if let retryAction = retryAction {
                             Button("Retry") {
                                 retryAction()
-                                withAnimation(.motionTransition) { // spring animation refactored
+                                Motion.animate(.motionTransition) { // spring animation refactored
                                     isVisible = false
                                 }
                                 Motion.mediumHaptic() // haptic feedback added
                             }
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.jimmy(.subheadline))
                             .foregroundColor(.blue)
                         }
                         
                         // Dismiss button
                         Button(action: {
-                            withAnimation(.motionTransition) { // spring animation refactored
+                            Motion.animate(.motionTransition) { // spring animation refactored
                                 isVisible = false
                             }
                             Motion.lightHaptic() // haptic feedback added
@@ -100,7 +100,7 @@ struct InlineErrorView: View {
                 .foregroundColor(.orange)
             
             Text(message)
-                .font(.system(size: 16, weight: .medium))
+                .font(.jimmy(.callout))
                 .foregroundColor(.primary)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
@@ -109,7 +109,7 @@ struct InlineErrorView: View {
                 Button("Retry") {
                     retryAction()
                 }
-                .font(.system(size: 16, weight: .semibold))
+                .font(.jimmy(.callout))
                 .foregroundColor(.white)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 10)

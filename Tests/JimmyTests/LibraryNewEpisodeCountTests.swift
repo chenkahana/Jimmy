@@ -19,12 +19,14 @@ final class LibraryNewEpisodeCountTests: XCTestCase {
         _ podcast: JimmyKit.Podcast,
         publishedOffset: TimeInterval,
         position: TimeInterval? = nil,
-        finished: Bool = false
+        finished: Bool = false,
+        isNew: Bool = true
     ) -> JimmyKit.EpisodeListItem {
         let episode = JimmyKit.Episode(
             podcastID: podcast.id,
             title: "Episode",
-            publishedDate: followed.addingTimeInterval(publishedOffset)
+            publishedDate: followed.addingTimeInterval(publishedOffset),
+            isNew: isNew
         )
         let progress = position.map {
             JimmyKit.Progress(episodeID: episode.id, position: $0, duration: 100, isFinished: finished, updatedAt: followed)
@@ -45,6 +47,18 @@ final class LibraryNewEpisodeCountTests: XCTestCase {
         let counts = LibraryShowCell.newEpisodeCounts(episodes: items, podcasts: [show])
 
         XCTAssertEqual(counts[show.id], 2)
+    }
+
+    func testEpisodesClearedInSettingsDoNotCount() {
+        let show = podcast()
+        let items = [
+            item(show, publishedOffset: 60, isNew: false),   // cleared
+            item(show, publishedOffset: 120)                 // arrived after clearing
+        ]
+
+        let counts = LibraryShowCell.newEpisodeCounts(episodes: items, podcasts: [show])
+
+        XCTAssertEqual(counts[show.id], 1)
     }
 
     func testShowWithoutNewEpisodesHasNoCount() {
@@ -69,5 +83,45 @@ final class LibraryNewEpisodeCountTests: XCTestCase {
 
         XCTAssertEqual(counts[first.id], 1)
         XCTAssertEqual(counts[second.id], 2)
+    }
+
+    func testJustImportedShowCountsOnlyTheLastSevenDays() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let show = JimmyKit.Podcast(
+            title: "Show", cleanTitle: "Show", author: "Author",
+            feedURL: URL(fileURLWithPath: "/feed.xml"), createdAt: now
+        )
+        func episode(daysAgo: Double) -> JimmyKit.EpisodeListItem {
+            JimmyKit.EpisodeListItem(
+                episode: JimmyKit.Episode(
+                    podcastID: show.id, title: "Episode",
+                    publishedDate: now.addingTimeInterval(-daysAgo * 86_400)
+                ),
+                progress: nil
+            )
+        }
+        let items = [episode(daysAgo: 1), episode(daysAgo: 6), episode(daysAgo: 8), episode(daysAgo: 400)]
+
+        let counts = LibraryShowCell.newEpisodeCounts(episodes: items, podcasts: [show], now: now)
+
+        XCTAssertEqual(counts[show.id], 2)
+    }
+
+    func testShowWithNoKnownFollowDateUsesTheLastSevenDays() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let show = podcast()
+        let stranger = UUID()
+        let fresh = JimmyKit.EpisodeListItem(
+            episode: JimmyKit.Episode(podcastID: stranger, title: "E", publishedDate: now.addingTimeInterval(-86_400)),
+            progress: nil
+        )
+        let old = JimmyKit.EpisodeListItem(
+            episode: JimmyKit.Episode(podcastID: stranger, title: "E", publishedDate: now.addingTimeInterval(-9 * 86_400)),
+            progress: nil
+        )
+
+        let counts = LibraryShowCell.newEpisodeCounts(episodes: [fresh, old], podcasts: [show], now: now)
+
+        XCTAssertEqual(counts[stranger], 1)
     }
 }

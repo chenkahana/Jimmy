@@ -18,7 +18,7 @@ struct LibraryDownloadsList: View {
             section("On This iPhone", done)
             if let bytesOnDevice, !done.isEmpty {
                 Text("^[\(done.count) episode](inflect: true) · \(bytesOnDevice.formatted(.byteCount(style: .file))) on this iPhone")
-                    .font(.footnote)
+                    .font(.jimmy(.footnote))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
@@ -48,7 +48,7 @@ struct LibraryDownloadsList: View {
     private func section(_ title: String, _ rows: [JimmyKit.EpisodeListItem]) -> some View {
         if !rows.isEmpty {
             Text(title)
-                .font(.headline)
+                .font(.jimmy(.headline))
                 .padding(.top, JimmyDesign.Spacing.sm)
                 .accessibilityAddTraits(.isHeader)
             ForEach(rows) { item in
@@ -92,6 +92,25 @@ private struct DownloadRow: View {
     @Environment(AppModel.self) private var appModel
 
     var body: some View {
+        HStack(spacing: JimmyDesign.Spacing.sm) {
+            episodeButton
+            if state == .queued || state == .downloading {
+                // Keep Cancel out of the episode-opening button and independent of the
+                // context menu's interaction while the download progress is updating.
+                Button(action: cancelDownload) {
+                    Image(systemName: "xmark.circle")
+                        .font(.jimmy(.title3))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Cancel Download")
+            }
+        }
+    }
+
+    private var episodeButton: some View {
         Button { onOpen(item) } label: {
             HStack(alignment: .top, spacing: JimmyDesign.Spacing.md) {
                 EpisodeArtwork(
@@ -101,11 +120,11 @@ private struct DownloadRow: View {
                 )
                 VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                     Text(item.episode.title)
-                        .font(.body.weight(.semibold))
+                        .font(.jimmy(.body).weight(.semibold))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Text(details)
-                        .font(.footnote)
+                        .font(.jimmy(.footnote))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                     if state == .queued || state == .downloading {
@@ -134,9 +153,7 @@ private struct DownloadRow: View {
     private var actions: some View {
         switch state {
         case .queued, .downloading:
-            Button("Cancel Download", systemImage: "xmark.circle", role: .destructive) {
-                appModel.cancelDownload(item.id)
-            }
+            Button("Cancel Download", systemImage: "xmark.circle", role: .destructive, action: cancelDownload)
         case .failed:
             Button("Try Again", systemImage: "arrow.clockwise") { appModel.download(item.episode) }
                 .tint(JimmyDesign.SwipeTint.download)
@@ -151,6 +168,10 @@ private struct DownloadRow: View {
     }
 
     /// "Show · 42 min" plus the download's own state while it isn't finished.
+    private func cancelDownload() {
+        appModel.cancelDownload(item.id)
+    }
+
     private var details: String {
         var parts: [String] = []
         if let title = podcast?.title, !title.isEmpty { parts.append(title) }

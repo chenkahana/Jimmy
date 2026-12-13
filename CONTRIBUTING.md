@@ -3,6 +3,8 @@
 Thanks for helping make Jimmy better. This guide covers how to report problems, propose changes and get a pull
 request merged.
 
+AI coding agents and reviewers: read [docs/agent-guide.md](docs/agent-guide.md) too.
+
 ## Before you start
 
 - **Bugs and ideas** go in [GitHub Issues](https://github.com/chenkahana/Jimmy/issues/new/choose). Search first; add
@@ -23,6 +25,10 @@ make bootstrap
 Then open `Jimmy.xcodeproj`. Requirements, schemes and common commands are in the
 [README](README.md). The Xcode project is built from `project.yml` via XcodeGen: edit
 `project.yml`, never the generated project, and run `make project` afterwards.
+
+To sign and run on a physical device, copy `Local.xcconfig.example` to `Local.xcconfig` (git-ignored) and set your
+own `DEVELOPMENT_TEAM` and `JIMMY_BUNDLE_ID_PREFIX` instead of editing `project.yml`. `Config/Signing.xcconfig`
+includes it automatically when present.
 
 ## Branches and commits
 

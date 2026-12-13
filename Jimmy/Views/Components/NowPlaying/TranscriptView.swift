@@ -27,11 +27,11 @@ struct TranscriptView: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
             if viewModel.isLoading {
-                ProgressView()
+                DelayedProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.filteredSegments.isEmpty {
                 Text(viewModel.searchText.isEmpty ? "No transcript available" : "No matches")
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
@@ -53,7 +53,7 @@ struct TranscriptView: View {
                     }
                     .onChange(of: viewModel.currentSegment?.startTime) { newStart in
                         if let start = newStart, viewModel.searchText.isEmpty {
-                            withAnimation(.easeInOut(duration: 0.3)) {
+                            Motion.animate(.easeInOut(duration: 0.3)) {
                                 proxy.scrollTo(start, anchor: .center)
                             }
                         }
@@ -79,7 +79,7 @@ struct TranscriptSegmentRow: View {
                     .frame(width: 50, alignment: .trailing)
 
                 Text(segment.text)
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundColor(isCurrent ? .primary : .secondary)
                     .fontWeight(isCurrent ? .medium : .regular)
                     .multilineTextAlignment(.leading)

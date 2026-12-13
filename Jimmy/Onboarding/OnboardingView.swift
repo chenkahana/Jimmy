@@ -16,6 +16,8 @@ struct OnboardingView: View {
     @Bindable private var onboarding = Onboarding.shared
     @State private var path: [OnboardingRoute] = []
     @State private var sources = ImportSource.ordered()
+    /// True for an import handed over by the shortcut: when it finishes, Jimmy shows the Library itself.
+    @State private var landsInLibrary = false
     @State private var isChoosingFile = false
 
     var body: some View {
@@ -42,10 +44,10 @@ struct OnboardingView: View {
                     Text("You can import later from Settings.")
                 }
             }
-            .navigationTitle("Welcome to Jimmy")
+            .navigationTitle(onboarding.isFirstRun ? "Welcome to Jimmy" : "Import Your Shows")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Skip") { finish(to: .library) }
+                    Button(onboarding.isFirstRun && appModel.podcasts.isEmpty ? "Skip" : "Close") { finish(to: .library) }
                 }
             }
             .safeAreaInset(edge: .bottom) { primaryButton }
@@ -61,7 +63,20 @@ struct OnboardingView: View {
                 case .source(let source):
                     ImportSourceView(source: source, onStart: start)
                 case .progress:
-                    ImportProgressView(session: onboarding.session, onFinish: finish, onRetry: retry)
+                    ImportProgressView(
+                        session: onboarding.session, onFinish: finish, onRetry: retry,
+                        onChooseFile: chooseFile, onAddByURL: addByURL
+                    )
+                        .task(id: onboarding.session.phase) {
+                            // Shows that weren't found keep the result on screen, with what to do about them.
+                            guard landsInLibrary, onboarding.session.phase == .finished,
+                                  onboarding.session.addedCount > 0, onboarding.session.notFoundCount == 0 else { return }
+                            // Long enough to read "Added 23 shows", then the Library.
+                            try? await Task.sleep(for: .seconds(2.5))
+                            guard !Task.isCancelled else { return }
+                            landsInLibrary = false
+                            finish(to: onboarding.session.queuedCount > 0 ? .queue : .library)
+                        }
                 }
             }
         }
@@ -102,7 +117,8 @@ struct OnboardingView: View {
         guard !onboarding.session.isRunning else { return }
         if let text = onboarding.pendingText {
             onboarding.pendingText = nil
-            start { session, model in await session.run(pastedText: text, model: model) }
+            landsInLibrary = true
+            start { session, model in await session.run(pastedText: text, fromShortcut: true, model: model) }
         } else if !onboarding.pendingFiles.isEmpty {
             let files = onboarding.pendingFiles
             onboarding.pendingFiles = []
@@ -127,6 +143,20 @@ struct OnboardingView: View {
         let model = appModel
         path = [.progress]
         Task { await work(session, model) }
+    }
+
+    private func chooseFile() {
+        retry()
+        isChoosingFile = true
+    }
+
+    /// Closes the import, then opens Add Podcast by URL: a sheet can't open over the import's cover.
+    private func addByURL() {
+        finish(to: .library)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            ShellStore.shared.sheet = .addByURL
+        }
     }
 
     private func retry() {
@@ -156,7 +186,7 @@ private struct SourceRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(source.name)
                 Text(source.carries)
-                    .font(.footnote)
+                    .font(.jimmy(.footnote))
                     .foregroundStyle(.secondary)
             }
             .padding(.vertical, 2)
@@ -205,6 +235,19 @@ struct ImportSourceView: View {
                 }
             }
 
+            if source == .applePodcasts {
+                Section {
+                    Button("Choose Files") { isChoosingFile = true }
+                } header: {
+                    Text("With a Mac")
+                } footer: {
+                    Text("On any Mac signed in with your Apple ID, the free Podcast Export app reads "
+                        + "your Apple Podcasts library, played episodes included. Share its OPML and "
+                        + "Listening History.json to Jimmy, and your shows, played episodes and "
+                        + "progress all come over.")
+                }
+            }
+
             if let startURL = source.startURL, source.isInstalled || source == .overcast || source == .applePodcasts {
                 Section {
                     Button(source.startTitle) { openURL(startURL) }
@@ -238,10 +281,13 @@ struct ImportSourceView: View {
     private var primaryAction: some View {
         Group {
             if source == .applePodcasts, let shortcut = ApplePodcastsShortcut.fileURL {
-                ShareLink(item: shortcut, preview: SharePreview(ApplePodcastsShortcut.name)) {
-                    Text("Add Shortcut")
+                HStack {
+                    ShareLink(item: shortcut, preview: SharePreview(ApplePodcastsShortcut.name)) {
+                        Text("Add Shortcut")
+                    }
+                    .buttonStyle(.glassProminent)
+                    pasteButton
                 }
-                .buttonStyle(.glassProminent)
             } else if source == .applePodcasts {
                 pasteButton
             } else if source == .spotify, SpotifyConfig.isConfigured {
@@ -258,7 +304,8 @@ struct ImportSourceView: View {
         .padding(.bottom, JimmyDesign.Spacing.sm)
     }
 
-    /// For show links copied from Apple Podcasts (Share > Copy Link) or anywhere else.
+    /// For show links copied from Apple Podcasts (Share > Copy Link) or anywhere else, or a
+    /// copied list of Podcasts from a Library shortcut.
     private var pasteButton: some View {
         PasteButton(payloadType: String.self) { strings in
             let text = strings.joined(separator: "\n")

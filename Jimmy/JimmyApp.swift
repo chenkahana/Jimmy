@@ -54,6 +54,7 @@ struct JimmyApp: App {
         )
         _appModel = State(initialValue: model)
         AppModel.current = model
+        JimmyDesign.Typography.applyToSystemBars()
 
         // BGTaskScheduler only accepts registrations before launch finishes, so this can't wait
         // for a launch-failure retry; the handlers' `refreshAll()` does nothing until the store opens.
@@ -96,6 +97,9 @@ struct JimmyApp: App {
                 let podcastCount = (try? await model.readyStore?.podcasts().count) ?? 0
                 Onboarding.shared.presentIfNeeded(podcastCount: podcastCount)
             }
+
+            // Discover loads in the background, so the tab is ready by the time it's opened.
+            Task(priority: .utility) { await DiscoveryViewModel.shared.prefetch() }
         }
 
         if !isRunningUnitTests && !DemoLibrary.isRequested() {
@@ -124,6 +128,7 @@ struct JimmyApp: App {
                     )
                 }
             }
+            .font(.jimmy(.body))
             .environment(appModel)
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
@@ -195,18 +200,44 @@ struct JimmyApp: App {
     
     // MARK: - Scene Phase Handling
 
+    private final class RefreshClock: @unchecked Sendable { var value = Date() }
+    private static let lastForegroundRefresh = RefreshClock()
+
     private func handleScenePhaseChange(from oldPhase: ScenePhase, to newPhase: ScenePhase) {
         guard !isRunningUnitTests else {
             return
         }
 
         switch newPhase {
+        case .active:
+            // Coming back to Jimmy after a while: pick up new episodes, so the Library is current
+            // without a pull to refresh.
+            let now = Date()
+            if oldPhase != .active, now.timeIntervalSince(Self.lastForegroundRefresh.value) > 600 {
+                Self.lastForegroundRefresh.value = now
+                Task { await appModel.refreshAll() }
+            }
         case .background:
             appModel.flushPlaybackForBackground()
+            // Hand fresh-episode fetching to the system: a frequent app-refresh task plus a
+            // deeper processing pass. Scheduled only here (and re-scheduled by the handlers)
+            // so foregrounding never pushes the pending dates out.
             Task(priority: .background) {
                 await BackgroundTaskManager.shared.scheduleBackgroundRefresh()
-                await BackgroundTaskManager.shared.scheduleLibraryIncrementalRefresh()
+                await BackgroundTaskManager.shared.scheduleLibraryProcessingRefresh()
             }
+            #if DEBUG
+            // CI proof hook (.github/workflows/background-refresh-proof.yml): BGTaskScheduler is
+            // unavailable on the simulator (submit throws `.unavailable` and the lldb
+            // `_simulateLaunch…` debug functions are device-only), so this runs the same
+            // refresh operations the task handler would, while the app is backgrounded.
+            if ProcessInfo.processInfo.arguments.contains("-simulateBackgroundRefresh") {
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    await BackgroundTaskManager.shared.performImmediateRefresh()
+                }
+            }
+            #endif
         default:
             break
         }
@@ -215,8 +246,10 @@ struct JimmyApp: App {
     // MARK: - URL Handling
     
     private func handleURL(_ url: URL) {
-        if let text = Onboarding.importText(from: url) {
-            Onboarding.shared.present(text: text)
+        // The shortcut's hand-off always answers on screen: progress when it sent shows, a plain
+        // "nothing came through" when it sent none.
+        if Onboarding.isImportLink(url) {
+            ShellStore.shared.presentImport(text: Onboarding.importText(from: url) ?? "")
             return
         }
 

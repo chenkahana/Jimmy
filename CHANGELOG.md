@@ -6,8 +6,26 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings has a Volume Boost control (Off, Normal, High) that levels quiet and loud episodes toward -16 LUFS (High: -14, with light compression), with a limiter so it can't clip. It starts Off. It does not apply to HLS streams or on Apple Watch.
+- Settings has a Voice Clarity switch: a light EQ that trims rumble below 80 Hz and lifts the speech band around 3 kHz by 2.5 dB. It starts off, and does not apply to HLS streams or on Apple Watch.
+- Settings has a Skip Silence switch that jumps over long pauses in downloaded episodes. Jimmy analyzes an episode the first time you play it from a download. It starts off.
+
+### Changed
+
+- Episode rows look the same on a show page, in the Queue and in Library's Episodes: each shows its own cover (or the show's), and titles wrap instead of cutting off. On a show page a row adds a short description and a More menu with Play, Play Next, Add to Queue, Played, Download and Share. The Queue marks the episode in the player under Now Playing, with the rest under Up Next, and Remove from Queue now has to be tapped rather than full-swiped.
+- A show opened from Search or Discover that you don't follow offers Play on its episodes, not Add to Queue: those episodes aren't saved until you follow the show, so queueing one didn't stick.
+
+- Copying an episode's Apple Podcasts link and adding a podcast by URL now say so with a quiet message at the bottom instead of a pop-up you have to dismiss. Errors still use an alert.
+- Sped-up speech sounds cleaner: above 1x, playback uses Apple's higher-quality pitch correction. The Watch and Low Power Mode keep the lighter one to save battery.
+
 ### Fixed
 
+- CarPlay: Jimmy now registers its CarPlay scene the way an audio app must, which was the likely cause of the crash on launch, and Now Playing is no longer a tab. CarPlay shows two tabs, Queue and Library (tap a show for its episodes); tapping an episode plays it and opens the system Now Playing screen. Lists stay within what the car can show, and a quick double tap, a tab switch or a disconnect while a list loads no longer pushes a stray screen. Connecting doesn't start playback on its own. Not yet checked on a CarPlay screen.
+- New episodes now arrive without opening Jimmy: background refresh actually runs again. Jimmy registers its background refresh and processing tasks with the Background fetch mode iOS requires, schedules them when you leave the app instead of cancelling them, and asks for the most frequent cadence iOS allows, reusing the same refresh as a pull to refresh.
+- Now Playing's speed, sleep and chapters panel follows your finger from the first point, closes on a quick flick even when short, and keeps sliding away from where you let go instead of jumping back first.
+- The current chapter's highlight in the chapters panel has corners that follow the panel's curve.
 - A queue row is one VoiceOver stop, with Play/Pause as a custom action, instead of two (the row, then its own Play button again); Now Playing's More button is one stop instead of two (one named, one silent).
 - Watch: queue rows are buttons VoiceOver can activate, skip buttons have names, and "Nothing Is Playing" matches the phone.
 - Library's first load no longer replaces the page with a spinner.
@@ -31,6 +49,10 @@ All notable changes to Jimmy are recorded here. The format follows
 
 - Firebase analytics and crash reporting SDK.
 - Four legacy CI workflows and their supporting scripts; replaced with one minimal workflow.
+
+### Added
+
+- Settings has a Volume Boost control (Off, Normal, High) that levels quiet and loud episodes toward -16 LUFS (High: -14, with light compression), with a limiter so it can't clip. It starts Off. It does not apply to HLS streams or on Apple Watch.
 
 ### Changed
 

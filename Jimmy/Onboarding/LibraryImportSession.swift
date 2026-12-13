@@ -92,10 +92,13 @@ final class LibraryImportSession {
     }
 
     /// Imports feed and show links pasted from Shortcuts, Apple Podcasts or anywhere else.
-    func run(pastedText: String, model: AppModel) async {
-        let result = LinkTextParser.parse(pastedText)
+    /// `fromShortcut`: the Apple Podcasts shortcut's hand-off, one show per line (see `LinkTextParser`).
+    func run(pastedText: String, fromShortcut: Bool = false, model: AppModel) async {
+        let result = LinkTextParser.parse(pastedText, oneShowPerLine: fromShortcut)
         guard !result.isEmpty else {
-            phase = .failed("There are no show links on the clipboard.")
+            phase = .failed(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "The shortcut didn't get any shows from Apple Podcasts. You can import an export file from a Mac instead."
+                : "There are no show links in what came through.")
             return
         }
         await run(result, model: model)
@@ -109,9 +112,14 @@ final class LibraryImportSession {
         queuedCount = 0
         phase = .addingShows
 
+        let alreadyInLibrary = Set(model.podcasts.map(\.id))
         let podcastIDs = await addShows(pending, model: model)
         phase = .importingHistory
-        await importHistory(result.history, podcastIDs: podcastIDs, model: model)
+        let withHistory = await importHistory(result.history, podcastIDs: podcastIDs, model: model)
+        await markBackCatalogPlayed(
+            HistoryPlan.backCatalogShows(added: Set(podcastIDs.values), alreadyInLibrary: alreadyInLibrary, withHistory: withHistory),
+            model: model
+        )
         phase = .finished
         Self.logger.info("Import: \(self.addedCount) added, \(self.notFoundCount) not found")
         Self.logger.info("Import: \(self.playedCount) played, \(self.queuedCount) queued")
@@ -160,6 +168,7 @@ final class LibraryImportSession {
     /// key now points at.
     private func addShows(_ pending: [PendingShow], model: AppModel) async -> [String: UUID] {
         var podcastIDs: [String: UUID] = [:]
+        let appleFeeds = await lookUpAppleIDs(in: pending)
 
         await withTaskGroup(of: (PendingShow, JimmyKit.Podcast?).self) { group in
             var nextIndex = 0
@@ -170,7 +179,7 @@ final class LibraryImportSession {
                     nextIndex += 1
                     running += 1
                     setState(.adding, for: show.id)
-                    group.addTask { await self.subscribe(show, model: model) }
+                    group.addTask { await self.subscribe(show, appleFeeds: appleFeeds, model: model) }
                 }
                 guard let (show, podcast) = await group.next() else { break }
                 running -= 1
@@ -195,8 +204,23 @@ final class LibraryImportSession {
         rows[index].state = state
     }
 
-    private func subscribe(_ show: PendingShow, model: AppModel) async -> (PendingShow, JimmyKit.Podcast?) {
-        guard let feedURL = await resolveFeedURL(show) else { return (show, nil) }
+    /// Every Apple Podcasts id in the import resolved to its feed up front, in a few batched
+    /// lookups rather than one request per show (Apple throttles bursts of single lookups).
+    private func lookUpAppleIDs(in pending: [PendingShow]) async -> [Int: URL] {
+        let ids = pending.compactMap { show -> Int? in
+            guard case .link(let feed) = show.source, case .apple(let id) = ShowLink(feed.feedURL) else { return nil }
+            return id
+        }
+        let results = (try? await directory.lookup(ids: ids)) ?? []
+        return Dictionary(results.map { ($0.id, $0.feedURL) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func subscribe(
+        _ show: PendingShow,
+        appleFeeds: [Int: URL],
+        model: AppModel
+    ) async -> (PendingShow, JimmyKit.Podcast?) {
+        guard let feedURL = await resolveFeedURL(show, appleFeeds: appleFeeds) else { return (show, nil) }
         do {
             return (show, try await model.subscribe(feedURL: feedURL))
         } catch {
@@ -205,9 +229,9 @@ final class LibraryImportSession {
         }
     }
 
-    /// The RSS feed behind a pending show: the link itself, an Apple Podcasts id looked up in
-    /// the directory, or a name (from Spotify) searched for.
-    private func resolveFeedURL(_ show: PendingShow) async -> URL? {
+    /// The RSS feed behind a pending show: the link itself, an Apple Podcasts id from the batched
+    /// lookup, or a name (from Spotify, or the shortcut's fallback) searched for.
+    private func resolveFeedURL(_ show: PendingShow, appleFeeds: [Int: URL]) async -> URL? {
         switch show.source {
         case .name(let name):
             return await search(name)
@@ -216,7 +240,7 @@ final class LibraryImportSession {
             case .feed(let url):
                 return url
             case .apple(let id):
-                if let url = try? await directory.lookup(ids: [id]).first?.feedURL { return url }
+                if let url = appleFeeds[id] { return url }
                 return await feed.title.asyncFlatMap { await self.search(ImportedShowName(title: $0, publisher: nil)) }
             case .spotify(let url):
                 guard let title = await Self.spotifyShowTitle(url) ?? feed.title else { return nil }
@@ -225,9 +249,17 @@ final class LibraryImportSession {
         }
     }
 
+    /// The show's feed from a directory search by name, then by the name without a tier or
+    /// publisher suffix (see `DirectoryMatcher.fallback(for:)`).
     private func search(_ name: ImportedShowName) async -> URL? {
+        if let url = await search(name, publisherRequired: false) { return url }
+        guard let fallback = DirectoryMatcher.fallback(for: name) else { return nil }
+        return await search(fallback.name, publisherRequired: fallback.publisherRequired)
+    }
+
+    private func search(_ name: ImportedShowName, publisherRequired: Bool) async -> URL? {
         let results = (try? await directory.search(query: name.title)) ?? []
-        return DirectoryMatcher.bestMatch(for: name, in: results)?.feedURL
+        return DirectoryMatcher.bestMatch(for: name, in: results, publisherRequired: publisherRequired)?.feedURL
     }
 
     /// A Spotify show link's title, from Spotify's public oEmbed endpoint (no sign-in).
@@ -242,8 +274,22 @@ final class LibraryImportSession {
 
     // MARK: - History
 
-    private func importHistory(_ history: [ImportedEpisodeState], podcastIDs: [String: UUID], model: AppModel) async {
-        guard let store = model.readyStore, !history.isEmpty else { return }
+    /// Imported shows that came with no history get their back catalog marked played, so the
+    /// Library is not a wall of unplayed episodes. Episodes from the last 7 days stay new.
+    private func markBackCatalogPlayed(_ podcastIDs: Set<UUID>, model: AppModel) async {
+        guard let store = model.readyStore else { return }
+        for podcastID in podcastIDs {
+            let episodes = (try? await store.episodes(podcastID: podcastID)) ?? []
+            let existing = await Self.progress(of: episodes, in: store)
+            let plan = HistoryPlan.backCatalog(episodes: episodes, existing: existing)
+            for case .markPlayed(let id) in plan.actions { try? await store.markPlayed(id) }
+        }
+    }
+
+    /// - Returns: the shows that had history entries, so the caller can treat the rest as history-less.
+    @discardableResult
+    private func importHistory(_ history: [ImportedEpisodeState], podcastIDs: [String: UUID], model: AppModel) async -> Set<UUID> {
+        guard let store = model.readyStore, !history.isEmpty else { return [] }
 
         let podcastIDs = Self.withLibrary(podcastIDs, podcasts: model.podcasts)
 
@@ -276,6 +322,7 @@ final class LibraryImportSession {
             await model.enqueue(candidate.episodeID)
             queuedCount += 1
         }
+        return Set(statesByPodcast.keys)
     }
 }
 

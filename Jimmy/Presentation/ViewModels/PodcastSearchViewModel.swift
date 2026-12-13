@@ -62,7 +62,7 @@ class PodcastSearchViewModel: ObservableObject, TaskManagedViewModel {
     private func setupSearchDebounce() {
         $searchText
             .removeDuplicates()
-            .debounce(for: .milliseconds(500), scheduler: RunLoop.main)
+            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
             .sink { [weak self] text in
                 self?.performSearch()
             }

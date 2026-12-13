@@ -8,8 +8,6 @@ struct AppShell: View {
     @Bindable private var onboarding = Onboarding.shared
     /// The last tab open, so a relaunch comes back to it even after the app was quit.
     @AppStorage("selectedTab") private var savedTab = ShellTab.queue.rawValue
-    /// Morphs the mini player's artwork into Now Playing's on open, and back on an interactive dismiss.
-    @Namespace private var nowPlayingNamespace
 
     var body: some View {
         TabView(selection: Binding(get: { shell.selectedTab }, set: { shell.handleUserSelectedTab($0) })) {
@@ -26,12 +24,13 @@ struct AppShell: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory(isEnabled: appModel.playback?.currentEpisode != nil) {
-            NativeMiniPlayerView(namespace: nowPlayingNamespace) {
+            NativeMiniPlayerView {
                 Task { await MiniPlayerTip.openedNowPlaying.donate() }
                 shell.present(.nowPlaying)
             }
         }
         .modifier(OutcomeAnnouncements())
+        .toastHost(bottomInset: appModel.playback?.currentEpisode != nil ? 148 : 96)
         .sheet(isPresented: Binding(
             get: { shell.presentation == .nowPlaying },
             set: { isPresented in if !isPresented { shell.clearPresentation() } }
@@ -39,7 +38,8 @@ struct AppShell: View {
             ExpandedNowPlayingView {
                 shell.clearPresentation()
             }
-            .navigationTransition(.zoom(sourceID: NowPlayingGeometryID.artwork, in: nowPlayingNamespace))
+            // The native tab accessory can move as the sheet closes. Use the standard
+            // sheet transition rather than zooming toward that moving source.
             .environment(ShellStore.shared)
             .environment(InteractionLatencyTracker.shared)
             .environment(appModel)
@@ -88,15 +88,27 @@ struct AppShell: View {
 }
 
 /// Library's `ellipsis.circle` menu: everything that isn't a tab.
-struct ShellMenu: View {
+struct ShellMenu<Extra: View>: View {
     @Environment(ShellStore.self) private var shell
+    private let extra: Extra
+
+    /// `extra` is a screen's own actions, shown first in the same menu, so a screen never has two "More" buttons.
+    init(@ViewBuilder extra: () -> Extra) {
+        self.extra = extra()
+    }
 
     var body: some View {
         Menu("More", systemImage: "ellipsis.circle") {
+            extra
             Button("Settings", systemImage: "gearshape") { shell.sheet = .settings }
+            Button("Import from Another App", systemImage: "square.and.arrow.down") { shell.presentImport() }
             Button("Add Podcast by URL", systemImage: "link") { shell.sheet = .addByURL }
             Button("Listening Stats", systemImage: "chart.bar") { shell.sheet = .stats }
             Button("Send Feedback", systemImage: "envelope") { shell.sheet = .feedback }
         }
     }
+}
+
+extension ShellMenu where Extra == EmptyView {
+    init() { self.init { EmptyView() } }
 }

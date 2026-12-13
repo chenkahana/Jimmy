@@ -40,6 +40,13 @@ public final class Playback {
     /// from directly; observing this instead lets a caller learn exactly when the user jumped to
     /// a new position, distinct from the engine's own ongoing playback ticks.
     public private(set) var seekCount = 0
+    /// Whether playback jumps over the quiet stretches found by `AudioAnalyzer` ("Skip silence").
+    /// Off by default.
+    public private(set) var skipSilenceEnabled = false
+    /// The loaded episode's quiet stretches; empty until it has been analyzed.
+    public private(set) var silenceRanges: [SilenceRange] = []
+    /// Seconds of silence skipped since this `Playback` was created.
+    public private(set) var timeSaved: TimeInterval = 0
 
     // MARK: - Configuration
 
@@ -59,6 +66,21 @@ public final class Playback {
     /// already done until something else happens to overwrite it.
     public var onEpisodeFinished: (UUID) -> Void = { _ in }
 
+    /// Looks up the stored quiet stretches for an episode. Applied on every `load()`. The default
+    /// finds none, so skip silence does nothing until the app wires this to the store.
+    public var silenceRangesProvider: (UUID) async -> [SilenceRange] = { _ in [] }
+
+    public var audioAnalysisProvider: (UUID) async -> AudioAnalysis? = { _ in nil }
+    public var saveLearnedLoudness: (UUID, Double) async -> Void = { _, _ in }
+
+    /// UserDefaults key for the Skip silence setting (a Bool, off by default).
+    public static let skipSilenceDefaultsKey = "skipSilence"
+
+    /// A skip only fires this far before a range ends, so a tick that lands on the very end of a
+    /// range does not seek for nothing.
+    static let minimumSkipRemaining: TimeInterval = 0.05
+    static let boundaryLeadTolerance: TimeInterval = 0.02
+
     /// Minimum spacing between throttled position saves while playing.
     public static let saveInterval: TimeInterval = 5
 
@@ -76,6 +98,21 @@ public final class Playback {
 
     private var lastSaveAt: Date?
     private var sleepTimerEndDate: Date?
+    private var hasCompleteAnalysis = false
+    private var lastPersistedLearnedLUFS: Double?
+    private var pendingSkipEnd: TimeInterval?
+    private var lastSkippedRange: SilenceRange?
+    /// Counts `load` calls, so a load that a newer one overtook while it waited can stand down.
+    private var loadCount = 0
+    /// Whether the newest load is still looking up; an overtaken load still running doesn't count.
+    private var newestLoadPending = false
+    /// The load whose episode is current; a replay of the same episode is a different load.
+    private var installedLoad = 0
+    /// The finished row saved for the installed load's episode. A flush — from a load that starts
+    /// afterwards, a pause, or the app going to the background — saves this row again instead of
+    /// the live position, so it can't save the episode as unfinished, and it retries the row if
+    /// that save didn't land. A seek clears it, since that means listening to it again.
+    private var finished: (load: Int, progress: Progress)?
 
     public init(
         engine: PlayerEngine,
@@ -93,6 +130,7 @@ public final class Playback {
         self.skipBackwardInterval = skipBackwardInterval
 
         engine.onTimeUpdate = { [weak self] time in await self?.handleTimeUpdate(time) }
+        engine.onSilenceBoundary = { [weak self] time in self?.handleSilenceBoundary(time) }
         engine.onDurationAvailable = { [weak self] newDuration in self?.handleDurationAvailable(newDuration) }
         engine.onEndOfItem = { [weak self] in await self?.handleEndOfItem() }
     }
@@ -106,25 +144,60 @@ public final class Playback {
     /// it actually just finished, because `finishCurrentEpisode` saves its position as 0. (An
     /// episode merely in its last few percent, or one the legacy "played" flag was set on by the
     /// one-time migration, keeps its saved position instead of restarting.)
+    ///
+    /// The last load called wins: one that a newer load or `stop()` overtook while it looked up
+    /// progress and analysis changes nothing and returns `false`.
+    /// Returns whether this call handed the engine a media item for `episode`: false also when the
+    /// episode has no playable URL (`currentEpisode` still names it). True says nothing about a
+    /// remote stream being buffered or ready.
+    @discardableResult
     public func load(
         episode: Episode,
         chapters: [Chapter] = [],
         startPlaying: Bool = false
-    ) async {
+    ) async -> Bool {
+        loadCount += 1
+        let load = loadCount
+        newestLoadPending = true
+        defer { if load == loadCount { newestLoadPending = false } }
+        let seeksBefore = seekCount
         await flush()
 
+        let analysis = await audioAnalysisProvider(episode.id)
+        let ranges: [SilenceRange]
+        if let analysis {
+            ranges = analysis.silenceRanges
+        } else {
+            ranges = await silenceRangesProvider(episode.id)
+        }
+        // Progress last, so a seek made while the analysis lookups ran is what this resumes from.
         let progress = await progressStore.loadProgress(for: episode.id)
+        guard load == loadCount else { return false }
+        // Reloading the episode that's playing keeps a seek made meanwhile, even if its save
+        // hadn't landed when progress was read.
+        // An end after that seek wins: the finished episode starts over at its saved 0.
+        let keepsSeek = currentEpisode?.id == episode.id && seekCount != seeksBefore
+            && finished?.load != installedLoad
 
+        // Nothing from here on awaits, so the episode Playback publishes, saves progress under
+        // and finishes is always the one the engine holds.
         currentEpisode = episode
+        installedLoad = load
         self.chapters = chapters
-        position = progress?.position ?? 0
+        position = keepsSeek ? position : progress?.position ?? 0
         duration = progress?.duration ?? episode.duration
         lastSaveAt = nil
         updateCurrentChapter()
+        silenceRanges = ranges
+        hasCompleteAnalysis = analysis.map { !$0.isStreamEstimate } ?? false
+        lastPersistedLearnedLUFS = nil
+        clearPendingSkip()
+        engine.measuredLUFS = analysis?.integratedLUFS
+        engine.setSilenceRanges([], enabled: skipSilenceEnabled)
 
         guard let url = resolveAudioURL(episode) else {
             isPlaying = false
-            return
+            return false
         }
 
         // The engine defers actually seeking to `position` until the item reports ready, instead
@@ -133,12 +206,14 @@ public final class Playback {
         // as) position 0, overwriting the real saved position.
         engine.load(url: url, startPosition: position)
         engine.rate = rate
+        engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
 
         if startPlaying {
             play()
         } else {
             isPlaying = false
         }
+        return true
     }
 
     // MARK: - Transport
@@ -157,6 +232,7 @@ public final class Playback {
     }
 
     public func pause() async {
+        clearPendingSkip()
         engine.pause()
         isPlaying = false
         await flush()
@@ -175,6 +251,8 @@ public final class Playback {
     /// playing is no longer available (e.g. its podcast was unsubscribed) — unlike `pause()`,
     /// which keeps `currentEpisode` so playback can resume.
     public func stop() async {
+        loadCount += 1
+        newestLoadPending = false
         await flush()
         engine.pause()
         isPlaying = false
@@ -183,13 +261,21 @@ public final class Playback {
         duration = nil
         chapters = []
         currentChapter = nil
+        silenceRanges = []
+        hasCompleteAnalysis = false
+        lastPersistedLearnedLUFS = nil
+        clearPendingSkip()
+        engine.measuredLUFS = nil
+        engine.setSilenceRanges([], enabled: skipSilenceEnabled)
         cancelSleepTimer()
     }
 
     public func seek(to time: TimeInterval) async {
+        clearPendingSkip()
         let clamped = clampedPosition(time)
         engine.seek(to: clamped)
         position = clamped
+        finished = nil
         seekCount += 1
         updateCurrentChapter()
         await flush()
@@ -209,6 +295,44 @@ public final class Playback {
         engine.rate = rate
     }
 
+    /// Set how episodes are leveled in loudness (the "Volume boost" setting).
+    public func setVolumeBoost(_ boost: VolumeBoost) {
+        engine.volumeBoost = boost
+    }
+
+    /// Turn the light voice EQ ("Voice clarity") on or off.
+    public func setVoiceClarity(_ enabled: Bool) {
+        engine.voiceClarity = enabled
+    }
+
+    /// Turn skip silence on or off.
+    public func setSkipSilence(_ enabled: Bool) {
+        skipSilenceEnabled = enabled
+        if !enabled { clearPendingSkip() }
+        engine.setSilenceRanges(silenceRanges, enabled: enabled)
+    }
+
+    /// Hand `Playback` the quiet stretches of the loaded episode, e.g. when analysis finishes
+    /// while it plays. Ignored if another episode is loaded by now.
+    public func setSilenceRanges(_ ranges: [SilenceRange], for episodeID: UUID) {
+        guard currentEpisode?.id == episodeID else { return }
+        silenceRanges = ranges
+        engine.setSilenceRanges(ranges, enabled: skipSilenceEnabled)
+    }
+
+    public func applyAudioAnalysis(_ analysis: AudioAnalysis) {
+        guard currentEpisode?.id == analysis.episodeID else { return }
+        silenceRanges = analysis.silenceRanges
+        if !analysis.isStreamEstimate {
+            hasCompleteAnalysis = true
+        }
+        engine.measuredLUFS = analysis.integratedLUFS
+        engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
+    }
+
+    /// UserDefaults key for the Voice clarity setting (a Bool, off by default).
+    public static let voiceClarityDefaultsKey = "voiceClarity"
+
     /// Move to the next queued episode without marking the current one finished.
     /// Leaves the queue order alone; the app's "next track" uses `AppModel.skipToNextInQueue`, which also reorders it.
     public func advanceToNextEpisode() async {
@@ -220,9 +344,14 @@ public final class Playback {
     /// episode change, and when the app is about to enter the background.
     public func flush() async {
         guard let episode = currentEpisode else { return }
+        if let finished, finished.load == installedLoad {
+            await progressStore.saveProgress(finished.progress)
+            return
+        }
         let now = clock.now()
         lastSaveAt = now
         await persist(episodeID: episode.id, at: now)
+        await persistLearnedLoudnessIfNeeded(for: episode.id)
     }
 
     // MARK: - Sleep timer
@@ -290,10 +419,18 @@ public final class Playback {
     // MARK: - Engine callbacks
 
     private func handleTimeUpdate(_ time: TimeInterval) async {
+        if shouldIgnoreDuringPendingSkip(at: time) { return }
         position = time
+        skipSilenceIfNeeded(at: time, tolerance: 0)
         updateCurrentChapter()
         await checkSleepTimer()
         await throttledSave()
+    }
+
+    private func handleSilenceBoundary(_ time: TimeInterval) {
+        guard skipSilenceEnabled, isPlaying else { return }
+        if shouldIgnoreDuringPendingSkip(at: time) { return }
+        skipSilenceIfNeeded(at: time, tolerance: Self.boundaryLeadTolerance)
     }
 
     private func handleDurationAvailable(_ newDuration: TimeInterval) {
@@ -318,21 +455,31 @@ public final class Playback {
 
     private func finishCurrentEpisode(thenAdvance advance: Bool) async {
         guard let episode = currentEpisode else { return }
+        // Any load newer than this end, or still pending from before it, decides what plays next.
+        let owner = newestLoadPending ? nil : loadCount
+        let ended = installedLoad
+        let seeksAtEnd = seekCount
+        let endedDuration = duration
+        clearPendingSkip()
+        await persistLearnedLoudnessIfNeeded(for: episode.id)
 
         // Matches the old service: a finished episode's saved position resets to 0, so it starts
         // over next time rather than reopening at the end.
         let finishedProgress = Progress(
             episodeID: episode.id,
             position: 0,
-            duration: duration,
+            duration: endedDuration,
             isFinished: true,
             updatedAt: clock.now()
         )
         await progressStore.saveProgress(finishedProgress)
+        // A seek while that saved means listening again, so it stays open to saves.
+        if installedLoad == ended, seekCount == seeksAtEnd { finished = (ended, finishedProgress) }
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 
         guard advance, let next = await queueSource.episode(after: episode.id) else { return }
+        guard owner == loadCount else { return }
 
         // Clear `currentEpisode` before `load(next)`: its own initial `flush()` reads
         // `currentEpisode`, and if it still pointed at the episode that just finished, it would
@@ -350,6 +497,53 @@ public final class Playback {
             clamped = min(clamped, duration)
         }
         return clamped
+    }
+
+    private func clearPendingSkip() {
+        pendingSkipEnd = nil
+        lastSkippedRange = nil
+    }
+
+    private func shouldIgnoreDuringPendingSkip(at time: TimeInterval) -> Bool {
+        guard let pendingSkipEnd else { return false }
+        if time >= pendingSkipEnd - Self.minimumSkipRemaining {
+            clearPendingSkip()
+            return false
+        }
+        if let skipped = lastSkippedRange, time >= skipped.start - Self.boundaryLeadTolerance {
+            return true
+        }
+        clearPendingSkip()
+        return false
+    }
+
+    /// If the playhead sits inside a quiet stretch, jump to its end and count the saved time. Goes
+    /// straight to the engine: it is not a user seek, so it does not bump `seekCount` or flush.
+    private func skipSilenceIfNeeded(at time: TimeInterval, tolerance: TimeInterval) {
+        guard skipSilenceEnabled, isPlaying else { return }
+        guard let range = silenceRanges.first(where: {
+            $0.start - tolerance <= time && time < $0.end - Self.minimumSkipRemaining
+        }) else { return }
+        let target = clampedPosition(range.end)
+        let effectiveStart = max(time, range.start)
+        guard target > time, target - effectiveStart >= Self.minimumSkipRemaining else { return }
+        timeSaved += target - effectiveStart
+        pendingSkipEnd = target
+        lastSkippedRange = range
+        engine.seek(to: target)
+        position = target
+        updateCurrentChapter()
+    }
+
+    private func persistLearnedLoudnessIfNeeded(for episodeID: UUID) async {
+        guard !hasCompleteAnalysis,
+              engine.measuredLUFS == nil,
+              let learned = engine.learnedLUFS,
+              learned.isFinite,
+              lastPersistedLearnedLUFS != learned
+        else { return }
+        lastPersistedLearnedLUFS = learned
+        await saveLearnedLoudness(episodeID, learned)
     }
 
     private func updateCurrentChapter() {

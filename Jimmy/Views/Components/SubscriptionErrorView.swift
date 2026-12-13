@@ -16,20 +16,20 @@ struct SubscriptionErrorView: View {
             
             // Error title
             Text(errorTitle)
-                .font(.headline)
+                .font(.jimmy(.headline))
                 .foregroundColor(.primary)
                 .multilineTextAlignment(.center)
             
             // Error message
             Text(error.errorDescription ?? "An unknown error occurred")
-                .font(.subheadline)
+                .font(.jimmy(.subheadline))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             
             // Recovery suggestion
             if let suggestion = error.recoverySuggestion {
                 Text(suggestion)
-                    .font(.caption)
+                    .font(.jimmy(.caption))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)

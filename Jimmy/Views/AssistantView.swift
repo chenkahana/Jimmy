@@ -30,7 +30,7 @@ struct AssistantView: View {
                 unavailableView(reason: reason)
             }
         } else {
-            ProgressView()
+            DelayedProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -50,7 +50,7 @@ struct AssistantView: View {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         if viewModel.messages.isEmpty {
                             Text("Ask me to play, queue, search, subscribe, or set a sleep timer.")
-                                .font(.subheadline)
+                                .font(.jimmy(.subheadline))
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 24)
                         }
@@ -70,7 +70,7 @@ struct AssistantView: View {
                 }
                 .onChange(of: viewModel.messages.last?.text) { _, _ in
                     guard let lastID = viewModel.messages.last?.id else { return }
-                    withAnimation { proxy.scrollTo(lastID, anchor: .bottom) }
+                    Motion.animate { proxy.scrollTo(lastID, anchor: .bottom) }
                 }
             }
 
@@ -84,8 +84,16 @@ struct AssistantView: View {
                     .onSubmit { send(using: viewModel) }
 
                 if viewModel.isResponding {
-                    ProgressView()
-                        .frame(width: 32, height: 32)
+                    // Rule 19: say what is happening, not just a bare spinner.
+                    HStack(spacing: JimmyDesign.Spacing.xs) {
+                        ProgressView()
+                        Text("Thinking…")
+                            .font(.jimmy(.footnote))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 32)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Thinking")
                 } else {
                     Button {
                         send(using: viewModel)
@@ -151,7 +159,7 @@ private struct AssistantConfirmationRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(action.confirmationPrompt)
-                .font(.subheadline.weight(.medium))
+                .font(.jimmy(.subheadline).weight(.medium))
             HStack {
                 Button("Confirm", role: .destructive, action: onConfirm)
                     .buttonStyle(.borderedProminent)

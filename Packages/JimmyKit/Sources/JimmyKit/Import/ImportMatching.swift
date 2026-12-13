@@ -80,28 +80,69 @@ public nonisolated enum EpisodeMatcher {
 
 /// Picks the directory result that is the show the listener named.
 public nonisolated enum DirectoryMatcher {
+    /// A second search for a name written with extra text after a separator, and how strictly to
+    /// accept its result.
+    public struct Fallback: Sendable, Equatable {
+        public let name: ImportedShowName
+        /// True when the extra text is taken as the publisher: then only a result by that
+        /// publisher counts, never a show that merely has the same title.
+        public let publisherRequired: Bool
+    }
+
+    private static let separators = [" | ", " - ", " \u{2013} ", " \u{2014} ", ": "]
+    private static let tierWords: Set<String> = ["premium", "ad free", "adfree"]
+
+    /// `Show | Premium` or `Show - Ad-Free` is the paid version of `Show`, so it is searched for as
+    /// `Show`. `Show - Network` is searched for as `Show`, by `Network`. A name without such a
+    /// suffix has no fallback.
+    public static func fallback(for name: ImportedShowName) -> Fallback? {
+        let title = name.title
+        guard let separator = separators.compactMap({ title.range(of: $0, options: .backwards) }).max(by: { $0.lowerBound < $1.lowerBound }) else {
+            return nil
+        }
+        let base = title[..<separator.lowerBound].trimmingCharacters(in: .whitespaces)
+        let tail = title[separator.upperBound...].trimmingCharacters(in: .whitespaces)
+        guard !TitleNormalizer.key(base).isEmpty, !TitleNormalizer.key(tail).isEmpty else { return nil }
+        if tierWords.contains(TitleNormalizer.key(tail)) {
+            return Fallback(name: ImportedShowName(title: base, publisher: name.publisher), publisherRequired: false)
+        }
+        return Fallback(name: ImportedShowName(title: base, publisher: tail), publisherRequired: true)
+    }
+
     /// The result whose title matches `name` exactly once normalized, preferring one by the same
     /// publisher. Falls back to a title that contains the name (or the other way round) from
-    /// the same publisher. `nil` rather than a guess.
-    public static func bestMatch(for name: ImportedShowName, in results: [PodcastDirectoryResult]) -> PodcastDirectoryResult? {
-        let titleKey = TitleNormalizer.key(name.title)
+    /// the same publisher. `nil` rather than a guess; with `publisherRequired`, only a result by
+    /// the same publisher.
+    public static func bestMatch(
+        for name: ImportedShowName,
+        in results: [PodcastDirectoryResult],
+        publisherRequired: Bool = false
+    ) -> PodcastDirectoryResult? {
+        let titleKey = showKey(name.title)
         guard !titleKey.isEmpty else { return nil }
         let publisherKey = name.publisher.map(TitleNormalizer.key) ?? ""
 
         func samePublisher(_ result: PodcastDirectoryResult) -> Bool {
             guard !publisherKey.isEmpty else { return false }
             let author = TitleNormalizer.key(result.author)
+            guard !author.isEmpty else { return false }
             return author == publisherKey || author.contains(publisherKey) || publisherKey.contains(author)
         }
 
-        let exact = results.filter { TitleNormalizer.key($0.title) == titleKey }
-        if let match = exact.first(where: samePublisher) ?? exact.first {
+        let exact = results.filter { showKey($0.title) == titleKey }
+        if let match = exact.first(where: samePublisher) ?? (publisherRequired ? nil : exact.first) {
             return match
         }
 
         return results.first { result in
-            let key = TitleNormalizer.key(result.title)
+            let key = showKey(result.title)
             return (key.contains(titleKey) || titleKey.contains(key)) && samePublisher(result)
         }
+    }
+
+    /// A show title's key without a leading "The", which directories and apps add or drop.
+    private static func showKey(_ title: String) -> String {
+        let key = TitleNormalizer.key(title)
+        return key.hasPrefix("the ") ? String(key.dropFirst(4)) : key
     }
 }

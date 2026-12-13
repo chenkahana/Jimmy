@@ -20,3 +20,5 @@
 - [ ] Privacy policy and privacy manifest updated if anything new leaves the device
 - [ ] VoiceOver labels, Dynamic Type and Reduce Motion handled for new UI
 - [ ] CHANGELOG.md updated under "Unreleased" for user-visible changes
+- [ ] Screenshots or a recording for UI changes, with what was device-checked vs simulator-only
+- [ ] Replied to each AI review comment (fixed, or reason given)

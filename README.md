@@ -37,9 +37,9 @@ progress, downloads and listening stats live on your device, and nothing is uplo
 | | |
 |---|---|
 | **One queue** | Save an episode from a show's page, Discover or Search and it joins the queue in play order. Drag to reorder, swipe for Play Next, Played, Download or Remove. |
-| **Player** | Resume where you stopped, variable speed, skip silence, volume boost, a sleep timer (duration or end of episode), and chapters with their lengths. |
+| **Player** | Resume where you stopped, variable speed, skip silence, volume boost, a sleep timer (duration or end of episode). |
 | **Library** | Your shows as an artwork grid with new-episode counts, plus per-show auto-queue and notification settings. |
-| **Smart playlists, transcripts, bookmarks** | Rule-based playlists, transcripts where the feed provides them, timestamped bookmarks and listening stats. |
+| **Bookmarks and listening stats** | Save timestamped bookmarks and see your listening stats. |
 | **Downloads** | Episodes download in the background and play from disk, so the queue survives a bad connection. |
 | **Bring your library** | First-run onboarding imports from Apple Podcasts (a four-tap Shortcut), Spotify, Overcast, Pocket Casts, Castro or any OPML file. |
 | **On-device AI** | Up Next suggestions ranked from your own listening, and an assistant that acts on requests ("play the latest episode of…", "sleep in 20 minutes"). Apple's on-device model only; nothing goes to a server. |
@@ -115,8 +115,13 @@ make bootstrap   # checks the toolchain, installs XcodeGen, generates Jimmy.xcod
 make run         # builds, installs and launches Jimmy in the simulator
 ```
 
-The Xcode project is generated from [`project.yml`](project.yml) and isn't checked in. To run on your own device,
-set your team in Xcode's **Signing & Capabilities** (or `DEVELOPMENT_TEAM` in `project.yml`, locally).
+The Xcode project is generated from [`project.yml`](project.yml) and isn't checked in. To run on a physical device
+without editing `project.yml`, copy [`Local.xcconfig.example`](Local.xcconfig.example) to `Local.xcconfig`
+(git-ignored) and set your own `DEVELOPMENT_TEAM` and `JIMMY_BUNDLE_ID_PREFIX`:
+
+```bash
+cp Local.xcconfig.example Local.xcconfig
+```
 
 ### Common tasks
 
@@ -163,7 +168,7 @@ private by design (no accounts, analytics or tracking), and open source under th
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="https://github.com/chenkahana/Boaz"><img src="https://raw.githubusercontent.com/chenkahana/Boaz/11dece34df4a249706ebb9f416b5a0393e7f0e4d/docs/assets/icon.png" width="88" alt="Boaz app icon"></a><br><b><a href="https://github.com/chenkahana/Boaz">Boaz</a></b><br><sub>A calm web browser for iPhone and Mac</sub></td>
+    <td align="center" width="33%"><a href="https://github.com/chenkahana/Boaz"><img src="https://raw.githubusercontent.com/chenkahana/Boaz/14e03b0670d6535bd6393cd484f038db4f58dbad/docs/assets/icon.png" width="88" alt="Boaz app icon"></a><br><b><a href="https://github.com/chenkahana/Boaz">Boaz</a></b><br><sub>A calm web browser for iPhone and Mac</sub></td>
     <td align="center" width="33%"><a href="https://github.com/chenkahana/Jimmy"><img src="https://raw.githubusercontent.com/chenkahana/Jimmy/6a9f1edd1b4155a00dc8243d6f8a75058be681a0/docs/assets/icon.png" width="88" alt="Jimmy app icon"></a><br><b><a href="https://github.com/chenkahana/Jimmy">Jimmy</a></b><br><sub>A queue-centric podcast player for iPhone</sub></td>
     <td align="center" width="33%"><a href="https://github.com/chenkahana/Edison"><img src="https://raw.githubusercontent.com/chenkahana/Edison/d2f4e8d4ac6c2fac29aa1da902bc5536ad2f2fe0/docs/assets/icon.png" width="88" alt="Edison app icon"></a><br><b><a href="https://github.com/chenkahana/Edison">Edison</a></b><br><sub>Clipboard history and screenshots for Mac</sub></td>
   </tr>
