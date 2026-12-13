@@ -1,4 +1,6 @@
-RESUME HERE: DONE. Research complete through R5; awaiting Chen's approval of R5-backlog.md. Do not implement until approved.
+RESUME HERE: DONE. Research complete through R5. Chen approved implementation 2026-11-18 for backlog items that
+don't need his decision; see [`IMPLEMENTATION.md`](IMPLEMENTATION.md) for the current tracker and what, if
+anything, still needs his decision.
 
 # Progress log
 

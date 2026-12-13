@@ -1,4 +1,4 @@
-RESUME HERE (2026-11-23): PR #54, #55, #56 all green and merged to main (squash). Verified the merged main builds and tests clean. All 42 backlog items (J-01–J-42) are now checked or explicitly resolved as not-applicable, except the device-only checks listed below. Nothing non-device remains to batch.
+RESUME HERE (2026-11-23): PR #54, #55, #56 all green and merged to main (squash). Verified the merged main builds and tests clean. All 42 backlog items (J-01–J-42) are now checked or explicitly resolved as not-applicable, except the device-only checks listed below and two items that remain partial: J-36 (in-tab navigation path not restored) and J-04 (copy only, placement unchanged).
 
 # Implementation tracker
 
@@ -59,3 +59,9 @@ All product decisions for this section were delegated to the implementer; defaul
 - J-26: haptics on an iPhone.
 - J-02: Release App Launch trace on an iPhone (blank window before the first frame).
 - J-23: drag and flick feel on a ProMotion iPhone.
+- J-25: speed rates above 2× (sim covers up to 2×).
+- J-41: VoiceOver announcements (download done/failed, import done, sleep timer ended) need a device VoiceOver pass.
+- J-19: pinned header stacking on the podcast page — needs an iPhone check.
+- J-08: long-press reorder in the queue — needs a device check (synthetic drag only, so far).
+- J-38: CarPlay artwork and rate button — needs CarPlay.
+- J-39: Watch skip intervals from phone settings and artwork — needs a Watch.

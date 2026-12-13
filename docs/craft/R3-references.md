@@ -86,8 +86,9 @@ Chen's phone before a backlog item depends on it. The "verify" list at the end i
 ## Verify on Chen's phone (5 minutes, before R5 items that cite "(verify)")
 
 1. Apple Podcasts: does a short flick (< 50 pt) dismiss the player? Does the scrubber jump to the finger or move
-   relatively?
-2. Castro: is reorder a long-press anywhere on the row?
+   relatively? Does fine-scrub (moving the finger away from the bar) still work, or does the long bar replace it?
+2. Castro: is reorder a long-press anywhere on the row? Does the player's chapter list stay inline, and is speed
+   still per-show?
 3. Apple Music: is there a haptic when the volume bar hits its end?
 
 Sources: [Pocket Casts sleep timer](https://support.pocketcasts.com/article/sleep-timer/),

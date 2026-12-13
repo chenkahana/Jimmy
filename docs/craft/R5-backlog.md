@@ -84,7 +84,7 @@ process. "Done when" is what the reviewer checks in the simulator.
 | 8 | Show notes: render HTML structure (paragraphs, lists, link text with targets) | J-17 | `q-08` capture shows paragraphs and tappable links | |
 | 9 | One duration formatter and one episode-date formatter everywhere | J-20, J-21 | Same episode shows the same minutes and date style on Queue, Library, podcast and detail | |
 | 10 | String Catalog + naming pass (Mark Played, Follow, Send Feedback, backup names, "…") | J-13, J-14, J-32 | `Localizable.xcstrings` exists; grep finds no "Subscribe", "Mark as Played", "..." in UI strings | |
-| 11 | Cache Discover charts on device; show cached charts with an inline retry on failure | J-16 | Airplane mode: Search tab still shows Top Shows | P: on-device cache |
+| 11 | Cache Discover charts on device; show cached charts with an inline retry on failure | J-16 | Populate charts, quit the app, relaunch in airplane mode: Search tab still shows Top Shows | P: on-device cache |
 | 12 | Podcast page uses the tile's cached artwork and color on the first frame | J-18 | `l-zoom` strip shows art and backdrop at frame 0 | |
 | 13 | Speed as a dial: 0.5–3× in 0.05 steps with presets and a readout | J-25 | Panel capture; VoiceOver adjustable | |
 | 14 | Undo toast for queue Remove / Clear Played; confirm Clear All | J-09 | Remove → Undo restores position | Q |
@@ -93,7 +93,7 @@ process. "Done when" is what the reviewer checks in the simulator.
 | 17 | Suggestions: placeholder rows and a Done button | J-10 | Capture shows rows, not a spinner | |
 | 18 | Sleep panel layout ("Cancel Timer" on one line), onboarding button on a material bar, tip placement | J-31, J-34, J-04 | Captures | |
 | 19 | Scrubber grows on touch, chapter ticks with selection haptic | J-27 | Recording shows growth; chapters ticked | |
-| 20 | Mini player ↔ Now Playing morph (shared artwork geometry), no mini-player blink | J-24, J-03 | `p-open` strip shows artwork growing from the accessory | N: transition only |
+| 20 | Mini player ↔ Now Playing morph (shared artwork geometry), no mini-player blink | J-24, J-03 | `p-open` strip shows artwork growing from the accessory; `p-dismiss` strip shows the close with no mini-player blink | N: transition only |
 | 21 | Fix pinned header stacking on the podcast page | J-19 | Verified on an iPhone first | Verify on iPhone |
 | 22 | Long-press reorder in the queue without Edit (or drop the claim and keep Edit) | J-08 | Device recording | Q; verify on device |
 | 23 | Restore tab and navigation path after relaunch (`SceneStorage`) | J-36 | `Restore` flow lands on the same podcast page | |
@@ -102,7 +102,7 @@ process. "Done when" is what the reviewer checks in the simulator.
 | 26 | App Intents: Play Queue, Skip Forward/Back, Set Sleep Timer (Siri and Shortcuts) | J-35 (part) | Shortcuts app lists the intents | P: intents run on device |
 | 27 | Lock Screen: chapter info, playback-rate command; decide what "next" does | J-37 | Device steps R0.3 #1–4 | **Yes:** what "next" means in a queue |
 | 28 | CarPlay artwork in lists, rate button in Now Playing | J-38 | Device steps R0.3 #7 | Device |
-| 29 | Watch: skip glyphs from phone Settings, buttons not tap gestures, artwork | J-39 | Device steps R0.3 #8 | Device |
+| 29 | Watch: skip glyphs from phone Settings, buttons not tap gestures, artwork | J-39 | Device steps R0.3 #8, including artwork and VoiceOver exposing queue rows as buttons | Device |
 | 30 | Widgets / Control Center control / Live Activity | J-35 (rest) | — | **Yes:** scope |
 | 31 | Feedback form closes on send completion, not a timer; Library first-load placeholders | J-33, J-15 | Code review | |
 

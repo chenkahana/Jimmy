@@ -121,16 +121,17 @@ simulator window, paired Apple Watch). Record each with the screen recorder; 20 
    second and the AirPlay route button to show the current route.
 3. Dynamic Island (iPhone with one): expect the compact player with artwork and waveform while playing.
 4. AirPods: remove one bud (expect pause), put it back (expect resume only if your AirPods setting says so),
-   double-tap / press (expect skip forward or play/pause per AirPods settings; next-track is disabled in Jimmy, so a
-   "next track" gesture should skip forward rather than do nothing; note what happens).
+   double-tap / press (expect skip forward or play/pause per AirPods settings; a "next track" gesture starts the
+   next queued episode with its progress retained — the current episode keeps its own position — per the shipped
+   J-37 default in `IMPLEMENTATION.md`; note what happens).
 5. Interruptions: during playback, trigger Siri ("What time is it?"), then a phone call (decline). Expect playback
    to pause and resume on its own after each.
 6. Route change: play on Bluetooth speaker/car, disconnect it. Expect pause, no blast from the phone speaker.
 7. CarPlay: open Jimmy. Time from tap to a populated Queue list; are there artwork thumbnails; does Now Playing
    show rate and skip buttons; does choosing an episode from Library start it without touching the phone.
 8. Watch: open Jimmy on the Watch with the phone app closed, then open. Expect Now Playing to fill within two
-   seconds; check whether the skip glyphs match your phone's Skip settings (they're hard-coded to 15) and whether
-   the Digital Crown changes volume.
+   seconds; check whether the skip glyphs match your phone's Skip settings (they're hard-coded to 15), whether
+   the Digital Crown changes volume, whether artwork shows, and whether VoiceOver exposes queue rows as buttons.
 
 ## R0.4 Instruments and timing
 
@@ -261,5 +262,7 @@ export TEST_RUNNER_JIMMY_DEMO_DB_ID=${DBID:-$(cat /Users/chenk/tmp/codex/jimmy-c
 [ -n "$ROUTE" ] && export TEST_RUNNER_ROUTE=$ROUTE
 if [ -n "$2" ]; then xcrun simctl io $U recordVideo --display=1 --codec=h264 --force $V/$2.mov >/dev/null 2>&1 & RP=$!; sleep 1; fi
 xcodebuild -project $D/Driver.xcodeproj -scheme Flows -derivedDataPath $D/build -destination "platform=iOS Simulator,id=$U" CODE_SIGNING_ALLOWED=NO test-without-building -only-testing:Flows/$1 2>&1 | grep -E 'Test Case|error|failed|passed' | tail -15
+STATUS=${PIPESTATUS[0]}
 if [ -n "$2" ]; then kill -INT $RP; wait $RP 2>/dev/null; ls -la $V/$2.mov | awk '{print $5, $9}'; fi
+exit $STATUS
 ```

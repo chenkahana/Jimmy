@@ -19,7 +19,7 @@ helpers):
 | `Motion.quick` | `.snappy(duration: 0.2)` | press states, toggles, symbol swaps, selection | `.easeOut(0.15)` |
 | `Motion.standard` | `.snappy(duration: 0.3)` | panels (BottomPanel), menus, rows inserting/removing | `.easeOut(0.2)` (today's panel rule) |
 | `Motion.emphasized` | `.spring(duration: 0.45, bounce: 0.15)` | Now Playing open/close morph, artwork → detail | cross-fade `.easeOut(0.25)` |
-| `Motion.gesture` | `.interactiveSpring(duration: 0.3, extraBounce: 0)` while tracking; on release `.spring(duration: 0.4, bounce: 0.2)` seeded with the gesture's velocity | drag-to-dismiss, panel drag, scrubber | no rubber band, fade |
+| `Motion.gesture` | No animation while tracking (direct 1:1 follow); on release `.spring(duration: 0.4, bounce: 0.2)` seeded with the gesture's velocity | drag-to-dismiss, panel drag, scrubber | no rubber band, fade |
 | `Motion.reveal` | `.easeOut(duration: 0.2)` and only when the content wasn't there at the first frame | artwork/images loading in, backdrop color | none (appear instantly) |
 
 **Rules:**
