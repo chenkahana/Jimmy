@@ -83,6 +83,20 @@ nonisolated extension Store {
         }
     }
 
+    // MARK: - New
+
+    /// Clears every episode's `isNew` flag, which removes Library's new-episode badges. Progress and
+    /// played state stay as they are, and episodes inserted later arrive new again.
+    ///
+    /// - Returns: How many episodes were new.
+    @discardableResult
+    public func markAllEpisodesSeen() async throws -> Int {
+        try await pool.write { db in
+            try db.execute(sql: "UPDATE episodes SET isNew = 0 WHERE isNew IS NOT 0")
+            return db.changesCount
+        }
+    }
+
     // MARK: - Played / unplayed
 
     /// Marks `episodeID` played. Creates a zeroed `Progress` row if none exists yet; otherwise
