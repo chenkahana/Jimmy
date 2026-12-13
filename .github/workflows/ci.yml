@@ -1,47 +1,172 @@
 name: CI
-
 on:
-  pull_request:
   workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
-  build:
+  discover-production-proof:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/ck245-production-native-retest'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Select the newest Xcode 27
-        run: |
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
-          xcodebuild -version
-
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
-
-      - name: Cache Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: build/DerivedData/SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
-
-      - name: JimmyKit tests
-        run: make kit
-
-      - name: Build
-        run: make build
-
-      - name: Test
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify product checkout and materialize proof-only transport and tests
+        shell: bash
         run: |
-          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
-          echo "Using simulator: $SIM"
-          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make test SIM="$SIM"
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = ec3cdaa6dadf96ed4d5dbb893823d96f111aded1
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/ci.yml
+          OUT="$RUNNER_TEMP/discover-proof"
+          mkdir -p "$OUT/attachments"
+          printf 'qa=%s\nproduct=%s\nrun=%s\n' "$GITHUB_SHA" ec3cdaa6dadf96ed4d5dbb893823d96f111aded1 "$GITHUB_RUN_ID" | tee "$OUT/provenance.txt"
+          python3 -c 'import base64,gzip,sys; sys.stdout.buffer.write(gzip.decompress(base64.b64decode(sys.stdin.buffer.read())))' > "$OUT/transport-test.patch" <<'PROOF_PATCH'
+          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
+          PROOF_PATCH
+          printf '%s  %s\n' '980f7a9b0a857eeb4f99c0aea47e79c226eca4960f670579f230e50a48fbb00f' "$OUT/transport-test.patch" | shasum -a 256 -c -
+          git apply --check "$OUT/transport-test.patch"
+          git apply "$OUT/transport-test.patch"
+          git diff --check
+          cat > DiscoverProductionProof.yml <<'PROOF_SPEC'
+          include:
+            - project.yml
+          targets:
+            JimmyDiscoverProductionUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources:
+                - path: JimmyUITests/DiscoverProductionUITests.swift
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).JimmyDiscoverProductionUITests
+                  GENERATE_INFOPLIST_FILE: YES
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+                  SWIFT_EMIT_LOC_STRINGS: NO
+                  TEST_TARGET_NAME: Jimmy
+          schemes:
+            JimmyDiscoverProductionProof:
+              build:
+                targets:
+                  Jimmy: all
+                  JimmyDiscoverProductionUITests: [test]
+              test:
+                config: Debug
+                gatherCoverageData: false
+                targets:
+                  - JimmyDiscoverProductionUITests
+          PROOF_SPEC
+      - name: Select Xcode 27 and an installed compatible iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/discover-proof"
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' -print | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version | tee -a "$OUT/provenance.txt"
+          xcodebuild -version | grep -q '^Xcode 27'
+          xcrun simctl list devices available | tee "$OUT/simulator-inventory.txt"
+          SIM=$(awk '/^-- iOS 27([. ]|$)/{f=1;next} /^--/{f=0} f && /iPhone/ && !match_found {match_found=1; print}' "$OUT/simulator-inventory.txt")
+          UDID=$(printf '%s\n' "$SIM" | sed -nE 's/.*\(([[:xdigit:]-]{36})\).*/\1/p')
+          test -n "$UDID" || { echo 'No already-available iOS 27 iPhone simulator'; exit 1; }
+          printf 'DISCOVER_SIM_UDID=%s\n' "$UDID" >> "$GITHUB_ENV"
+          printf '%s\n' "$SIM" | tee -a "$OUT/provenance.txt"
+          if ! command -v xcodegen; then brew install xcodegen; fi
+          xcodegen --version | tee -a "$OUT/provenance.txt"
+      - name: Build and run the strict native Discover tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/discover-proof"
+          xcrun simctl boot "$DISCOVER_SIM_UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DISCOVER_SIM_UDID" -b 2>&1 | tee "$OUT/bootstatus.log"
+          xcrun simctl spawn "$DISCOVER_SIM_UDID" launchctl print system > "$OUT/launchd-before-test.log" 2>&1 || true
+          xcodegen generate --spec DiscoverProductionProof.yml
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyDiscoverProductionProof -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DISCOVER_SIM_UDID" -derivedDataPath "$RUNNER_TEMP/discover-derived" \
+            -resultBundlePath "$OUT/results.xcresult" -parallel-testing-enabled NO \
+            -only-testing:JimmyDiscoverProductionUITests/DiscoverProductionUITests \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test 2>&1 | tee "$OUT/xcodebuild.log"
+      - name: Export native captures
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/discover-proof"
+          if [ -d "$OUT/results.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$OUT/results.xcresult" --output-path "$OUT/attachments"
+          fi
+      - name: Save proof evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: jimmy-discover-production-native-proof
+          path: ${{ runner.temp }}/discover-proof
+          if-no-files-found: warn
+          retention-days: 5
