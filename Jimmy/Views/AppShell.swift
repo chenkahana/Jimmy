@@ -7,6 +7,8 @@ struct AppShell: View {
     @ObservedObject private var audioImporter = LocalAudioImporter.shared
     @Bindable private var onboarding = Onboarding.shared
     /// The last tab open, so a relaunch comes back to it even after the app was quit.
+    @State private var queueArtworkHandoff = QueueArtworkHandoff()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("selectedTab") private var savedTab = ShellTab.queue.rawValue
 
     var body: some View {
@@ -28,6 +30,15 @@ struct AppShell: View {
                 Task { await MiniPlayerTip.openedNowPlaying.donate() }
                 shell.present(.nowPlaying)
             }
+        }
+        .environment(queueArtworkHandoff)
+        .overlay { QueueArtworkFlightOverlay(handoff: queueArtworkHandoff) }
+        .onChange(of: shell.selectedTab) { _, _ in queueArtworkHandoff.invalidate() }
+        .onChange(of: shell.presentation) { _, _ in queueArtworkHandoff.invalidate() }
+        .onChange(of: shell.sheet) { _, _ in queueArtworkHandoff.invalidate() }
+        .onChange(of: reduceMotion) { _, _ in queueArtworkHandoff.invalidate() }
+        .onChange(of: appModel.playback?.currentEpisode?.id) { _, id in
+            queueArtworkHandoff.playbackChanged(to: id)
         }
         .modifier(OutcomeAnnouncements())
         .toastHost(bottomInset: appModel.playback?.currentEpisode != nil ? 148 : 96)

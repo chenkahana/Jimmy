@@ -28,6 +28,8 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>GeistSerif-Regular.ttf</string>
+		<string>Nunito-Bold.ttf</string>
+		<string>Nunito-SemiBold.ttf</string>
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
