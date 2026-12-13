@@ -6,6 +6,8 @@ final class FakeProgressStore: ProgressStore {
     private(set) var savedProgresses: [JimmyKit.Progress] = []
     private var heldEpisodeIDs: Set<UUID> = []
     private var heldLoads: [UUID: CheckedContinuation<Void, Never>] = [:]
+    private var holdsSaves = false
+    private var heldSave: CheckedContinuation<Void, Never>?
 
     func loadProgress(for episodeID: UUID) async -> JimmyKit.Progress? {
         if heldEpisodeIDs.contains(episodeID) {
@@ -15,6 +17,9 @@ final class FakeProgressStore: ProgressStore {
     }
 
     func saveProgress(_ progress: JimmyKit.Progress) async {
+        if holdsSaves {
+            await withCheckedContinuation { heldSave = $0 }
+        }
         savedProgresses.append(progress)
         stored[progress.episodeID] = progress
     }
@@ -34,5 +39,23 @@ final class FakeProgressStore: ProgressStore {
     func releaseLoad(for episodeID: UUID) {
         heldEpisodeIDs.remove(episodeID)
         heldLoads.removeValue(forKey: episodeID)?.resume()
+    }
+
+    /// Makes the next `saveProgress` wait until `releaseSave()`, so a test can read progress
+    /// while a save is still on its way.
+    func holdSaves() {
+        holdsSaves = true
+    }
+
+    func waitUntilHoldingSave() async {
+        while heldSave == nil {
+            await Task.yield()
+        }
+    }
+
+    func releaseSave() {
+        holdsSaves = false
+        heldSave?.resume()
+        heldSave = nil
     }
 }

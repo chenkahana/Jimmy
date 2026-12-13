@@ -165,7 +165,8 @@ struct PlaybackTests {
         #expect(playback.currentEpisode == birch)
     }
 
-    /// Reloading the playing episode keeps a seek made while the reload looked up progress.
+    /// Reloading the playing episode keeps a seek made while the reload looked up progress, even
+    /// when that seek's save hasn't landed by the time the reload reads progress.
     @Test func aReloadKeepsASeekMadeWhileItLoaded() async {
         let progressStore = FakeProgressStore()
         let (playback, engine) = makeSUT(progressStore: progressStore)
@@ -176,13 +177,17 @@ struct PlaybackTests {
 
         let reload = Task { await playback.load(episode: alder, startPlaying: true) }
         await progressStore.waitUntilHoldingLoad(for: alder.id)
-        await playback.seek(to: 200)
-        progressStore.stored[alder.id]?.position = 100
+        progressStore.holdSaves()
+        let seek = Task { await playback.seek(to: 200) }
+        await progressStore.waitUntilHoldingSave()
         progressStore.releaseLoad(for: alder.id)
 
         #expect(await reload.value)
+        #expect(progressStore.stored[alder.id]?.position == 100)
         #expect(playback.position == 200)
         #expect(engine.loadedStartPositions.last == 200)
+        progressStore.releaseSave()
+        await seek.value
     }
 
     /// A load a newer one already overtook can't install anything, so it doesn't hold up auto-advance.
