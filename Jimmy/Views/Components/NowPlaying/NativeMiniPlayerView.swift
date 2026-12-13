@@ -13,28 +13,27 @@ struct NativeMiniPlayerView: View {
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     let onTap: () -> Void
 
-    private struct ArtworkReference: Equatable {
-        let episodeID: UUID
-        let url: URL?
-    }
-
     var body: some View {
         if let playback = appModel.playback, let episode = playback.currentEpisode {
             let isExpanded = placement == .expanded
-            let reference = ArtworkReference(episodeID: episode.id, url: episode.artworkURL ?? showArtworkURL(for: episode))
+            let reference = QueueArtworkHandoff.AccessoryReference(
+                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showArtworkURL(for: episode)
+            )
+            let presentation = queueArtworkHandoff?.accessoryPresentation(for: reference)
+                ?? QueueArtworkHandoff.AccessoryPresentation(reference: reference, image: nil)
             HStack(spacing: JimmyDesign.Spacing.md) {
                 Button(action: onTap) {
                     HStack(spacing: JimmyDesign.Spacing.md) {
-                        artworkSlot(reference, side: isExpanded ? 36 : 28)
+                        artworkSlot(presentation, side: isExpanded ? 36 : 28)
                             .onChange(of: reference, initial: true) { _, reference in
-                                queueArtworkHandoff?.updateAccessoryArtwork(episodeID: reference.episodeID, url: reference.url)
+                                queueArtworkHandoff?.updateAccessoryReference(reference)
                             }
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                                 queueArtworkHandoff?.updateDestination(frame)
                             }
                             .onDisappear { queueArtworkHandoff?.updateDestination(nil) }
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(episode.title)
+                            Text(presentation.reference.title)
                                 .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
                             if isExpanded, let timeLeft = timeLeft(playback) {
@@ -106,9 +105,8 @@ struct NativeMiniPlayerView: View {
     }
 
     @ViewBuilder
-    private func artworkSlot(_ reference: ArtworkReference, side: CGFloat) -> some View {
-        let cover = displayedCover(for: reference)
-        if let image = cover.image {
+    private func artworkSlot(_ presentation: QueueArtworkHandoff.AccessoryPresentation, side: CGFloat) -> some View {
+        if let image = presentation.image {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
@@ -118,15 +116,7 @@ struct NativeMiniPlayerView: View {
         } else {
             // Keep the already-rendered loader and URL while holding the outgoing
             // cover. A skipped or cancelled handoff uses the new URL's own loader.
-            artwork(cover.url, side: side)
-        }
-    }
-
-    private func displayedCover(for reference: ArtworkReference) -> (image: UIImage?, url: URL?) {
-        switch queueArtworkHandoff?.accessoryArtwork(for: reference.episodeID) ?? .live {
-        case .landed(let image): (image, nil)
-        case .outgoing(let url, let image): (image, url)
-        case .live: (nil, reference.url)
+            artwork(presentation.reference.url, side: side)
         }
     }
 

@@ -4,10 +4,15 @@ import UIKit
 /// Visual-only state for the explicit Queue Play button. The player never waits for this object.
 @MainActor @Observable
 final class QueueArtworkHandoff {
-    enum AccessoryArtwork {
-        case live
-        case outgoing(URL?, UIImage?)
-        case landed(UIImage)
+    struct AccessoryReference: Equatable {
+        let episodeID: UUID
+        let title: String
+        let url: URL?
+    }
+
+    struct AccessoryPresentation {
+        let reference: AccessoryReference
+        let image: UIImage?
     }
 
     struct Flight {
@@ -16,8 +21,7 @@ final class QueueArtworkHandoff {
         let image: UIImage
         let source: CGRect
         let destination: CGRect
-        let outgoingURL: URL?
-        let outgoingImage: UIImage?
+        let outgoing: AccessoryPresentation
     }
 
     private struct Source {
@@ -29,13 +33,14 @@ final class QueueArtworkHandoff {
     @ObservationIgnored private var sources: [UUID: Source] = [:]
     @ObservationIgnored private var queueViewport: CGRect?
     @ObservationIgnored private var destination: CGRect?
-    @ObservationIgnored private var accessoryReference: (episodeID: UUID, url: URL?)?
+    @ObservationIgnored private var accessoryReference: AccessoryReference?
+    @ObservationIgnored private var holdTimeout: Task<Void, Never>?
     @ObservationIgnored private var generation: UInt64 = 0
     @ObservationIgnored private var lastTap: ContinuousClock.Instant?
     @ObservationIgnored private var pending: Flight?
     // View updates on playback identity to enter the hold, and on invalidation to leave it.
-    // Do not publish a new artwork state before sending every ordinary playback request.
-    private var artworkRevision: UInt64 = 0
+    // Do not publish a new presentation state before sending every ordinary playback request.
+    private var presentationRevision: UInt64 = 0
     private var landed: (episodeID: UUID, image: UIImage)?
     private(set) var flight: Flight?
     private(set) var arrived = false
@@ -62,19 +67,17 @@ final class QueueArtworkHandoff {
         destination = frame
     }
 
-    func updateAccessoryArtwork(episodeID: UUID, url: URL?) {
-        accessoryReference = (episodeID, url)
+    func updateAccessoryReference(_ reference: AccessoryReference) {
+        accessoryReference = reference
     }
 
-    func accessoryArtwork(for episodeID: UUID) -> AccessoryArtwork {
-        _ = artworkRevision
-        if let active = flight ?? pending, active.episodeID == episodeID {
-            return .outgoing(active.outgoingURL, active.outgoingImage)
+    func accessoryPresentation(for reference: AccessoryReference) -> AccessoryPresentation {
+        _ = presentationRevision
+        if let active = flight ?? pending, active.episodeID == reference.episodeID {
+            return active.outgoing
         }
-        if let landed, landed.episodeID == episodeID {
-            return .landed(landed.image)
-        }
-        return .live
+        let image = landed.flatMap { $0.episodeID == reference.episodeID ? $0.image : nil }
+        return AccessoryPresentation(reference: reference, image: image)
     }
 
     /// Capture the tapped row's original position before playback promotes it in the list.
@@ -92,7 +95,7 @@ final class QueueArtworkHandoff {
         let outgoingImage: UIImage? = landed.flatMap { $0.episodeID == currentEpisodeID ? $0.image : nil }
         let candidate = Flight(token: generation, episodeID: episodeID, image: source.image,
                                source: source.frame, destination: destination,
-                               outgoingURL: accessoryReference.url, outgoingImage: outgoingImage)
+                               outgoing: AccessoryPresentation(reference: accessoryReference, image: outgoingImage))
         pending = candidate
         return candidate.token
     }
@@ -144,15 +147,39 @@ final class QueueArtworkHandoff {
     }
 
     func playbackChanged(to episodeID: UUID?) {
-        if let flight, flight.episodeID != episodeID { invalidate() }
+        if let active = flight ?? pending, active.episodeID != episodeID { invalidate() }
         if let landed, landed.episodeID != episodeID { self.landed = nil }
+
+        // Start the visual-only bound after the live identity changes, never on
+        // the critical path to Play. An unaccepted request or stalled overlay
+        // must not leave the outgoing pair on screen indefinitely.
+        if let active = flight ?? pending, active.episodeID == episodeID {
+            let token = active.token
+            holdTimeout?.cancel()
+            holdTimeout = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(900)) }
+                catch { return }
+                self?.expireHold(token)
+            }
+        }
+    }
+
+    func expireHold(_ token: UInt64) {
+        guard (flight ?? pending)?.token == token else { return }
+        // The live reference owns both its title and URL. If its art is absent
+        // or unresolved, its own loader shows a neutral placeholder.
+        invalidate()
     }
 
     func invalidate() {
         generation &+= 1
+        if let holdTimeout {
+            holdTimeout.cancel()
+            self.holdTimeout = nil
+        }
         if pending != nil {
             pending = nil
-            artworkRevision &+= 1
+            presentationRevision &+= 1
         }
         // An idle handoff has nothing to cancel. Avoid notifying SwiftUI
         // observers for no-op resets on the playback request path.
