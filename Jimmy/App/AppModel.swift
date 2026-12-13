@@ -42,6 +42,9 @@ final class AppModel: Sendable {
     /// The subscribed podcasts, kept current by `store.observePodcasts()` — see
     /// `AppModel+Library.swift`. Empty (rather than stale) whenever `launchState` isn't `.ready`.
     private(set) var podcasts: [JimmyKit.Podcast] = []
+    /// False until `podcasts` holds the store's first snapshot, so an empty library can be told apart from
+    /// one that hasn't loaded yet.
+    private(set) var hasLoadedPodcasts = false
     private var podcastsObservationTask: Task<Void, Never>?
 
     /// The most recent `refreshAll()`/`refresh(_:)` failures, keyed by podcast id, for the
@@ -137,6 +140,7 @@ final class AppModel: Sendable {
         podcastsObservationTask?.cancel()
         podcastsObservationTask = nil
         podcasts = []
+        hasLoadedPodcasts = false
 
         guard case .ready(let ready) = launchState else { return }
         let store = ready.store
@@ -145,6 +149,7 @@ final class AppModel: Sendable {
                 for try await podcasts in store.observePodcasts() {
                     guard let self, !Task.isCancelled else { return }
                     self.podcasts = podcasts
+                    self.hasLoadedPodcasts = true
                 }
             } catch {
                 // The observation stopped (e.g. the store closed); podcasts just stop updating.
