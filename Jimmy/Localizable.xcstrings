@@ -601,16 +601,6 @@
         }
       }
     },
-    "Export App Data": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ייצוא נתוני האפליקציה"
-          }
-        }
-      }
-    },
     "Export Subscriptions (OPML)": {
       "localizations": {
         "he": {

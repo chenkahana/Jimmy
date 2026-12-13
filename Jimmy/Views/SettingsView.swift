@@ -99,16 +99,6 @@ struct SettingsView: View {
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
         }
-        .fileExporter(
-            isPresented: $viewModel.isExporting,
-            document: AppDataDocument(),
-            contentType: .json,
-            defaultFilename: "JimmyBackup"
-        ) { result in
-            if case .failure(let error) = result {
-                viewModel.importError = error.localizedDescription
-            }
-        }
         .sheet(isPresented: $showingAssistant) {
             NavigationStack {
                 AssistantView()
@@ -257,11 +247,6 @@ struct SettingsView: View {
             }
             Button("Export Subscriptions (OPML)") {
                 exportSubscriptions()
-            }
-            Button("Export App Data") {
-                Task {
-                    await viewModel.exportAppData()
-                }
             }
         } header: {
             Text("Backup & Transfer")
