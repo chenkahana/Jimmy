@@ -103,12 +103,59 @@ struct PlaybackTests {
         let cedarLoad = Task { await playback.load(episode: cedar, startPlaying: true) }
         await progressStore.waitUntilHoldingLoad(for: cedar.id)
         await engine.simulateEndOfItem()
+
+        // Not left current meanwhile, where a flush would overwrite its finished row.
+        #expect(playback.currentEpisode == nil)
+        await playback.flush()
         progressStore.releaseLoad(for: cedar.id)
 
         #expect(await cedarLoad.value)
         #expect(playback.currentEpisode == cedar)
         #expect(engine.loadedURLs == [alder.audioURL, cedar.audioURL])
         #expect(progressStore.stored[alder.id]?.isFinished == true)
+    }
+
+    /// A load a newer one already overtook can't install anything, so it doesn't hold up auto-advance.
+    @Test func anOvertakenLoadDoesNotBlockAutoAdvance() async {
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(progressStore: progressStore, queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        let queued = Episode(title: "Queued", audioURL: URL(string: "https://example.com/queued.mp3"), duration: 1_000)
+        queueSource.queue = [queued]
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        await playback.load(episode: alder, startPlaying: true)
+        await engine.simulateEndOfItem()
+
+        #expect(playback.currentEpisode == queued)
+        progressStore.releaseLoad(for: birch.id)
+        #expect(await birchLoad.value == false)
+        #expect(playback.currentEpisode == queued)
+    }
+
+    /// A Play that completes while the finished episode looks up what's next wins over auto-advance.
+    @Test func aLoadDuringTheQueueLookupWinsOverAutoAdvance() async {
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let queued = Episode(title: "Queued", audioURL: URL(string: "https://example.com/queued.mp3"), duration: 1_000)
+        let cedar = Episode(title: "Cedar", audioURL: URL(string: "https://example.com/cedar.mp3"), duration: 1_000)
+        queueSource.queue = [queued]
+        await playback.load(episode: alder, startPlaying: true)
+        queueSource.holdsLookup = true
+
+        let ending = Task { await engine.simulateEndOfItem() }
+        await queueSource.waitUntilHoldingLookup()
+        await playback.load(episode: cedar, startPlaying: true)
+        queueSource.releaseLookup()
+        await ending.value
+
+        #expect(playback.currentEpisode == cedar)
+        #expect(engine.loadedURLs == [alder.audioURL, cedar.audioURL])
     }
 
     @Test func stopCancelsALoadStillLookingUp() async {

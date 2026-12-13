@@ -26,7 +26,8 @@ extension AppModel {
         guard request == playRequestCount,
               await playback.load(episode: episode, startPlaying: startPlaying),
               request == playRequestCount else { return false }
-        await enqueue(episode.id, at: 1)
+        await enqueue(episode.id, at: 1) { request == self.playRequestCount }
+        guard request == playRequestCount else { return false }
         if let fileURL = downloads?.fileURL(for: episode.id) {
             analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
         }
@@ -246,7 +247,8 @@ extension AppModel {
               index + 1 < queue.count else { return false }
         // `play` loads `next` (saving the current position first) and moves it to the front.
         guard await play(queue[index + 1], startPlaying: playback.isPlaying) else { return false }
+        let request = playRequestCount
         await moveToBottom(current.id)
-        return true
+        return request == playRequestCount
     }
 }

@@ -104,7 +104,8 @@ public final class Playback {
     private var lastSkippedRange: SilenceRange?
     /// Counts `load` calls, so a load that a newer one overtook while it waited can stand down.
     private var loadCount = 0
-    private var loadsInFlight = 0
+    /// Whether the newest load is still looking up; an overtaken load still running doesn't count.
+    private var newestLoadPending = false
 
     public init(
         engine: PlayerEngine,
@@ -147,11 +148,10 @@ public final class Playback {
     ) async -> Bool {
         loadCount += 1
         let load = loadCount
-        loadsInFlight += 1
-        defer { loadsInFlight -= 1 }
+        newestLoadPending = true
+        defer { if load == loadCount { newestLoadPending = false } }
         await flush()
 
-        let progress = await progressStore.loadProgress(for: episode.id)
         let analysis = await audioAnalysisProvider(episode.id)
         let ranges: [SilenceRange]
         if let analysis {
@@ -159,6 +159,8 @@ public final class Playback {
         } else {
             ranges = await silenceRangesProvider(episode.id)
         }
+        // Progress last, so a seek made while the analysis lookups ran is what this resumes from.
+        let progress = await progressStore.loadProgress(for: episode.id)
         guard load == loadCount else { return false }
 
         // Nothing from here on awaits, so the episode Playback publishes, saves progress under
@@ -233,6 +235,7 @@ public final class Playback {
     /// which keeps `currentEpisode` so playback can resume.
     public func stop() async {
         loadCount += 1
+        newestLoadPending = false
         await flush()
         engine.pause()
         isPlaying = false
@@ -430,6 +433,8 @@ public final class Playback {
 
     private func finishCurrentEpisode(thenAdvance advance: Bool) async {
         guard let episode = currentEpisode else { return }
+        // Any load newer than this end, or still pending from before it, decides what plays next.
+        let owner = newestLoadPending ? nil : loadCount
         clearPendingSkip()
         await persistLearnedLoudnessIfNeeded(for: episode.id)
 
@@ -446,8 +451,13 @@ public final class Playback {
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 
-        // A Play the user already asked for, still loading, goes ahead instead of the queue's next.
-        guard advance, let next = await queueSource.episode(after: episode.id), loadsInFlight == 0 else { return }
+        guard advance, let next = await queueSource.episode(after: episode.id) else { return }
+        guard owner == loadCount else {
+            // Until the pending load installs, don't leave the finished episode where a flush
+            // would overwrite its finished row.
+            if newestLoadPending, currentEpisode?.id == episode.id { currentEpisode = nil }
+            return
+        }
 
         // Clear `currentEpisode` before `load(next)`: its own initial `flush()` reads
         // `currentEpisode`, and if it still pointed at the episode that just finished, it would
