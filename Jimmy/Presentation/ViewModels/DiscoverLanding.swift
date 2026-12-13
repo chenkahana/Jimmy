@@ -42,8 +42,15 @@ nonisolated struct DiscoverLanding {
 
     /// `pinnedFeatureIDs` keeps the hero's shows for the visit: following one from the hero must not make
     /// its page vanish under the listener's finger. They're used only while every one is still in the chart.
-    init(charts: [PodcastSearchResult], followedFeedKeys: Set<String>, pinnedFeatureIDs: [Int]? = nil) {
-        let ranked = charts.enumerated().map { RankedShow(rank: $0.offset + 1, show: $0.element) }
+    /// `chartRanks` gives each show its rank in the chart it came from, so a partly loaded chart or a failed
+    /// lookup never renumbers the rest; without it a show's position is its rank.
+    init(
+        charts: [PodcastSearchResult], chartRanks: [Int: Int] = [:], followedFeedKeys: Set<String>,
+        pinnedFeatureIDs: [Int]? = nil
+    ) {
+        let ranked = charts.enumerated().map {
+            RankedShow(rank: chartRanks[$0.element.id] ?? $0.offset + 1, show: $0.element)
+        }
         let isFollowed = { (entry: RankedShow) in
             followedFeedKeys.contains(FeedURLNormalizer.key(for: entry.show.feedURL))
         }

@@ -128,8 +128,15 @@ struct DiscoverView: View {
 
     private var landingModel: DiscoverLanding {
         DiscoverLanding(
-            charts: viewModel.charts, followedFeedKeys: viewModel.followedFeedKeys(), pinnedFeatureIDs: pinnedFeatureIDs
+            charts: viewModel.charts, chartRanks: viewModel.chartRanks, followedFeedKeys: viewModel.followedFeedKeys(),
+            pinnedFeatureIDs: pinnedFeatureIDs
         )
+    }
+
+    /// The hero is picked once per visit, so it waits for a whole chart and the library's follows: picked
+    /// earlier it could pin shows from a later part of the chart, or shows the listener already follows.
+    private var canPickFeature: Bool {
+        pinnedFeatureIDs != nil || (!viewModel.isChartPartial && viewModel.hasLoadedFollows)
     }
 
     /// How many chart rows the landing page shows before See All.
@@ -154,7 +161,7 @@ struct DiscoverView: View {
                 }
             }
 
-            if !model.featured.isEmpty {
+            if canPickFeature, !model.featured.isEmpty {
                 DiscoverFeatureCarousel(featured: model.featured) { entry, minHeight in
                     let sourceID = "discover-feature-\(entry.id)"
                     DiscoverFeatureCard(

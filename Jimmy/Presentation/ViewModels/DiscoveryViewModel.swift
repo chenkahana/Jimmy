@@ -27,6 +27,11 @@ class DiscoveryViewModel: ObservableObject {
     @Published private(set) var searchErrorMessage: String?
     /// Apple's top podcasts chart, in rank order.
     @Published var charts: [PodcastSearchResult] = []
+    /// Each chart show's rank, from the chart list `charts` was looked up from. Empty for a chart read from
+    /// the cache, whose order is its rank.
+    @Published private(set) var chartRanks: [Int: Int] = [:]
+    /// True while `charts` holds only the shows looked up so far, so its top shows aren't the chart's yet.
+    @Published private(set) var isChartPartial = false
     /// Why the charts failed to load, if they did.
     @Published var errorMessage: String?
     /// Why the last subscribe failed; non-nil presents the failure alert.
@@ -89,21 +94,23 @@ class DiscoveryViewModel: ObservableObject {
             // each painted as it lands. Each request has its own 8 s limit and one retry, so there is
             // no single all-or-nothing timer.
             let entries = try await directory.topChartEntries(limit: 50)
-            let rank = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.id, $0) })
+            let rank = Dictionary(entries.enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
             let lookedUp = try await directory.lookup(ids: entries.map(\.id)) { [weak self] partial in
                 await MainActor.run {
-                    guard let self, self.charts.isEmpty || !self.hasLoadedCharts else { return }
                     // Paint early only when there is nothing from the cache on screen yet.
-                    if self.charts.isEmpty {
-                        self.charts = partial.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
-                            .map(Self.podcastSearchResult(from:))
-                    }
+                    guard let self, self.charts.isEmpty else { return }
+                    self.chartRanks = rank
+                    self.isChartPartial = true
+                    self.charts = partial.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
+                        .map(Self.podcastSearchResult(from:))
                 }
             }
 
             // The lookup doesn't promise the chart's order; put the shows back in rank order.
             let resultsByID = Dictionary(lookedUp.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            chartRanks = rank
             charts = entries.compactMap { resultsByID[$0.id] }.map(Self.podcastSearchResult(from:))
+            isChartPartial = false
             hasLoadedCharts = true
             if let chartsCacheURL, let data = try? JSONEncoder().encode(charts) {
                 try? data.write(to: chartsCacheURL, options: .atomic)
@@ -176,6 +183,9 @@ class DiscoveryViewModel: ObservableObject {
     func followedFeedKeys() -> Set<String> {
         Set(AppModel.current?.podcasts.map { FeedURLNormalizer.key(for: $0.feedURL) } ?? [])
     }
+
+    /// True once the library's first snapshot has arrived, so an empty `followedFeedKeys()` means no follows.
+    var hasLoadedFollows: Bool { AppModel.current?.hasLoadedPodcasts ?? false }
 
     func isProcessing(_ result: PodcastSearchResult) -> Bool {
         processingFeedURLs.contains(result.feedURL)

@@ -29,6 +29,16 @@ final class DiscoverLandingTests: XCTestCase {
         XCTAssertEqual(landing.featured.map(\.rank), [2, 4, 5])
     }
 
+    func testChartRanksSurviveAPartlyLoadedChart() {
+        // Only ranks 11–12 have been looked up so far, and rank 13 failed: positions must not become ranks.
+        let partial = [show(11, "News"), show(12, "Comedy"), show(14, "Science")]
+        let ranks = [11: 11, 12: 12, 13: 13, 14: 14]
+        let landing = DiscoverLanding(charts: partial, chartRanks: ranks, followedFeedKeys: [])
+
+        XCTAssertEqual(landing.featured.map(\.rank), [11, 12, 14])
+        XCTAssertEqual(landing.chart(topic: "Comedy").map(\.rank), [12])
+    }
+
     func testPinnedFeaturesSurviveAFollowFromTheHero() {
         let first = DiscoverLanding(charts: chart, followedFeedKeys: [])
         let afterFollow = DiscoverLanding(
