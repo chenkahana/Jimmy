@@ -2,7 +2,7 @@ name: CK-267 Discover fixture proof
 on:
   push:
     branches: [ck267-discover-qa]
-    paths: ['.github/workflows/ck267-discover-qa.yml']
+    paths: ['.github/workflows/ck267-discover-qa.yml', 'Packages/JimmyKit/Sources/JimmyKit/Discover/DiscoverFeaturePaging.swift']
 permissions:
   contents: read
 concurrency:
