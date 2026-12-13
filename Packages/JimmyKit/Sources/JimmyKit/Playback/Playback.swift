@@ -152,6 +152,7 @@ public final class Playback {
         let load = loadCount
         newestLoadPending = true
         defer { if load == loadCount { newestLoadPending = false } }
+        let seeksBefore = seekCount
         await flush()
 
         let analysis = await audioAnalysisProvider(episode.id)
@@ -164,13 +165,16 @@ public final class Playback {
         // Progress last, so a seek made while the analysis lookups ran is what this resumes from.
         let progress = await progressStore.loadProgress(for: episode.id)
         guard load == loadCount else { return false }
+        // Reloading the episode that's playing keeps a seek made meanwhile, even if its save
+        // hadn't landed when progress was read.
+        let keepsSeek = currentEpisode?.id == episode.id && seekCount != seeksBefore
 
         // Nothing from here on awaits, so the episode Playback publishes, saves progress under
         // and finishes is always the one the engine holds.
         currentEpisode = episode
         installedLoad = load
         self.chapters = chapters
-        position = progress?.position ?? 0
+        position = keepsSeek ? position : progress?.position ?? 0
         duration = progress?.duration ?? episode.duration
         lastSaveAt = nil
         updateCurrentChapter()
@@ -453,13 +457,14 @@ public final class Playback {
             updatedAt: clock.now()
         )
         await progressStore.saveProgress(finishedProgress)
+        // A newer load takes over from here. Until it installs, don't leave the finished episode
+        // current, where a flush would overwrite its finished row.
+        if owner != loadCount || newestLoadPending, installedLoad == ended { currentEpisode = nil }
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 
         guard advance, let next = await queueSource.episode(after: episode.id) else { return }
         guard owner == loadCount else {
-            // Until the pending load installs, don't leave the finished episode where a flush
-            // would overwrite its finished row.
             if newestLoadPending, installedLoad == ended { currentEpisode = nil }
             return
         }

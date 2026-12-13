@@ -248,7 +248,7 @@ extension AppModel {
         // `play` loads `next` (saving the current position first) and moves it to the front.
         guard await play(queue[index + 1], startPlaying: playback.isPlaying) else { return false }
         let request = playRequestCount
-        await moveToBottom(current.id)
+        await moveToBottom(current.id) { request == self.playRequestCount }
         return request == playRequestCount
     }
 }

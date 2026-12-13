@@ -143,6 +143,48 @@ struct PlaybackTests {
         #expect(playback.currentEpisode == birch)
     }
 
+    /// With nothing queued after it, an episode that ends while a newer load is pending still
+    /// keeps its finished row: a flush before that load installs can't overwrite it.
+    @Test func anEndWithAnEmptyQueueKeepsItsFinishedRowWhileALoadIsPending() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"))
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        await engine.simulateTimeUpdate(300)
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        await engine.simulateEndOfItem()
+        await playback.flush()
+
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+        progressStore.releaseLoad(for: birch.id)
+        #expect(await birchLoad.value)
+        #expect(playback.currentEpisode == birch)
+    }
+
+    /// Reloading the playing episode keeps a seek made while the reload looked up progress.
+    @Test func aReloadKeepsASeekMadeWhileItLoaded() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        await playback.seek(to: 100)
+        progressStore.holdLoads(for: alder.id)
+
+        let reload = Task { await playback.load(episode: alder, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: alder.id)
+        await playback.seek(to: 200)
+        progressStore.stored[alder.id]?.position = 100
+        progressStore.releaseLoad(for: alder.id)
+
+        #expect(await reload.value)
+        #expect(playback.position == 200)
+        #expect(engine.loadedStartPositions.last == 200)
+    }
+
     /// A load a newer one already overtook can't install anything, so it doesn't hold up auto-advance.
     @Test func anOvertakenLoadDoesNotBlockAutoAdvance() async {
         let progressStore = FakeProgressStore()

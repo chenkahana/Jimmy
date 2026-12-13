@@ -340,9 +340,11 @@ extension AppModel {
     }
 
     /// Moves an already-queued `episodeID` to the end of the queue. A no-op if it isn't queued.
-    func moveToBottom(_ episodeID: UUID) async {
+    /// `isCurrent` is checked after the queue read, right before the write, as in `enqueue`.
+    func moveToBottom(_ episodeID: UUID, if isCurrent: () -> Bool = { true }) async {
         guard let readyStore else { return }
         let currentQueue = (try? await readyStore.queue()) ?? []
+        guard isCurrent() else { return }
         await moveInQueue(episodeID, to: currentQueue.count)
     }
 
