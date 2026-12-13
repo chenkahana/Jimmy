@@ -9,10 +9,16 @@ struct DiscoverFeaturedEpisodes: View {
     @State private var selectedID: DiscoverEpisodeRanker.EpisodeID?
 
     private let reduceMotionOverride: Bool?
+    private let verifiedArtwork: ((DiscoverEpisodeRanker.EpisodeID) -> Image?)?
 
-    init(section: DiscoverRecommendationAdapter.Section, reduceMotionOverride: Bool? = nil) {
+    init(
+        section: DiscoverRecommendationAdapter.Section,
+        reduceMotionOverride: Bool? = nil,
+        verifiedArtwork: ((DiscoverEpisodeRanker.EpisodeID) -> Image?)? = nil
+    ) {
         self.section = section
         self.reduceMotionOverride = reduceMotionOverride
+        self.verifiedArtwork = verifiedArtwork
     }
 
     private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
@@ -27,7 +33,7 @@ struct DiscoverFeaturedEpisodes: View {
         Group {
             if let index = DiscoverFeaturePaging.selection(currentID: selectedID, in: ids) {
                 VStack(spacing: 0) {
-                    DiscoverEpisodeFeatureCard(episode: cards[index], shelf: section.shelf)
+                    DiscoverEpisodeFeatureCard(episode: cards[index], shelf: section.shelf, artwork: verifiedArtwork?(cards[index].id))
                         .id(cards[index].id)
                         .transition(reduceMotion ? .identity : .opacity)
                         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
@@ -76,50 +82,80 @@ private struct DiscoverEpisodeFeatureCard: View {
     let episode: DiscoverRecommendationAdapter.Card
     let shelf: DiscoverRecommendationAdapter.Shelf
 
+    let artwork: Image?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
-            artwork
-            shelfLabel
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Text(episode.title)
-                .font(.title.bold())
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text("Hosted by \(episode.host) · \(episode.show)")
-                .foregroundStyle(.secondary)
-            if episode.reason != .editorial {
-                reason
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            if let artwork, !typeSize.isAccessibilitySize {
+                // This slot takes only a reviewed landscape composition, not unknown square artwork.
+                Color.clear
+                    .aspectRatio(2.15, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { area in
+                            artwork.resizable().scaledToFill()
+                                .frame(width: area.size.width, height: area.size.height)
+                                .clipped()
+                        }
+                    }
+                    .accessibilityHidden(true)
             }
-            Link("Episode source", destination: episode.sourceURL)
-                .font(.subheadline.weight(.semibold))
-                .frame(minHeight: JimmyDesign.minHit, alignment: .leading)
-            Link(episode.licenseTitle, destination: episode.licenseURL)
-                .font(.footnote)
-                .frame(minHeight: JimmyDesign.minHit, alignment: .leading)
-            Text("Playback and Queue aren’t available from this card yet.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
+                shelfLabel
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(episode.title)
+                    .font(.title.bold())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(episode.show)
+                    .font(.subheadline.weight(.semibold))
+                Text(episode.host)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if episode.reason != .editorial {
+                    reason
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                attribution
+            }
+            .padding(JimmyDesign.Spacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .multilineTextAlignment(.leading)
-        .padding(JimmyDesign.Spacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(JimmyDesign.Palette.canvasElevated, in: .rect(cornerRadius: JimmyDesign.Radius.xl))
+        .background(JimmyDesign.Palette.canvasElevated)
+        .clipShape(.rect(cornerRadius: JimmyDesign.Radius.xl))
     }
 
-    private var artwork: some View {
-        RoundedRectangle(cornerRadius: JimmyDesign.Radius.lg)
-            .fill(.linearGradient(colors: [Color.accentColor.opacity(0.28), JimmyDesign.Palette.fieldFill],
-                                  startPoint: .topTrailing, endPoint: .bottomLeading))
-            .frame(height: 104)
-            .overlay {
-                Image(systemName: "waveform")
-                    .font(.system(size: 42, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+    private var attribution: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) { attributionLinks }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: JimmyDesign.Spacing.lg) { attributionLinks }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 0) { attributionLinks }
+                }
             }
-            .accessibilityHidden(true)
+        }
+        .font(.footnote)
+    }
+
+    @ViewBuilder
+    private var attributionLinks: some View {
+        Link(destination: episode.sourceURL) {
+            Text("Source")
+                .underline()
+                .hitTarget(alignment: .leading)
+        }
+        .accessibilityLabel("Episode source")
+        Link(destination: episode.licenseURL) {
+            Text(episode.licenseTitle)
+                .underline()
+                .hitTarget(alignment: .leading)
+        }
     }
 
     private var shelfLabel: Text {
