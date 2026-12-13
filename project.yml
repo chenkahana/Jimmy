@@ -115,6 +115,25 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: "$(TEST_HOST)"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Jimmy.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Jimmy"
+  ConanLibraryProofUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - JimmyUITests/ConanLibraryProofTests.swift
+      - path: Tests/Fixtures/Feeds/conan_enclosure_unwrapped.xml
+        buildPhase: resources
+      - path: Tests/Fixtures/Feeds/conan_enclosure_wrapped.xml
+        buildPhase: resources
+      - path: Tools/conan-proof/conan-proof-mode.txt
+        buildPhase: resources
+    dependencies:
+      - target: Jimmy
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).ConanLibraryProofUITests
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        TEST_TARGET_NAME: Jimmy
   JimmyWatch:
     type: application
     platform: watchOS
@@ -135,6 +154,15 @@ targets:
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(JIMMY_BUNDLE_ID_PREFIX).Jimmy
 schemes:
+  ConanLibraryProof:
+    build:
+      targets:
+        Jimmy: all
+        ConanLibraryProofUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - ConanLibraryProofUITests
   Jimmy:
     build:
       targets:
