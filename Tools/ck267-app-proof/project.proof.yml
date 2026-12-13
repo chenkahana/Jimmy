@@ -1,0 +1,27 @@
+include:
+  - project.yml
+targets:
+  JimmyCK267UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: JimmyUITests/CK267DiscoverProbe.swift
+    dependencies:
+      - target: Jimmy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).JimmyCK267UITests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        TEST_TARGET_NAME: Jimmy
+schemes:
+  JimmyCK267Proof:
+    build:
+      targets:
+        Jimmy: all
+        JimmyCK267UITests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - JimmyCK267UITests

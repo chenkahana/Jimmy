@@ -1,0 +1,19 @@
+name: CI
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: jimmy-ck267-isolated-app-proof
+  cancel-in-progress: false
+jobs:
+  full-app-proof:
+    if: github.repository == 'chenkahana/Jimmy' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/ck267-full-app-proof'
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify real gestures, accessible control semantics and system Reduce Motion
+        run: bash Tools/ck267-app-proof/run.sh
