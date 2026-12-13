@@ -39,11 +39,32 @@ struct JimmyApp: App {
     @State private var appModel: AppModel
     private let showsPerformanceHUD = ProcessInfo.processInfo.environment["JIMMY_SHOW_PERF_HUD"] == "1"
     private let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || Self.isConanProofRequested
+    private static var isConanProofRequested: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return ProcessInfo.processInfo.arguments.contains("-conanLibraryProof")
+        #else
+        return false
+        #endif
+    }
+    #if DEBUG && targetEnvironment(simulator)
+    private let conanProof = try! ConanLibraryProof.requested()
+    @State private var conanProofStatus = "conan.proof.preparing"
+    @State private var conanProofRowCount: Int?
+    #endif
 
     // MARK: - Logging
     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "JimmyApp")
 
     init() {
+        #if DEBUG && targetEnvironment(simulator)
+        if let proof = conanProof {
+            let model = AppModel(databasePath: proof.databasePath, feedFetcher: proof.feedFetcher())
+            _appModel = State(initialValue: model)
+            AppModel.current = model
+            return
+        }
+        #endif
         let isDemoLibrary = DemoLibrary.isRequested()
         let databasePath = AppModel.launchDatabasePath(isRunningUnitTests: isRunningUnitTests)
         let model = AppModel(
@@ -133,6 +154,40 @@ struct JimmyApp: App {
 
     @ViewBuilder
     private var readyContent: some View {
+        #if DEBUG && targetEnvironment(simulator)
+        if let conanProof {
+            VStack(spacing: 0) {
+                appShellContent
+                HStack {
+                    Text(conanProofStatus).accessibilityIdentifier(conanProofStatus)
+                    if let conanProofRowCount {
+                        let identifier = "conan.proof.rows.\(conanProofRowCount)"
+                        Text(identifier).accessibilityIdentifier(identifier)
+                    }
+                }
+                .font(.caption2)
+            }
+            .task {
+                guard conanProofStatus == "conan.proof.preparing" else { return }
+                conanProofStatus = "conan.proof.running"
+                do {
+                    conanProofRowCount = try await conanProof.prepare(appModel)
+                    conanProofStatus = "conan.proof.ready.\(conanProof.phase.rawValue)"
+                } catch {
+                    conanProofStatus = "conan.proof.failed"
+                    print("CONAN_PROOF failure: \(error)")
+                }
+            }
+        } else {
+            appShellContent
+        }
+        #else
+        appShellContent
+        #endif
+    }
+
+    @ViewBuilder
+    private var appShellContent: some View {
         ZStack {
             AppShell()
 

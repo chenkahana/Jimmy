@@ -348,6 +348,7 @@ struct LibraryView: View {
                     #endif
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(sourceID)
                 .accessibilityAction(named: "Unfollow") {
                     podcastToUnsubscribe = podcast
                 }

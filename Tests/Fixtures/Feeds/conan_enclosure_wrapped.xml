@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0">
+  <channel>
+    <title>Conan O’Brien Needs A Friend</title>
+    <item>
+      <guid isPermaLink="false">06f98a6e-daa8-41d2-b2d2-e6c739677655</guid>
+      <title>Conan and the Quazys</title>
+      <pubDate>Thu, 26 Nov 2026 05:05:00 +0000</pubDate>
+      <itunes:duration>00:23:05</itunes:duration>
+      <enclosure url="https://mgln.ai/e/2/pdrl.fm/f3efd0/dts.podtrac.com/redirect.mp3/arttrk.com/p/ST44R/claritaspod.com/measure/stitcher.simplecastaudio.com/c945bd13-c7f3-4f22-95b5-4bf98e12b21f/episodes/5a02edbf-85b1-4135-98d1-8318d500305a/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=c945bd13-c7f3-4f22-95b5-4bf98e12b21f&amp;awEpisodeId=5a02edbf-85b1-4135-98d1-8318d500305a&amp;feed=dHoohVNH" type="audio/mpeg" />
+    </item>
+    <item>
+      <guid isPermaLink="false">74e3060b-5a9a-4eed-a091-07183e3585ba</guid>
+      <title>Eric Idle (2026)</title>
+      <pubDate>Mon, 23 Nov 2026 05:05:00 +0000</pubDate>
+      <itunes:duration>01:07:31</itunes:duration>
+      <enclosure url="https://mgln.ai/e/2/pdrl.fm/f3efd0/dts.podtrac.com/redirect.mp3/arttrk.com/p/ST44R/claritaspod.com/measure/stitcher.simplecastaudio.com/c945bd13-c7f3-4f22-95b5-4bf98e12b21f/episodes/e973b0be-514c-4136-b5eb-87336a6d4f95/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=c945bd13-c7f3-4f22-95b5-4bf98e12b21f&amp;awEpisodeId=e973b0be-514c-4136-b5eb-87336a6d4f95&amp;feed=dHoohVNH" type="audio/mpeg" />
+    </item>
+  </channel>
+</rss>
