@@ -57,7 +57,7 @@ private struct NowPlayingZoomSourceAnchor: UIViewRepresentable {
     }
 }
 
-private struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
+struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
     let isPresented: Bool
     let onDismiss: () -> Void
     let content: () -> Content
@@ -73,6 +73,7 @@ private struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresent
     func updateUIViewController(_ presenter: UIViewController, context: Context) {
         let coordinator = context.coordinator
         coordinator.onDismissed = onDismiss
+        coordinator.wantsPresentation = isPresented
 
         if let presented = coordinator.presented {
             presented.rootView = AnyView(content())
@@ -98,18 +99,44 @@ private struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresent
                     return source
                 }
             }
-            coordinator.presented = controller
-            // Over whatever is already up (Settings, say, when a deep link opens Now Playing).
-            var top = presenter
-            while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-            top.present(controller, animated: true)
+            coordinator.present(controller, from: presenter)
         }
     }
 
     @MainActor
     final class Coordinator {
+        /// Set only once UIKit has taken the controller, so a refused presentation leaves nothing behind.
         var presented: HostingController?
+        var wantsPresentation = false
         var onDismissed: (() -> Void)?
+
+        func present(_ controller: HostingController, from presenter: UIViewController) {
+            // UIKit sometimes shows a controller it first refused, once the sheet in its way has gone.
+            if controller.presentingViewController != nil {
+                presented = controller
+                if !wantsPresentation { controller.dismiss(animated: true) }
+                return
+            }
+            // Over whatever is already up (Settings, say, when a deep link opens Now Playing).
+            var top = presenter
+            while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+            top.present(controller, animated: true)
+            if controller.presentingViewController != nil {
+                presented = controller
+            } else if let leaving = top.transitionCoordinator {
+                // UIKit refuses, silently, while a sheet is still leaving: try again once it has gone.
+                leaving.animate(alongsideTransition: nil) { [weak self, weak presenter] _ in
+                    DispatchQueue.main.async {
+                        guard let self, let presenter, self.presented == nil,
+                              self.wantsPresentation || controller.presentingViewController != nil else { return }
+                        self.present(controller, from: presenter)
+                    }
+                }
+            } else {
+                // Refused for good: hand the state back (after this view update), so the next tap presents.
+                DispatchQueue.main.async { [onDismissed] in onDismissed?() }
+            }
+        }
     }
 
     final class HostingController: UIHostingController<AnyView> {
