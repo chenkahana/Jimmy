@@ -179,14 +179,14 @@ struct PlaybackTests {
         await progressStore.waitUntilHoldingLoad(for: alder.id)
         progressStore.holdSaves()
         let seek = Task { await playback.seek(to: 200) }
-        await progressStore.waitUntilHoldingSave()
+        await progressStore.waitUntilHoldingSaves()
         progressStore.releaseLoad(for: alder.id)
 
         #expect(await reload.value)
         #expect(progressStore.stored[alder.id]?.position == 100)
         #expect(playback.position == 200)
         #expect(engine.loadedStartPositions.last == 200)
-        progressStore.releaseSave()
+        progressStore.releaseSaves()
         await seek.value
     }
 
@@ -210,6 +210,48 @@ struct PlaybackTests {
 
         #expect(progressStore.stored[alder.id]?.isFinished == true)
         #expect(playback.currentEpisode == birch)
+    }
+
+    /// A seek made while the end's finished save is on its way reopens the episode, so a later
+    /// pause still saves where the listener got to.
+    @Test func aSeekDuringTheFinishedSaveKeepsLaterSaves() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdSaves()
+
+        let ending = Task { await engine.simulateEndOfItem() }
+        await progressStore.waitUntilHoldingSaves(1)
+        let seek = Task { await playback.seek(to: 200) }
+        await progressStore.waitUntilHoldingSaves(2)
+        progressStore.releaseSaves()
+        await ending.value
+        await seek.value
+        await engine.simulateTimeUpdate(202)
+        await playback.pause()
+
+        #expect(progressStore.stored[alder.id]?.position == 202)
+    }
+
+    /// An end after a seek made during a same-episode reload wins: the reload starts the finished
+    /// episode over at 0 instead of at the seek.
+    @Test func aReloadDropsASeekThatALaterEndReplaced() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdLoads(for: alder.id)
+
+        let reload = Task { await playback.load(episode: alder, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: alder.id)
+        await playback.seek(to: 999)
+        await engine.simulateEndOfItem()
+        progressStore.releaseLoad(for: alder.id)
+
+        #expect(await reload.value)
+        #expect(playback.position == 0)
+        #expect(engine.loadedStartPositions.last == 0)
     }
 
     /// A load a newer one already overtook can't install anything, so it doesn't hold up auto-advance.

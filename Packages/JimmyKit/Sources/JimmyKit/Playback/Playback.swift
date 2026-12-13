@@ -171,7 +171,9 @@ public final class Playback {
         guard load == loadCount else { return false }
         // Reloading the episode that's playing keeps a seek made meanwhile, even if its save
         // hadn't landed when progress was read.
+        // An end after that seek wins: the finished episode starts over at its saved 0.
         let keepsSeek = currentEpisode?.id == episode.id && seekCount != seeksBefore
+            && finishedLoad != installedLoad
 
         // Nothing from here on awaits, so the episode Playback publishes, saves progress under
         // and finishes is always the one the engine holds.
@@ -448,6 +450,7 @@ public final class Playback {
         // Any load newer than this end, or still pending from before it, decides what plays next.
         let owner = newestLoadPending ? nil : loadCount
         let ended = installedLoad
+        let seeksAtEnd = seekCount
         let endedDuration = duration
         clearPendingSkip()
         await persistLearnedLoudnessIfNeeded(for: episode.id)
@@ -462,7 +465,8 @@ public final class Playback {
             updatedAt: clock.now()
         )
         await progressStore.saveProgress(finishedProgress)
-        if installedLoad == ended { finishedLoad = ended }
+        // A seek while that saved means listening again, so it stays open to saves.
+        if installedLoad == ended, seekCount == seeksAtEnd { finishedLoad = ended }
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 

@@ -7,7 +7,7 @@ final class FakeProgressStore: ProgressStore {
     private var heldEpisodeIDs: Set<UUID> = []
     private var heldLoads: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var holdsSaves = false
-    private var heldSave: CheckedContinuation<Void, Never>?
+    private var heldSaves: [CheckedContinuation<Void, Never>] = []
 
     func loadProgress(for episodeID: UUID) async -> JimmyKit.Progress? {
         if heldEpisodeIDs.contains(episodeID) {
@@ -18,7 +18,7 @@ final class FakeProgressStore: ProgressStore {
 
     func saveProgress(_ progress: JimmyKit.Progress) async {
         if holdsSaves {
-            await withCheckedContinuation { heldSave = $0 }
+            await withCheckedContinuation { heldSaves.append($0) }
         }
         savedProgresses.append(progress)
         stored[progress.episodeID] = progress
@@ -41,21 +41,23 @@ final class FakeProgressStore: ProgressStore {
         heldLoads.removeValue(forKey: episodeID)?.resume()
     }
 
-    /// Makes the next `saveProgress` wait until `releaseSave()`, so a test can read progress
-    /// while a save is still on its way.
+    /// Makes `saveProgress` wait until `releaseSaves()`, so a test can read progress or act
+    /// while saves are still on their way.
     func holdSaves() {
         holdsSaves = true
     }
 
-    func waitUntilHoldingSave() async {
-        while heldSave == nil {
+    func waitUntilHoldingSaves(_ count: Int = 1) async {
+        while heldSaves.count < count {
             await Task.yield()
         }
     }
 
-    func releaseSave() {
+    /// Lets the held saves finish, in the order they started.
+    func releaseSaves() {
         holdsSaves = false
-        heldSave?.resume()
-        heldSave = nil
+        let saves = heldSaves
+        heldSaves = []
+        saves.forEach { $0.resume() }
     }
 }
