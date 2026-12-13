@@ -11,7 +11,8 @@ struct SuggestionsView: View {
     @State private var viewModel: SuggestionsViewModel?
     @State private var subscribedFeedURLs: Set<URL> = []
     @State private var subscribingFeedURLs: Set<URL> = []
-    @State private var queuedEpisodeIDs: Set<UUID> = []
+    /// Episodes added here whose queue write hasn't landed yet, so ✓ shows at once.
+    @State private var pendingQueuedIDs: Set<UUID> = []
     @State private var openedEpisode: OpenedEpisode?
     @Namespace private var namespace
     @ScaledMetric(relativeTo: .body) private var artworkScale: CGFloat = 1
@@ -43,7 +44,6 @@ struct SuggestionsView: View {
             }
             .task {
                 if viewModel == nil {
-                    queuedEpisodeIDs = appModel.queuedEpisodeIDs()
                     let vm = Self.makeViewModel(appModel: appModel)
                     viewModel = vm
                     await vm.load()
@@ -175,7 +175,7 @@ struct SuggestionsView: View {
             playback: appModel.playback
         )
         model.reason = item.reason
-        let isQueued = queuedEpisodeIDs.contains(episode.id)
+        let isQueued = isQueued(episode.id)
         let open = { openedEpisode = OpenedEpisode(id: episode.id) }
 
         return EpisodeRow(style: .library, model: model, onOpen: open) {
@@ -231,9 +231,17 @@ struct SuggestionsView: View {
     }
 
     private func addToQueue(_ episode: JimmyKit.Episode) {
-        guard !queuedEpisodeIDs.contains(episode.id) else { return }
-        queuedEpisodeIDs.insert(episode.id)
-        Task { await appModel.queueEpisode(episode) }
+        guard !isQueued(episode.id) else { return }
+        pendingQueuedIDs.insert(episode.id)
+        Task {
+            await appModel.queueEpisode(episode)
+            pendingQueuedIDs.remove(episode.id)
+        }
+    }
+
+    /// Read from the live queue, so removing an episode elsewhere (its detail page) shows here.
+    private func isQueued(_ id: UUID) -> Bool {
+        pendingQueuedIDs.contains(id) || appModel.queueEpisodeIDs.contains(id)
     }
 
     @MainActor
