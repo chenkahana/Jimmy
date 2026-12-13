@@ -19,12 +19,14 @@ final class LibraryNewEpisodeCountTests: XCTestCase {
         _ podcast: JimmyKit.Podcast,
         publishedOffset: TimeInterval,
         position: TimeInterval? = nil,
-        finished: Bool = false
+        finished: Bool = false,
+        isNew: Bool = true
     ) -> JimmyKit.EpisodeListItem {
         let episode = JimmyKit.Episode(
             podcastID: podcast.id,
             title: "Episode",
-            publishedDate: followed.addingTimeInterval(publishedOffset)
+            publishedDate: followed.addingTimeInterval(publishedOffset),
+            isNew: isNew
         )
         let progress = position.map {
             JimmyKit.Progress(episodeID: episode.id, position: $0, duration: 100, isFinished: finished, updatedAt: followed)
@@ -45,6 +47,18 @@ final class LibraryNewEpisodeCountTests: XCTestCase {
         let counts = LibraryShowCell.newEpisodeCounts(episodes: items, podcasts: [show])
 
         XCTAssertEqual(counts[show.id], 2)
+    }
+
+    func testEpisodesClearedInSettingsDoNotCount() {
+        let show = podcast()
+        let items = [
+            item(show, publishedOffset: 60, isNew: false),   // cleared
+            item(show, publishedOffset: 120)                 // arrived after clearing
+        ]
+
+        let counts = LibraryShowCell.newEpisodeCounts(episodes: items, podcasts: [show])
+
+        XCTAssertEqual(counts[show.id], 1)
     }
 
     func testShowWithoutNewEpisodesHasNoCount() {

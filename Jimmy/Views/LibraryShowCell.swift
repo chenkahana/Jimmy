@@ -76,7 +76,8 @@ struct LibraryShowCell: View {
     }
 
     /// Per show, the episodes published after it was followed, or in the last 7 days, whichever reaches further back, that haven't been started or
-    /// finished. A show's back catalog never counts, so a newly followed show starts at zero.
+    /// finished, or cleared in Settings (`Episode.isNew`). A show's back catalog never counts, so a newly followed
+    /// show starts at zero.
     nonisolated static func newEpisodeCounts(
         episodes: [JimmyKit.EpisodeListItem],
         podcasts: [JimmyKit.Podcast],
@@ -87,7 +88,8 @@ struct LibraryShowCell: View {
         let followedAt = Dictionary(podcasts.map { ($0.id, $0.createdAt) }, uniquingKeysWith: { first, _ in first })
         var counts: [UUID: Int] = [:]
         for item in episodes {
-            guard let podcastID = item.episode.podcastID,
+            guard item.episode.isNew,
+                  let podcastID = item.episode.podcastID,
                   let published = item.episode.publishedDate,
                   published > min(followedAt[podcastID] ?? recentCutoff, recentCutoff),
                   item.progress?.isFinished != true,
