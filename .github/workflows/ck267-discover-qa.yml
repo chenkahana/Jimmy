@@ -24,6 +24,8 @@ jobs:
           xcodebuild -version
           command -v xcodegen || brew install xcodegen
           make project
+      - name: Run only Discover paging package tests
+        run: swift test --package-path Packages/JimmyKit --filter DiscoverFeaturePagingTests
       - name: Render the fixture cases on a simulator
         run: |
           set -euo pipefail
