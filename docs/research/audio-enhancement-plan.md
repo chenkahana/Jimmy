@@ -79,7 +79,9 @@ Tap processing chain (mono or stereo float, in the tap's process callback):
 
 1. Per-episode gain (dB), from the loudness estimate below.
 2. A soft-knee compressor, light (about 2:1 above -24 dBFS, slow release) so quiet voices come up without pumping.
-3. A true-peak limiter at about -1 dBFS so the gain can never clip.
+3. A limiter at about -1 dBFS so the gain can never clip. **Shipped as a sample-peak limiter**
+   (`LoudnessProcessor.swift:138-139`), not true-peak — true-peak (inter-sample) limiting, as proposed here,
+   was not implemented.
 
 All DSP lives in a small, allocation-free C or Swift-with-unsafe-pointers type (`LoudnessProcessor`) with no
 locks in the callback. Parameters are passed through an atomic struct so the UI can change them live.
@@ -87,12 +89,14 @@ locks in the callback. Parameters are passed through an atomic struct so the UI 
 ### Where the gain comes from
 
 - Downloaded episodes: analyze once after download with `AVAssetReader` (K-weighted loudness per ITU-R BS.1770
-  / EBU R128 on a background queue), store `integratedLUFS` and `truePeak` with the episode in the store. Gain =
-  target minus measured, clamped.
+  / EBU R128 on a background queue), store `integratedLUFS` and `samplePeak` with the episode in the store
+  (**shipped** as `samplePeak`, not the `truePeak` proposed here — see `AudioAnalyzer.swift:66-68`,
+  `Migrations.swift:78-82`). Gain = target minus measured, clamped.
 - Streamed episodes: no whole-file measurement is available. Start with a neutral gain plus the compressor and
-  limiter, run a short-window running loudness estimate over the first 30 to 60 seconds, and ease the gain
-  toward target (slow, over several seconds, never jumpy). Persist the estimate when the episode finishes or
-  downloads.
+  limiter, run a short-window running loudness estimate, and ease the gain toward target (slow, over several
+  seconds, never jumpy). **Shipped** with a much shorter warm-up than proposed here: `LoudnessFollower` settles
+  in 0.8 s (`LoudnessFollower.swift:9,34`), not the 30 to 60 seconds this plan originally called for. Persist
+  the estimate when the episode finishes or downloads.
 
 Target: -16 LUFS integrated (the common podcast target; Apple's own guidance is -16 LUFS for stereo, with a peak
 under -1 dBTP). Clamp gain to +12 dB and -12 dB.
@@ -101,12 +105,16 @@ under -1 dBTP). Clamp gain to +12 dB and -12 dB.
 
 "Volume boost" in Player settings (already advertised in the README), three levels:
 
-- Off: today's behavior, no tap attached.
+- Off: today's behavior — but only when Voice Clarity is also off. **Shipped:** the tap is bypassed only when
+  both Volume Boost and Voice Clarity are off (`AVPlayerEngine.swift:274-279`); with Volume Boost Off and Voice
+  Clarity on, the tap stays attached and `LoudnessTap` still applies the EQ.
 - Normal: normalize to -16 LUFS.
 - High: normalize to about -14 LUFS plus the compressor, for noisy environments.
 
-Default: Normal, because the goal is to match or beat Apple Podcasts out of the box. It is a global setting
-first. A per-show override can follow, as Apple does for Enhance Dialogue.
+Default: Normal is the proposed default, to match or beat Apple Podcasts out of the box. **Shipped:** new
+installs default to Off (`VolumeBoost.swift:22-31`) until the Step 0 on-device listening check against Apple
+Podcasts is done; flipping `VolumeBoost.defaultLevel` to `.normal` is the one remaining step for this phase. It
+is a global setting first. A per-show override can follow, as Apple does for Enhance Dialogue.
 
 ### Constraints and known limits
 
@@ -115,22 +123,24 @@ first. A per-show override can follow, as Apple does for Enhance Dialogue.
   and show nothing broken. Verify against Jimmy's real feeds before committing.
 - Tap on watchOS and CarPlay: CarPlay shares the iPhone engine and is covered. The Watch target
   (`JimmyWatch`) needs its own check and may ship Off only.
-- Bypass the tap entirely when Off so there is no cost.
+- Bypass the tap entirely when both Volume Boost and Voice Clarity are Off, so there is no cost.
 - The sleep-timer fade keeps using `AVPlayer.volume`. It runs after the processing, so it is unaffected.
 
 ### Files
 
-- New: `Playback/LoudnessProcessor.swift`, `Playback/LoudnessTap.swift`, `Playback/LoudnessAnalyzer.swift`.
-- Change: `AVPlayerEngine.swift` (attach tap in `load`), `PlayerEngine.swift` (add `audioEnhancement`),
-  the episode store model (loudness fields), Player settings UI.
-- Schema: additive fields only. Still needs a new migration registered with `Store`'s `DatabaseMigrator`
-  (`Packages/JimmyKit/Sources/JimmyKit/Store/Store.swift`) per CONTRIBUTING.md's schema-change rule — additive
-  fields do not migrate existing stores on their own.
+- New, shipped with different final names than proposed here: `Playback/LoudnessProcessor.swift`,
+  `Playback/LoudnessTap.swift`, `Playback/LoudnessFollower.swift`, `Playback/AudioAnalyzer.swift` (proposed here
+  as `LoudnessAnalyzer.swift`), `Playback/VoiceEQ.swift` (Phase 4).
+- Change: `AVPlayerEngine.swift` (attach tap in `load`), `VolumeBoost.swift` (the setting), the episode store
+  model (`AudioAnalysis`), Player settings UI.
+- Schema: additive fields only. **Shipped** as migration `v26_audio_analysis` (`Migrations.swift:78-82`),
+  registered with `Store`'s `DatabaseMigrator` per CONTRIBUTING.md's schema-change rule, adding
+  `integratedLUFS`, `samplePeak` and `silenceRanges` to existing stores.
 
 ### Tests
 
-- Unit: gain math, limiter never exceeds -1 dBTP on a synthetic +6 dB sine and a full-scale square wave,
-  compressor ratio on a known ramp, clamp behavior.
+- Unit: gain math, limiter never exceeds -1 dBFS (sample peak, as shipped) on a synthetic +6 dB sine and a
+  full-scale square wave, compressor ratio on a known ramp, clamp behavior.
 - Golden files: 3 short fixtures (quiet voice, loud voice, music bed). Process offline through
   `LoudnessProcessor` and assert output LUFS is within 1 LU of target.
 - Manual: A/B against Apple Podcasts on the Step 0 episodes, same device, same volume.
@@ -156,7 +166,9 @@ Do not gate audio in the tap, because that does not make the episode shorter.
 
 ## Phase 4: dialogue enhancement (only if still needed)
 
-**Shipped** as the "Voice Clarity" toggle (`VoiceEQ.swift`, tested in `VoiceEQTests.swift`).
+**Shipped** as the "Voice Clarity" toggle (`VoiceEQ.swift`, tested in `VoiceEQTests.swift`): an 80 Hz high-pass
+plus a +2.5 dB presence peak at 3 kHz, matching the high-pass and presence-boost part of the proposal below.
+**Not shipped:** the noise gate proposed below — `VoiceEQ` is two filters only, no gate.
 
 Apple's Enhance Dialogue in Apple Podcasts is its own on-device ML feature and has no public API that a
 third-party app can call, as far as public sources show. If Phases 1 to 3 do not close the gap, add a cheap
