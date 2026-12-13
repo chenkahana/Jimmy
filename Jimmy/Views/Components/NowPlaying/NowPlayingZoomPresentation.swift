@@ -73,34 +73,27 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
     func updateUIViewController(_ presenter: UIViewController, context: Context) {
         let coordinator = context.coordinator
         coordinator.onDismissed = onDismiss
-        coordinator.wantsPresentation = isPresented
+        coordinator.makeController = { [content] in Self.makeController(content: content) }
+        coordinator.presented?.rootView = AnyView(content())
+        coordinator.update(isPresented: isPresented, from: presenter)
+    }
 
-        if let presented = coordinator.presented {
-            presented.rootView = AnyView(content())
-            if !isPresented, !presented.isBeingDismissed {
-                presented.dismiss(animated: true)
+    private static func makeController(content: () -> Content) -> HostingController {
+        let controller = HostingController(rootView: AnyView(content()))
+        // Jimmy runs on iPad as an iPhone app (idiom .phone), where full screen puts the close button under the
+        // window controls, so iPad keeps the sheet.
+        if UIAccessibility.isReduceMotionEnabled || UIDevice.current.model.hasPrefix("iPad") {
+            controller.modalPresentationStyle = .pageSheet
+        } else {
+            // Over, not instead of, the tab view: it stays in the window, so SwiftUI keeps updating it (the close
+            // button's state change reaches this presenter) and the pill is laid out where it will be on close.
+            controller.modalPresentationStyle = .overFullScreen
+            controller.preferredTransition = .zoom { _ in
+                guard let source = NowPlayingZoomSource.view, source.window != nil else { return nil }
+                return source
             }
-        } else if isPresented {
-            let controller = HostingController(rootView: AnyView(content()))
-            controller.onDisappearAfterDismissal = { [weak coordinator] in
-                coordinator?.presented = nil
-                coordinator?.onDismissed?()
-            }
-            // Jimmy runs on iPad as an iPhone app (idiom .phone), where full screen puts the close button under the
-            // window controls, so iPad keeps the sheet.
-            if UIAccessibility.isReduceMotionEnabled || UIDevice.current.model.hasPrefix("iPad") {
-                controller.modalPresentationStyle = .pageSheet
-            } else {
-                // Over, not instead of, the tab view: it stays in the window, so SwiftUI keeps updating it (the close
-                // button's state change reaches this presenter) and the pill is laid out where it will be on close.
-                controller.modalPresentationStyle = .overFullScreen
-                controller.preferredTransition = .zoom { _ in
-                    guard let source = NowPlayingZoomSource.view, source.window != nil else { return nil }
-                    return source
-                }
-            }
-            coordinator.present(controller, from: presenter)
         }
+        return controller
     }
 
     @MainActor
@@ -109,6 +102,45 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
         var presented: HostingController?
         var wantsPresentation = false
         var onDismissed: (() -> Void)?
+        var makeController: () -> HostingController = { HostingController(rootView: AnyView(EmptyView())) }
+        private weak var presenter: UIViewController?
+        /// The state asked for the close (the chevron), rather than a swipe-down.
+        private var closeRequested = false
+
+        func update(isPresented: Bool, from presenter: UIViewController) {
+            self.presenter = presenter
+            wantsPresentation = isPresented
+            if let presented {
+                if !isPresented {
+                    closeRequested = true
+                    if !presented.isBeingDismissed { presented.dismiss(animated: true) }
+                }
+            } else if isPresented {
+                present(newController(), from: presenter)
+            }
+        }
+
+        private func newController() -> HostingController {
+            closeRequested = false
+            let controller = makeController()
+            controller.onDisappearAfterDismissal = { [weak self] in self?.didDismiss() }
+            return controller
+        }
+
+        private func didDismiss() {
+            presented = nil
+            guard closeRequested, wantsPresentation else {
+                onDismissed?()
+                return
+            }
+            // Asked to open again (a deep link, say) while closing: open once it has gone, and keep that request.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.presented == nil, self.wantsPresentation, let presenter = self.presenter else {
+                    return
+                }
+                self.present(self.newController(), from: presenter)
+            }
+        }
 
         func present(_ controller: HostingController, from presenter: UIViewController) {
             // UIKit sometimes shows a controller it first refused, once the sheet in its way has gone.
