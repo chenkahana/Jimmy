@@ -31,6 +31,8 @@ struct EpisodeRowModel: Equatable {
     /// The episode loaded in the player, playing or paused.
     var isCurrent = false
     var isPlaying = false
+    /// Why the episode is suggested, shown under the metadata line (Suggestions only).
+    var reason: String?
 
     /// The listened fraction, only for a started, unfinished episode of known, finite length.
     var progress: Double? {
@@ -85,6 +87,7 @@ struct EpisodeRowModel: Equatable {
         } else if style.marksUnplayed, !isPlayed, progress == nil {
             parts.append("Unplayed")
         }
+        if let reason { parts.append(reason) }
         return parts.joined(separator: ", ")
     }
 }
@@ -260,6 +263,19 @@ struct EpisodeRow<Trailing: View>: View {
             }
 
             metadataLine
+
+            if let reason = model.reason {
+                HStack(alignment: .firstTextBaseline, spacing: JimmyDesign.Spacing.xs) {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                    Text(reason)
+                        .foregroundStyle(JimmyDesign.Palette.mutedText)
+                        .lineLimit(isStacked ? nil : 2)
+                        .multilineTextAlignment(.leading)
+                }
+                .font(.footnote)
+            }
 
             if let progress = model.progress {
                 ProgressView(value: progress)
