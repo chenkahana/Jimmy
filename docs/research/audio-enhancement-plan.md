@@ -79,12 +79,16 @@ Tap processing chain (mono or stereo float, in the tap's process callback):
 
 1. Per-episode gain (dB), from the loudness estimate below.
 2. A soft-knee compressor, light (about 2:1 above -24 dBFS, slow release) so quiet voices come up without pumping.
+   **Shipped only at High** (`VolumeBoost.usesCompressor`, `LoudnessTap.swift:100-101`); Normal applies gain and
+   limiting without compression.
 3. A limiter at about -1 dBFS so the gain can never clip. **Shipped as a sample-peak limiter**
    (`LoudnessProcessor.swift:138-139`), not true-peak — true-peak (inter-sample) limiting, as proposed here,
    was not implemented.
 
 All DSP lives in a small, allocation-free C or Swift-with-unsafe-pointers type (`LoudnessProcessor`) with no
-locks in the callback. Parameters are passed through an atomic struct so the UI can change them live.
+locks in the callback. Parameters are passed through atomics so the UI can change them live. **Shipped as
+separate atomic fields** (`LoudnessTap.swift:20-25`), each stored on its own, so the callback may briefly see a
+mix of old and new values; there is no single coherent snapshot.
 
 ### Where the gain comes from
 
