@@ -36,10 +36,10 @@ struct ImportPill: View {
     private var content: some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.subheadline.weight(.semibold))
+                .font(.jimmy(.subheadline).weight(.semibold))
                 .contentTransition(.symbolEffect(.replace))
             Text(label)
-                .font(.subheadline.weight(.medium))
+                .font(.jimmy(.subheadline).weight(.medium))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }

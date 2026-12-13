@@ -54,6 +54,7 @@ struct JimmyApp: App {
         )
         _appModel = State(initialValue: model)
         AppModel.current = model
+        JimmyDesign.Typography.applyToSystemBars()
 
         // BGTaskScheduler only accepts registrations before launch finishes, so this can't wait
         // for a launch-failure retry; the handlers' `refreshAll()` does nothing until the store opens.
@@ -124,6 +125,7 @@ struct JimmyApp: App {
                     )
                 }
             }
+            .font(.jimmy(.body))
             .environment(appModel)
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in

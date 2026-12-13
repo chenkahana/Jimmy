@@ -218,9 +218,32 @@ struct QueueArtworkFlightOverlay: View {
                         await Task.yield()
                         handoff.animate(flight.token)
                     }
+                    .mask(alignment: .topLeading) {
+                        // The overlay is above the system accessory. Leave its
+                        // artwork slot uncovered until finishFlight replaces the pair.
+                        Self.visibleFlightPath(
+                            in: CGRect(origin: .zero, size: proxy.size),
+                            excluding: flight.destination, overlayOrigin: origin
+                        )
+                        .fill(.white, style: FillStyle(eoFill: true))
+                    }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    static func visibleFlightPath(in bounds: CGRect, excluding destination: CGRect,
+                                  overlayOrigin: CGPoint) -> Path {
+        let slot = destination.offsetBy(dx: -overlayOrigin.x, dy: -overlayOrigin.y)
+        // Frame matching tolerates <1 pt on position and size independently.
+        // Protect the outside edge too, including subpixel rasterization.
+        let protectedSlot = slot.insetBy(dx: -2, dy: -2).intersection(bounds)
+        return Path { path in
+            path.addRect(bounds)
+            if !protectedSlot.isNull && !protectedSlot.isEmpty {
+                path.addRect(protectedSlot)
+            }
+        }
     }
 }

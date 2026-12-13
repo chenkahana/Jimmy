@@ -44,7 +44,7 @@ private struct ToastCapsule: View {
 
     var body: some View {
         Text(message)
-            .font(.subheadline.weight(.medium))
+            .font(.jimmy(.subheadline).weight(.medium))
             .multilineTextAlignment(.center)
             .padding(.horizontal, JimmyDesign.Spacing.lg)
             .padding(.vertical, JimmyDesign.Spacing.sm + 2)

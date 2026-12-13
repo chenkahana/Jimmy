@@ -82,6 +82,23 @@ final class QueueArtworkHandoffTests: XCTestCase {
         XCTAssertNil(handoff.flight)
     }
 
+    @MainActor func testFlyingBitmapCannotPaintOverTheSlotBeforeThePairCommit() {
+        let origin = CGPoint(x: 7, y: 14)
+        let bounds = CGRect(x: 0, y: 0, width: 390, height: 810)
+        let mask = QueueArtworkFlightOverlay.visibleFlightPath(
+            in: bounds, excluding: slot, overlayOrigin: origin
+        )
+        let localSlot = slot.offsetBy(dx: -origin.x, dy: -origin.y)
+        let localSource = source.offsetBy(dx: -origin.x, dy: -origin.y)
+
+        XCTAssertTrue(mask.contains(CGPoint(x: localSource.midX, y: localSource.midY), eoFill: true))
+        // The center and both outer corners of the landing bitmap are all cut out.
+        XCTAssertFalse(mask.contains(CGPoint(x: localSlot.midX, y: localSlot.midY), eoFill: true))
+        XCTAssertFalse(mask.contains(CGPoint(x: localSlot.minX - 1.5, y: localSlot.minY), eoFill: true))
+        XCTAssertFalse(mask.contains(CGPoint(x: localSlot.maxX + 1.5, y: localSlot.maxY), eoFill: true))
+        XCTAssertTrue(mask.contains(CGPoint(x: localSlot.midX, y: localSlot.minY - 3), eoFill: true))
+    }
+
     @MainActor func testTitleAndCoverAreHeldTogetherThenLandTogether() async throws {
         let handoff = anchored()
         let earlier = ContinuousClock.now.advanced(by: .seconds(-1))

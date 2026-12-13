@@ -7,6 +7,7 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(ShellStore.self) private var shell
     @AppStorage("libraryViewMode") private var viewMode: LibraryViewMode = .shows
+    @AppStorage("libraryShowOrder") private var showOrder: ShowOrder = .defaultOrder
 
     @State private var searchText: String = ""
     @State private var isAddingSamplePodcasts = false
@@ -44,6 +45,17 @@ struct LibraryView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         DelayedProgressView()
                             .accessibilityLabel("Loading episodes")
+                    }
+                }
+                if viewMode == .shows && !jimmyKitPodcasts.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu("Sort", systemImage: "arrow.up.arrow.down") {
+                            Picker("Sort", selection: $showOrder) {
+                                ForEach(ShowOrder.allCases, id: \.self) { order in
+                                    Text(order.title).tag(order)
+                                }
+                            }
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -146,8 +158,9 @@ struct LibraryView: View {
     }
 
     private var filteredPodcasts: [JimmyKit.Podcast] {
-        guard !searchText.isEmpty else { return jimmyKitPodcasts }
-        return jimmyKitPodcasts.filter {
+        let podcasts = showOrder.sorted(jimmyKitPodcasts)
+        guard !searchText.isEmpty else { return podcasts }
+        return podcasts.filter {
             $0.title.localizedCaseInsensitiveContains(searchText) ||
             $0.author.localizedCaseInsensitiveContains(searchText)
         }
@@ -243,7 +256,7 @@ struct LibraryView: View {
                 Task { await refreshLibrary() }
             }
         }
-        .font(.footnote)
+        .font(.jimmy(.footnote))
     }
 
     // MARK: - Content

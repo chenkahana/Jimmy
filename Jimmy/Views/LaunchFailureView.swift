@@ -16,10 +16,10 @@ struct LaunchFailureView: View {
                 .foregroundStyle(.secondary)
 
             Text("Jimmy couldn't open your library")
-                .font(.headline)
+                .font(.jimmy(.headline))
 
             Text(message)
-                .font(.footnote)
+                .font(.jimmy(.footnote))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
