@@ -8,7 +8,12 @@ struct DiscoverView: View {
     @FocusState private var isSearchFieldFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
-    @State private var recommendations: DiscoverRecommendationAdapter.Section?
+    @Environment(AppModel.self) private var appModel
+    @AppStorage(PrivateHPRPreview.optInKey) private var privatePreviewOptIn = false
+    @State private var privatePreviewOnline = false
+    @State private var privatePreviewLoading = false
+    @State private var privatePreviewMediaInvalid = false
+    @State private var privatePreviewError: String?
     @Namespace private var discoverNamespace
     @State private var selectedDestination: DiscoverNavigationDestination?
     @State private var selectedCatalog: DiscoverCatalogDestination?
@@ -66,7 +71,13 @@ struct DiscoverView: View {
                 await viewModel.loadDataIfNeeded()
             }
             .task(id: locale.identifier) {
-                await observeRecommendationAvailability()
+                await observePrivatePreviewConnectivity()
+            }
+            .onChange(of: privatePreviewOptIn) { _, optedIn in
+                if !optedIn {
+                    privatePreviewError = nil
+                    Task { await appModel.closePrivateHPRPreview() }
+                }
             }
             // The checkmark confirms a subscribe; only a failure interrupts.
             .alert("Couldn’t Follow", isPresented: Binding(
@@ -99,26 +110,60 @@ struct DiscoverView: View {
 
     // MARK: - Landing
 
-    private func observeRecommendationAvailability() async {
-        recommendations = nil
-        // Only a reviewed resource in the signed app bundle can enter this adapter.
-        // The first Play path needs a real identity check: AppModel.play also changes Queue.
-        guard let languageCode = locale.language.languageCode?.identifier,
-              let language = DiscoverEpisodeRanker.Language(rawValue: languageCode),
-              let url = Bundle.main.url(forResource: "DiscoverApprovedCatalog", withExtension: "json"),
-              let data = await Task.detached(priority: .utility, operation: { try? Data(contentsOf: url) }).value
-        else { return }
+    private var languageCode: String { locale.language.languageCode?.identifier ?? "" }
 
+    private func observePrivatePreviewConnectivity() async {
+        privatePreviewOnline = false
+        guard PrivateHPRPreview.mayOffer(
+            buildEnabled: PrivateHPRPreview.buildEnabled, language: languageCode, now: .now
+        ) else { return }
         for await online in DiscoverRecommendationConnectivity.updates() {
             guard !Task.isCancelled else { break }
-            let section = await Task.detached(priority: .utility) {
-                DiscoverRecommendationAdapter.present(
-                    approvedSnapshotData: data, isOnline: online, language: language, now: .now,
-                    playbackVerified: false, requiredScope: .englishTopicPilot, pilotOptIn: false
-                ).section
-            }.value
-            guard !Task.isCancelled else { break }
-            recommendations = section
+            privatePreviewOnline = online
+        }
+    }
+
+    @ViewBuilder
+    private var privatePreviewSection: some View {
+        if PrivateHPRPreview.mayOffer(buildEnabled: PrivateHPRPreview.buildEnabled, language: languageCode, now: .now) {
+            Section("Private Discover preview") {
+                Toggle("TTS and open-source licensing", isOn: $privatePreviewOptIn)
+                if let privatePreviewError, privatePreviewOptIn {
+                    Text(privatePreviewError)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if !privatePreviewMediaInvalid,
+                   let card = PrivateHPRPreview.section(
+                       buildEnabled: PrivateHPRPreview.buildEnabled, optedIn: privatePreviewOptIn,
+                       online: privatePreviewOnline, language: languageCode, now: .now
+                   )?.cards.first {
+                    DiscoverEpisodeFeatureCard(episode: card, isLoading: privatePreviewLoading) {
+                        Task { await startPrivatePreview(card) }
+                    }
+                    .listRowSeparator(.hidden)
+                }
+            }
+        }
+    }
+
+    private func startPrivatePreview(_ card: DiscoverRecommendationAdapter.Card) async {
+        guard privatePreviewOptIn, !privatePreviewLoading else { return }
+        privatePreviewLoading = true
+        privatePreviewError = nil
+        defer { privatePreviewLoading = false }
+        do {
+            try await appModel.openPrivateHPRPreview(card, startPlaying: true)
+        } catch let error as PrivateHPRPreview.MediaError {
+            switch error {
+            case .changedMedia, .invalidResponse:
+                privatePreviewMediaInvalid = true
+                privatePreviewError = "This episode is hidden because the publisher’s audio could not be verified."
+            case .noVerifiedCopy:
+                privatePreviewError = "Couldn’t load this episode. Check your connection and try again."
+            }
+        } catch {
+            privatePreviewError = "Couldn’t load this episode. Check your connection and try again."
         }
     }
 
@@ -134,20 +179,7 @@ struct DiscoverView: View {
 
     private var landing: some View {
         List {
-            if let recommendations {
-                Section {
-                    ForEach(recommendations.cards) { episode in
-                        DiscoverEpisodeFeatureCard(episode: episode)
-                            .listRowSeparator(.hidden)
-                    }
-                } header: {
-                    switch recommendations.shelf {
-                    case .forYou: Text("For You")
-                    case .editorial: Text("Editor’s Picks")
-                    case .topicPilot: Text("TTS and open-source licensing")
-                    }
-                }
-            }
+            privatePreviewSection
 
             if !topics.isEmpty {
                 Section {

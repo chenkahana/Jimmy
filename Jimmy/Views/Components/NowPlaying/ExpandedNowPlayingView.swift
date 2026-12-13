@@ -141,27 +141,30 @@ struct ExpandedNowPlayingView: View {
 
             Spacer()
 
-            Menu {
-                Section {
-                    Button("Go to Episode", systemImage: "info.circle") {
-                        go(to: .episode(episode.id))
-                    }
-                    if let podcastID = episode.podcastID {
-                        Button("Go to Show", systemImage: "square.stack") {
-                            go(to: .podcast(podcastID))
+            // Preview-only media has no Library episode or Download record.
+            if appModel.playback?.isStandalone != true {
+                Menu {
+                    Section {
+                        Button("Go to Episode", systemImage: "info.circle") {
+                            go(to: .episode(episode.id))
+                        }
+                        if let podcastID = episode.podcastID {
+                            Button("Go to Show", systemImage: "square.stack") {
+                                go(to: .podcast(podcastID))
+                            }
                         }
                     }
+                    downloadButton(for: episode)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 22, weight: .semibold) : .title3.weight(.semibold))
+                        .hitTarget()
                 }
-                downloadButton(for: episode)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 22, weight: .semibold) : .title3.weight(.semibold))
-                    .hitTarget()
-            }
-            // `Menu` leaves its own unlabeled button in the accessibility tree alongside the
-            // label's; replacing the whole representation collapses it to one named stop.
-            .accessibilityRepresentation {
-                Button("More") {}
+                // `Menu` leaves its own unlabeled button in the accessibility tree alongside the
+                // label's; replacing the whole representation collapses it to one named stop.
+                .accessibilityRepresentation {
+                    Button("More") {}
+                }
             }
         }
         .buttonStyle(.plain)

@@ -74,6 +74,7 @@ final class AppModel: Sendable {
     var listeningSessionStartedAt: Date?
     var listeningSessionPodcastID: UUID?
     var activeAnalysisIDs: Set<UUID> = []
+    @ObservationIgnored var pendingPrivateHPRPlay: UUID?
 
     /// Old singletons that can't read the environment (episode rows, `AppDataDocument`'s iCloud
     /// sync, ...) reach the queue and `playback` through this until

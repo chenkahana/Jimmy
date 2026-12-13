@@ -156,10 +156,11 @@ struct DiscoverTopicGrid: View {
     }
 }
 
-/// An eligible catalog ID is not a Store ID. This card deliberately offers no playback
-/// or Queue mutation until the catalog adapter has a separately verified Store mapping.
+/// The private preview plays independently of the Store. No Queue or Follow action is offered.
 struct DiscoverEpisodeFeatureCard: View {
     let episode: DiscoverRecommendationAdapter.Card
+    let isLoading: Bool
+    let onPlay: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
@@ -170,8 +171,10 @@ struct DiscoverEpisodeFeatureCard: View {
             Text(episode.title)
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text("Hosted by \(episode.host) · \(episode.show)")
+            Text("Hosted by \(episode.host)")
                 .foregroundStyle(.secondary)
+            Link(episode.show, destination: PrivateHPRPreview.publisherURL)
+                .font(.footnote)
             Link("Episode source", destination: episode.sourceURL)
                 .font(.footnote)
             Link(episode.licenseTitle, destination: episode.licenseURL)
@@ -179,9 +182,16 @@ struct DiscoverEpisodeFeatureCard: View {
             reason
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Text("Playback and Queue aren’t available from this card yet.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Button(action: onPlay) {
+                if isLoading {
+                    ProgressView("Verifying publisher audio…")
+                } else {
+                    Label("Play", systemImage: "play.fill")
+                }
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(isLoading)
+            .accessibilityLabel(isLoading ? "Verifying publisher audio" : "Play \(episode.title)")
         }
         .padding(JimmyDesign.Spacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)

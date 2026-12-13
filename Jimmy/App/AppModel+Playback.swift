@@ -15,6 +15,9 @@ extension AppModel {
     /// "resume/play now always goes to the front of the queue" behavior `AudioPlayerService
     /// .loadEpisode` applied.
     func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async {
+#if JIMMY_PRIVATE_HPR_PREVIEW
+        pendingPrivateHPRPlay = nil
+#endif
         guard let playback else { return }
         await ensureEpisodeIsSaved(episode)
         await playback.load(episode: episode, startPlaying: startPlaying)
@@ -68,12 +71,56 @@ extension AppModel {
     /// Restores whatever was last playing, paused, the way `AudioPlayerService` did at launch.
     /// Call once, after `SettingsViewModel` has written its `autoRestoreLastEpisode` default.
     func restoreLastEpisodeIfEnabled() async {
-        guard UserDefaults.standard.bool(forKey: "autoRestoreLastEpisode") else { return }
-        guard let episodeIDString = UserDefaults.standard.string(forKey: "lastPlayingEpisodeID"),
-              let episodeID = UUID(uuidString: episodeIDString) else { return }
-        guard let readyStore else { return }
-        guard let episode = try? await readyStore.episode(id: episodeID) else { return }
-        await play(episode, startPlaying: false)
+        let defaults = UserDefaults.standard
+        switch PrivateHPRPreview.restoreTarget(in: defaults) {
+        case .privatePreview:
+            // Never fall back to ordinary Play for the preview marker. A missing cache, expired
+            // review or disabled build leaves the player empty and preserves the existing Queue.
+            if let card = PrivateHPRPreview.currentCard() {
+                try? await openPrivateHPRPreview(card, startPlaying: false)
+            }
+        case .library(let episodeID):
+            guard let readyStore, let episode = try? await readyStore.episode(id: episodeID) else { return }
+            await play(episode, startPlaying: false)
+        case .none:
+            return
+        }
+    }
+
+    func openPrivateHPRPreview(_ card: DiscoverRecommendationAdapter.Card, startPlaying: Bool) async throws {
+        guard let playback, card == PrivateHPRPreview.currentCard() else { return }
+        if playback.isStandalone, playback.currentEpisode?.id == PrivateHPRPreview.playbackID {
+            if startPlaying {
+                playback.play()
+                UserDefaults.standard.set(PrivateHPRPreview.restoreMarker, forKey: PrivateHPRPreview.lastEpisodeKey)
+            }
+            return
+        }
+
+        let request = UUID()
+        pendingPrivateHPRPlay = request
+        defer { if pendingPrivateHPRPlay == request { pendingPrivateHPRPlay = nil } }
+        let file = try await PrivateHPRPreview.verifiedLocalMedia(allowDownload: startPlaying)
+        let defaults = UserDefaults.standard
+        let loaded = await playback.loadStandalone(
+            episode: PrivateHPRPreview.episode(for: card), file: file,
+            position: PrivateHPRPreview.savedPosition(in: defaults), startPlaying: startPlaying,
+            canCommit: { self.pendingPrivateHPRPlay == request && !Task.isCancelled && PrivateHPRPreview.currentCard() == card },
+            savePosition: { defaults.set($0, forKey: PrivateHPRPreview.positionKey) }
+        )
+        if loaded, playback.isStandalone, playback.currentEpisode?.id == PrivateHPRPreview.playbackID {
+            defaults.set(PrivateHPRPreview.restoreMarker, forKey: PrivateHPRPreview.lastEpisodeKey)
+        }
+    }
+
+    func closePrivateHPRPreview() async {
+        pendingPrivateHPRPlay = nil
+        if let playback, playback.isStandalone { await playback.stop() }
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: PrivateHPRPreview.lastEpisodeKey) == PrivateHPRPreview.restoreMarker {
+            defaults.removeObject(forKey: PrivateHPRPreview.lastEpisodeKey)
+        }
+        defaults.removeObject(forKey: PrivateHPRPreview.positionKey)
     }
 
     /// Updates both the in-memory skip intervals `Playback.skipForward()`/`skipBackward()` use and
@@ -94,7 +141,7 @@ extension AppModel {
 
         // Also log the listening session so far, restarting it right away if still playing — a
         // kill while backgrounded shouldn't lose time played before the kill.
-        if playback.isPlaying {
+        if playback.isPlaying, !playback.isStandalone {
             flushListeningSession()
             startListeningSession(podcastID: playback.currentEpisode?.podcastID)
         }
@@ -119,8 +166,11 @@ extension AppModel {
             if self.lastObservedEpisodeID == episodeID {
                 self.lastObservedEpisodeID = nil
             }
-            if UserDefaults.standard.string(forKey: "lastPlayingEpisodeID") == episodeID.uuidString {
-                UserDefaults.standard.removeObject(forKey: "lastPlayingEpisodeID")
+            let defaults = UserDefaults.standard
+            let finished = (episodeID == PrivateHPRPreview.playbackID && self.playback?.isStandalone == true)
+                ? PrivateHPRPreview.restoreMarker : episodeID.uuidString
+            if defaults.string(forKey: PrivateHPRPreview.lastEpisodeKey) == finished {
+                defaults.removeObject(forKey: PrivateHPRPreview.lastEpisodeKey)
             }
         }
         observePlaybackSideEffects(ready)
@@ -152,24 +202,27 @@ extension AppModel {
     private func handlePlaybackSideEffects(_ ready: Ready) {
         let playback = ready.playback
 
-        if playback.isPlaying != lastObservedIsPlaying {
-            if playback.isPlaying {
+        let tracksLibrarySession = playback.isPlaying && !playback.isStandalone
+        if tracksLibrarySession != lastObservedIsPlaying {
+            if tracksLibrarySession {
                 startListeningSession(podcastID: playback.currentEpisode?.podcastID)
             } else {
                 flushListeningSession()
             }
-            lastObservedIsPlaying = playback.isPlaying
+            lastObservedIsPlaying = tracksLibrarySession
         }
 
         if let episode = playback.currentEpisode, episode.id != lastObservedEpisodeID {
             lastObservedEpisodeID = episode.id
-            UserDefaults.standard.set(episode.id.uuidString, forKey: "lastPlayingEpisodeID")
-            recordRecentlyPlayed(episode)
-            Task { [weak self] in
-                guard let self else { return }
-                let chapters = await self.chapters(for: episode.id)
-                guard !chapters.isEmpty, playback.currentEpisode?.id == episode.id else { return }
-                playback.setChapters(chapters)
+            if !playback.isStandalone {
+                UserDefaults.standard.set(episode.id.uuidString, forKey: PrivateHPRPreview.lastEpisodeKey)
+                recordRecentlyPlayed(episode)
+                Task { [weak self] in
+                    guard let self else { return }
+                    let chapters = await self.chapters(for: episode.id)
+                    guard !chapters.isEmpty, playback.currentEpisode?.id == episode.id, !playback.isStandalone else { return }
+                    playback.setChapters(chapters)
+                }
             }
         }
 
@@ -193,7 +246,7 @@ extension AppModel {
         }
         ready.nowPlaying.update(
             title: episode.title,
-            podcastTitle: podcast?.title,
+            podcastTitle: playback.isStandalone ? PrivateHPRPreview.publisher : podcast?.title,
             duration: playback.duration,
             elapsed: playback.position,
             rate: playback.isPlaying ? playback.rate : 0,
@@ -228,9 +281,9 @@ extension AppModel {
     /// "Next track" in a queue: plays the episode after the current one, and sends the current one to the end of the
     /// queue with its position saved, so pressing Next again moves on through the queue instead of bouncing back.
     func skipToNextInQueue() async {
-        guard let playback, let readyStore, let current = playback.currentEpisode else { return }
+        guard let playback, !playback.isStandalone, let readyStore, let current = playback.currentEpisode else { return }
         let queue = (try? await readyStore.queue()) ?? []
-        guard let index = queue.firstIndex(where: { $0.id == current.id }), index + 1 < queue.count else { return }
+        guard !playback.isStandalone, let index = queue.firstIndex(where: { $0.id == current.id }), index + 1 < queue.count else { return }
         // `play` loads `next` (saving the current position first) and moves it to the front.
         await play(queue[index + 1], startPlaying: playback.isPlaying)
         await moveToBottom(current.id)
