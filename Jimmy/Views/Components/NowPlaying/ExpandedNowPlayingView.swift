@@ -207,9 +207,9 @@ struct ExpandedNowPlayingView: View {
     }
 
     /// The glow is the cover itself, blurred, pushed in saturation and scaled a little past the edges, behind
-    /// the cover. It follows any artwork with no color extraction (craft rule 23). It is one static image, so
-    /// it costs one blur when the artwork changes and nothing per frame. With Reduce Transparency it is the
-    /// plain shadow instead.
+    /// the cover. It follows any artwork with no color extraction (craft rule 23). It is one image, blurred once
+    /// when the artwork changes; while the episode plays it grows and brightens with the audio (`SpeakingGlow`).
+    /// With Reduce Transparency it is the plain shadow instead.
     @ViewBuilder
     private func artworkGlow(url: URL?) -> some View {
         if reduceTransparency {
@@ -229,7 +229,7 @@ struct ExpandedNowPlayingView: View {
             .saturation(JimmyDesign.ArtworkGlow.saturation)
             .blur(radius: JimmyDesign.ArtworkGlow.blur)
             .scaleEffect(JimmyDesign.ArtworkGlow.scale)
-            .opacity(JimmyDesign.ArtworkGlow.opacity)
+            .modifier(SpeakingGlow(playback: appModel.playback))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
