@@ -1,6 +1,7 @@
 # Audio enhancement plan: loudness, pitch quality, skip silence
 
-Status: proposal. Nothing here is implemented. Written against `main` as of 2026-11-27.
+Status: proposal, written against `main` as of 2026-11-27. Phases 1 through 4 below have since shipped; each
+phase now says so and links to the code and tests.
 
 ## Why
 
@@ -12,10 +13,15 @@ What the code does today (`Packages/JimmyKit/Sources/JimmyKit/Playback/AVPlayerE
 
 - `AVPlayer(playerItem: AVPlayerItem(url:))`, with `rate` and `defaultRate` kept in sync.
 - `volume` is `AVPlayer.volume` only. It is 0...1 and cannot amplify. It exists for the sleep-timer fade.
-- `audioTimePitchAlgorithm` is never set.
-- There is no audio processing at all: no gain, no loudness normalization, no limiter.
-- The README advertises "skip silence" and "volume boost". A search of the Swift sources finds no
-  implementation of either (only the README line).
+- `audioTimePitchAlgorithm` is set via `PlaybackQuality.pitchAlgorithm(rate:cheapProcessing:)`
+  (`PlaybackQuality.swift:11-23`): `.spectral` above 1.0x, `.timeDomain` as the cheaper fallback on watchOS and
+  in Low Power Mode. (Phase 1, shipped.)
+- Volume Boost and Voice Clarity attach a loudness tap (gain, compressor, limiter, and a Voice Clarity EQ) via
+  `AVMutableAudioMix` (`AVPlayerEngine.swift:268-298`, `LoudnessTap.swift`, `LoudnessProcessor.swift`,
+  `LoudnessFollower.swift`), with Volume Boost (Off/Normal/High), Voice Clarity and Skip Silence toggles in
+  `SettingsView.swift`. Skip Silence analyzes downloaded episodes for silence ranges and skips them during
+  playback (`AppModel+Playback.swift:52-69`, `Playback.swift:520-534`). (Phases 2, 3 and 4, shipped — see each
+  phase below.)
 
 Quiet or uneven shows stay quiet and uneven. Apple Podcasts levels them. That is the most likely reason
 Jimmy "sounds worse" on every show. This is an inference from the code and the symptom, not a measurement.
@@ -40,6 +46,8 @@ If the episodes are already around -16 LUFS, loudness is not the gap and Phase 2
 
 ## Phase 1: pitch quality (trivial, ship first)
 
+**Shipped.** `PlaybackQuality.swift` is the single choice described below, tested in `PlaybackQualityTests.swift`.
+
 Set `audioTimePitchAlgorithm` on the `AVPlayerItem` in `AVPlayerEngine.load(url:startPosition:)`.
 
 - `.spectral` when rate != 1.0 (higher quality for sped-up speech, more CPU).
@@ -52,6 +60,11 @@ Set `audioTimePitchAlgorithm` on the `AVPlayerItem` in `AVPlayerEngine.load(url:
 Expected effect: cleaner speech at 1.25x and above. No effect at 1.0x.
 
 ## Phase 2: real volume boost and loudness normalization (the main win)
+
+**Shipped**, matching the approach below: tap, gain, compressor, limiter, per-episode and streamed-estimate
+gain, the three-level setting, and the HLS fallback (`LoudnessTap.swift`, `LoudnessProcessor.swift`,
+`LoudnessFollower.swift`, `AudioAnalyzer.swift`, tested in `LoudnessProcessorTests.swift`,
+`LoudnessFollowerTests.swift`, `VolumeBoostTests.swift`, `PerEpisodeLoudnessTests.swift`).
 
 `AVPlayer.volume` cannot go above 1.0, so gain must be applied in the audio path.
 
@@ -125,8 +138,13 @@ first. A per-show override can follow, as Apple does for Enhance Dialogue.
 
 ## Phase 3: skip silence that actually works
 
-README advertises it; nothing implements it. Do not gate audio in the tap, because that does not make the
-episode shorter.
+**Shipped**, matching the approach below for downloaded episodes: analysis during the Phase 2 pass stores
+silence ranges per episode (`AudioAnalyzer.swift`, `AppModel+Playback.swift:52-69`), and playback skips them
+with a `timeSaved` counter (`Playback.swift:520-534`, `skipSilenceIfNeeded`), tested in `SkipSilenceTests.swift`.
+Remaining as planned: streamed episodes still aren't skipped until analyzed (by design, not guessed in real
+time).
+
+Do not gate audio in the tap, because that does not make the episode shorter.
 
 - Downloaded episodes: during the Phase 2 analysis pass, also record silence ranges (below about -45 dBFS for
   at least 0.4 s). Store them with the episode.
@@ -137,6 +155,8 @@ episode shorter.
 - Test: fixtures with known pauses, assert ranges within 50 ms, and that skipping never cuts into speech.
 
 ## Phase 4: dialogue enhancement (only if still needed)
+
+**Shipped** as the "Voice Clarity" toggle (`VoiceEQ.swift`, tested in `VoiceEQTests.swift`).
 
 Apple's Enhance Dialogue in Apple Podcasts is its own on-device ML feature and has no public API that a
 third-party app can call, as far as public sources show. If Phases 1 to 3 do not close the gap, add a cheap
