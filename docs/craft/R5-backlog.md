@@ -1,7 +1,10 @@
 # R5 Backlog
 
-Every R2 finding scored, grouped into workstreams, and sliced into PRs that each make one visible change. Nothing
-here is implemented. Chen approves (or reorders) before any PR starts.
+Every R2 finding scored, grouped into workstreams, and sliced into PRs that each make one visible change. This was
+the original plan, written before implementation started; nothing here was implemented yet at that point, and
+Chen's approval (or reordering) was still pending for each PR. See [`IMPLEMENTATION.md`](IMPLEMENTATION.md) for
+the current tracker: Chen approved implementation 2026-11-18 for backlog items that don't need his decision, and
+most of this backlog has since merged, with partial and device-only exceptions noted there.
 
 Score = severity × reach ÷ effort (S1=4…S4=1; every session=4, daily=3, occasional=2, rare=1; S=1, M=2, L=4), same as
 Boaz and Edison. **Needs Chen** = changes a product constraint, a written design rule, or needs his device.

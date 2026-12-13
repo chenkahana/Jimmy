@@ -181,5 +181,6 @@ polish work.
 | Watch | | 1 | 1 | 1 | | | | 2 | 1 | 1 | | 1 |
 | Widgets / Intents / Spotlight | | | 0 | | | | | | | 0 | | |
 
-Average of 96 scored cells: **1.83** (out of 3). Lowest columns: Touch (hit targets), Motion (player and pop-in),
-States (launch, Discover), Words (naming drift), System citizen.
+Average of 96 scored cells: **1.83** (out of 3). Lowest columns, by average: System/Citizen (CarPlay, Watch,
+Widgets barely scored, ~1.0/0.7), Playback (Now Playing, CarPlay, Watch; ~1.25), Touch (hit targets, ~1.6),
+Motion (player and pop-in, ~1.7), States (launch, Discover), Words (naming drift).

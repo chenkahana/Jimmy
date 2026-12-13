@@ -25,14 +25,18 @@ helpers):
 **Rules:**
 1. Never animate a value that the finger is driving (`ExpandedNowPlayingView.swift:75` does): track 1:1, animate
    only the release. (J-23)
-2. Dismissal is decided by `predictedEndTranslation`, not distance alone; `BottomPanel.swift:67` already does it
-   right, copy that into Now Playing. (J-23)
+2. Dismissal is decided on more than distance alone. At the research baseline (`main` `601bfa4`),
+   `BottomPanel.swift:67` did this with `predictedEndTranslation`; current `main` instead keys the decision off
+   raw release velocity (`BottomPanelDismissRule.shouldDismiss`). Confirm the current mechanism before copying it
+   into Now Playing. (J-23)
 3. Content present at the first frame never animates in: images already in the cache appear without a fade, and the
    artwork backdrop uses the cached color synchronously (`ArtworkColorExtractor` with a memory cache keyed by URL).
    (J-02, J-18)
 4. The mini player and the full player share one geometry: the artwork uses
    `matchedTransitionSource`/`navigationTransition(.zoom)` or a matched geometry pair, so open and close run the same
-   path. The unused `NowPlayingNamespace` is the hook. (J-24)
+   path. At the research baseline (`main` `601bfa4`) an unused `NowPlayingNamespace` was the hook for this; it has
+   since been removed, and the zoom morph itself was later replaced by a standard sheet transition (see
+   `IMPLEMENTATION.md`'s J-24 + J-03 entry). (J-24)
 5. Every `repeatForever` checks Reduce Motion. (J-42)
 
 ## R4.2 Haptic map

@@ -34,7 +34,7 @@ Chen's phone before a backlog item depends on it. The "verify" list at the end i
 | Speed | A continuous slider (not a segmented picker) with fine steps; the value reads out as you drag. **(doc)** |
 | Smart Speed | Trims silences; the app reports time saved overall. Not a UI motion, but a "feels physical" detail: speed is a dial with feedback. **(doc)** |
 | Chapters | Each chapter has its own progress bar, link and art. **(doc)** |
-| Scrubbing | The seek bar is long and thin; Overcast also exposes skip buttons with per-podcast skip-intro/outro durations (2025). **(doc: iClarified)** |
+| Scrubbing | The seek bar is long and thin; Overcast also exposes a per-podcast skip-intro/outro setting. Exact mechanism (skip-button duration vs. a separate intro/outro-skip setting) and release date unverified here — sources disagree. **(unverified)** |
 | Queue | Playlists with drag handles; long-press to reorder. **(known)** |
 | Watch | Full standalone Watch app with playback controls and downloaded episodes. **(doc: MacStories)** |
 
@@ -42,7 +42,7 @@ Chen's phone before a backlog item depends on it. The "verify" list at the end i
 
 | Flow | Mechanics |
 |---|---|
-| Speed | 0.5× to 3× (5× in newer builds) in 0.1× steps with − / + buttons and presets; can be saved per show. **(doc: App Store page, support)** |
+| Speed | 0.5× up to a top speed that varies by platform (3× and 5× are both cited in different sources; which applies to mobile vs. web/desktop is unverified here) in 0.1× steps with − / + buttons and presets; can be saved per show. **(unverified)** |
 | Sleep timer | 15 min, 30 min, 1 h, End of Episode, custom; **shake the phone to restart** the timer before it ends; a fading volume ramp at the end. **(doc: support.pocketcasts.com)** |
 | Player | Sheet-style full player with tabs for Now Playing, Show Notes, Chapters; chapters can be skipped (deselected). Artwork-tinted background. **(known)** |
 | Up Next | Drag to reorder with lift and haptic; swipe actions configurable (full swipe = primary). **(known)** |

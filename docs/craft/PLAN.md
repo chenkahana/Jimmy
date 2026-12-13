@@ -16,8 +16,10 @@ approves the backlog. Resume point and log: [`PROGRESS.md`](PROGRESS.md).
 - [x] R0.2 Recordings per flow: launch, queue, library, discover/search, podcast + episode detail, mini ↔ full
       player, scrub/speed/sleep, downloads, settings, onboarding (Light and Dark)
 - [ ] R0.3 System checks: Lock Screen / Control Center (Now Playing), CarPlay, Watch — preparation (what the code
-      publishes, exact device steps) is written up in `R0-baseline.md`; none of these surfaces were exercised,
-      since they are not reachable from the simulator
+      publishes, exact device steps) is written up in `R0-baseline.md`; none of these surfaces were exercised.
+      Lock Screen, Control Center and Watch aren't reachable here (`simctl` can't lock the device or open Control
+      Center, and no watchOS runtime is installed); CarPlay could be exercised through Xcode's CarPlay simulator
+      window (not through `simctl`), but wasn't — it stays a pending device/simulator check, not an unreachable one
 - [x] R0.4 Instruments traces: launch, list scroll, player open/close, scrubbing
 - [x] R0.5 Write `R0-baseline.md`
 
