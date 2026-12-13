@@ -1,4 +1,5 @@
 import SwiftUI
+import JimmyKit
 
 enum LibraryNavigationDestination: Identifiable, Equatable, Hashable {
     case podcast(id: UUID, cachedPodcast: Podcast?, sourceID: String)
@@ -216,6 +217,40 @@ struct LibraryRouteUnavailableView: View {
                 subtitle: subtitle,
                 primaryAction: .init(label: buttonTitle, systemImage: "arrow.clockwise", action: action)
             )
+        }
+    }
+}
+
+extension LibraryView {
+    /// How the Shows grid is ordered.
+    nonisolated enum ShowOrder: String, CaseIterable {
+        case latestEpisode
+        case name
+
+        static let defaultOrder = ShowOrder.latestEpisode
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .latestEpisode: "Latest Episode"
+            case .name: "Name (A–Z)"
+            }
+        }
+
+        /// `podcasts` come from the store newest-episode-first, so Latest Episode keeps them as they are.
+        func sorted(_ podcasts: [JimmyKit.Podcast]) -> [JimmyKit.Podcast] {
+            switch self {
+            case .latestEpisode:
+                return podcasts
+            case .name:
+                func name(_ podcast: JimmyKit.Podcast) -> String {
+                    podcast.cleanTitle.isEmpty ? podcast.title : podcast.cleanTitle
+                }
+                return podcasts.sorted {
+                    name($0).compare(
+                        name($1), options: [.caseInsensitive, .diacriticInsensitive], range: nil, locale: .current
+                    ) == .orderedAscending
+                }
+            }
         }
     }
 }

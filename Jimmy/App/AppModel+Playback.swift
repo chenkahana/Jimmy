@@ -15,23 +15,25 @@ extension AppModel {
     /// "resume/play now always goes to the front of the queue" behavior `AudioPlayerService
     /// .loadEpisode` applied.
     ///
-    /// Returns `false`, changing nothing, when a later Play or load overtook this one while it
-    /// waited: callers act on the result only when it's `true`.
+    /// Returns whether this call installed a media item for `episode` (`Playback.load`'s result).
+    /// `false`, changing nothing, when a later Play or load overtook this one while it waited.
     @discardableResult
     func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async -> Bool {
         guard let playback else { return false }
         playRequestCount += 1
         let request = playRequestCount
         await ensureEpisodeIsSaved(episode)
-        guard request == playRequestCount,
-              await playback.load(episode: episode, startPlaying: startPlaying),
-              request == playRequestCount else { return false }
+        guard request == playRequestCount else { return false }
+        let installed = await playback.load(episode: episode, startPlaying: startPlaying)
+        // A load another caller overtook leaves a different episode current; one with no playable
+        // URL still names this episode and goes to the front of the queue like any other.
+        guard request == playRequestCount, playback.currentEpisode?.id == episode.id else { return false }
         await writeQueue(for: request) { await $0.enqueue(episode.id, at: 1) }
         guard request == playRequestCount else { return false }
         if let fileURL = downloads?.fileURL(for: episode.id) {
             analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
         }
-        return true
+        return installed
     }
 
     /// Runs Play's and Next's Queue writes one at a time, in the order they were requested, and

@@ -66,7 +66,20 @@ enum JimmyDesign {
         static let canvasElevated = Color(uiColor: .secondarySystemGroupedBackground)
         static let fieldFill = Color(uiColor: .tertiarySystemFill)
         static let divider = Color(uiColor: .separator)
-        static let mutedText = Color.secondary
+        /// Secondary text that stays at 4.5:1 or more on the page and grouped backgrounds, and darkens
+        /// further with Increase Contrast. `.secondary` measures about 3.4:1 in light mode.
+        static let mutedText = Color(uiColor: mutedTextUIColor)
+
+        static let mutedTextUIColor = UIColor { traits in
+            let increased = traits.accessibilityContrast == .high
+            let white: CGFloat
+            if traits.userInterfaceStyle == .dark {
+                white = increased ? 0xC7 : 0x98
+            } else {
+                white = increased ? 0x48 : 0x6C
+            }
+            return UIColor(white: white / 255, alpha: 1)
+        }
     }
 }
 

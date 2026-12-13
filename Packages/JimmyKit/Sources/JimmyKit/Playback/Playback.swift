@@ -147,6 +147,9 @@ public final class Playback {
     ///
     /// The last load called wins: one that a newer load or `stop()` overtook while it looked up
     /// progress and analysis changes nothing and returns `false`.
+    /// Returns whether this call handed the engine a media item for `episode`: false also when the
+    /// episode has no playable URL (`currentEpisode` still names it). True says nothing about a
+    /// remote stream being buffered or ready.
     @discardableResult
     public func load(
         episode: Episode,
@@ -194,7 +197,7 @@ public final class Playback {
 
         guard let url = resolveAudioURL(episode) else {
             isPlaying = false
-            return true
+            return false
         }
 
         // The engine defers actually seeking to `position` until the item reports ready, instead
