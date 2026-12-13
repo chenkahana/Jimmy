@@ -29,7 +29,7 @@ final class NowPlayingZoomPresentationTests: XCTestCase {
         coordinator.present(nowPlaying, from: root)
 
         try await waitUntil { coordinator.presented != nil }
-        XCTAssertIdentical(coordinator.presented, nowPlaying)
+        XCTAssertIdentical(try XCTUnwrap(coordinator.presented), nowPlaying)
         XCTAssertIdentical(root.presentedViewController, nowPlaying)
         await withCheckedContinuation { done in root.dismiss(animated: false) { done.resume() } }
     }
@@ -51,7 +51,8 @@ final class NowPlayingZoomPresentationTests: XCTestCase {
         coordinator.update(isPresented: true, from: root)
 
         try await waitUntil { coordinator.presented.map { $0 !== first } ?? false }
-        XCTAssertIdentical(root.presentedViewController, coordinator.presented)
+        let reopened = try XCTUnwrap(coordinator.presented)
+        XCTAssertIdentical(root.presentedViewController, reopened)
         XCTAssertEqual(dismissals, 0)
         await withCheckedContinuation { done in root.dismiss(animated: false) { done.resume() } }
     }
@@ -66,9 +67,13 @@ final class NowPlayingZoomPresentationTests: XCTestCase {
         return root
     }
 
+    private struct TimedOut: Error {}
+
+    /// Throws, failing the test, if `condition` isn't met within 5 seconds.
     private func waitUntil(_ condition: () -> Bool) async throws {
         let deadline = Date.now.addingTimeInterval(5)
-        while !condition(), Date.now < deadline {
+        while !condition() {
+            guard Date.now < deadline else { throw TimedOut() }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
