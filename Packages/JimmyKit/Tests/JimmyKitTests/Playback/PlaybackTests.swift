@@ -115,6 +115,34 @@ struct PlaybackTests {
         #expect(progressStore.stored[alder.id]?.isFinished == true)
     }
 
+    /// A replay of the finished episode that installs while its old end looks up what's next
+    /// stays current, even while a newer load is still pending.
+    @Test func aStaleEndDoesNotClearAReplayOfTheSameEpisode() async {
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(progressStore: progressStore, queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let queued = Episode(title: "Queued", audioURL: URL(string: "https://example.com/queued.mp3"), duration: 1_000)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        queueSource.queue = [queued]
+        await playback.load(episode: alder, startPlaying: true)
+        queueSource.holdsLookup = true
+
+        let ending = Task { await engine.simulateEndOfItem() }
+        await queueSource.waitUntilHoldingLookup()
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdLoads(for: birch.id)
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        queueSource.releaseLookup()
+        await ending.value
+
+        #expect(playback.currentEpisode == alder)
+        progressStore.releaseLoad(for: birch.id)
+        #expect(await birchLoad.value)
+        #expect(playback.currentEpisode == birch)
+    }
+
     /// A load a newer one already overtook can't install anything, so it doesn't hold up auto-advance.
     @Test func anOvertakenLoadDoesNotBlockAutoAdvance() async {
         let progressStore = FakeProgressStore()

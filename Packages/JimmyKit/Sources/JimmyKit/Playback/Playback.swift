@@ -106,6 +106,8 @@ public final class Playback {
     private var loadCount = 0
     /// Whether the newest load is still looking up; an overtaken load still running doesn't count.
     private var newestLoadPending = false
+    /// The load whose episode is current; a replay of the same episode is a different load.
+    private var installedLoad = 0
 
     public init(
         engine: PlayerEngine,
@@ -166,6 +168,7 @@ public final class Playback {
         // Nothing from here on awaits, so the episode Playback publishes, saves progress under
         // and finishes is always the one the engine holds.
         currentEpisode = episode
+        installedLoad = load
         self.chapters = chapters
         position = progress?.position ?? 0
         duration = progress?.duration ?? episode.duration
@@ -435,6 +438,8 @@ public final class Playback {
         guard let episode = currentEpisode else { return }
         // Any load newer than this end, or still pending from before it, decides what plays next.
         let owner = newestLoadPending ? nil : loadCount
+        let ended = installedLoad
+        let endedDuration = duration
         clearPendingSkip()
         await persistLearnedLoudnessIfNeeded(for: episode.id)
 
@@ -443,7 +448,7 @@ public final class Playback {
         let finishedProgress = Progress(
             episodeID: episode.id,
             position: 0,
-            duration: duration,
+            duration: endedDuration,
             isFinished: true,
             updatedAt: clock.now()
         )
@@ -455,7 +460,7 @@ public final class Playback {
         guard owner == loadCount else {
             // Until the pending load installs, don't leave the finished episode where a flush
             // would overwrite its finished row.
-            if newestLoadPending, currentEpisode?.id == episode.id { currentEpisode = nil }
+            if newestLoadPending, installedLoad == ended { currentEpisode = nil }
             return
         }
 
