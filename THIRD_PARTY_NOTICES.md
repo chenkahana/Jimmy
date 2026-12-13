@@ -34,3 +34,13 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 ```
 Copyright 2026 The Geist Project Authors (https://github.com/vercel/geist-font)
 ```
+
+## Nunito
+
+- Use: titles
+- Source: https://github.com/google/fonts/tree/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/nunito; the Bold and SemiBold files are static instances of `Nunito[wght].ttf`, made with fontTools
+- License: SIL Open Font License 1.1, in [`Jimmy/Resources/Fonts/Nunito-OFL.txt`](Jimmy/Resources/Fonts/Nunito-OFL.txt)
+
+```
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+```
