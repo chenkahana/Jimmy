@@ -8,37 +8,50 @@ import XCTest
 /// Renders the real production component, with fake episode records confined to the test bundle.
 @MainActor
 final class DiscoverFeatureRenderTests: XCTestCase {
-    func testNativeFeatureRendersAtPhoneWidthsAndAccessibilitySizes() throws {
-        let cases: [(String, Int, CGFloat, DynamicTypeSize, ColorScheme, Bool, LayoutDirection)] = [
-            ("empty-compact", 0, 320, .large, .light, false, .leftToRight),
-            ("single-compact", 1, 320, .large, .light, false, .leftToRight),
-            ("multiple-large", 3, 430, .large, .dark, false, .leftToRight),
-            ("multiple-compact-accessibility-reduced-motion", 3, 320, .accessibility5, .dark, true, .rightToLeft),
-        ]
-        for (name, count, width, size, scheme, reduceMotion, direction) in cases {
-            let hebrew = direction == .rightToLeft
-            let section = try fixture(count: count, hebrew: hebrew)
-            let artwork = testArtwork()
-            let content = VStack(alignment: .leading, spacing: 16) {
-                Text("Discover").font(.largeTitle.bold())
-                if let section { DiscoverFeaturedEpisodes(section: section, reduceMotionOverride: reduceMotion, verifiedArtwork: { _ in artwork }) }
-                Text("Browse Topics").font(.headline)
-            }
-            .padding(16)
-            .frame(width: width, alignment: .leading)
-            .background(JimmyDesign.Palette.canvas)
-            .environment(\.dynamicTypeSize, size)
-            .environment(\.colorScheme, scheme)
-            .environment(\.layoutDirection, direction)
-            .environment(\.locale, Locale(identifier: hebrew ? "he" : "en"))
-            let renderer = ImageRenderer(content: content)
-            let image = try XCTUnwrap(renderer.uiImage, name)
-            XCTAssertEqual(image.size.width, width, name)
-            let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData(), name), uniformTypeIdentifier: "public.png")
-            attachment.name = "ck267-\(name)"
-            attachment.lifetime = .keepAlways
-            add(attachment)
+    func testEmptyCompact() throws {
+        try render("empty-compact", count: 0, width: 320, size: .large,
+                   scheme: .light, reduceMotion: false, direction: .leftToRight)
+    }
+
+    func testSingleCompact() throws {
+        try render("single-compact", count: 1, width: 320, size: .large,
+                   scheme: .light, reduceMotion: false, direction: .leftToRight)
+    }
+
+    func testMultipleLarge() throws {
+        try render("multiple-large", count: 3, width: 430, size: .large,
+                   scheme: .dark, reduceMotion: false, direction: .leftToRight)
+    }
+
+    func testMultipleCompactHebrewAX5ReduceMotion() throws {
+        try render("multiple-compact-accessibility-reduced-motion", count: 3, width: 320, size: .accessibility5,
+                   scheme: .dark, reduceMotion: true, direction: .rightToLeft)
+    }
+
+    private func render(_ name: String, count: Int, width: CGFloat, size: DynamicTypeSize,
+                        scheme: ColorScheme, reduceMotion: Bool, direction: LayoutDirection) throws {
+        let hebrew = direction == .rightToLeft
+        let section = try fixture(count: count, hebrew: hebrew, name: name)
+        let artwork = testArtwork()
+        let content = VStack(alignment: .leading, spacing: 16) {
+            Text("Discover").font(.largeTitle.bold())
+            if let section { DiscoverFeaturedEpisodes(section: section, reduceMotionOverride: reduceMotion, verifiedArtwork: { _ in artwork }) }
+            Text("Browse Topics").font(.headline)
         }
+        .padding(16)
+        .frame(width: width, alignment: .leading)
+        .background(JimmyDesign.Palette.canvas)
+        .environment(\.dynamicTypeSize, size)
+        .environment(\.colorScheme, scheme)
+        .environment(\.layoutDirection, direction)
+        .environment(\.locale, Locale(identifier: hebrew ? "he" : "en"))
+        let renderer = ImageRenderer(content: content)
+        let image = try XCTUnwrap(renderer.uiImage, "CK267_RENDER_IMAGE: \(name)")
+        XCTAssertEqual(image.size.width, width, "CK267_RENDER_WIDTH: \(name)")
+        let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData(), "CK267_RENDER_PNG: \(name)"), uniformTypeIdentifier: "public.png")
+        attachment.name = "ck267-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     // Original synthetic composition, not imported mockup or publisher assets.
@@ -73,7 +86,7 @@ final class DiscoverFeatureRenderTests: XCTestCase {
         return Image(uiImage: uiImage)
     }
 
-    private func fixture(count: Int, hebrew: Bool) throws -> DiscoverRecommendationAdapter.Section? {
+    private func fixture(count: Int, hebrew: Bool, name: String) throws -> DiscoverRecommendationAdapter.Section? {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let episodes: [[String: Any]] = (0..<count).map { index in
             let title = hebrew
@@ -101,9 +114,9 @@ final class DiscoverFeatureRenderTests: XCTestCase {
         )
         // Zero is an adapter rejection; produce an empty native view without enabling the production gates.
         if count == 0 {
-            XCTAssertEqual(presentation, .hidden(.noEligibleEpisodes))
+            XCTAssertEqual(presentation, .hidden(.noEligibleEpisodes), "CK267_EMPTY_PRESENTATION: \(name)")
             return nil
         }
-        return try XCTUnwrap(presentation.section)
+        return try XCTUnwrap(presentation.section, "CK267_FIXTURE_SECTION: \(name)")
     }
 }
