@@ -11,7 +11,14 @@ public nonisolated enum DiscoverFeaturePaging {
     /// The items eligible for the hero, capped at `maximumFeatureCount`.
     public static func features<Item: Identifiable>(from items: [Item]) -> [Item] {
         var seen = Set<Item.ID>()
-        return Array(items.lazy.filter { seen.insert($0.id).inserted }.prefix(maximumFeatureCount))
+        // A lazy filter's predicate may be evaluated more than once by collection traversal.
+        // Deduplication is stateful, so keep it in a single eager pass.
+        var result: [Item] = []
+        for item in items where seen.insert(item.id).inserted {
+            result.append(item)
+            if result.count == maximumFeatureCount { break }
+        }
+        return result
     }
 
     /// Preserve the visible ID on reordering, otherwise fall back to the first eligible item.
