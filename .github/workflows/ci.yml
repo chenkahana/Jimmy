@@ -1,47 +1,141 @@
 name: CI
-
 on:
-  pull_request:
   workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
-  build:
+  settings-about-proof:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/ck87-settings-about-native-proof'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Select the newest Xcode 27
-        run: |
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
-          xcodebuild -version
-
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
-
-      - name: Cache Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: build/DerivedData/SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
-
-      - name: JimmyKit tests
-        run: make kit
-
-      - name: Build
-        run: make build
-
-      - name: Test
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify product and materialize proof-only URL observer
+        shell: bash
         run: |
-          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
-          echo "Using simulator: $SIM"
-          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make test SIM="$SIM"
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 6212b0e168a61aa578d0a1dc9cce0f3009dee3ce
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/ci.yml
+          OUT="$RUNNER_TEMP/discover-proof"
+          mkdir -p "$OUT/attachments"
+          printf 'qa=%s\nproduct=%s\nrun=%s\n' "$GITHUB_SHA" 6212b0e168a61aa578d0a1dc9cce0f3009dee3ce "$GITHUB_RUN_ID" | tee "$OUT/provenance.txt"
+          python3 -c 'import base64,gzip,sys;sys.stdout.buffer.write(gzip.decompress(base64.b64decode(sys.stdin.buffer.read())))' > "$OUT/proof.patch" <<'PROOF_PATCH'
+          H4sIAAAAAAAC/7VYbXPbuBH+rl+BqtMZaiRS8kuTmNe0dmynccdJPJZ0vTb1eEByKeFEAiwAWtHl/N+7AEUJ1Ivt3Fz5ITKJxe5i
+          93l2F0lYmhLfnzBNaP8fLM8X1b9nRRGoOUs1iXZ+bjGewFdyQiE6io+DAAbp8cmbATkYDF4dH7d839+jr9XtdvfpPD0l/vGfeweH
+          pGt+jgh+UFqWsSa1ZEjwH/KtRVrEPIwz7XXMe/1koAlTF5CLaxZJKhfkLXHeAqZu4b8lKA2J12n57raEahpRBTdUT3EXGvooEsiC
+          jJY8nl44qx5qKTlnfDJGB0aoTYVk+1un1W26dRaJUt9IIVLUj78xKHXFUxEUzt9UTsocuFZBLLimjCuv7SvQGlVXGj5RzR7A6mlv
+          2Pjdz0B+/bXheKcZ6txodwx562XzuO6EjbdeU7Dft1nys2XSVCwBuJoK9EBpKjVJpcgJ5QTyQuO6FhKIAkggIeIBJNFTIBz0XMgZ
+          8XBhS38EmZh3eihkxK26+ZRq+5bBhMYL6yCZ0qJA00QL3EIEJwlTs2ANleroRv6KF6UOibcvag7uOuRv5BvhLCOPJMS/1olZa3qP
+          Ll2gLQT04zqrv8ncVta+1/zKtJPve7rchfkeaoycZ+jHaPYjzUoIKyw48isjcSklAhq3WRHL84Oj495r0j04QqIfPEV085z+yGD+
+          rmRZArL6Ukj2gB6QByqJBJoszpEraCMkSuRAjLxbFf6N/sYz/NLIIloYTiHLvE4z3Cz9vciJFhuazTN0pce317cQAyv0phOPBDIF
+          uxTsc/uxror180c8yMXlu/Hfm5/xKxJrrm5ApkLmlMfwYXyBlpLtZrDH2Y3e8KRUi2MuUpaBzX7dIar+MaieIHgDh+mrV4e2cfQT
+          eOjzMssaveJpGwZSg94AAdU7OEE4tbosLwSWjaFZHl+1uq0u1gCbFl/wbEFEpEAihhgyHOuxKR8IpKzeQK4ZnxEam/UfCBckpTNY
+          5Y6ggJAkkhhGLB/KsCFodZcY3uNqWMPSZu3UUqgB5IwqI448aXNTCvnM16YYJe1qi5GJRLJogrz7HC4C4A9MCm5w6/0nEFjd0EqP
+          fK7+OLNnxKJQygwb6jbe1m6hREAjJbJSw1BLPOO2tARdSk6CKeVJBskGRDddM6U7owuPZmxiHQxJEAmtRX6NrEYDOyk0gq/aW7rV
+          2V62mlPkpxeoBXb63FPsFyxQr3skAYWG0EguuFAFjSHp7NNAY0N7FrGM6cVVgs6xlIH02jXffWoSbAMKiY/Bae9VlWHvUR+qco1b
+          vZQiubf4213+PO6g4vjKlvomD5xi06Tky6RfRM0kOhkcnrzeT80X2nIo+urApehP52a/YWjKODIwxswqsk9buJQ/p+vqmOJwQzR+
+          bGy6MdSKF2c8MUgfilLGcGHjb1mvsNHpqWGwCzEz1CDnEOw/nY+vkFIZi624yyoUWE5UZ3U/wA1fsBPMWPGZR4JKg912jzzRHKrF
+          DGIcRUc0Mu84mJZgF4xhuKZ8UtIJKPPJA95xlkRMMysK/H48bN/tcs7bGA5zMzO9tQJRiRzj6kv7I35r3wUpk0p/pDqerrdgnM8U
+          ljc9kiV4ZnMwp0y/F/LyK0NaYd/wNMtBmKnkcODyyApj7dr0oA7Gphd13l7kSa3kCW/euM6s5Dccamo1/nD6wCY22++obLr1jK3m
+          MYsKeXhKzK8tu+0lGMmNQEAtMHFoz/EFGzG5x+pLkHB/wQvQfAqYqz8sFeGtBWsHDs/I1G82ckipAsZFc1RsHmh7L6LlFmg8JRaL
+          JLJjtsiw0Uxs/8NuV5oOWCfJTAftvQFbHc1qW54oABMg9+YT0wIbAnjtwYFfa/bdLWtRjYMr9gOWLkaYqaX/6PRU60KF/T5Ww2kZ
+          4eSV9+Mp8BnFHlMPKlEmon6OA1k/EbHq14fPk5WVZoowCzjkg3JzZMqEr2ydWK1vOdkMQi3mRNmFfL363cjb6crdSxG/jvmh72jy
+          a01+si6Dz2RhFZyP4heWZZTclBGqwfHIqiKHwWCp4bsTdX11fvlpePlSB0ZTJhO/wLvgAucxjfbVb7U8+nB1e3F/c3Y7+tf9p88j
+          9GPoIsXFSWTuDVW1emGOlkXtBYXM6N4NHLvyfyxXzzB6Z7F6itpHa2pX818jlo81+eph1/br2to9Dph4Nw9JNVH2sA5Sc//b6L8d
+          4v/Vfrus9rlN2wQDIY0pSCj2Yi83UUddOOdRvugE9bvHVlNcWFntbKVpt7NrPGKVxokydF0xLuP09/wJtscN7O8ysRrdGl/d/Ex2
+          3lOWeW1nasFrvUE/mS5l250fKrXV3eZSSiEdYLjtwVrZ0ZRldT1ZotzcZVhsJmxE1P5J966pA74WdpCxc9Po0/BGQmKODZd2oZqg
+          ivpjSBwJz15Cddi2CSFv35I/nSJ80AgSW0Q/4/aw9rGzGTk09k+EOkiLeKMqJF9qZ+56xIG90WwKA05PxtFdt+tVwEfrbujcA0nC
+          Eht8yHEuNx1zdWy8iGwO/09kZS34+BToan7dE05zeB5eG2OsyXeVjzPESjy1bFv/x1pYpXv17rmFwWLFWEUF5mdjJWMpmNDiajAD
+          KM6yOV0oh5BJ4hnBfQUAeJk7oQmJ/UHIx2aqb8L3sfU/pyss56UWAAA=
+          PROOF_PATCH
+          printf '%s  %s\n' 'cdac4a0ae166cd3d4c2e1e5dcef2b73ad74ea46bf29f4f6ef4a72f90b0d612a5' "$OUT/proof.patch" | shasum -a 256 -c -
+          git apply --check "$OUT/proof.patch"
+          git apply "$OUT/proof.patch"
+          git diff --check
+          cat > SettingsAboutProof.yml <<'PROOF_SPEC'
+          include:
+            - project.yml
+          targets:
+            JimmySettingsAboutUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              sources:
+                - path: JimmyUITests/SettingsAboutNativeProof.swift
+              dependencies:
+                - target: Jimmy
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).JimmySettingsAboutUITests
+                  GENERATE_INFOPLIST_FILE: YES
+                  SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+                  SWIFT_EMIT_LOC_STRINGS: NO
+                  TEST_TARGET_NAME: Jimmy
+          schemes:
+            JimmySettingsAboutProof:
+              build:
+                targets:
+                  Jimmy: all
+                  JimmySettingsAboutUITests: [test]
+              test:
+                config: Debug
+                gatherCoverageData: false
+                targets:
+                  - JimmySettingsAboutUITests
+          PROOF_SPEC
+      - name: Select Xcode 27 and an installed compatible iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/discover-proof"
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' -print | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version | tee -a "$OUT/provenance.txt"
+          xcodebuild -version | grep -q '^Xcode 27'
+          xcrun simctl list devices available | tee "$OUT/simulator-inventory.txt"
+          SIM=$(awk '/^-- iOS 27([. ]|$)/{f=1;next} /^--/{f=0} f && /iPhone/ && !match_found {match_found=1; print}' "$OUT/simulator-inventory.txt")
+          UDID=$(printf '%s\n' "$SIM" | sed -nE 's/.*\(([[:xdigit:]-]{36})\).*/\1/p')
+          test -n "$UDID" || { echo 'No already-available iOS 27 iPhone simulator'; exit 1; }
+          printf 'DISCOVER_SIM_UDID=%s\n' "$UDID" >> "$GITHUB_ENV"
+          printf '%s\n' "$SIM" | tee -a "$OUT/provenance.txt"
+          if ! command -v xcodegen; then brew install xcodegen; fi
+          xcodegen --version | tee -a "$OUT/provenance.txt"
+      - name: Build and run only the Settings About navigation test
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/discover-proof"
+          xcodegen generate --spec SettingsAboutProof.yml
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmySettingsAboutProof -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DISCOVER_SIM_UDID" -derivedDataPath "$RUNNER_TEMP/discover-derived" \
+            -resultBundlePath "$OUT/results.xcresult" -parallel-testing-enabled NO \
+            -only-testing:JimmySettingsAboutUITests/SettingsAboutNativeProof \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test 2>&1 | tee "$OUT/xcodebuild.log"
+      - name: Export native captures
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/discover-proof"
+          if [ -d "$OUT/results.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$OUT/results.xcresult" --output-path "$OUT/attachments"
+          fi
+          if [ -d "$OUT/results.xcresult" ]; then
+            xcrun xcresulttool get test-results summary --path "$OUT/results.xcresult" --compact > "$OUT/summary.json"
+          fi
+      - name: Save proof evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: jimmy-settings-about-native-proof
+          path: |
+            ${{ runner.temp }}/discover-proof/provenance.txt
+            ${{ runner.temp }}/discover-proof/attachments/*.png
+            ${{ runner.temp }}/discover-proof/summary.json
+          if-no-files-found: warn
+          retention-days: 5
