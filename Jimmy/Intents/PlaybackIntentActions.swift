@@ -30,9 +30,13 @@ enum PlaybackIntentActions {
     static func playNextEpisode() async throws {
         guard let model = AppModel.current, let playback = model.playback else { return }
         guard playback.currentEpisode != nil else { return try await playQueue() }
-        let before = playback.currentEpisode?.id
-        await model.skipToNextInQueue()
-        guard playback.currentEpisode?.id != before else { throw PlaybackIntentError.nothingAfterThis }
+        let requests = model.playRequestCount
+        guard await model.skipToNextInQueue() else {
+            // No Play started means there was nothing after this; otherwise a newer Play overtook
+            // this one and keeps its own play or pause state.
+            guard model.playRequestCount != requests else { throw PlaybackIntentError.nothingAfterThis }
+            return
+        }
         playback.play()
     }
 }

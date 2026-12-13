@@ -102,6 +102,17 @@ public final class Playback {
     private var lastPersistedLearnedLUFS: Double?
     private var pendingSkipEnd: TimeInterval?
     private var lastSkippedRange: SilenceRange?
+    /// Counts `load` calls, so a load that a newer one overtook while it waited can stand down.
+    private var loadCount = 0
+    /// Whether the newest load is still looking up; an overtaken load still running doesn't count.
+    private var newestLoadPending = false
+    /// The load whose episode is current; a replay of the same episode is a different load.
+    private var installedLoad = 0
+    /// The finished row saved for the installed load's episode. A flush — from a load that starts
+    /// afterwards, a pause, or the app going to the background — saves this row again instead of
+    /// the live position, so it can't save the episode as unfinished, and it retries the row if
+    /// that save didn't land. A seek clears it, since that means listening to it again.
+    private var finished: (load: Int, progress: Progress)?
 
     public init(
         engine: PlayerEngine,
@@ -134,31 +145,23 @@ public final class Playback {
     /// episode merely in its last few percent, or one the legacy "played" flag was set on by the
     /// one-time migration, keeps its saved position instead of restarting.)
     ///
-    /// Returns whether this call handed the engine a media item for `episode`. False when the
-    /// episode has no playable URL, or when a newer `load` replaced it first; `currentEpisode` can
-    /// name `episode` either way. True says nothing about a remote stream being buffered or ready.
+    /// The last load called wins: one that a newer load or `stop()` overtook while it looked up
+    /// progress and analysis changes nothing and returns `false`.
+    /// Returns whether this call handed the engine a media item for `episode`: false also when the
+    /// episode has no playable URL (`currentEpisode` still names it). True says nothing about a
+    /// remote stream being buffered or ready.
     @discardableResult
     public func load(
         episode: Episode,
         chapters: [Chapter] = [],
         startPlaying: Bool = false
     ) async -> Bool {
+        loadCount += 1
+        let load = loadCount
+        newestLoadPending = true
+        defer { if load == loadCount { newestLoadPending = false } }
+        let seeksBefore = seekCount
         await flush()
-
-        let progress = await progressStore.loadProgress(for: episode.id)
-
-        currentEpisode = episode
-        self.chapters = chapters
-        position = progress?.position ?? 0
-        duration = progress?.duration ?? episode.duration
-        lastSaveAt = nil
-        updateCurrentChapter()
-        silenceRanges = []
-        hasCompleteAnalysis = false
-        lastPersistedLearnedLUFS = nil
-        clearPendingSkip()
-        engine.measuredLUFS = nil
-        engine.setSilenceRanges([], enabled: skipSilenceEnabled)
 
         let analysis = await audioAnalysisProvider(episode.id)
         let ranges: [SilenceRange]
@@ -167,11 +170,30 @@ public final class Playback {
         } else {
             ranges = await silenceRangesProvider(episode.id)
         }
-        // A newer load may have started while the lookup ran; keep only this episode's state.
-        guard currentEpisode?.id == episode.id else { return false }
+        // Progress last, so a seek made while the analysis lookups ran is what this resumes from.
+        let progress = await progressStore.loadProgress(for: episode.id)
+        guard load == loadCount else { return false }
+        // Reloading the episode that's playing keeps a seek made meanwhile, even if its save
+        // hadn't landed when progress was read.
+        // An end after that seek wins: the finished episode starts over at its saved 0.
+        let keepsSeek = currentEpisode?.id == episode.id && seekCount != seeksBefore
+            && finished?.load != installedLoad
+
+        // Nothing from here on awaits, so the episode Playback publishes, saves progress under
+        // and finishes is always the one the engine holds.
+        currentEpisode = episode
+        installedLoad = load
+        self.chapters = chapters
+        position = keepsSeek ? position : progress?.position ?? 0
+        duration = progress?.duration ?? episode.duration
+        lastSaveAt = nil
+        updateCurrentChapter()
         silenceRanges = ranges
         hasCompleteAnalysis = analysis.map { !$0.isStreamEstimate } ?? false
+        lastPersistedLearnedLUFS = nil
+        clearPendingSkip()
         engine.measuredLUFS = analysis?.integratedLUFS
+        engine.setSilenceRanges([], enabled: skipSilenceEnabled)
 
         guard let url = resolveAudioURL(episode) else {
             isPlaying = false
@@ -229,6 +251,8 @@ public final class Playback {
     /// playing is no longer available (e.g. its podcast was unsubscribed) — unlike `pause()`,
     /// which keeps `currentEpisode` so playback can resume.
     public func stop() async {
+        loadCount += 1
+        newestLoadPending = false
         await flush()
         engine.pause()
         isPlaying = false
@@ -251,6 +275,7 @@ public final class Playback {
         let clamped = clampedPosition(time)
         engine.seek(to: clamped)
         position = clamped
+        finished = nil
         seekCount += 1
         updateCurrentChapter()
         await flush()
@@ -319,6 +344,10 @@ public final class Playback {
     /// episode change, and when the app is about to enter the background.
     public func flush() async {
         guard let episode = currentEpisode else { return }
+        if let finished, finished.load == installedLoad {
+            await progressStore.saveProgress(finished.progress)
+            return
+        }
         let now = clock.now()
         lastSaveAt = now
         await persist(episodeID: episode.id, at: now)
@@ -426,6 +455,11 @@ public final class Playback {
 
     private func finishCurrentEpisode(thenAdvance advance: Bool) async {
         guard let episode = currentEpisode else { return }
+        // Any load newer than this end, or still pending from before it, decides what plays next.
+        let owner = newestLoadPending ? nil : loadCount
+        let ended = installedLoad
+        let seeksAtEnd = seekCount
+        let endedDuration = duration
         clearPendingSkip()
         await persistLearnedLoudnessIfNeeded(for: episode.id)
 
@@ -434,15 +468,18 @@ public final class Playback {
         let finishedProgress = Progress(
             episodeID: episode.id,
             position: 0,
-            duration: duration,
+            duration: endedDuration,
             isFinished: true,
             updatedAt: clock.now()
         )
         await progressStore.saveProgress(finishedProgress)
+        // A seek while that saved means listening again, so it stays open to saves.
+        if installedLoad == ended, seekCount == seeksAtEnd { finished = (ended, finishedProgress) }
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 
         guard advance, let next = await queueSource.episode(after: episode.id) else { return }
+        guard owner == loadCount else { return }
 
         // Clear `currentEpisode` before `load(next)`: its own initial `flush()` reads
         // `currentEpisode`, and if it still pointed at the episode that just finished, it would

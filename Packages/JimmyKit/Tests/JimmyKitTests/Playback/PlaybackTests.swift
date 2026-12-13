@@ -45,6 +45,293 @@ struct PlaybackTests {
         #expect(playback.currentEpisode == episode)
     }
 
+    /// CK-254: two quick Play requests whose lookups finish in the opposite order. The later
+    /// request decides what plays, whichever load finishes last.
+    @Test func theLaterLoadWinsWhenTheEarlierOneFinishesLast() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        let cedar = Episode(title: "Cedar", audioURL: URL(string: "https://example.com/cedar.mp3"), duration: 1_000)
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        let cedarApplied = await playback.load(episode: cedar, startPlaying: true)
+        progressStore.releaseLoad(for: birch.id)
+        let birchApplied = await birchLoad.value
+
+        #expect(cedarApplied)
+        #expect(!birchApplied)
+        #expect(playback.currentEpisode == cedar)
+        #expect(engine.loadedURLs == [cedar.audioURL])
+        #expect(playback.isPlaying)
+    }
+
+    /// A load still looking up doesn't publish its episode, so progress the playing item reports
+    /// meanwhile is saved under the episode the engine actually holds.
+    @Test func aPendingLoadLeavesThePlayingEpisodeCurrent() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+
+        #expect(playback.currentEpisode == alder)
+        #expect(engine.loadedURLs == [alder.audioURL])
+        progressStore.releaseLoad(for: birch.id)
+        #expect(await birchLoad.value)
+        #expect(playback.currentEpisode == birch)
+    }
+
+    /// The playing episode ending while the user's Play is still loading finishes it, but doesn't
+    /// auto-advance over that Play.
+    @Test func endOfItemDoesNotAutoAdvanceOverAPendingLoad() async {
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(progressStore: progressStore, queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let queued = Episode(title: "Queued", audioURL: URL(string: "https://example.com/queued.mp3"), duration: 1_000)
+        let cedar = Episode(title: "Cedar", audioURL: URL(string: "https://example.com/cedar.mp3"), duration: 1_000)
+        queueSource.queue = [queued]
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdLoads(for: cedar.id)
+
+        let cedarLoad = Task { await playback.load(episode: cedar, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: cedar.id)
+        await engine.simulateEndOfItem()
+
+        // A flush before Cedar installs leaves Alder's finished row alone.
+        await playback.flush()
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+        progressStore.releaseLoad(for: cedar.id)
+
+        #expect(await cedarLoad.value)
+        #expect(playback.currentEpisode == cedar)
+        #expect(engine.loadedURLs == [alder.audioURL, cedar.audioURL])
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+    }
+
+    /// A replay of the finished episode that installs while its old end looks up what's next
+    /// stays current, even while a newer load is still pending.
+    @Test func aStaleEndDoesNotClearAReplayOfTheSameEpisode() async {
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(progressStore: progressStore, queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let queued = Episode(title: "Queued", audioURL: URL(string: "https://example.com/queued.mp3"), duration: 1_000)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        queueSource.queue = [queued]
+        await playback.load(episode: alder, startPlaying: true)
+        queueSource.holdsLookup = true
+
+        let ending = Task { await engine.simulateEndOfItem() }
+        await queueSource.waitUntilHoldingLookup()
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdLoads(for: birch.id)
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        queueSource.releaseLookup()
+        await ending.value
+
+        #expect(playback.currentEpisode == alder)
+        progressStore.releaseLoad(for: birch.id)
+        #expect(await birchLoad.value)
+        #expect(playback.currentEpisode == birch)
+    }
+
+    /// With nothing queued after it, an episode that ends while a newer load is pending still
+    /// keeps its finished row: a flush before that load installs can't overwrite it.
+    @Test func anEndWithAnEmptyQueueKeepsItsFinishedRowWhileALoadIsPending() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"))
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        await engine.simulateTimeUpdate(300)
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        await engine.simulateEndOfItem()
+        await playback.flush()
+
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+        progressStore.releaseLoad(for: birch.id)
+        #expect(await birchLoad.value)
+        #expect(playback.currentEpisode == birch)
+    }
+
+    /// Reloading the playing episode keeps a seek made while the reload looked up progress, even
+    /// when that seek's save hasn't landed by the time the reload reads progress.
+    @Test func aReloadKeepsASeekMadeWhileItLoaded() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        await playback.seek(to: 100)
+        progressStore.holdLoads(for: alder.id)
+
+        let reload = Task { await playback.load(episode: alder, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: alder.id)
+        progressStore.holdSaves()
+        let seek = Task { await playback.seek(to: 200) }
+        await progressStore.waitUntilHoldingSaves()
+        progressStore.releaseLoad(for: alder.id)
+
+        #expect(await reload.value)
+        #expect(progressStore.stored[alder.id]?.position == 100)
+        #expect(playback.position == 200)
+        #expect(engine.loadedStartPositions.last == 200)
+        progressStore.releaseSaves()
+        await seek.value
+    }
+
+    /// A load that starts while the finished episode looks up what's next, with nothing queued,
+    /// doesn't save that episode as unfinished when it flushes.
+    @Test func aLoadStartedDuringAnEmptyQueueLookupKeepsTheFinishedRow() async {
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(progressStore: progressStore, queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"))
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        await engine.simulateTimeUpdate(300)
+        queueSource.holdsLookup = true
+
+        let ending = Task { await engine.simulateEndOfItem() }
+        await queueSource.waitUntilHoldingLookup()
+        await playback.load(episode: birch, startPlaying: true)
+        queueSource.releaseLookup()
+        await ending.value
+
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+        #expect(playback.currentEpisode == birch)
+    }
+
+    /// A seek made while the end's finished save is on its way reopens the episode, so a later
+    /// pause still saves where the listener got to.
+    @Test func aSeekDuringTheFinishedSaveKeepsLaterSaves() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdSaves()
+
+        let ending = Task { await engine.simulateEndOfItem() }
+        await progressStore.waitUntilHoldingSaves(1)
+        let seek = Task { await playback.seek(to: 200) }
+        await progressStore.waitUntilHoldingSaves(2)
+        progressStore.releaseSaves()
+        await ending.value
+        await seek.value
+        await engine.simulateTimeUpdate(202)
+        await playback.pause()
+
+        #expect(progressStore.stored[alder.id]?.position == 202)
+    }
+
+    /// An end after a seek made during a same-episode reload wins: the reload starts the finished
+    /// episode over at 0 instead of at the seek.
+    @Test func aReloadDropsASeekThatALaterEndReplaced() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdLoads(for: alder.id)
+
+        let reload = Task { await playback.load(episode: alder, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: alder.id)
+        await playback.seek(to: 999)
+        await engine.simulateEndOfItem()
+        progressStore.releaseLoad(for: alder.id)
+
+        #expect(await reload.value)
+        #expect(playback.position == 0)
+        #expect(engine.loadedStartPositions.last == 0)
+    }
+
+    /// A finished save that didn't land is saved again by the next flush, once storage recovers.
+    @Test func aFlushRetriesAFinishedSaveThatFailed() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"))
+        await playback.load(episode: alder, startPlaying: true)
+        await engine.simulateTimeUpdate(300)
+        await playback.flush()
+        progressStore.dropsSaves = true
+
+        await engine.simulateEndOfItem()
+        #expect(progressStore.stored[alder.id]?.isFinished == false)
+        progressStore.dropsSaves = false
+        await playback.flush()
+
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+        #expect(progressStore.stored[alder.id]?.position == 0)
+    }
+
+    /// A load a newer one already overtook can't install anything, so it doesn't hold up auto-advance.
+    @Test func anOvertakenLoadDoesNotBlockAutoAdvance() async {
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(progressStore: progressStore, queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        let queued = Episode(title: "Queued", audioURL: URL(string: "https://example.com/queued.mp3"), duration: 1_000)
+        queueSource.queue = [queued]
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        await playback.load(episode: alder, startPlaying: true)
+        await engine.simulateEndOfItem()
+
+        #expect(playback.currentEpisode == queued)
+        progressStore.releaseLoad(for: birch.id)
+        #expect(await birchLoad.value == false)
+        #expect(playback.currentEpisode == queued)
+    }
+
+    /// A Play that completes while the finished episode looks up what's next wins over auto-advance.
+    @Test func aLoadDuringTheQueueLookupWinsOverAutoAdvance() async {
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let queued = Episode(title: "Queued", audioURL: URL(string: "https://example.com/queued.mp3"), duration: 1_000)
+        let cedar = Episode(title: "Cedar", audioURL: URL(string: "https://example.com/cedar.mp3"), duration: 1_000)
+        queueSource.queue = [queued]
+        await playback.load(episode: alder, startPlaying: true)
+        queueSource.holdsLookup = true
+
+        let ending = Task { await engine.simulateEndOfItem() }
+        await queueSource.waitUntilHoldingLookup()
+        await playback.load(episode: cedar, startPlaying: true)
+        queueSource.releaseLookup()
+        await ending.value
+
+        #expect(playback.currentEpisode == cedar)
+        #expect(engine.loadedURLs == [alder.audioURL, cedar.audioURL])
+    }
+
+    @Test func stopCancelsALoadStillLookingUp() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        await playback.stop()
+        progressStore.releaseLoad(for: birch.id)
+
+        #expect(await birchLoad.value == false)
+        #expect(playback.currentEpisode == nil)
+        #expect(engine.loadedURLs.isEmpty)
+    }
+
     @Test func playStartsTheEngineAndSetsIsPlaying() async {
         let (playback, engine) = makeSUT()
         await playback.load(episode: makeEpisode())
