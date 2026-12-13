@@ -611,6 +611,16 @@
         }
       }
     },
+    "Export Subscriptions (OPML)": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייצוא מינויים (OPML)"
+          }
+        }
+      }
+    },
     "Assistant": {
       "localizations": {
         "he": {

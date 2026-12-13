@@ -17,19 +17,19 @@ struct LibraryShowCell: View {
                 .padding(.bottom, 6)
 
             Text(podcast.title)
-                .font(.subheadline.weight(.semibold))
+                .font(.jimmy(.subheadline).weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
 
             Text(podcast.author)
-                .font(.footnote)
+                .font(.jimmy(.footnote))
                 .foregroundStyle(.secondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
             if let updated = ShowUpdatedLabel.text(for: podcast.lastEpisodeDate) {
                 Text(updated)
-                    .font(.caption)
+                    .font(.jimmy(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
@@ -64,7 +64,7 @@ struct LibraryShowCell: View {
     private var newBadge: some View {
         if let text = ShowUpdatedLabel.badgeText(count: newEpisodeCount) {
             Text(newEpisodeCount > 1 ? text : "")
-                .font(.caption2.weight(.bold).monospacedDigit())
+                .font(.jimmy(.caption2).weight(.bold).monospacedDigit())
                 .foregroundStyle(.white)
                 .padding(.horizontal, newEpisodeCount > 1 ? 6 : 0)
                 .frame(minWidth: 12, minHeight: 12)

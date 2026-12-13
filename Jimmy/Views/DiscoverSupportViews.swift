@@ -51,7 +51,7 @@ private struct DiscoverShowRow: View {
                 HStack(spacing: JimmyDesign.Spacing.sm) {
                     if let index {
                         Text("\(index)")
-                            .font(.footnote.weight(.semibold))
+                            .font(.jimmy(.footnote).weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                             .frame(minWidth: 22, alignment: .trailing)
@@ -65,11 +65,11 @@ private struct DiscoverShowRow: View {
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(result.title)
-                            .font(.body.weight(.semibold))
+                            .font(.jimmy(.body).weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         Text(subtitle)
-                            .font(.footnote)
+                            .font(.jimmy(.footnote))
                             .foregroundStyle(.secondary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     }
@@ -135,11 +135,11 @@ struct DiscoverTopicGrid: View {
                 Button { onOpen(topic) } label: {
                     HStack(alignment: .firstTextBaseline) {
                         Text(topic)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.jimmy(.subheadline).weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: JimmyDesign.Spacing.xs)
                         Image(systemName: "chevron.forward")
-                            .font(.caption.weight(.semibold))
+                            .font(.jimmy(.caption).weight(.semibold))
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                     }
@@ -173,7 +173,7 @@ private struct DiscoverActionCapsule: View {
 
     var body: some View {
         Label(title, systemImage: symbol)
-            .font(.subheadline.weight(.semibold))
+            .font(.jimmy(.subheadline).weight(.semibold))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, JimmyDesign.Spacing.sm)
             .padding(.vertical, JimmyDesign.Spacing.xs)

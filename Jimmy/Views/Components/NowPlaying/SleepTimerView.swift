@@ -38,13 +38,13 @@ struct SleepTimerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.lg) {
             Text("Sleep Timer")
-                .font(.headline)
+                .font(.jimmy(.headline))
                 .accessibilityAddTraits(.isHeader)
 
             if let mode = appModel.playback?.sleepTimerMode {
                 // An end-of-episode timer has no end date to count down to, so it shows its own label.
                 Text(mode == .endOfEpisode ? SleepTimerPreset.endOfEpisode.label : formattedRemaining)
-                    .font(.largeTitle.weight(.semibold))
+                    .font(.jimmy(.largeTitle).weight(.semibold))
                     .monospacedDigit()
 
                 HStack(spacing: JimmyDesign.Spacing.md) {

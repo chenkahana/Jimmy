@@ -18,7 +18,7 @@ struct LibraryDownloadsList: View {
             section("On This iPhone", done)
             if let bytesOnDevice, !done.isEmpty {
                 Text("^[\(done.count) episode](inflect: true) · \(bytesOnDevice.formatted(.byteCount(style: .file))) on this iPhone")
-                    .font(.footnote)
+                    .font(.jimmy(.footnote))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
@@ -48,7 +48,7 @@ struct LibraryDownloadsList: View {
     private func section(_ title: String, _ rows: [JimmyKit.EpisodeListItem]) -> some View {
         if !rows.isEmpty {
             Text(title)
-                .font(.headline)
+                .font(.jimmy(.headline))
                 .padding(.top, JimmyDesign.Spacing.sm)
                 .accessibilityAddTraits(.isHeader)
             ForEach(rows) { item in
@@ -99,7 +99,7 @@ private struct DownloadRow: View {
                 // context menu's interaction while the download progress is updating.
                 Button(action: cancelDownload) {
                     Image(systemName: "xmark.circle")
-                        .font(.title3)
+                        .font(.jimmy(.title3))
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -120,11 +120,11 @@ private struct DownloadRow: View {
                 )
                 VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                     Text(item.episode.title)
-                        .font(.body.weight(.semibold))
+                        .font(.jimmy(.body).weight(.semibold))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Text(details)
-                        .font(.footnote)
+                        .font(.jimmy(.footnote))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                     if state == .queued || state == .downloading {

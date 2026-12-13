@@ -259,7 +259,7 @@ struct LoadingStateView<Content: View>: View {
                     
                     if let message = message {
                         Text(message)
-                            .font(.caption)
+                            .font(.jimmy(.caption))
                             .foregroundColor(.secondary)
                             .transition(.opacity)
                     }
@@ -273,11 +273,11 @@ struct LoadingStateView<Content: View>: View {
                 VStack(spacing: 16) {
                     VStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle")
-                            .font(.title2)
+                            .font(.jimmy(.title2))
                             .foregroundColor(.orange)
                         
                         Text(message)
-                            .font(.subheadline)
+                            .font(.jimmy(.subheadline))
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
                     }

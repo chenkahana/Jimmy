@@ -102,21 +102,21 @@ private struct DiscoverEpisodeFeatureCard: View {
             }
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
                 shelfLabel
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.jimmy(.caption).weight(.semibold))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                 Text(episode.title)
-                    .font(.title.bold())
+                    .font(.jimmy(.title).bold())
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text(episode.show)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.jimmy(.subheadline).weight(.semibold))
                 Text(episode.host)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.jimmy(.subheadline))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                 if episode.reason != .editorial {
                     reason
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.jimmy(.footnote))
+                        .foregroundStyle(JimmyDesign.Palette.mutedText)
                 }
                 attribution
             }
@@ -140,7 +140,7 @@ private struct DiscoverEpisodeFeatureCard: View {
                 }
             }
         }
-        .font(.footnote)
+        .font(.jimmy(.footnote))
     }
 
     @ViewBuilder

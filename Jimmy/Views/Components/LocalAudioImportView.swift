@@ -29,12 +29,12 @@ struct LocalAudioImportView: View {
                         Image(systemName: "waveform")
                             .foregroundColor(.blue)
                         Text(audioURL.lastPathComponent)
-                            .font(.headline)
+                            .font(.jimmy(.headline))
                     }
 
                     if let fileSize = getFileSize() {
                         Text("Size: \(ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))")
-                            .font(.caption)
+                            .font(.jimmy(.caption))
                             .foregroundColor(.secondary)
                     }
 

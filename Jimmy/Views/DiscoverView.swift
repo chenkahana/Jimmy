@@ -157,7 +157,7 @@ struct DiscoverView: View {
                 } else {
                     if viewModel.errorMessage != nil && !viewModel.isLoading {
                         Label("Showing available chart results", systemImage: "clock.arrow.circlepath")
-                            .font(.footnote)
+                            .font(.jimmy(.footnote))
                             .foregroundStyle(.secondary)
                     }
                     chartRows(
@@ -204,9 +204,9 @@ struct DiscoverView: View {
         } else if viewModel.errorMessage != nil {
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
                 Label("Couldn’t load popular shows", systemImage: "wifi.exclamationmark")
-                    .font(.headline)
+                    .font(.jimmy(.headline))
                 Text("Check your connection and try again. Downloaded episodes are still in Library.")
-                    .font(.footnote)
+                    .font(.jimmy(.footnote))
                     .foregroundStyle(.secondary)
                 retryPopular
             }
@@ -255,7 +255,7 @@ struct DiscoverView: View {
         let clear = Button("Clear") {
             updateRecentSearches { $0.clear() }
         }
-        .font(.body)
+        .font(.jimmy(.body))
         .foregroundStyle(.secondary)
         .frame(minHeight: 44)
         .contentShape(Rectangle())

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Jimmy includes the following third-party component. The same notice appears in the app under Settings › About.
+Jimmy includes the following third-party components. The app links to this notice under Settings › About › Open-source licenses.
 
 ## GRDB.swift
 
@@ -23,4 +23,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## Geist Serif
+
+- Use: the app's typeface
+- Source: https://github.com/vercel/geist-font (v1.10.0)
+- License: SIL Open Font License 1.1, in [`Jimmy/Resources/Fonts/GeistSerif-OFL.txt`](Jimmy/Resources/Fonts/GeistSerif-OFL.txt)
+
+```
+Copyright 2026 The Geist Project Authors (https://github.com/vercel/geist-font)
 ```

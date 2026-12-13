@@ -113,8 +113,8 @@ struct QueueView: View {
                 }
 
                 Text(summary)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.jimmy(.footnote))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                     .monospacedDigit()
                     .listRowSeparator(.hidden)
             }
@@ -158,7 +158,7 @@ struct QueueView: View {
                 Button("Undo", action: undoRemoval)
                     .fontWeight(.semibold)
             }
-            .font(.subheadline)
+            .font(.jimmy(.subheadline))
             .padding(.horizontal, JimmyDesign.Spacing.lg)
             .padding(.vertical, JimmyDesign.Spacing.md)
             .glassEffect(.regular, in: .capsule)
@@ -187,8 +187,8 @@ struct QueueView: View {
         return VStack(alignment: .leading, spacing: 0) {
             if let heading = boundaryHeading(at: index) {
                 Text(heading)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.jimmy(.footnote).weight(.semibold))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                     .padding(.top, JimmyDesign.Spacing.sm)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -374,7 +374,7 @@ extension QueueView {
                 play(episode, isCurrent: model.isCurrent)
             } label: {
                 Image(systemName: model.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.title)
+                    .font(.jimmy(.title))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.tint)
                     .hitTarget()

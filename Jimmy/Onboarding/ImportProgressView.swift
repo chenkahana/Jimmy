@@ -15,7 +15,7 @@ struct ImportProgressView: View {
         List {
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
                 Text(headline)
-                    .font(.title2.weight(.semibold))
+                    .font(.jimmy(.title2).weight(.semibold))
                 ForEach(details, id: \.self) { line in
                     Text(line)
                         .foregroundStyle(.secondary)
@@ -50,7 +50,7 @@ struct ImportProgressView: View {
                             Text("Private, paid and removed shows have no public feed in Apple's directory. Tap one to search for it, or add it by its feed URL.")
                             if let onAddByURL {
                                 Button("Add by Feed URL", systemImage: "link", action: onAddByURL)
-                                    .font(.body)
+                                    .font(.jimmy(.body))
                             }
                         }
                     }
@@ -181,7 +181,7 @@ private struct ImportShowRow: View {
                     .accessibilityLabel("Added")
             case .notFound:
                 Text("No Public Feed")
-                    .font(.footnote)
+                    .font(.jimmy(.footnote))
                     .foregroundStyle(.secondary)
             }
         }

@@ -49,11 +49,11 @@ struct SuggestionsView: View {
                 ForEach(0..<5, id: \.self) { index in
                     VStack(alignment: .leading, spacing: 4) {
                         Text("An episode title that fills a line")
-                            .font(.body.weight(.medium))
+                            .font(.jimmy(.body).weight(.medium))
                         Text("Show name")
-                            .font(.caption)
+                            .font(.jimmy(.caption))
                         Text("Why it's suggested")
-                            .font(.caption)
+                            .font(.jimmy(.caption))
                     }
                     .redacted(reason: .placeholder)
                     .accessibilityElement(children: .ignore)
@@ -80,7 +80,7 @@ struct SuggestionsView: View {
 
     private func unavailableBanner(_ note: String) -> some View {
         Label(note, systemImage: "sparkles")
-            .font(.footnote)
+            .font(.jimmy(.footnote))
             .foregroundStyle(.secondary)
             .padding()
     }
@@ -90,7 +90,7 @@ struct SuggestionsView: View {
             if let note = viewModel.unavailableNote {
                 Section {
                     Label(note, systemImage: "sparkles")
-                        .font(.footnote)
+                        .font(.jimmy(.footnote))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -123,13 +123,13 @@ struct SuggestionsView: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(episode.title)
-                    .font(.body.weight(.medium))
+                    .font(.jimmy(.body).weight(.medium))
                     .foregroundStyle(.primary)
                 Text(showTitle)
-                    .font(.caption)
+                    .font(.jimmy(.caption))
                     .foregroundStyle(.secondary)
                 Text(reason)
-                    .font(.caption)
+                    .font(.jimmy(.caption))
                     .foregroundStyle(.tertiary)
             }
         }
@@ -156,13 +156,13 @@ struct SuggestionsView: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(show.title)
-                        .font(.body.weight(.medium))
+                        .font(.jimmy(.body).weight(.medium))
                         .foregroundStyle(.primary)
                     Text(show.author)
-                        .font(.caption)
+                        .font(.jimmy(.caption))
                         .foregroundStyle(.secondary)
                     Text(reason)
-                        .font(.caption)
+                        .font(.jimmy(.caption))
                         .foregroundStyle(.tertiary)
                 }
                 Spacer(minLength: 0)
