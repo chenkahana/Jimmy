@@ -80,3 +80,51 @@ public nonisolated enum WatchCommand: Sendable, Hashable, Codable {
     case playEpisode(UUID)
     case removeFromQueue(UUID)
 }
+
+public nonisolated extension WatchSessionState {
+    /// The key the phone stores the encoded state under in `WCSession`'s application context.
+    static let contextKey = "state"
+
+    /// The application context the phone publishes for this state.
+    func applicationContext() throws -> [String: Any] {
+        [Self.contextKey: try JSONEncoder().encode(self)]
+    }
+}
+
+/// What the watch shows of the phone's state, and when it asks the phone for it. The watch's
+/// `WCSessionDelegate` feeds it every event. It never polls, but it never depends on a single
+/// delivery either: on activation it restores the last context the phone published (which
+/// survives watch-app relaunches), and it asks the phone for the current state every time the
+/// phone becomes reachable, not just once at activation, when the phone often isn't reachable yet.
+public nonisolated struct WatchSessionSync: Sendable {
+    public private(set) var state: WatchSessionState?
+    public private(set) var isReachable = false
+
+    public init() {}
+
+    /// The session activated. Returns whether to ask the phone for its current state now.
+    public mutating func activated(isReachable reachable: Bool, receivedContext: [String: Any]) -> Bool {
+        receive(context: receivedContext)
+        return reachabilityChanged(to: reachable)
+    }
+
+    /// Returns whether to ask the phone for its current state now: only when it just became reachable.
+    public mutating func reachabilityChanged(to reachable: Bool) -> Bool {
+        defer { isReachable = reachable }
+        return reachable && !isReachable
+    }
+
+    /// An application context the phone pushed, or the one the session kept from earlier.
+    public mutating func receive(context: [String: Any]) {
+        if let data = context[WatchSessionState.contextKey] as? Data {
+            receive(stateData: data)
+        }
+    }
+
+    /// An encoded state: the phone's reply to a request, or a pushed context's payload.
+    public mutating func receive(stateData: Data) {
+        if let decoded = try? JSONDecoder().decode(WatchSessionState.self, from: stateData) {
+            state = decoded
+        }
+    }
+}
