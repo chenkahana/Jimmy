@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Writes the unsigned "Move Podcasts to Jimmy" shortcut.
 
-Get Podcasts from Library -> Get Details of Podcast (Store ID) -> Combine Text (new lines)
--> URL Encode -> Open jimmy://import?text=<links>. Jimmy reads the links (see
-Onboarding.importText(from:)) and imports them. Sign the output with
+Get Podcasts from Library -> Combine Text (new lines) -> URL Encode -> Open
+jimmy://import?text=<lines>. The first two steps are the ones Shortcuts' own "Get Podcasts from
+Library" shortcut uses, which works on an iPhone (iOS 27): a Podcast combined as text is
+"Name by Author (https://podcasts.apple.com/...id...)", or just the name for a show with no Apple
+Podcasts page. Its "Feed URL" property comes out empty there, so no property is read. Jimmy reads
+the lines with LinkTextParser.parse(_:oneShowPerLine:). Sign the output with
 `shortcuts sign --mode anyone` (Tools/shortcut/build.sh) before shipping it.
 """
 import plistlib
@@ -11,9 +14,24 @@ import sys
 import uuid
 
 
+def new_uuid():
+    return str(uuid.uuid4()).upper()
+
+
+def output(output_uuid, name):
+    return {"OutputUUID": output_uuid, "Type": "ActionOutput", "OutputName": name}
+
+
 def ref(output_uuid, name):
-    return {"Value": {"OutputUUID": output_uuid, "Type": "ActionOutput", "OutputName": name},
-            "WFSerializationType": "WFTextTokenAttachment"}
+    return {"Value": output(output_uuid, name), "WFSerializationType": "WFTextTokenAttachment"}
+
+
+def text(prefix, output_uuid, name):
+    """A text field holding `prefix` then the output: the shape a text parameter needs; iOS 27
+    leaves a text parameter given a bare attachment (`ref`) empty."""
+    return {"Value": {"string": prefix + "\ufffc",
+                      "attachmentsByRange": {f"{{{len(prefix)}, 1}}": output(output_uuid, name)}},
+            "WFSerializationType": "WFTextTokenString"}
 
 
 def action(identifier, uid, **parameters):
@@ -21,9 +39,7 @@ def action(identifier, uid, **parameters):
             "WFWorkflowActionParameters": {"UUID": uid, **parameters}}
 
 
-podcasts, details, combined, encoded = (str(uuid.uuid4()).upper() for _ in range(4))
-placeholder = "￼"
-prefix = "jimmy://import?text="
+podcasts, combined, encoded = (new_uuid() for _ in range(3))
 
 shortcut = {
     "WFWorkflowClientVersion": "2607.0.2",
@@ -36,18 +52,12 @@ shortcut = {
     "WFWorkflowHasShortcutInputVariables": False,
     "WFWorkflowActions": [
         action("is.workflow.actions.getpodcastsfromlibrary", podcasts),
-        action("is.workflow.actions.properties.podcastshow", details,
-               WFInput=ref(podcasts, "Podcasts"), WFContentItemPropertyName="Store ID"),
         action("is.workflow.actions.text.combine", combined,
-               text=ref(details, "Store ID"), WFTextSeparator="New Lines"),
+               text=ref(podcasts, "Podcasts"), WFTextSeparator="New Lines"),
         action("is.workflow.actions.urlencode", encoded,
-               WFInput=ref(combined, "Combined Text"), WFEncodeMode="Encode"),
-        action("is.workflow.actions.openurl", str(uuid.uuid4()).upper(),
-               WFInput={"Value": {"string": prefix + placeholder,
-                                  "attachmentsByRange": {f"{{{len(prefix)}, 1}}": {
-                                      "OutputUUID": encoded, "Type": "ActionOutput",
-                                      "OutputName": "URL Encoded Text"}}},
-                        "WFSerializationType": "WFTextTokenString"}),
+               WFInput=text("", combined, "Combined Text"), WFEncodeMode="Encode"),
+        action("is.workflow.actions.openurl", new_uuid(),
+               WFInput=text("jimmy://import?text=", encoded, "URL Encoded Text")),
     ],
 }
 

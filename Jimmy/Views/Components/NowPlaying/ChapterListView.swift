@@ -11,12 +11,12 @@ struct ChapterListView: View {
     var body: some View {
         if viewModel.chapters.isEmpty {
             if viewModel.isLoading {
-                ProgressView()
+                DelayedProgressView()
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
             } else {
                 Text("This episode has no chapters.")
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
@@ -37,7 +37,7 @@ struct ChapterListView: View {
                 }
                 .onChange(of: viewModel.currentChapter?.start) { _, newStart in
                     if let start = newStart {
-                        withAnimation {
+                        Motion.animate {
                             proxy.scrollTo(start, anchor: .center)
                         }
                     }
@@ -48,6 +48,10 @@ struct ChapterListView: View {
 }
 
 struct ChapterRow: View {
+    /// The current chapter's highlight sits `Spacing.md` in from the panel's edge, so its corner is the panel's
+    /// radius minus that inset (outer radius minus padding), which keeps the two curves concentric.
+    static let highlightRadius = BottomPanelStyle.cornerRadius - JimmyDesign.Spacing.md
+
     let chapter: Chapter
     let length: TimeInterval?
     let isCurrent: Bool
@@ -57,11 +61,11 @@ struct ChapterRow: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(chapter.title)
-                    .font(.subheadline.weight(isCurrent ? .semibold : .regular))
+                    .font(.jimmy(.subheadline).weight(isCurrent ? .semibold : .regular))
                     .lineLimit(2)
 
                 Text(detail)
-                    .font(.footnote)
+                    .font(.jimmy(.footnote))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
@@ -69,7 +73,7 @@ struct ChapterRow: View {
             .padding(.horizontal, JimmyDesign.Spacing.md)
             .padding(.vertical, JimmyDesign.Spacing.sm)
             .background(isCurrent ? Color.primary.opacity(0.08) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: JimmyDesign.Radius.md, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: ChapterRow.highlightRadius, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -110,7 +114,7 @@ struct NowPlayingChaptersPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
             Text("Chapters")
-                .font(.headline)
+                .font(.jimmy(.headline))
                 .accessibilityAddTraits(.isHeader)
                 .padding([.horizontal, .top], JimmyDesign.Spacing.xl)
 

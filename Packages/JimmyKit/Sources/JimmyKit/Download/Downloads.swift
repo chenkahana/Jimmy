@@ -20,6 +20,7 @@ public final class Downloads {
     public private(set) var progress: [UUID: Double] = [:]
     /// Lifecycle state per episode, mirroring the persisted `Download.state`.
     public private(set) var states: [UUID: DownloadState] = [:]
+    public var onDownloadFinished: ((UUID, URL) -> Void)?
 
     // MARK: - Collaborators
 
@@ -167,6 +168,7 @@ public final class Downloads {
         )
         recordsByEpisode[finished.episodeID] = record
         write { [store] in try? await store.saveDownload(record) }
+        onDownloadFinished?(finished.episodeID, baseDirectory.appendingPathComponent(finished.relativePath))
     }
 
     private func handleFailed(_ episodeID: UUID) async {

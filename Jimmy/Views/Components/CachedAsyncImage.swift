@@ -49,7 +49,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                     }
             }
         }
-        .animation(.proMotionEaseInOut(duration: 0.2), value: image)
+        .motionGated(.proMotionEaseInOut(duration: 0.2), value: image)
         .onChange(of: url) { _, newURL in
             // Only reset image if the new URL is different and not cached
             if let newURL = newURL, !imageCache.isImageCached(url: newURL) {
@@ -92,7 +92,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 // Only update if the URL hasn't changed while loading
                 if self.url == url {
                     if let loadedImage = loadedImage {
-                        withAnimation(.proMotionEaseInOut(duration: 0.2)) {
+                        Motion.animate(.proMotionEaseInOut(duration: 0.2)) {
                             self.image = loadedImage
                             self.hasFailedToLoad = false
                             self.retryCount = 0
@@ -245,7 +245,7 @@ struct CachedAsyncImagePhase<Content: View>: View {
             imageCache.loadImage(from: url) { [url] loadedImage in
                 // Only update if the URL hasn't changed while loading
                 if self.url == url {
-                    withAnimation(.proMotionEaseInOut(duration: 0.2)) {
+                    Motion.animate(.proMotionEaseInOut(duration: 0.2)) {
                         if let loadedImage = loadedImage {
                             self.phase = .success(Image(uiImage: loadedImage))
                             self.retryCount = 0
@@ -390,7 +390,7 @@ struct PodcastGridArtwork: View {
                         .fill(.black.opacity(0.4))
                     
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.largeTitle)
+                        .font(.jimmy(.largeTitle))
                         .foregroundColor(.white)
                 }
             }
@@ -491,12 +491,12 @@ struct UnifiedEmptyStateView: View {
                 // Text content
                 VStack(spacing: 8) {
                     Text(title)
-                        .font(.title2)
+                        .font(.jimmy(.title2))
                         .fontWeight(.semibold)
                         .foregroundColor(.primary)
                     
                     Text(subtitle)
-                        .font(.body)
+                        .font(.jimmy(.body))
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)

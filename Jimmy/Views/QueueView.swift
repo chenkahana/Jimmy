@@ -9,24 +9,29 @@ struct QueueView: View {
     @Environment(AppModel.self) private var appModel
     @State private var editMode: EditMode = .inactive
     @State private var episodes: [Episode] = []
+    /// False until the store's first answer, so launch never flashes "Queue Is Empty" over a full queue.
+    @State private var hasLoaded = false
     @Namespace private var queueNamespace
     @State private var selectedEpisodeDestination: QueueNavigationDestination?
     @State private var showingSuggestions = false
+    /// The last removal, kept for a few seconds so it can be undone: the episode and its place (1 = first).
+    @State private var lastRemoval: (episode: Episode, position: Int)?
+    @State private var isConfirmingClearAll = false
 
     var body: some View {
         queueContent
             .navigationTitle("Queue")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    if !episodes.isEmpty {
-                        moreMenu
-                    }
-                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if !episodes.isEmpty {
                         EditButton()
                             .popoverTip(QueueReorderTip(), arrowEdge: .top)
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    ShellMenu {
+                        if !episodes.isEmpty { queueActions }
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -37,17 +42,28 @@ struct QueueView: View {
                     }
                 }
             }
+            .confirmationDialog("Clear the Queue?", isPresented: $isConfirmingClearAll, titleVisibility: .visible) {
+                Button("Clear All", role: .destructive) {
+                    Task { await appModel.clearQueue() }
+                }
+            } message: {
+                Text("Every episode leaves the queue. Your shows and progress stay.")
+            }
             .sheet(isPresented: $showingSuggestions) {
                 NavigationStack {
                     SuggestionsView()
                 }
             }
             .task {
-                guard let stream = appModel.observeQueueItems() else { return }
+                guard let stream = appModel.observeQueueItems() else {
+                    hasLoaded = true
+                    return
+                }
                 do {
                     // The observation already returns queue order, so it is the list's only source.
                     for try await items in stream {
                         episodes = items.map { $0.asLegacyEpisode() }
+                        hasLoaded = true
                     }
                 } catch {
                     // The observation stopped (e.g. the store closed); the queue just stops updating.
@@ -64,7 +80,9 @@ struct QueueView: View {
 
     @ViewBuilder
     private var queueContent: some View {
-        if episodes.isEmpty {
+        if !hasLoaded {
+            Color.clear
+        } else if episodes.isEmpty {
             EmptyStateView(
                 icon: "list.bullet",
                 title: "Queue Is Empty",
@@ -84,8 +102,8 @@ struct QueueView: View {
     private var queueList: some View {
         List {
             Section {
-                ForEach(episodes) { episode in
-                    row(for: episode)
+                ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
+                    row(for: episode, at: index)
                 }
                 .onMove(perform: move)
                 .onDelete { offsets in
@@ -95,18 +113,22 @@ struct QueueView: View {
                 }
 
                 Text(summary)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.jimmy(.footnote))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                     .monospacedDigit()
                     .listRowSeparator(.hidden)
             }
             .listSectionSeparator(.hidden)
         }
         .listStyle(.plain)
+        .safeAreaInset(edge: .bottom) { undoBar }
+        .motionGated(.snappy, value: lastRemoval?.episode.id)
     }
 
-    private var moreMenu: some View {
-        Menu {
+    /// The queue's own actions, first in the one More menu (Settings and the rest follow).
+    @ViewBuilder
+    private var queueActions: some View {
+        Section {
             Button {
                 Task { await clearPlayedEpisodes() }
             } label: {
@@ -118,65 +140,80 @@ struct QueueView: View {
                 Label("Shuffle", systemImage: "shuffle")
             }
             Button(role: .destructive) {
-                Task { await appModel.clearQueue() }
+                isConfirmingClearAll = true
             } label: {
                 Label("Clear All", systemImage: "trash")
             }
-        } label: {
-            Label("More", systemImage: "ellipsis.circle")
         }
     }
 
-    private func row(for episode: Episode) -> some View {
+    /// "Removed “Title”  Undo" over the bottom of the list for five seconds after a removal.
+    @ViewBuilder
+    private var undoBar: some View {
+        if let removal = lastRemoval {
+            HStack {
+                Text("Removed “\(removal.episode.title)”")
+                    .lineLimit(1)
+                Spacer(minLength: JimmyDesign.Spacing.sm)
+                Button("Undo", action: undoRemoval)
+                    .fontWeight(.semibold)
+            }
+            .font(.jimmy(.subheadline))
+            .padding(.horizontal, JimmyDesign.Spacing.lg)
+            .padding(.vertical, JimmyDesign.Spacing.md)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.horizontal, JimmyDesign.Spacing.lg)
+            .padding(.bottom, JimmyDesign.Spacing.sm)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: removal.episode.id) {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                Motion.animate(.snappy) { lastRemoval = nil }
+            }
+        }
+    }
+
+    private func row(for episode: Episode, at index: Int) -> some View {
         let podcast = episode.podcastID.flatMap { podcastsByID[$0] }
-        let isCurrent = appModel.playback?.currentEpisode?.id == episode.id
-        let isPlaying = isCurrent && (appModel.playback?.isPlaying ?? false)
-        let sourceID = "queue-episode-\(episode.id.uuidString)"
-        let row = QueueEpisodeRow(
+        let model = EpisodeRowModel(
             episode: episode,
             showTitle: podcast?.title,
             showArtworkURL: podcast?.artworkURL,
-            isCurrent: isCurrent,
-            isPlaying: isPlaying,
-            isEditing: editMode.isEditing,
-            onPlay: { play(episode, isCurrent: isCurrent) }
+            playback: appModel.playback
         )
+        let sourceID = "queue-episode-\(episode.id.uuidString)"
+        let open = { showDetail(for: episode, sourceID: sourceID) }
 
-        return Button {
-            showDetail(for: episode, sourceID: sourceID)
-        } label: {
-            row
-        }
-        .matchedTransitionSource(id: sourceID, in: queueNamespace)
-        .accessibilityLabel(row.accessibilityText)
-        .accessibilityHint("Shows episode details")
-        .accessibilityAction(named: isPlaying ? "Pause" : "Play") {
-            play(episode, isCurrent: isCurrent)
+        return VStack(alignment: .leading, spacing: 0) {
+            if let heading = boundaryHeading(at: index) {
+                Text(heading)
+                    .font(.jimmy(.footnote).weight(.semibold))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
+                    .padding(.top, JimmyDesign.Spacing.sm)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            EpisodeRow(style: .queue, model: model, onOpen: open, trailing: { playPauseButton(episode, model: model) })
+            // On the row itself, so the long-press preview is the episode alone, not its heading.
+            .contextMenu { contextActions(episode, model: model) }
+            .matchedTransitionSource(id: sourceID, in: queueNamespace)
+            // Open and Play/Pause are sibling controls for touch; VoiceOver gets one stop per
+            // episode, which opens it, with Play or Pause as a named action.
+            .accessibilityRepresentation {
+                Button(model.accessibilityLabel(for: .queue), action: open)
+                    .accessibilityHint("Shows episode details")
+                    .accessibilityAction(named: model.isPlaying ? "Pause" : "Play") {
+                        play(episode, isCurrent: model.isCurrent)
+                    }
+            }
         }
         .swipeActions(edge: .leading) {
             playNextButton(episode)
             playedButton(episode)
         }
-        .swipeActions(edge: .trailing) {
+        // A full swipe would remove at once; Remove has to be tapped.
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             removeButton(episode)
             downloadButton(episode)
-        }
-        .contextMenu {
-            Button {
-                play(episode, isCurrent: isCurrent)
-            } label: {
-                Label(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause" : "play")
-            }
-            playNextButton(episode)
-            Button {
-                Task { await appModel.moveToBottom(episode.id) }
-            } label: {
-                Label("Move to End", systemImage: "arrow.down.to.line")
-            }
-            playedButton(episode)
-            downloadButton(episode)
-            Divider()
-            removeButton(episode)
         }
     }
 
@@ -188,6 +225,7 @@ struct QueueView: View {
         } label: {
             Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
         }
+        .tint(JimmyDesign.SwipeTint.playNext)
     }
 
     private func playedButton(_ episode: Episode) -> some View {
@@ -203,13 +241,14 @@ struct QueueView: View {
         } label: {
             Label(isPlayed ? "Mark Unplayed" : "Mark Played", systemImage: isPlayed ? "circle" : "checkmark.circle")
         }
+        .tint(JimmyDesign.SwipeTint.played)
     }
 
     private func removeButton(_ episode: Episode) -> some View {
         Button(role: .destructive) {
             remove(episode.id)
         } label: {
-            Label("Remove", systemImage: "minus.circle")
+            Label("Remove from Queue", systemImage: "minus.circle")
         }
     }
 
@@ -224,12 +263,14 @@ struct QueueView: View {
             } label: {
                 Label("Download", systemImage: "arrow.down.circle")
             }
+            .tint(JimmyDesign.SwipeTint.download)
         case .queued, .downloading:
             Button {
                 appModel.cancelDownload(episode.id)
             } label: {
                 Label("Cancel Download", systemImage: "xmark.circle")
             }
+            .tint(JimmyDesign.SwipeTint.download)
         case .done:
             Button {
                 appModel.deleteDownload(episode.id)
@@ -269,8 +310,18 @@ struct QueueView: View {
 
     private func remove(_ episodeID: UUID) {
         Motion.lightHaptic()
+        if let index = episodes.firstIndex(where: { $0.id == episodeID }) {
+            lastRemoval = (episodes[index], index + 1)
+        }
         episodes.removeAll { $0.id == episodeID }
         Task { await appModel.dequeue(episodeID) }
+    }
+
+    /// Puts the last removed episode back where it was.
+    private func undoRemoval() {
+        guard let removal = lastRemoval else { return }
+        lastRemoval = nil
+        Task { await appModel.enqueue(removal.episode.id, at: removal.position) }
     }
 
     /// Applies a drop locally right away, then persists it with the same `moveInQueue` call the old
@@ -308,6 +359,62 @@ struct QueueView: View {
         let playedEpisodeIDs = episodes.filter { $0.status.contains(.played) }.map(\.id)
         for episodeID in playedEpisodeIDs {
             await appModel.dequeue(episodeID)
+        }
+    }
+}
+
+// MARK: - Row pieces
+
+extension QueueView {
+    /// Play or Pause, a sibling of the row's open button; hidden while editing, as before.
+    @ViewBuilder
+    private func playPauseButton(_ episode: Episode, model: EpisodeRowModel) -> some View {
+        if !editMode.isEditing {
+            Button {
+                play(episode, isCurrent: model.isCurrent)
+            } label: {
+                Image(systemName: model.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.jimmy(.title))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.tint)
+                    .hitTarget()
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+        }
+    }
+
+    @ViewBuilder
+    private func contextActions(_ episode: Episode, model: EpisodeRowModel) -> some View {
+        Button {
+            play(episode, isCurrent: model.isCurrent)
+        } label: {
+            Label(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause" : "play")
+        }
+        playNextButton(episode)
+        Button {
+            Task { await appModel.moveToBottom(episode.id) }
+        } label: {
+            Label("Move to End", systemImage: "arrow.down.to.line")
+        }
+        playedButton(episode)
+        downloadButton(episode)
+        Divider()
+        removeButton(episode)
+    }
+
+    /// "Now Playing" over the first row and "Up Next" over the second, only while the episode in the
+    /// player is first in the queue, which is where playing puts it. Otherwise the list stays one
+    /// run in queue order and the loaded episode is marked in its own row.
+    private func boundaryHeading(at index: Int) -> String? {
+        // Hidden while editing, so a dragged row never carries a heading to a place it isn't true.
+        guard !editMode.isEditing,
+              let currentID = appModel.playback?.currentEpisode?.id,
+              episodes.first?.id == currentID else { return nil }
+        switch index {
+        case 0: return "Now Playing"
+        case 1: return "Up Next"
+        default: return nil
         }
     }
 }

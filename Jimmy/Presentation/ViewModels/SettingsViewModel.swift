@@ -35,6 +35,9 @@ class SettingsViewModel: ObservableObject {
     // MARK: - App Settings (KEEP @Published - bound to UI toggles/pickers)
     @Published var playbackSpeed: Double = 1.0
     @Published var appearanceMode: AppearanceMode = .system
+    @Published var volumeBoost: VolumeBoost = VolumeBoost.stored()
+    @Published var voiceClarity: Bool = UserDefaults.standard.bool(forKey: Playback.voiceClarityDefaultsKey)
+    @Published var skipSilence: Bool = UserDefaults.standard.bool(forKey: Playback.skipSilenceDefaultsKey)
 
     @Published var episodeSwipeAction: String = "addToQueue"
     @Published var queueSwipeAction: String = "markAsPlayed"
@@ -63,7 +66,7 @@ class SettingsViewModel: ObservableObject {
     @Published var showingFeedbackForm = false
     
     // Cache Management (KEEP @Published - displayed in UI)
-    @Published var cacheSize: String = "Calculating..."
+    @Published var cacheSize: String = "Calculating…"
     @Published var isCalculatingCache: Bool = false
     @Published var isClearingCache: Bool = false
     
@@ -168,6 +171,37 @@ class SettingsViewModel: ObservableObject {
                     AppModel.current?.playback?.setRate(Float(speed))
                 }
                 UserDefaults.standard.set(speed, forKey: "playbackSpeed")
+            }
+            .store(in: &cancellables)
+
+        // Volume boost: store it and retune the engine, which applies it to the playing episode.
+        $volumeBoost
+            .sink { [weak self] boost in
+                guard let self = self, !self.isInitializing else { return }
+                UserDefaults.standard.set(boost.rawValue, forKey: VolumeBoost.defaultsKey)
+                Task { @MainActor in
+                    AppModel.current?.playback?.setVolumeBoost(boost)
+                }
+            }
+            .store(in: &cancellables)
+
+        $skipSilence
+            .sink { [weak self] enabled in
+                guard let self = self, !self.isInitializing else { return }
+                UserDefaults.standard.set(enabled, forKey: Playback.skipSilenceDefaultsKey)
+                Task { @MainActor in
+                    AppModel.current?.playback?.setSkipSilence(enabled)
+                }
+            }
+            .store(in: &cancellables)
+
+        $voiceClarity
+            .sink { [weak self] enabled in
+                guard let self = self, !self.isInitializing else { return }
+                UserDefaults.standard.set(enabled, forKey: Playback.voiceClarityDefaultsKey)
+                Task { @MainActor in
+                    AppModel.current?.playback?.setVoiceClarity(enabled)
+                }
             }
             .store(in: &cancellables)
 
@@ -349,18 +383,18 @@ class SettingsViewModel: ObservableObject {
         return outcome.importedCount
     }
 
-    func exportSubscriptions(progressHandler: @escaping (Double) -> Void) async throws -> URL {
-        progressHandler(0.1)
-        let feeds = (await AppModel.current?.podcasts ?? []).map {
+    /// Writes every followed show to "Jimmy Subscriptions <yyyy-MM-dd>.opml" for the share sheet,
+    /// in a fresh temporary folder so a later export never overwrites a file still being shared.
+    static func exportSubscriptions(from store: Store, on date: Date = .now) async throws -> URL {
+        let feeds = try await store.podcasts().map {
             JimmyKit.ImportedFeed(feedURL: $0.feedURL, title: $0.title)
         }
-        progressHandler(0.5)
-
-        let data = JimmyKit.OPMLWriter.write(feeds)
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("jimmy_subscriptions.opml")
-        try data.write(to: tempURL, options: .atomic)
-        progressHandler(1.0)
-        return tempURL
+        let day = date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("Jimmy Subscriptions \(day).opml")
+        try JimmyKit.OPMLWriter.write(feeds).write(to: url, options: .atomic)
+        return url
     }
     
     // MARK: - Debug Information
@@ -464,13 +498,6 @@ class SettingsViewModel: ObservableObject {
         await MainActor.run {
             isExporting = true
         }
-        defer { 
-            Task { @MainActor in
-                self.isExporting = false
-            }
-        }
-        
-        _ = try? await exportSubscriptions(progressHandler: { _ in })
     }
     
     func importFromJSON(fileURL: URL? = nil) async {
@@ -484,7 +511,7 @@ class SettingsViewModel: ObservableObject {
         
         await MainActor.run {
             self.isJSONImporting = true
-            self.jsonImportMessage = "Reading JSON file..."
+            self.jsonImportMessage = "Reading JSON file…"
         }
         
         defer { 
@@ -505,7 +532,7 @@ class SettingsViewModel: ObservableObject {
             // Read the file data
             let data = try await Self.readFile(fileURL)
             await MainActor.run {
-                self.jsonImportMessage = "Parsing JSON data..."
+                self.jsonImportMessage = "Parsing JSON data…"
             }
 
             let outcome = try await SubscriptionImporter.importSubscriptions(from: data, format: .appleBulkJSON)

@@ -38,6 +38,12 @@ How to ship a new version of Jimmy to the App Store.
    - The Watch app shows Now Playing and controls the phone.
 4. Submit the build for review in App Store Connect. This is manual.
 
+### Jimmy 7.2 App Review notes (repository draft)
+
+Jimmy is a podcast player with a listening queue. To try it, tap Browse Shows or add an RSS feed in Library, open a show, and play an episode. Use Now Playing to pause, seek, or adjust speed. Episode details include show notes when supplied by the publisher and a bookmark action during playback.
+
+Release copy should describe only the paths above that a reviewer can access in this build. Keep unsupported feature claims out of the store description and review notes. This draft does not update App Store Connect.
+
 ## 4. Tag and publish the release
 
 After the version PR merges, tag its squash commit on `main`:

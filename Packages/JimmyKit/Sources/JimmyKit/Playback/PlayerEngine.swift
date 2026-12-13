@@ -9,6 +9,16 @@ public protocol PlayerEngine: AnyObject {
     /// Output volume, 0...1. Used for the sleep timer's fade-out; 1.0 is full volume.
     var volume: Float { get set }
 
+    /// How episodes are leveled in loudness (the "Volume boost" setting). Takes effect on the
+    /// loaded item at once and on every item loaded after.
+    var volumeBoost: VolumeBoost { get set }
+
+    /// Whether the light voice EQ ("Voice clarity") is applied. Takes effect like `volumeBoost`.
+    var voiceClarity: Bool { get set }
+
+    var measuredLUFS: Double? { get set }
+    var learnedLUFS: Double? { get }
+
     /// Current playback position, in seconds.
     var currentTime: TimeInterval { get }
 
@@ -19,6 +29,8 @@ public protocol PlayerEngine: AnyObject {
     /// `async` so `Playback` can await its own save-to-store work instead of spawning a detached
     /// fire-and-forget task for it.
     var onTimeUpdate: ((TimeInterval) async -> Void)? { get set }
+
+    var onSilenceBoundary: ((TimeInterval) -> Void)? { get set }
 
     /// Called once, when the duration of a newly-loaded item becomes known.
     var onDurationAvailable: ((TimeInterval) -> Void)? { get set }
@@ -40,4 +52,6 @@ public protocol PlayerEngine: AnyObject {
 
     /// Move the playhead to `time`, in seconds.
     func seek(to time: TimeInterval)
+
+    func setSilenceRanges(_ ranges: [SilenceRange], enabled: Bool)
 }

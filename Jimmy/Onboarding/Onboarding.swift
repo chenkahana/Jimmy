@@ -14,6 +14,9 @@ final class Onboarding {
     static let skipArgument = "-skipOnboarding"
 
     var isPresented = false
+    /// True only for the automatic first-run screen. Opened from Settings or the menu, or by the
+    /// shortcut, the flow is a normal screen you close, not a welcome you skip.
+    private(set) var isFirstRun = false
     /// Files shared to Jimmy (an OPML from Overcast's share sheet, say) waiting for the flow.
     var pendingFiles: [URL] = []
     /// Show links handed over by Jimmy's Apple Podcasts shortcut, through `jimmy://import`.
@@ -43,6 +46,7 @@ final class Onboarding {
         }
         let hasCompleted = defaults.bool(forKey: Self.completedKey)
         if Self.shouldPresent(hasCompleted: hasCompleted, podcastCount: podcastCount, arguments: arguments) {
+            isFirstRun = true
             isPresented = true
         } else if podcastCount > 0 {
             defaults.set(true, forKey: Self.completedKey)
@@ -51,11 +55,13 @@ final class Onboarding {
 
     /// Opens the flow from Settings, or with files shared to Jimmy.
     func present(files: [URL] = []) {
+        isFirstRun = false
         pendingFiles = files
         isPresented = true
     }
 
     func present(text: String) {
+        isFirstRun = false
         pendingText = text
         isPresented = true
     }
@@ -69,7 +75,13 @@ final class Onboarding {
         return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
     }
 
+    /// Whether `url` is the shortcut's hand-off link, even when it carries no shows.
+    static func isImportLink(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "jimmy" && url.host?.lowercased() == "import"
+    }
+
     func finish() {
+        isFirstRun = false
         defaults.set(true, forKey: Self.completedKey)
         isPresented = false
     }

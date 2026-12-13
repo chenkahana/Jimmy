@@ -65,13 +65,21 @@ extension AppModel {
         try? await readyStore?.setAutoAddToQueue(enabled, podcastID: podcastID)
     }
 
-    /// Unsubscribes from `podcastID`: dequeues its episodes first (so the queue's `1...n`
-    /// positions stay contiguous around the gap this leaves), then deletes the podcast — which
-    /// cascades to its episodes and everything that references them.
+    /// Append from already-loaded preview data. A success result is emitted only after the
+    /// single database transaction commits, and neither Follow nor playback runs here.
+    func appendPreviewEpisode(_ episode: JimmyKit.Episode, from podcast: Jimmy.Podcast) async throws -> PreviewQueueResult {
+        guard let readyStore else { throw AppModelError.storeNotReady }
+        let source = JimmyKit.Podcast(
+            id: podcast.id, title: podcast.title, cleanTitle: podcast.cleanTitle,
+            author: podcast.author, description: podcast.description, feedURL: podcast.feedURL,
+            artworkURL: podcast.artworkURL
+        )
+        return try await readyStore.appendPreviewEpisode(episode, from: source)
+    }
+
+    /// Remove subscription-only episodes while keeping explicitly retained Queue references.
     func unsubscribe(_ podcastID: UUID) async {
-        guard let readyStore else { return }
-        await removeEpisodesFromPodcast(podcastID)
-        try? await readyStore.unsubscribe(podcastID)
+        try? await readyStore?.unsubscribe(podcastID)
     }
 
     /// Refreshes every subscribed podcast's feed, applies each outcome to the store, and

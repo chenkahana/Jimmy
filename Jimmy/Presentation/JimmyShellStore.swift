@@ -28,7 +28,7 @@ enum ShellContentRoute: Equatable {
     }
 }
 
-enum ShellTab: Hashable {
+enum ShellTab: String, Hashable {
     case queue
     case library
     case search
@@ -88,6 +88,29 @@ final class ShellStore {
             selectTab(.library)
         }
 
+    }
+
+    /// Opens the import flow from anywhere, Settings included. There is one import screen, shown
+    /// over everything, so a shortcut hand-off always reaches it: a second copy inside the
+    /// Settings sheet used to swallow the hand-off. A sheet that is up is closed first, because
+    /// a full-screen cover cannot open on top of one.
+    func presentImport(text: String? = nil) {
+        let open = {
+            if let text {
+                Onboarding.shared.present(text: text)
+            } else {
+                Onboarding.shared.present()
+            }
+        }
+        guard sheet != nil, !Onboarding.shared.isPresented else {
+            open()
+            return
+        }
+        sheet = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            open()
+        }
     }
 
     func handleUserSelectedTab(_ tab: ShellTab) {

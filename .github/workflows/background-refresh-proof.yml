@@ -1,0 +1,98 @@
+name: Background refresh proof
+
+# Behavioral proof for the background-refresh work. BGTaskScheduler is unavailable on the iOS
+# simulator — submit(_) throws `.unavailable` (Code=1) and Apple's `_simulateLaunch…` debugger
+# functions are documented as device-only — so the scheduled firing itself can only be proven
+# on a physical device. What CI proves headless instead:
+#   1. The app builds and launches with the new Info.plist/registration.
+#   2. Backgrounding the app attempts to schedule BOTH tasks, and the only failure is
+#      "not available on this platform" (Code=1, the simulator) — never `notPermitted`
+#      (Code=3), which is what a missing `fetch` mode or identifier would produce.
+#   3. The exact refresh operations the task handler runs actually fetch every subscribed feed
+#      while the app is backgrounded, landing episodes in the store (DEBUG launch argument
+#      `-simulateBackgroundRefresh` calls `performImmediateRefresh()`, which shares
+#      `performBackgroundRefreshOperations` with the real BGAppRefreshTask handler).
+
+on:
+  push:
+    branches: [background-refresh]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: proof-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/DerivedData/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
+
+      - name: Build
+        run: make build
+
+      - name: Boot a simulator
+        run: |
+          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
+          echo "Using simulator: $SIM"
+          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+
+      - name: Install and launch Jimmy with a seeded demo library
+        run: |
+          APP="build/DerivedData/Build/Products/Debug-iphonesimulator/Jimmy.app"
+          test -d "$APP" || { ls build/DerivedData/Build/Products/; exit 1; }
+          xcrun simctl install booted "$APP"
+          SIMCTL_CHILD_JIMMY_DEMO_DB_ID=bgproof xcrun simctl launch booted com.chenkahana.Jimmy -demoLibrary -simulateBackgroundRefresh
+
+      - name: Wait for the demo library to seed over the network
+        run: sleep 90
+
+      - name: Send Jimmy to the background
+        run: |
+          xcrun simctl launch booted com.apple.mobilesafari
+          sleep 45
+
+      - name: Verify scheduling was attempted and the refresh fetched feeds
+        run: |
+          xcrun simctl spawn booted log show --last 15m --info --predicate 'subsystem == "com.chenkahana.Jimmy"' > proof.log 2>&1 || true
+          echo "--- proof markers ---"
+          grep "Background refresh fetched" proof.log | tail -1 || true
+          grep "Background refresh completed - Budget used" proof.log | tail -1 || true
+          grep "scheduling failed" proof.log || true
+          echo "---------------------"
+          # The refresh the task handler runs fetched feeds while backgrounded:
+          grep -q "Background refresh fetched" proof.log
+          grep -q "Background refresh completed - Budget used" proof.log
+          # Both tasks were scheduled on backgrounding, and the ONLY failure is the simulator
+          # itself (Code=1 unavailable) — a missing fetch mode or identifier would be Code=3:
+          test "$(grep -c 'scheduling failed: BGTaskScheduler is not available on this platform' proof.log)" -ge 2
+          ! grep "scheduling failed" proof.log | grep -vq "not available on this platform"
+
+      - name: Upload proof log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: background-refresh-proof
+          path: proof.log

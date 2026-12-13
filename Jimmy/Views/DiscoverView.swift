@@ -1,12 +1,22 @@
+import JimmyKit
+import Network
 import SwiftUI
 
 struct DiscoverView: View {
     @StateObject private var viewModel = DiscoveryViewModel.shared
     @Environment(ShellStore.self) private var shell
     @FocusState private var isSearchFieldFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    @State private var recommendations: DiscoverRecommendationAdapter.Section?
     @Namespace private var discoverNamespace
     @State private var selectedDestination: DiscoverNavigationDestination?
+    @State private var selectedCatalog: DiscoverCatalogDestination?
     @State private var detailOpenToken: InteractionLatencyTracker.Token?
+    /// The Top Charts topic filter; nil is All. Kept while the listener opens shows and comes back.
+    @State private var selectedTopic: String?
+    /// The hero's shows, fixed the first time they're shown (see `DiscoverLanding.init`).
+    @State private var pinnedFeatureIDs: [Int]?
     /// `RecentSearches.storage`: the last few submitted queries, newest first, one per line.
     @AppStorage("discoverRecentSearches") private var recentSearchesStorage = ""
 
@@ -17,6 +27,9 @@ struct DiscoverView: View {
     var body: some View {
         content
             .navigationTitle("Discover")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { ShellMenu() }
+            }
             .navigationBarTitleDisplayMode(.large)
             .searchable(
                 text: Binding(
@@ -56,8 +69,11 @@ struct DiscoverView: View {
             .task {
                 await viewModel.loadDataIfNeeded()
             }
+            .task(id: locale.identifier) {
+                await observeRecommendationAvailability()
+            }
             // The checkmark confirms a subscribe; only a failure interrupts.
-            .alert("Couldn’t Subscribe", isPresented: Binding(
+            .alert("Couldn’t Follow", isPresented: Binding(
                 get: { viewModel.subscribeFailure != nil },
                 set: { if !$0 { viewModel.subscribeFailure = nil } }
             )) {
@@ -65,14 +81,13 @@ struct DiscoverView: View {
             } message: {
                 Text(viewModel.subscribeFailure ?? "")
             }
-            .navigationDestination(item: $selectedDestination) { destination in
+            .navigationDestination(item: $selectedDestination, destination: showDetail)
+            .navigationDestination(item: $selectedCatalog) { destination in
                 switch destination {
-                case .podcast(let result, let sourceID):
-                    AsyncPodcastDetailView(searchResult: result)
-                        .navigationTransition(.zoom(sourceID: sourceID, in: discoverNamespace))
-                        .task {
-                            finishDetailOpenMeasurement()
-                        }
+                case .popular:
+                    catalogPage(title: "Top Charts", shows: landingModel.chart(topic: nil), source: "popular")
+                case .topic(let topic):
+                    catalogPage(title: topic, shows: landingModel.chart(topic: topic), source: "topic-\(topic)")
                 }
             }
     }
@@ -81,17 +96,6 @@ struct DiscoverView: View {
     private var content: some View {
         if !query.isEmpty {
             searchResults
-        } else if viewModel.charts.isEmpty && !viewModel.isLoading {
-            ContentUnavailableView {
-                Label("Couldn’t Load Top Shows", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text("Check your connection and try again.")
-            } actions: {
-                Button("Try Again") {
-                    Task { await viewModel.refreshData() }
-                }
-                .buttonStyle(.glassProminent)
-            }
         } else {
             landing
         }
@@ -99,16 +103,88 @@ struct DiscoverView: View {
 
     // MARK: - Landing
 
+    private func observeRecommendationAvailability() async {
+        recommendations = nil
+        // Only a reviewed resource in the signed app bundle can enter this adapter.
+        // The first Play path needs a real identity check: AppModel.play also changes Queue.
+        guard let languageCode = locale.language.languageCode?.identifier,
+              let language = DiscoverEpisodeRanker.Language(rawValue: languageCode),
+              let url = Bundle.main.url(forResource: "DiscoverApprovedCatalog", withExtension: "json"),
+              let data = await Task.detached(priority: .utility, operation: { try? Data(contentsOf: url) }).value
+        else { return }
+
+        for await online in DiscoverRecommendationConnectivity.updates() {
+            guard !Task.isCancelled else { break }
+            let section = await Task.detached(priority: .utility) {
+                DiscoverRecommendationAdapter.present(
+                    approvedSnapshotData: data, isOnline: online, language: language, now: .now,
+                    playbackVerified: false, requiredScope: .englishTopicPilot, pilotOptIn: false
+                ).section
+            }.value
+            guard !Task.isCancelled else { break }
+            recommendations = section
+        }
+    }
+
+    private var landingModel: DiscoverLanding {
+        DiscoverLanding(
+            charts: viewModel.charts, chartRanks: viewModel.chartRanks, followedFeedKeys: viewModel.followedFeedKeys(),
+            pinnedFeatureIDs: pinnedFeatureIDs
+        )
+    }
+
+    /// The hero is picked once per visit, so it waits for a whole chart and the library's follows: picked
+    /// earlier it could pin shows from a later part of the chart, or shows the listener already follows.
+    private var canPickFeature: Bool {
+        pinnedFeatureIDs != nil || (!viewModel.isChartPartial && viewModel.hasLoadedFollows)
+    }
+
+    /// How many chart rows the landing page shows before See All.
+    private static let chartPreviewCount = 10
+
     private var landing: some View {
-        let subscribedFeedURLs = viewModel.subscribedFeedURLs()
+        let model = landingModel
+        let followed = viewModel.followedFeedKeys()
         return List {
+            if let recommendations, !recommendations.cards.isEmpty {
+                DiscoverFeaturedEpisodes(section: recommendations)
+                    .listRowSeparator(.hidden)
+            }
+
+            if canPickFeature, !model.featured.isEmpty {
+                DiscoverFeatureCarousel(featured: model.featured) { entry, minHeight in
+                    let sourceID = "discover-feature-\(entry.id)"
+                    DiscoverFeatureCard(
+                        entry: entry,
+                        isSubscribed: followed.contains(FeedURLNormalizer.key(for: entry.show.feedURL)),
+                        isProcessing: viewModel.isProcessing(entry.show),
+                        onOpen: { openPodcast(entry.show, sourceID: sourceID) },
+                        onFollow: { Task { await viewModel.subscribe(to: entry.show) } },
+                        minHeight: minHeight,
+                        artworkColor: entry.show.artworkURL.flatMap { viewModel.artworkColors[$0] }
+                    )
+                    .matchedTransitionSource(id: sourceID, in: discoverNamespace)
+                }
+                .padding(.top, JimmyDesign.Spacing.sm)
+                .landingRow()
+                .onChange(of: model.featured.map(\.id), initial: true) { _, ids in
+                    pinnedFeatureIDs = ids
+                }
+            }
+
+            ForEach(model.shelves) { shelf in
+                shelfView(shelf)
+                    .padding(.top, DiscoverLayout.sectionGap - JimmyDesign.Spacing.md)
+                    .landingRow()
+            }
+
+            chartsSection(model, followed: followed)
+
             if !recentSearches.queries.isEmpty {
                 Section {
                     ForEach(recentSearches.queries, id: \.self) { recent in
-                        Button(recent) {
-                            runSearch(recent)
-                        }
-                        .foregroundStyle(.primary)
+                        Button(recent) { runSearch(recent) }
+                            .foregroundStyle(.primary)
                     }
                     .onDelete { offsets in
                         updateRecentSearches { $0.remove(atOffsets: offsets) }
@@ -117,55 +193,64 @@ struct DiscoverView: View {
                     recentSearchesHeader
                 }
             }
-
-            Section("Top Shows") {
-                if viewModel.charts.isEmpty {
-                    // Reached only while loading; an empty chart that isn't loading shows the error instead.
-                    ForEach(1...8, id: \.self) { rank in
-                        DiscoverTopShowRow(
-                            index: rank,
-                            result: .placeholder(id: rank),
-                            isSubscribed: false,
-                            isProcessing: false,
-                            onSubscribe: {}
-                        )
-                        .redacted(reason: .placeholder)
-                        .allowsHitTesting(false)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Loading Top Shows")
-                        .accessibilityHidden(rank != 1)
-                    }
-                } else {
-                    ForEach(Array(viewModel.charts.enumerated()), id: \.element.id) { index, result in
-                        let isSubscribed = subscribedFeedURLs.contains(result.feedURL)
-                        Button {
-                            openPodcast(result, sourceID: "discover-charts-\(result.id)")
-                        } label: {
-                            DiscoverTopShowRow(
-                                index: index + 1,
-                                result: result,
-                                isSubscribed: isSubscribed,
-                                isProcessing: viewModel.isProcessing(result),
-                                onSubscribe: {
-                                    Task { await viewModel.subscribe(to: result) }
-                                }
-                            )
-                            .matchedTransitionSource(id: "discover-charts-\(result.id)", in: discoverNamespace)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityActions {
-                            if !isSubscribed {
-                                Button("Subscribe") { Task { await viewModel.subscribe(to: result) } }
-                            }
-                        }
-                    }
-                }
-            }
         }
         .listStyle(.plain)
         .headerProminence(.increased)
-        .refreshable {
-            await viewModel.refreshData()
+        .refreshable { await viewModel.refreshData() }
+    }
+
+    @ViewBuilder
+    private var popularUnavailable: some View {
+        if viewModel.isLoading {
+            ProgressView("Loading popular shows")
+        } else if viewModel.errorMessage != nil {
+            VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
+                Label("Couldn’t load popular shows", systemImage: "wifi.exclamationmark")
+                    .font(.jimmy(.headline))
+                Text("Check your connection and try again. Downloaded episodes are still in Library.")
+                    .font(.jimmy(.footnote))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
+                retryPopular
+            }
+            .padding(.vertical, JimmyDesign.Spacing.sm)
+        } else {
+            Text("No popular shows are available right now.")
+                .foregroundStyle(JimmyDesign.Palette.mutedText)
+        }
+    }
+
+    private var retryPopular: some View {
+        Button("Try Again") { Task { await viewModel.refreshData() } }
+            .frame(minHeight: JimmyDesign.minHit, alignment: .leading)
+    }
+
+    private func catalogPage(title: String, shows: [DiscoverLanding.RankedShow], source: String) -> some View {
+        DiscoverCatalogPage(title: title, isEmpty: shows.isEmpty) { selection in
+            chartRows(shows, source: source, showRank: !viewModel.isLoading) { result, sourceID in
+                selection.wrappedValue = prepareShowDetail(result, sourceID: sourceID)
+            }
+        } detail: { destination in
+            showDetail(destination)
+        }
+    }
+
+    private func chartRows(
+        _ shows: [DiscoverLanding.RankedShow], source: String, showRank: Bool,
+        onOpen: @escaping (PodcastSearchResult, String) -> Void
+    ) -> some View {
+        let followed = viewModel.followedFeedKeys()
+        return ForEach(shows) { entry in
+            let result = entry.show
+            let sourceID = "discover-\(source)-\(result.id)"
+            DiscoverTopShowRow(
+                index: showRank ? entry.rank : nil,
+                result: result,
+                isSubscribed: followed.contains(FeedURLNormalizer.key(for: result.feedURL)),
+                isProcessing: viewModel.isProcessing(result),
+                onOpen: { onOpen(result, sourceID) },
+                onSubscribe: { Task { await viewModel.subscribe(to: result) } }
+            )
+            .matchedTransitionSource(id: sourceID, in: discoverNamespace)
         }
     }
 
@@ -173,8 +258,8 @@ struct DiscoverView: View {
         let clear = Button("Clear") {
             updateRecentSearches { $0.clear() }
         }
-        .font(.body)
-        .foregroundStyle(.secondary)
+        .font(.jimmy(.body))
+        .foregroundStyle(JimmyDesign.Palette.mutedText)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityLabel("Clear Recent Searches")
@@ -214,43 +299,23 @@ struct DiscoverView: View {
             ContentUnavailableView.search(text: query)
         } else {
             List {
-                if viewModel.searchResults.isEmpty {
-                    ForEach(1...8, id: \.self) { id in
-                        DiscoverSearchResultRow(
-                            result: .placeholder(id: id),
-                            isSubscribed: false,
-                            isProcessing: false,
-                            onSubscribe: {}
-                        )
-                        .redacted(reason: .placeholder)
-                        .allowsHitTesting(false)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Searching")
-                        .accessibilityHidden(id != 1)
-                    }
+                if viewModel.searchResults.isEmpty || viewModel.lastCompletedQuery != query {
+                    ProgressView("Searching")
+                        .listRowSeparator(.hidden)
                 } else {
                     ForEach(viewModel.searchResults) { result in
-                        let isSubscribed = subscribedFeedURLs.contains(result.feedURL)
-                        Button {
-                            rememberSearch(query)
-                            openPodcast(result, sourceID: "discover-search-\(result.id)")
-                        } label: {
-                            DiscoverSearchResultRow(
-                                result: result,
-                                isSubscribed: isSubscribed,
-                                isProcessing: viewModel.isProcessing(result),
-                                onSubscribe: {
-                                    Task { await viewModel.subscribe(to: result) }
-                                }
-                            )
-                            .matchedTransitionSource(id: "discover-search-\(result.id)", in: discoverNamespace)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityActions {
-                            if !isSubscribed {
-                                Button("Subscribe") { Task { await viewModel.subscribe(to: result) } }
-                            }
-                        }
+                        let sourceID = "discover-search-\(result.id)"
+                        DiscoverSearchResultRow(
+                            result: result,
+                            isSubscribed: subscribedFeedURLs.contains(result.feedURL),
+                            isProcessing: viewModel.isProcessing(result),
+                            onOpen: {
+                                rememberSearch(query)
+                                openPodcast(result, sourceID: sourceID)
+                            },
+                            onSubscribe: { Task { await viewModel.subscribe(to: result) } }
+                        )
+                        .matchedTransitionSource(id: sourceID, in: discoverNamespace)
                     }
                 }
             }
@@ -265,6 +330,79 @@ struct DiscoverView: View {
         DiscoverView()
     }
     .environment(ShellStore.shared)
+}
+
+// MARK: - Landing Modules
+
+extension DiscoverView {
+    @ViewBuilder
+    private func shelfView(_ shelf: DiscoverLanding.Shelf) -> some View {
+        let source = "discover-shelf-\(shelf.shows.first?.id ?? 0)"
+        switch shelf.kind {
+        case .becauseYouFollow(let showTitle, let topic):
+            DiscoverShelf(
+                title: "Because You Follow \(showTitle)",
+                subtitle: "More \(topic) from the charts",
+                shows: shelf.shows, detail: { $0.show.author },
+                sourceID: { "\(source)-\($0.id)" }, namespace: discoverNamespace,
+                onOpen: { openPodcast($0.show, sourceID: "\(source)-\($0.id)") }
+            )
+        case .topOfEachTopic:
+            DiscoverShelf(
+                title: "Top Show in Each Topic",
+                subtitle: nil,
+                shows: shelf.shows, detail: { $0.show.genre },
+                sourceID: { "\(source)-\($0.id)" }, namespace: discoverNamespace,
+                onOpen: { openPodcast($0.show, sourceID: "\(source)-\($0.id)") }
+            )
+        }
+    }
+
+    /// Apple's chart, with ranks from the whole chart even when one topic is showing.
+    @ViewBuilder
+    private func chartsSection(_ model: DiscoverLanding, followed: Set<String>) -> some View {
+        let topic = selectedTopic.flatMap { model.topics.contains($0) ? $0 : nil }
+        let shows = model.chart(topic: topic)
+        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.md) {
+            DiscoverSectionTitle(
+                title: "Top Charts",
+                subtitle: topic.map { "\($0) · ranked among all Apple Podcasts shows" }
+                    ?? "Apple Podcasts · United States"
+            )
+            .padding(.horizontal, DiscoverLayout.margin)
+            if model.topics.count > 1 {
+                DiscoverTopicChips(topics: model.topics, selection: $selectedTopic)
+            }
+        }
+        .padding(.top, DiscoverLayout.sectionGap - JimmyDesign.Spacing.md)
+        .landingRow()
+
+        if viewModel.charts.isEmpty {
+            popularUnavailable
+                .listRowSeparator(.hidden)
+        } else {
+            if viewModel.errorMessage != nil && !viewModel.isLoading {
+                Label("Showing the last chart that loaded", systemImage: "clock.arrow.circlepath")
+                    .font(.jimmy(.footnote))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
+                    .listRowSeparator(.hidden)
+            }
+            chartRows(Array(shows.prefix(Self.chartPreviewCount)), source: "landing", showRank: !viewModel.isLoading,
+                      onOpen: openPodcast)
+            if shows.count > Self.chartPreviewCount {
+                Button("See All \(shows.count) Shows") {
+                    selectedCatalog = topic.map { .topic($0) } ?? .popular
+                }
+                .font(.jimmy(.body))
+                .frame(minHeight: JimmyDesign.minHit, alignment: .leading)
+                .listRowSeparator(.hidden, edges: .bottom)
+            }
+            if viewModel.errorMessage != nil && !viewModel.isLoading {
+                retryPopular
+                    .listRowSeparator(.hidden)
+            }
+        }
+    }
 }
 
 // MARK: - Recent Searches
@@ -295,8 +433,26 @@ extension DiscoverView {
 
 extension DiscoverView {
     private func openPodcast(_ result: PodcastSearchResult, sourceID: String) {
+        selectedDestination = prepareShowDetail(result, sourceID: sourceID)
+    }
+
+    private func prepareShowDetail(_ result: PodcastSearchResult, sourceID: String) -> DiscoverNavigationDestination {
         detailOpenToken = InteractionLatencyTracker.shared.begin(.podcastDetailOpen, detail: result.title)
-        selectedDestination = .podcast(result: result, sourceID: sourceID)
+        return .podcast(result: result, sourceID: sourceID)
+    }
+
+    @ViewBuilder
+    private func showDetail(_ destination: DiscoverNavigationDestination) -> some View {
+        switch destination {
+        case .podcast(let result, let sourceID):
+            let detail = AsyncPodcastDetailView(searchResult: result)
+                .task { finishDetailOpenMeasurement() }
+            if reduceMotion {
+                detail
+            } else {
+                detail.navigationTransition(.zoom(sourceID: sourceID, in: discoverNamespace))
+            }
+        }
     }
 
     private func finishDetailOpenMeasurement() {
@@ -306,6 +462,31 @@ extension DiscoverView {
 
         InteractionLatencyTracker.shared.end(detailOpenToken)
         self.detailOpenToken = nil
+    }
+}
+
+/// Catalog show pushes belong to the visible catalog page, not to Discover's
+/// root show binding. Native Back therefore pops the show before the catalog.
+private struct DiscoverCatalogPage<Rows: View, Detail: View>: View {
+    let title: String
+    let isEmpty: Bool
+    let rows: (Binding<DiscoverNavigationDestination?>) -> Rows
+    let detail: (DiscoverNavigationDestination) -> Detail
+    @State private var selectedShow: DiscoverNavigationDestination?
+
+    var body: some View {
+        List {
+            if isEmpty {
+                Text("No shows are available right now.")
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
+            } else {
+                rows($selectedShow)
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $selectedShow, destination: detail)
     }
 }
 
@@ -328,18 +509,29 @@ private enum DiscoverNavigationDestination: Identifiable, Hashable {
     }
 }
 
-private extension PodcastSearchResult {
-    /// Stand-in text of a realistic length for `redacted(reason: .placeholder)` rows while loading.
-    static func placeholder(id: Int) -> PodcastSearchResult {
-        PodcastSearchResult(
-            id: -id,
-            title: "Podcast title",
-            author: "Author name",
-            feedURL: URL(fileURLWithPath: "/"),
-            artworkURL: nil,
-            description: nil,
-            genre: "Genre",
-            trackCount: 0
-        )
+private enum DiscoverCatalogDestination: Hashable {
+    case popular
+    case topic(String)
+}
+
+
+private extension View {
+    /// A full-width landing module: it draws its own margins, so the row adds none and no separator.
+    func landingRow() -> some View {
+        listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
+
+private nonisolated enum DiscoverRecommendationConnectivity {
+    static func updates() -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            // Read the OS path state; do not probe a feed, audio URL or external service.
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in continuation.yield(path.status == .satisfied) }
+            continuation.onTermination = { _ in monitor.cancel() }
+            monitor.start(queue: DispatchQueue(label: "Jimmy.DiscoverRecommendationConnectivity"))
+        }
     }
 }

@@ -100,6 +100,41 @@ struct StoreEpisodesTests {
         #expect(allIDs == Set(episodeIDs + secondEpisodeIDs))
     }
 
+    // MARK: - markAllEpisodesSeen
+
+    @Test func markAllEpisodesSeenClearsNewWithoutTouchingProgressAndLaterEpisodesArriveNew() async throws {
+        let (store, path) = try makeStore()
+        let (podcastID, episodeIDs) = try await subscribeFixture(store)
+        try await store.saveProgress(Progress(episodeID: episodeIDs[0], position: 30, duration: 300, isFinished: false))
+        #expect(try await store.episodes(podcastID: podcastID).allSatisfy(\.isNew))
+
+        let cleared = try await store.markAllEpisodesSeen()
+
+        #expect(cleared == episodeIDs.count)
+        #expect(try await store.episodes(podcastID: podcastID).allSatisfy { !$0.isNew })
+        let progress = try #require(try await store.progress(for: episodeIDs[0]))
+        #expect(progress.position == 30 && !progress.isFinished)
+        #expect(try await store.progress(for: episodeIDs[1]) == nil)
+
+        // Persists: a fresh connection to the same file still sees them cleared.
+        let reopened = try Store(path: path)
+        #expect(try await reopened.episodes(podcastID: podcastID).allSatisfy { !$0.isNew })
+
+        let feedURL = URL(string: "https://libsyn-example.libsyn.com/feed.xml")!
+        var reparsed = try parseFixture("04_libsyn_style_basic.xml", feedURL: feedURL)
+        let later = Episode(
+            podcastID: podcastID, title: "Later", audioURL: URL(string: "https://example.com/later.mp3"),
+            publishedDate: Date()
+        )
+        reparsed.episodes.append(later)
+        try await reopened.apply(FeedRefreshOutcome(
+            podcastID: podcastID, result: .success(.updated(reparsed, etag: nil, lastModified: nil))
+        ))
+
+        let episodes = try await reopened.episodes(podcastID: podcastID)
+        #expect(episodes.filter(\.isNew).map(\.id) == [later.id])
+    }
+
     // MARK: - markPlayed / markUnplayed
 
     @Test func markPlayedCreatesProgressWhenNoneExists() async throws {

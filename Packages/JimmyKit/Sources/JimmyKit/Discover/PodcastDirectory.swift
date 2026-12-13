@@ -58,6 +58,8 @@ nonisolated public enum PodcastDirectoryError: Error, Sendable, Equatable {
 /// URLSession is injectable so tests can stub responses instead of hitting the network.
 nonisolated public struct PodcastDirectory: Sendable {
     public static let timeout: TimeInterval = 15
+    /// Each lookup request carries this many shows, so one slow answer never holds up the rest.
+    static let lookupChunkSize = 10
     private static let chartsBaseURL = "https://rss.applemarketingtools.com/api/v2/us/podcasts"
 
     private let session: URLSession
@@ -70,7 +72,8 @@ nonisolated public struct PodcastDirectory: Sendable {
             self.session = session
         } else {
             let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = Self.timeout
+            configuration.timeoutIntervalForRequest = 8
+            configuration.timeoutIntervalForResource = Self.timeout
             self.session = URLSession(configuration: configuration)
         }
     }
@@ -82,7 +85,7 @@ nonisolated public struct PodcastDirectory: Sendable {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
 
-        let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
+        let encoded = Self.encodedTerm(trimmed)
         let containsHebrew = trimmed.unicodeScalars.contains { (0x0590...0x05FF).contains($0.value) }
 
         var urlStrings = ["https://itunes.apple.com/search?term=\(encoded)&media=podcast&entity=podcast&limit=50"]
@@ -103,13 +106,50 @@ nonisolated public struct PodcastDirectory: Sendable {
         return []
     }
 
+    /// `term` as a query value: `&`, `+`, `=` and `#` would otherwise end the term or turn into a
+    /// space ("Fake & Co" searched as "Fake ").
+    static func encodedTerm(_ term: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=#?/")
+        return term.addingPercentEncoding(withAllowedCharacters: allowed) ?? term
+    }
+
     /// Fetches the first `limit` entries of Apple's "top podcasts" chart (US store), in rank
     /// order, ahead of the richer `lookup(ids:)` metadata.
     public func topChartEntries(limit: Int = 50) async throws -> [PodcastDirectoryChartEntry] {
+        // iTunes' own chart feed answers in well under a second. The marketing-tools host this
+        // used to call first redirects to a second host that can hang until the timeout, which
+        // is what made Discover time out; it stays as the fallback.
+        if let entries = try? await iTunesChartEntries(limit: limit), !entries.isEmpty {
+            return entries
+        }
+        return try await marketingToolsChartEntries(limit: limit)
+    }
+
+    private func iTunesChartEntries(limit: Int) async throws -> [PodcastDirectoryChartEntry] {
+        guard let url = URL(string: "https://itunes.apple.com/us/rss/toppodcasts/limit=\(limit)/json") else {
+            throw PodcastDirectoryError.invalidResponse
+        }
+        let (data, response) = try await fetch(url)
+        try Self.validate(response)
+        let decoded = try JSONDecoder().decode(ITunesChartResponse.self, from: data)
+        return decoded.feed.entry.compactMap { entry in
+            guard let id = Int(entry.id.attributes.id) else { return nil }
+            let artwork = entry.images.last?.label.replacingOccurrences(of: "170x170bb", with: "600x600bb")
+            return PodcastDirectoryChartEntry(
+                id: id,
+                name: entry.name.label,
+                artistName: entry.artist.label,
+                artworkURL: Self.highResArtworkURL(from: artwork)
+            )
+        }
+    }
+
+    private func marketingToolsChartEntries(limit: Int) async throws -> [PodcastDirectoryChartEntry] {
         guard let url = URL(string: "\(Self.chartsBaseURL)/top/\(limit)/podcasts.json") else {
             throw PodcastDirectoryError.invalidResponse
         }
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await fetch(url)
         try Self.validate(response)
         let decoded = try JSONDecoder().decode(AppleTopChartResponse.self, from: data)
         return decoded.feed.results.compactMap { result in
@@ -126,18 +166,52 @@ nonisolated public struct PodcastDirectory: Sendable {
     /// Looks up full metadata (feed URL, description, artwork, genre, ...) for podcasts by
     /// iTunes collection id.
     public func lookup(ids: [Int]) async throws -> [PodcastDirectoryResult] {
+        try await lookup(ids: ids, onPartial: nil)
+    }
+
+    /// Looks up the shows in small parallel requests instead of one large one. `onPartial` gets every
+    /// result so far each time a request lands, so a caller can paint early. Fails only when every
+    /// request failed; a show whose request failed is left out.
+    public func lookup(
+        ids: [Int],
+        onPartial: (@Sendable ([PodcastDirectoryResult]) async -> Void)?
+    ) async throws -> [PodcastDirectoryResult] {
         guard !ids.isEmpty else { return [] }
-        let idList = ids.map(String.init).joined(separator: ",")
-        guard let url = URL(string: "https://itunes.apple.com/lookup?id=\(idList)&entity=podcast") else {
-            throw PodcastDirectoryError.invalidResponse
+        let chunks = stride(from: 0, to: ids.count, by: Self.lookupChunkSize).map {
+            Array(ids[$0..<min($0 + Self.lookupChunkSize, ids.count)])
         }
-        return try await fetchSearchResults(from: url)
+        var all: [PodcastDirectoryResult] = []
+        var firstError: Error?
+        var succeeded = 0
+        try await withThrowingTaskGroup(of: Result<[PodcastDirectoryResult], Error>.self) { group in
+            for chunk in chunks {
+                group.addTask { [self] in
+                    let idList = chunk.map(String.init).joined(separator: ",")
+                    guard let url = URL(string: "https://itunes.apple.com/lookup?id=\(idList)&entity=podcast") else {
+                        return .failure(PodcastDirectoryError.invalidResponse)
+                    }
+                    do { return .success(try await fetchSearchResults(from: url)) } catch { return .failure(error) }
+                }
+            }
+            for try await outcome in group {
+                switch outcome {
+                case .success(let results):
+                    succeeded += 1
+                    all.append(contentsOf: results)
+                    await onPartial?(all)
+                case .failure(let error):
+                    firstError = firstError ?? error
+                }
+            }
+        }
+        if succeeded == 0, let firstError { throw firstError }
+        return all
     }
 
     // MARK: - Private
 
     private func fetchSearchResults(from url: URL) async throws -> [PodcastDirectoryResult] {
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await fetch(url)
         try Self.validate(response)
         let decoded = try JSONDecoder().decode(ITunesSearchResponse.self, from: data)
         return decoded.results.compactMap { result in
@@ -152,6 +226,18 @@ nonisolated public struct PodcastDirectory: Sendable {
                 genre: result.primaryGenreName,
                 trackCount: result.trackCount
             )
+        }
+    }
+
+    /// One retry after a short pause for a dropped or timed-out connection, which on mobile data is
+    /// usually the first request after a stall.
+    private func fetch(_ url: URL) async throws -> (Data, URLResponse) {
+        do {
+            return try await session.data(from: url)
+        } catch let error as URLError
+            where [.timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost].contains(error.code) {
+            try await Task.sleep(nanoseconds: 400_000_000)
+            return try await session.data(from: url)
         }
     }
 
@@ -199,6 +285,28 @@ private nonisolated struct ITunesPodcastResult: Codable {
     let trackCount: Int
     let primaryGenreName: String
     let description: String?
+}
+
+private nonisolated struct ITunesChartResponse: Decodable {
+    let feed: Feed
+    struct Feed: Decodable { let entry: [Entry] }
+    struct Entry: Decodable {
+        let name: Label
+        let artist: Label
+        let images: [Label]
+        let id: ID
+        enum CodingKeys: String, CodingKey {
+            case name = "im:name", artist = "im:artist", images = "im:image", id
+        }
+    }
+    struct Label: Decodable { let label: String }
+    struct ID: Decodable {
+        let attributes: Attributes
+        struct Attributes: Decodable {
+            let id: String
+            enum CodingKeys: String, CodingKey { case id = "im:id" }
+        }
+    }
 }
 
 private nonisolated struct AppleTopChartResponse: Codable {

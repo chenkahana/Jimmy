@@ -6,8 +6,43 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings has a Volume Boost control (Off, Normal, High) that levels quiet and loud episodes toward -16 LUFS (High: -14, with light compression), with a limiter so it can't clip. It starts Off. It does not apply to HLS streams or on Apple Watch.
+- Settings has a Voice Clarity switch: a light EQ that trims rumble below 80 Hz and lifts the speech band around 3 kHz by 2.5 dB. It starts off, and does not apply to HLS streams or on Apple Watch.
+- Settings has a Skip Silence switch that jumps over long pauses in downloaded episodes. Jimmy analyzes an episode the first time you play it from a download. It starts off.
+
+### Changed
+
+- Episode rows look the same on a show page, in the Queue and in Library's Episodes: each shows its own cover (or the show's), and titles wrap instead of cutting off. On a show page a row adds a short description and a More menu with Play, Play Next, Add to Queue, Played, Download and Share. The Queue marks the episode in the player under Now Playing, with the rest under Up Next, and Remove from Queue now has to be tapped rather than full-swiped.
+- A show opened from Search or Discover that you don't follow offers Play on its episodes, not Add to Queue: those episodes aren't saved until you follow the show, so queueing one didn't stick.
+
+- Copying an episode's Apple Podcasts link and adding a podcast by URL now say so with a quiet message at the bottom instead of a pop-up you have to dismiss. Errors still use an alert.
+- Sped-up speech sounds cleaner: above 1x, playback uses Apple's higher-quality pitch correction. The Watch and Low Power Mode keep the lighter one to save battery.
+
 ### Fixed
 
+- CarPlay: Jimmy now registers its CarPlay scene the way an audio app must, which was the likely cause of the crash on launch, and Now Playing is no longer a tab. CarPlay shows two tabs, Queue and Library (tap a show for its episodes); tapping an episode plays it and opens the system Now Playing screen. Lists stay within what the car can show, and a quick double tap, a tab switch or a disconnect while a list loads no longer pushes a stray screen. Connecting doesn't start playback on its own. Not yet checked on a CarPlay screen.
+- New episodes now arrive without opening Jimmy: background refresh actually runs again. Jimmy registers its background refresh and processing tasks with the Background fetch mode iOS requires, schedules them when you leave the app instead of cancelling them, and asks for the most frequent cadence iOS allows, reusing the same refresh as a pull to refresh.
+- Now Playing's speed, sleep and chapters panel follows your finger from the first point, closes on a quick flick even when short, and keeps sliding away from where you let go instead of jumping back first.
+- The current chapter's highlight in the chapters panel has corners that follow the panel's curve.
+- A queue row is one VoiceOver stop, with Play/Pause as a custom action, instead of two (the row, then its own Play button again); Now Playing's More button is one stop instead of two (one named, one silent).
+- Watch: queue rows are buttons VoiceOver can activate, skip buttons have names, and "Nothing Is Playing" matches the phone.
+- Library's first load no longer replaces the page with a spinner.
+- The feedback form closes when sending completes instead of on a 1.5-second timer.
+- The mini player tip's title is in title case, like other titles.
+- Onboarding's import button sits on a bar, so the source list no longer shows through behind it.
+- The running sleep timer's Cancel button fits on one line.
+- At the largest text sizes the mini player drops Skip Forward and stops its text at the first accessibility size, so the episode title is readable instead of "K…".
+- An episode shows the same length and date everywhere: Library, podcast pages and episode detail use the queue's "42 min" and "Today", "3d" or "Oct 2".
+- Search keeps the last Top Shows it loaded, on this device, and shows them with a Try Again row when a fetch fails, instead of an error page.
+- Show notes keep their paragraphs, line breaks and list items, and linked text links to its page instead of running together as plain text.
+- Launch no longer flashes "Queue Is Empty" before the queue appears.
+- Now Playing follows your finger as you drag it down, and a quick flick down closes it.
+- A queue row's Play button takes taps across a 44-point target; it was 33 points.
+- Now Playing's Close, More, Speed, Sleep and Chapters controls take taps across a 44-point target; Close was 18 × 10 points.
+- Artwork that's already loaded shows at once when a screen opens, so a podcast page no longer starts with a blank hero that fades in.
+- The mini player's Play and Skip Forward buttons take taps across a full 44-point target instead of just the glyph.
 - Download buttons on Now Playing, episode detail, and episode rows now download the episode.
 
 ### Removed
@@ -15,8 +50,22 @@ All notable changes to Jimmy are recorded here. The format follows
 - Firebase analytics and crash reporting SDK.
 - Four legacy CI workflows and their supporting scripts; replaced with one minimal workflow.
 
+### Added
+
+- Settings has a Volume Boost control (Off, Normal, High) that levels quiet and loud episodes toward -16 LUFS (High: -14, with light compression), with a limiter so it can't clip. It starts Off. It does not apply to HLS streams or on Apple Watch.
+
 ### Changed
 
+- Swipe actions use system colors (indigo Play Next, blue Add to Queue, green Mark Played, orange Download) so a revealed action no longer reads as disabled; docs/design.md lists them as the exception to the one-accent rule.
+- While you scrub, Now Playing's elapsed and remaining times grow and go full strength.
+- Playback speed is a slider from 0.5× to 3× in 0.05× steps with a readout and 0.75×–2× presets; each step ticks.
+- Jimmy reopens on the tab you last used instead of always on Queue.
+- Suggestions shows placeholder rows while it ranks, instead of a lone spinner, and has a Done button.
+- Now Playing's More menu adds Go to Episode and Go to Show, and the Chapters button only appears when the episode has chapters.
+- One name per action: Follow and Unfollow everywhere (Library, Search, Settings' Unfollow All Shows), Send Feedback in both places, and in-progress text ends with a real ellipsis.
+- Now Playing's skip buttons bounce and tick when tapped, a speed change ticks, and setting a sleep timer gives a success tap.
+- Marking an episode played is called Mark Played (and Mark Unplayed) in every swipe and menu, and Add to Queue uses one icon everywhere.
+- Opening Now Playing zooms in from the mini player's artwork instead of sliding up as an unrelated screen; it still follows your finger down and closes on a flick.
 - Now Playing sits on a flat color sampled from the artwork, with transport in one glass capsule. Speed, Sleep and
   Chapters open one bottom panel, and chapters show their lengths. Download moves to the More menu.
 - Tabs are Queue, Library and Search. The mini player sits above the tab bar, which shrinks as you scroll, and
@@ -38,6 +87,12 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Added
 
+- Siri and Shortcuts: "Play my queue", "Play the next episode", "Skip forward" and "Skip back" in Jimmy. They play in the background, through the same queue as the app.
+- Home Screen and Lock Screen widgets show what's playing and what's next in the queue; a Control Center control plays or pauses the queue.
+- Next Track on the Lock Screen, AirPods and CarPlay plays the next queued episode; the one you skipped keeps its place in the episode and moves to the end of the queue. The Lock Screen also offers playback speeds and shows the current chapter when an episode has chapters.
+- Library has a Downloads segment: episodes downloading (with progress), ones that couldn't download (Try Again), the ones on this iPhone, and the space they take. Swipe or touch and hold to remove a download.
+- Removing an episode from the queue shows Undo for five seconds, which puts it back in its place; Clear All asks first.
+- VoiceOver announces when a download finishes or fails and when the sleep timer ends.
 - Single CI workflow for build validation.
 - Community files: LICENSE, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, SUPPORT.md, THIRD_PARTY_NOTICES.md, documentation.
 - A real Apple Watch app (Now Playing, Queue, Recent) that controls the phone's player over

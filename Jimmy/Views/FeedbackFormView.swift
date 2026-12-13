@@ -25,7 +25,7 @@ struct FeedbackFormView: View {
                 if let statusMessage = statusMessage {
                     Section {
                         Text(statusMessage)
-                            .font(.caption)
+                            .font(.jimmy(.caption))
                             .foregroundColor(.secondary)
                     }
                 }
@@ -39,7 +39,7 @@ struct FeedbackFormView: View {
                               isSubmitting)
                 }
             }
-            .navigationTitle("Submit Feedback")
+            .navigationTitle("Send Feedback")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -55,12 +55,9 @@ struct FeedbackFormView: View {
         FeedbackService.shared.submit(name: name, notes: notes) { success, message in
             isSubmitting = false
             if success {
-                statusMessage = "Thanks. Your feedback was sent."
-                name = ""
-                notes = ""
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    dismiss()
-                }
+                // Close as soon as the send completes; VoiceOver hears the outcome the screen no longer shows.
+                AccessibilityService.shared.announce("Feedback sent")
+                dismiss()
             } else {
                 if let message = message, !message.isEmpty {
                     statusMessage = "Error: \(message)"

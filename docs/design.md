@@ -2,6 +2,21 @@
 
 Calm, artwork-first, native. Jimmy is a sibling of Boaz: a neutral app where the shows supply the color.
 
+## The optical bar (standing standard, Chen 2026-11-28)
+
+Chen's bar for every product he ships (Boaz, Jimmy, Edison, the site): "This is the level of details we need to
+achieve." All UI work and UI reviews in this repo check against it:
+
+- **Optical spacing over equal-number padding.** Equal pixel values rarely look equal; adjust per side until the
+  visual weight is balanced.
+- **Concentric border radii.** Nested rounded elements share a center: outer radius = inner radius + the gap
+  between them.
+- **Icons sized relative to text.** Size icons in line-height units (lh/em), aligned optically to cap height and
+  baseline, never in absolute pixels that ignore the text they sit next to.
+- **Balanced visual gaps.** Judge whitespace by eye: gaps between groups read larger than gaps within them.
+
+Reviews are screenshot reviews, not code-value reviews: numerically equal but optically off is a reject.
+
 ## Principles
 
 1. **Content or control.** Every element on screen is artwork, text the listener reads, or something they tap.
@@ -10,7 +25,8 @@ Calm, artwork-first, native. Jimmy is a sibling of Boaz: a neutral app where the
    artwork: the Now Playing backdrop, the podcast hero, glass tinted at 0.35–0.45. Text on artwork color must
    pass WCAG 4.5:1.
 3. **One accent, three jobs.** Signal marks the primary action, the unplayed dot and the progress fill. Nothing else
-   is tinted.
+   is tinted, except swipe actions: they use system colors (`JimmyDesign.SwipeTint`) so a revealed action never
+   reads as disabled.
 4. **Native first.** `TabView`, `List`, `Form`, `.searchable`, `.swipeActions`, `contextMenu`,
    `ContentUnavailableView`, sheets with detents, `.glass` / `.glassProminent`, zoom transitions, SF Symbols. Custom
    code only for the Now Playing hero and the artwork-color pipeline.
@@ -29,7 +45,7 @@ Calm, artwork-first, native. Jimmy is a sibling of Boaz: a neutral app where the
 | Accent (Signal) | `#3139FB`, dark `#5563FF` (`AccentColor` asset). Boaz's light value; the dark value is lighter than `#3139FB` but keeps white text on filled buttons at 4.5:1 |
 | Neutrals | `systemBackground`, `label`, `secondaryLabel`, `tertiaryLabel`, `separator`, grouped backgrounds in `Form` |
 | Artwork color | `ArtworkColorExtractor`, made legible before use |
-| Type | SF Pro text styles; New York (`.serif`) for show notes and transcripts, line spacing 6. `monospacedDigit()` for times. No `design: .rounded`, no fixed point sizes except capped transport glyphs |
+| Type | Geist Serif (`Font.jimmy(_:)`) at the system text styles' sizes, scaling with Dynamic Type; show notes and transcripts at line spacing 6. `monospacedDigit()` for times. No `design: .rounded`, no fixed point sizes except capped transport glyphs |
 | Spacing | 4, 8, 12, 16, 24, 32; system list margins |
 | Radius | artwork 0.18 × side (continuous), nested shapes concentric, sheets and panels use the system radius |
 | Motion | panels `.snappy(duration: 0.3)`, paging `.spring(response: 0.38, dampingFraction: 0.82)`, press scale 0.95; Reduce Motion `.easeOut(duration: 0.2)` |
@@ -41,20 +57,34 @@ Calm, artwork-first, native. Jimmy is a sibling of Boaz: a neutral app where the
 player is `.tabViewBottomAccessory` showing art, title, time left and play. Settings, Import, Stats and Feedback open
 from Library's `ellipsis.circle` menu.
 
-**Queue.** A plain `List`. Row: artwork (56–64 pt), title in two lines, then "Show · 42 min left · 3d" in footnote
-secondary, a thin accent progress line. The playing episode is first, marked by an animated `waveform`. Native
-reorder and swipe actions (Play Next, Remove, Played), `contextMenu`. Footer: "4 episodes · 2 h 10 min left". Empty:
-"Queue Is Empty" / "Episodes you add appear here." / Browse Shows.
+**Episode rows.** One row everywhere, starting from the Queue: artwork, then the title in `.headline`, then
+footnote secondary metadata, then a thin accent progress line once an episode is started. Artwork is square, 56 pt
+(60 pt in the Queue), scaled with Dynamic Type up to 88 pt, radius 0.18 × side; it is the episode's own cover, else
+the show's, else a neutral slot that never changes the row's height. Rows sit on the system background with 8 pt
+vertical padding, 12 pt between artwork and text and one hairline that starts where the text does. Opening the
+episode is the artwork and text; Play/Pause or More is a sibling control with a 44 pt target. At accessibility
+sizes the row stacks: artwork and the control on top, the text across the full width below.
+
+**Queue.** A plain `List` of episode rows. Title in two lines, then "Show · 42 min left · 3d", and Play/Pause at the
+end. When the episode loaded in the player is first, it sits under "Now Playing" (with a `waveform` in its row) and
+the next row starts "Up Next"; otherwise the queue stays one list in its own order and the loaded episode is marked
+in its row. Native reorder and swipe actions (Play Next and Played leading; Remove from Queue and Download trailing,
+Remove has to be tapped, not full-swiped), `contextMenu`, Undo after a removal. Footer: "4 episodes · 2 h 10 min
+left". Empty: "Queue Is Empty" / "Episodes you add appear here." / Browse Shows.
 
 **Now Playing.** Large artwork with a soft shadow on a flat backdrop sampled from it. Title (title3 semibold, two
 lines), show (secondary), scrubber with elapsed and remaining time. Transport (15 back, play, 30 forward) in one glass
 capsule. Speed, Sleep and Chapters open one shared bottom panel; chapters show their lengths.
 
 **Library.** Artwork grid, adaptive columns, title under each, small accent unplayed count. Segmented Shows / Episodes
-/ Downloads. `.searchable`.
+/ Downloads. `.searchable`. Episodes uses the episode row with the show name and no description; its actions are in
+the context menu.
 
 **Podcast.** The artwork as a full-width hero behind the bars, faded into the page top and bottom, then title, author, Follow (`.glassProminent`), description in three lines
-with More. Episodes use the Queue row. Episode show notes in New York, tint only on links.
+with More. Then an "Episodes" heading and episode rows: title in up to three lines, a two-line plain-text description,
+then "3d · 22 min" (no show name), an accent dot while unplayed, and a More menu with the row's commands. A played
+episode shows a tappable Played that marks it unplayed. A show seen from Search before it is followed offers Play
+only, since its episodes aren't saved yet. Episode show notes in New York, tint only on links.
 
 **Search / Discover.** Recent searches, Top Shows as a numbered list (it's a ranking), categories as a list. Loading
 uses `redacted(.placeholder)` on real rows.

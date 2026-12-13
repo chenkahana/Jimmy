@@ -75,6 +75,26 @@ nonisolated enum Migrations {
         migrator.registerMigration("v25_seed_smart_playlists") { db in
             try Self.seedSmartPlaylists(db)
         }
+        migrator.registerMigration("v26_audio_analysis") { db in
+            try db.create(table: "audio_analysis", ifNotExists: true) { t in
+                t.column("episodeID", .text).primaryKey().notNull()
+                t.column("integratedLUFS", .double)
+                t.column("samplePeak", .double).notNull()
+                // JSON array of {start, end} seconds.
+                t.column("silenceRanges", .text).notNull()
+                t.column("analyzedAt", .datetime).notNull()
+            }
+        }
+        migrator.registerMigration("v27_queue_retention") { db in
+            try db.execute(sql: """
+                CREATE TABLE queue_only_sources (
+                    podcastID TEXT NOT NULL PRIMARY KEY REFERENCES podcasts(id) ON DELETE CASCADE
+                );
+                CREATE TABLE queue_retained_episodes (
+                    episodeID TEXT NOT NULL PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE
+                );
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

@@ -6,6 +6,7 @@ import AVFoundation
 /// the lock-screen/remote-command/audio-session integrations, which are iOS/MediaPlayer-only.
 public final class AVPlayerEngine: PlayerEngine {
     public var onTimeUpdate: ((TimeInterval) async -> Void)?
+    public var onSilenceBoundary: ((TimeInterval) -> Void)?
     public var onDurationAvailable: ((TimeInterval) -> Void)?
     public var onEndOfItem: (() async -> Void)?
 
@@ -14,12 +15,44 @@ public final class AVPlayerEngine: PlayerEngine {
             // `AVPlayer.play()` resets `rate` to `defaultRate` on iOS 16+, so a custom speed only
             // sticks if `defaultRate` is kept in sync too — not just `rate` itself.
             player?.defaultRate = rate
+            applyPitchAlgorithm()
             if isPlayingFlag { player?.rate = rate }
         }
     }
 
     public var volume: Float = 1.0 {
         didSet { player?.volume = volume }
+    }
+
+    public var volumeBoost: VolumeBoost = VolumeBoost.defaultLevel {
+        didSet {
+            guard volumeBoost != oldValue else { return }
+            applyVolumeBoost()
+        }
+    }
+
+    public var voiceClarity: Bool = false {
+        didSet {
+            guard voiceClarity != oldValue else { return }
+            applyVolumeBoost()
+        }
+    }
+
+    public var measuredLUFS: Double? {
+        didSet {
+            guard measuredLUFS != oldValue else { return }
+            #if canImport(MediaToolbox)
+            loudnessState?.update(boost: volumeBoost, voiceClarity: voiceClarity, measuredLUFS: measuredLUFS)
+            #endif
+        }
+    }
+
+    public var learnedLUFS: Double? {
+        #if canImport(MediaToolbox)
+        loudnessState?.estimatedLUFS
+        #else
+        nil
+        #endif
     }
 
     public var currentTime: TimeInterval {
@@ -35,18 +68,28 @@ public final class AVPlayerEngine: PlayerEngine {
     /// fast `load(next)` right after this one) can't leak a reading into the new item's state.
     private var currentItem: AVPlayerItem?
     private var timeObserver: Any?
+    private var boundaryObserver: Any?
+    private var silenceRanges: [SilenceRange] = []
+    private var skipSilenceEnabled = false
     private var endOfItemObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
     private var isPlayingFlag = false
+    #if canImport(MediaToolbox)
+    /// The processing attached to `currentItem`, kept so a setting change can retune it live.
+    private var loudnessState: LoudnessTapState?
+    private var loudnessTask: Task<Void, Never>?
+    #endif
     private var durationLoadTask: Task<Void, Never>?
     /// Where to seek once the current item becomes ready; set by `load`, consumed and cleared once
     /// applied.
     private var pendingStartPosition: TimeInterval = 0
-    /// Whether the current item has become ready (and, if it had a non-zero `pendingStartPosition`,
-    /// had that seek applied). `onTimeUpdate` ticks are suppressed until this is true: a tick that
-    /// arrives before the restore seek lands would otherwise report (and let `Playback` save) the
-    /// pre-seek position, e.g. 0, overwriting the real saved position.
+    /// An item can be ready while its restore or latest user seek is still in flight.
     private var isItemReady = false
+    private var seekGeneration: UInt64 = 0
+    private var isSeeking = false
+    /// A small tolerance lets AVPlayer use a nearby decoder entry point instead of decoding up to
+    /// an exact sample. It is much smaller than either the scrubber's clock or the skip intervals.
+    private static let seekTolerance = CMTime(seconds: 0.1, preferredTimescale: 600)
 
     public init() {}
 
@@ -54,11 +97,17 @@ public final class AVPlayerEngine: PlayerEngine {
         if let timeObserver, let player {
             player.removeTimeObserver(timeObserver)
         }
+        if let boundaryObserver, let player {
+            player.removeTimeObserver(boundaryObserver)
+        }
         if let endOfItemObserver {
             NotificationCenter.default.removeObserver(endOfItemObserver)
         }
         statusObserver?.invalidate()
         durationLoadTask?.cancel()
+        #if canImport(MediaToolbox)
+        loudnessTask?.cancel()
+        #endif
     }
 
     public func load(url: URL, startPosition: TimeInterval) {
@@ -69,11 +118,18 @@ public final class AVPlayerEngine: PlayerEngine {
         isItemReady = false
 
         let item = AVPlayerItem(url: url)
+        item.audioTimePitchAlgorithm = PlaybackQuality.pitchAlgorithm(
+            rate: rate,
+            cheapProcessing: PlaybackQuality.prefersCheapProcessing
+        )
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.volume = volume
         newPlayer.defaultRate = rate
         player = newPlayer
         currentItem = item
+
+        applyVolumeBoost()
+        updateSilenceBoundaryObserver()
 
         durationLoadTask = Task { @MainActor [weak self] in
             guard let loadedDuration = try? await item.asset.load(.duration) else { return }
@@ -91,14 +147,14 @@ public final class AVPlayerEngine: PlayerEngine {
             guard observedItem.status == .readyToPlay else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.currentItem === observedItem, !self.isItemReady else { return }
-                if self.pendingStartPosition > 0 {
-                    await observedItem.seek(to: CMTime(seconds: self.pendingStartPosition, preferredTimescale: 600))
-                }
+                let restorePosition = self.pendingStartPosition
+                self.pendingStartPosition = 0
                 self.isItemReady = true
                 self.statusObserver = nil
-                if self.isPlayingFlag {
-                    self.player?.rate = self.rate
-                    self.player?.play()
+                if restorePosition > 0 {
+                    self.performSeek(to: restorePosition)
+                } else {
+                    self.resumeIfRequested()
                 }
             }
         }
@@ -116,10 +172,12 @@ public final class AVPlayerEngine: PlayerEngine {
 
         // Passing `queue: nil` delivers the block on the main queue.
         let interval = CMTime(seconds: 1, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-        timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: nil) { [weak self] time in
-            let seconds = time.seconds
+        timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: nil) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.currentItem === item, self.isItemReady else { return }
+                guard let self, self.currentItem === item, self.isItemReady, !self.isSeeking,
+                      let seconds = self.player?.currentTime().seconds, seconds.isFinite else { return }
+                // Read current time after the actor hop: a queued callback can otherwise carry a
+                // pre-seek timestamp even after the latest seek completion already ran.
                 await self.onTimeUpdate?(seconds)
             }
         }
@@ -127,11 +185,12 @@ public final class AVPlayerEngine: PlayerEngine {
 
     public func play() {
         isPlayingFlag = true
-        // If the item isn't ready yet, the status-readiness callback above starts playback once it
-        // is (applying the restore seek first); nothing to do here until then.
-        guard isItemReady else { return }
-        player?.rate = rate
-        player?.play()
+        resumeIfRequested()
+    }
+
+    private func resumeIfRequested() {
+        guard isItemReady, !isSeeking, isPlayingFlag else { return }
+        player?.playImmediately(atRate: rate)
     }
 
     public func pause() {
@@ -140,12 +199,127 @@ public final class AVPlayerEngine: PlayerEngine {
     }
 
     public func seek(to time: TimeInterval) {
-        player?.seek(to: CMTime(seconds: time, preferredTimescale: 1))
+        guard time.isFinite, time >= 0, currentItem != nil else { return }
+        guard isItemReady else {
+            // A user seek before AVPlayer readiness supersedes the saved restore position.
+            pendingStartPosition = time
+            return
+        }
+        performSeek(to: time)
+    }
+
+    private func performSeek(to time: TimeInterval) {
+        guard let player else { return }
+        seekGeneration &+= 1
+        let generation = seekGeneration
+        isSeeking = true
+        let target = CMTime(seconds: time, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: Self.seekTolerance, toleranceAfter: Self.seekTolerance) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.seekGeneration == generation else { return }
+                self.isSeeking = false
+                // Retain the user's current intent, including Pause during a pending seek.
+                self.resumeIfRequested()
+                // Confirm the actual native position promptly even if playback remains paused.
+                if let seconds = self.player?.currentTime().seconds, seconds.isFinite {
+                    await self.onTimeUpdate?(seconds)
+                }
+            }
+        }
+    }
+
+    public func setSilenceRanges(_ ranges: [SilenceRange], enabled: Bool) {
+        silenceRanges = ranges
+        skipSilenceEnabled = enabled
+        updateSilenceBoundaryObserver()
+    }
+
+    private func removeBoundaryObserver() {
+        if let boundaryObserver, let player {
+            player.removeTimeObserver(boundaryObserver)
+        }
+        boundaryObserver = nil
+    }
+
+    static func boundaryTimes(for ranges: [SilenceRange]) -> [CMTime] {
+        ranges.compactMap { range in
+            guard range.start.isFinite, range.end.isFinite,
+                  range.start >= 0,
+                  range.duration > Playback.minimumSkipRemaining else { return nil }
+            return CMTime(seconds: range.start, preferredTimescale: 600)
+        }
+    }
+
+    private func updateSilenceBoundaryObserver() {
+        removeBoundaryObserver()
+        guard skipSilenceEnabled, let player, let item = currentItem else { return }
+        let times = Self.boundaryTimes(for: silenceRanges).map(NSValue.init(time:))
+        // AVPlayer raises NSInvalidArgumentException if `forTimes` is empty.
+        guard !times.isEmpty else { return }
+        boundaryObserver = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.currentItem === item, self.isItemReady, !self.isSeeking, self.isPlayingFlag,
+                      let seconds = self.player?.currentTime().seconds, seconds.isFinite else { return }
+                self.onSilenceBoundary?(seconds)
+            }
+        }
+    }
+
+    /// Attaches, retunes or removes the loudness processing on the current item to match
+    /// `volumeBoost` and `voiceClarity`. Both off removes it, so there is no processing cost. Streams that expose no
+    /// progressive audio track (HLS) get no tap and play as they did before.
+    private func applyVolumeBoost() {
+        #if canImport(MediaToolbox)
+        guard let item = currentItem else { return }
+        guard volumeBoost != .off || voiceClarity else {
+            loudnessTask?.cancel()
+            loudnessTask = nil
+            loudnessState = nil
+            item.audioMix = nil
+            return
+        }
+        if let loudnessState {
+            loudnessState.update(boost: volumeBoost, voiceClarity: voiceClarity, measuredLUFS: measuredLUFS)
+            return
+        }
+        guard loudnessTask == nil else { return }
+        loudnessTask = Task { @MainActor [weak self] in
+            guard let tracks = try? await item.asset.loadTracks(withMediaType: .audio),
+                  let track = tracks.first else { return }
+            // The item, or the setting, may have changed while the track list loaded.
+            guard let self, !Task.isCancelled, self.currentItem === item, (self.volumeBoost != .off || self.voiceClarity) else { return }
+            let state = LoudnessTapState(
+                boost: self.volumeBoost,
+                voiceClarity: self.voiceClarity,
+                measuredLUFS: self.measuredLUFS
+            )
+            guard let mix = LoudnessTap.audioMix(for: track, state: state) else { return }
+            item.audioMix = mix
+            self.loudnessState = state
+        }
+        #endif
+    }
+
+    /// Keeps the pitch algorithm in step with the speed: a speed change re-picks it for the item
+    /// that is already loaded.
+    private func applyPitchAlgorithm() {
+        currentItem?.audioTimePitchAlgorithm = PlaybackQuality.pitchAlgorithm(
+            rate: rate,
+            cheapProcessing: PlaybackQuality.prefersCheapProcessing
+        )
     }
 
     private func tearDownCurrentItem() {
+        seekGeneration &+= 1
+        isSeeking = false
         durationLoadTask?.cancel()
         durationLoadTask = nil
+        #if canImport(MediaToolbox)
+        loudnessTask?.cancel()
+        loudnessTask = nil
+        loudnessState = nil
+        #endif
+        removeBoundaryObserver()
         if let timeObserver, let player {
             player.removeTimeObserver(timeObserver)
         }

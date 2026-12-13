@@ -7,6 +7,7 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(ShellStore.self) private var shell
     @AppStorage("libraryViewMode") private var viewMode: LibraryViewMode = .shows
+    @AppStorage("libraryShowOrder") private var showOrder: ShowOrder = .defaultOrder
 
     @State private var searchText: String = ""
     @State private var isAddingSamplePodcasts = false
@@ -27,6 +28,7 @@ struct LibraryView: View {
     enum LibraryViewMode: String, CaseIterable {
         case shows = "Shows"
         case episodes = "Episodes"
+        case downloads = "Downloads"
     }
 
     var body: some View {
@@ -36,13 +38,24 @@ struct LibraryView: View {
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: viewMode == .shows ? "Search Shows" : "Search Episodes"
+                prompt: searchPrompt
             )
             .toolbar {
                 if isLoadingEpisodes {
                     ToolbarItem(placement: .topBarTrailing) {
-                        ProgressView()
+                        DelayedProgressView()
                             .accessibilityLabel("Loading episodes")
+                    }
+                }
+                if viewMode == .shows && !jimmyKitPodcasts.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu("Sort", systemImage: "arrow.up.arrow.down") {
+                            Picker("Sort", selection: $showOrder) {
+                                ForEach(ShowOrder.allCases, id: \.self) { order in
+                                    Text(order.title).tag(order)
+                                }
+                            }
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -85,7 +98,7 @@ struct LibraryView: View {
                 }
             }
             .alert(
-                "Unsubscribe from \(podcastToUnsubscribe?.title ?? "Show")?",
+                "Unfollow \(podcastToUnsubscribe?.title ?? "Show")?",
                 isPresented: Binding(
                     get: { podcastToUnsubscribe != nil },
                     set: { if !$0 { podcastToUnsubscribe = nil } }
@@ -93,7 +106,7 @@ struct LibraryView: View {
                 presenting: podcastToUnsubscribe
             ) { podcast in
                 Button("Cancel", role: .cancel) {}
-                Button("Unsubscribe", role: .destructive) {
+                Button("Unfollow", role: .destructive) {
                     Task { await unsubscribe(podcast.id) }
                 }
             } message: { _ in
@@ -108,16 +121,46 @@ struct LibraryView: View {
     /// "Add sample podcasts" empty-library bug: there's no separate cache to refresh.
     private var jimmyKitPodcasts: [JimmyKit.Podcast] { appModel.podcasts }
 
-    /// `allEpisodeItems` converted to the legacy `Jimmy.Episode` model (with progress/played/queue
-    /// state baked in), for the view code below that still renders the old `EpisodeCard`/
-    /// `EpisodeWithStatus`.
-    private var allEpisodes: [Jimmy.Episode] {
-        allEpisodeItems.map { $0.asLegacyEpisode() }
+    private var searchPrompt: LocalizedStringKey {
+        switch viewMode {
+        case .shows: "Search Shows"
+        case .episodes: "Search Episodes"
+        case .downloads: "Search Downloads"
+        }
+    }
+
+    /// Every episode matching the search text (episode or show title), for Downloads.
+    private var searchedEpisodeItems: [JimmyKit.EpisodeListItem] {
+        guard !searchText.isEmpty else { return allEpisodeItems }
+        let showTitles = Dictionary(jimmyKitPodcasts.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        return allEpisodeItems.filter { item in
+            item.episode.title.localizedCaseInsensitiveContains(searchText)
+                || (item.episode.podcastID.flatMap { showTitles[$0] }?.localizedCaseInsensitiveContains(searchText) ?? false)
+        }
+    }
+
+    private func openEpisode(_ item: JimmyKit.EpisodeListItem) {
+        openEpisode(item, sourceID: "library-download-\(item.episode.id.uuidString)")
+    }
+
+    private func openEpisode(_ item: JimmyKit.EpisodeListItem, sourceID: String) {
+        let episode = item.asLegacyEpisode()
+        let episodeWithState = EpisodeWithPlaybackState(
+            episode: episode,
+            playbackState: PlaybackState(
+                episodeID: episode.id,
+                position: item.progress?.position ?? 0,
+                finished: item.progress?.isFinished ?? false,
+                updatedAt: Date()
+            )
+        )
+        selectedDestination = .episode(id: episode.id, cachedEpisode: episodeWithState, sourceID: sourceID)
     }
 
     private var filteredPodcasts: [JimmyKit.Podcast] {
-        guard !searchText.isEmpty else { return jimmyKitPodcasts }
-        return jimmyKitPodcasts.filter {
+        let podcasts = showOrder.sorted(jimmyKitPodcasts)
+        guard !searchText.isEmpty else { return podcasts }
+        return podcasts.filter {
             $0.title.localizedCaseInsensitiveContains(searchText) ||
             $0.author.localizedCaseInsensitiveContains(searchText)
         }
@@ -198,7 +241,7 @@ struct LibraryView: View {
     private var viewModePicker: some View {
         Picker("View", selection: $viewMode) {
             ForEach(LibraryViewMode.allCases, id: \.self) { mode in
-                Text(mode.rawValue).tag(mode)
+                Text(LocalizedStringKey(mode.rawValue)).tag(mode)
             }
         }
         .pickerStyle(.segmented)
@@ -213,7 +256,7 @@ struct LibraryView: View {
                 Task { await refreshLibrary() }
             }
         }
-        .font(.footnote)
+        .font(.jimmy(.footnote))
     }
 
     // MARK: - Content
@@ -222,8 +265,8 @@ struct LibraryView: View {
     private var mainContentView: some View {
         if jimmyKitPodcasts.isEmpty {
             if isLoadingEpisodes {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Nothing until the store answers, rather than a spinner that replaces the page.
+                Color.clear
             } else {
                 emptyStateView
             }
@@ -239,6 +282,8 @@ struct LibraryView: View {
                     switch viewMode {
                     case .shows: showsGrid
                     case .episodes: episodesList
+                    case .downloads:
+                        LibraryDownloadsList(items: searchedEpisodeItems, podcasts: jimmyKitPodcasts, onOpen: openEpisode)
                     }
                 }
                 .padding(.horizontal, JimmyDesign.Spacing.lg)
@@ -256,6 +301,18 @@ struct LibraryView: View {
         case .shows:
             if filteredPodcasts.isEmpty {
                 ContentUnavailableView.search(text: searchText)
+            }
+        case .downloads:
+            if !isLoadingEpisodes && !searchedEpisodeItems.contains(where: { appModel.downloadState(for: $0.id) != nil }) {
+                if searchText.isEmpty {
+                    ContentUnavailableView(
+                        "No Downloads",
+                        systemImage: "arrow.down.circle",
+                        description: Text("Episodes you download play without a connection and stay on this iPhone.")
+                    )
+                } else {
+                    ContentUnavailableView.search(text: searchText)
+                }
             }
         case .episodes:
             if !isLoadingEpisodes && !hasRecentEpisodes {
@@ -294,17 +351,17 @@ struct LibraryView: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    Button("Unsubscribe", systemImage: "minus.circle", role: .destructive) {
+                    Button("Unfollow", systemImage: "minus.circle", role: .destructive) {
                         podcastToUnsubscribe = podcast
                     }
                     #if DEBUG
-                    Button("Unsubscribe from All", systemImage: "trash", role: .destructive) {
+                    Button("Unfollow All", systemImage: "trash", role: .destructive) {
                         Task { await deleteAllPodcasts() }
                     }
                     #endif
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityAction(named: "Unsubscribe") {
+                .accessibilityAction(named: "Unfollow") {
                     podcastToUnsubscribe = podcast
                 }
             }
@@ -317,41 +374,41 @@ struct LibraryView: View {
 
 extension LibraryView {
 
+    /// The most recent episodes across shows, as rows divided by a single hairline. A lazy stack
+    /// rather than a `List`, so the actions live in the context menu.
     private var episodesList: some View {
-        LazyVStack(spacing: JimmyDesign.Spacing.sm) {
-            ForEach(recentEpisodesWithStatus, id: \.id) { episodeWithStatus in
-                EpisodeCard(
-                    episode: episodeWithStatus,
-                    onTap: {
-                        let episode = allEpisodes.first { $0.id == episodeWithStatus.id }
-                        if let episode {
-                            let sourceID = "library-episode-\(episode.id.uuidString)"
-                            let episodeWithState = EpisodeWithPlaybackState(
-                                episode: episode,
-                                playbackState: PlaybackState(episodeID: episode.id, position: 0, finished: false, updatedAt: Date())
-                            )
-                            selectedDestination = .episode(id: episode.id, cachedEpisode: episodeWithState, sourceID: sourceID)
-                        }
-                    },
-                    onPlay: {
-                        Task {
-                            if let episode = allEpisodes.first(where: { $0.id == episodeWithStatus.id }) {
-                                await playEpisode(episode)
-                            }
-                        }
-                    },
-                    onAddToQueue: {
-                        if let episode = allEpisodes.first(where: { $0.id == episodeWithStatus.id }) {
-                            addToQueue(episode)
-                        }
-                    },
-                    onToggleFinished: {
-                        if let episode = allEpisodes.first(where: { $0.id == episodeWithStatus.id }) {
-                            toggleFinished(episode)
-                        }
-                    }
+        let items = recentEpisodeItems
+        let podcastsByID = Dictionary(jimmyKitPodcasts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(items) { item in
+                let podcast = item.episode.podcastID.flatMap { podcastsByID[$0] }
+                let sourceID = "library-episode-\(item.episode.id.uuidString)"
+                EpisodeRow(
+                    style: .library,
+                    model: EpisodeRowModel(
+                        item: item,
+                        showTitle: podcast?.title,
+                        showArtworkURL: podcast?.artworkURL,
+                        playback: appModel.playback
+                    ),
+                    showsBottomDivider: item.id != items.last?.id,
+                    onOpen: { openEpisode(item, sourceID: sourceID) },
+                    trailing: { EmptyView() }
                 )
-                .matchedTransitionSource(id: "library-episode-\(episodeWithStatus.id.uuidString)", in: libraryNamespace)
+                .matchedTransitionSource(id: sourceID, in: libraryNamespace)
+                .contextMenu {
+                    let episode = item.asLegacyEpisode()
+                    Button("Play", systemImage: "play") {
+                        Task { await playEpisode(episode) }
+                    }
+                    Button("Add to Queue", systemImage: "text.badge.plus") {
+                        addToQueue(episode)
+                    }
+                    Button(episode.status.contains(.played) ? "Mark Unplayed" : "Mark Played",
+                           systemImage: episode.status.contains(.played) ? "circle" : "checkmark.circle") {
+                        toggleFinished(episode)
+                    }
+                }
             }
         }
     }
@@ -366,41 +423,6 @@ extension LibraryView {
                     finished: item.progress?.isFinished ?? false,
                     updatedAt: Date()
                 )
-            )
-        }
-    }
-
-    private var recentEpisodesWithStatus: [EpisodeWithStatus] {
-        let playback = appModel.playback
-
-        return recentEpisodeItems.map { item in
-            let episode = item.asLegacyEpisode()
-            let podcast = jimmyKitPodcasts.first { $0.id == episode.podcastID }
-            let podcastTitle = podcast?.title ?? "Unknown Podcast"
-
-            let duration = item.progress?.duration ?? episode.duration
-            let playProgress: Double
-            if let duration, duration > 0 {
-                playProgress = (item.progress?.position ?? 0) / duration
-            } else {
-                playProgress = 0.0
-            }
-
-            let isCurrentlyPlaying = (playback?.isPlaying ?? false) && playback?.currentEpisode?.id == episode.id
-
-            let status = EpisodeWithStatus.deriveStatus(
-                episode: episode,
-                playProgress: playProgress,
-                isQueued: item.isQueued,
-                isCurrentlyPlaying: isCurrentlyPlaying
-            )
-
-            return EpisodeWithStatus(
-                episode: episode,
-                podcastTitle: podcastTitle,
-                playProgress: playProgress,
-                status: status,
-                podcastArtworkURL: podcast?.artworkURL
             )
         }
     }

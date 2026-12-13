@@ -120,6 +120,44 @@ struct DirectoryMatcherTests {
         #expect(DirectoryMatcher.bestMatch(for: ImportedShowName(title: "Hard Fork", publisher: "The New York Times"), in: results)?.id == 1)
         #expect(DirectoryMatcher.bestMatch(for: ImportedShowName(title: "Hard Fork", publisher: nil), in: results) == nil)
     }
+
+    /// The fallback names below are made up, in the shapes paid and network-suffixed feeds take.
+    func fallbackMatch(_ title: String, in results: [PodcastDirectoryResult]) -> PodcastDirectoryResult? {
+        let name = ImportedShowName(title: title, publisher: nil)
+        if let match = DirectoryMatcher.bestMatch(for: name, in: results) { return match }
+        guard let fallback = DirectoryMatcher.fallback(for: name) else { return nil }
+        return DirectoryMatcher.bestMatch(for: fallback.name, in: results, publisherRequired: fallback.publisherRequired)
+    }
+
+    @Test func paidTierSuffixFindsThePublicShow() {
+        let results = [result(1, "Imaginary Hour", "Pretend Media"), result(2, "Imaginary Hours", "Someone")]
+        #expect(fallbackMatch("Imaginary Hour | Premium", in: results)?.id == 1)
+        #expect(fallbackMatch("Imaginary Hour - Ad-Free", in: results)?.id == 1)
+    }
+
+    @Test func suffixCountsOnlyAsThePublisher() {
+        let results = [result(1, "Imaginary Hour", "Pretend Media"), result(2, "תוכנית בדיונית", "מגישים אחרים")]
+        #expect(fallbackMatch("Imaginary Hour - Pretend Media", in: results)?.id == 1)
+        // A same-titled show by someone else, or a suffix that names a different feed, is not a match.
+        #expect(fallbackMatch("Imaginary Hour - Classics", in: results) == nil)
+        #expect(fallbackMatch("תוכנית בדיונית - רשת בדיונית", in: results) == nil)
+        #expect(fallbackMatch("Imaginary Hour: Bonus Episodes", in: results) == nil)
+    }
+
+    @Test func leadingTheIsIgnored() {
+        #expect(fallbackMatch("The Imaginary Hour", in: [result(1, "Imaginary Hour", "Pretend Media")])?.id == 1)
+        #expect(fallbackMatch("Imaginary Hour", in: [result(1, "The Imaginary Hour", "Pretend Media")])?.id == 1)
+    }
+
+    @Test func emptyAuthorIsNotTheSamePublisher() {
+        let results = [result(1, "Imaginary Hour Extra", "")]
+        #expect(DirectoryMatcher.bestMatch(for: ImportedShowName(title: "Imaginary Hour", publisher: "Pretend Media"), in: results) == nil)
+    }
+
+    @Test func searchTermKeepsAmpersandAndPlus() {
+        let term = PodcastDirectory.encodedTerm("Fake & Co + Friends")
+        #expect(term.contains("%26") && term.contains("%2B") && !term.contains("&") && !term.contains("+"))
+    }
 }
 
 struct SpotifyImportTests {
@@ -227,6 +265,71 @@ struct ImportFileTests {
     @Test func bareAppleIDsFromShortcuts() {
         let feeds = LinkTextParser.parse("1200361736\n917918570\n42\n").feeds
         #expect(feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_200_361_736), .apple(id: 917_918_570)])
+    }
+
+    @Test func shortcutLinesCarryNames() {
+        let result = LinkTextParser.parse("1200361736\tThe Daily\n\tPrivate Feed Show\n917918570\t\n")
+        #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_200_361_736), .apple(id: 917_918_570)])
+        #expect(result.feeds.map(\.title) == ["The Daily", nil])
+        #expect(result.showNames == [ImportedShowName(title: "Private Feed Show", publisher: nil)])
+    }
+
+    @Test func shortcutFeedLines() {
+        let text = "https://feeds.simplecast.com/54nAGcIl\tThe Daily\n\tPrivate Show\nhttps://feeds.npr.org/510289/podcast.xml\t\n"
+        let result = LinkTextParser.parse(text)
+        #expect(result.feeds.map(\.feedURL.absoluteString) == ["https://feeds.simplecast.com/54nAGcIl", "https://feeds.npr.org/510289/podcast.xml"])
+        #expect(result.feeds.map(\.title) == ["The Daily", nil])
+        #expect(result.showNames == [ImportedShowName(title: "Private Show", publisher: nil)])
+    }
+
+    /// What Shortcuts writes for Podcasts combined as text (fake shows, real shape).
+    @Test func shortcutPodcastLines() throws {
+        let text = [
+            "\u{2068}\u{2068}פודקאסט בדיוני\u{2069} by \u{2068}רשת בדיונית\u{2069}\u{2069} (\u{2068}https://podcasts.apple.com/us/podcast/%D7%A4%D7%95%D7%93/id1000000001?uo=4\u{2069})",
+            "\u{2068}\u{2068}Made Up Show\u{2069} by \u{2068}Nobody Media\u{2069}\u{2069} (\u{2068}https://podcasts.apple.com/us/podcast/made-up-show/id1000000002?uo=4\u{2069})",
+            "תוכנית פרטית",
+        ].joined(separator: "\n")
+        var components = try #require(URLComponents(string: "jimmy://import"))
+        components.queryItems = [URLQueryItem(name: "text", value: text)]
+        let handedOver = try #require(components.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first?.value })
+
+        let result = LinkTextParser.parse(handedOver, oneShowPerLine: true)
+        #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_000_000_001), .apple(id: 1_000_000_002)])
+        #expect(result.feeds.map(\.title) == ["פודקאסט בדיוני", "Made Up Show"])
+        #expect(result.showNames == [ImportedShowName(title: "תוכנית פרטית", publisher: nil)])
+        // The same list pasted or opened as a file reads the same way.
+        #expect(LinkTextParser.parse(handedOver) == result)
+    }
+
+    /// A "Get Podcasts from Library" shortcut that combines the Podcasts with its own separator
+    /// and saves them to a file.
+    @Test func savedListWithCustomSeparator() throws {
+        let text = [
+            "\u{2068}\u{2068}Made Up Show\u{2069} by \u{2068}Nobody Media\u{2069}\u{2069} "
+                + "(\u{2068}https://podcasts.apple.com/us/podcast/made-up-show/id1000000002?uo=4\u{2069})",
+            "\u{2068}Invented Private Feed\u{2069}",
+            "Another Fake by Fake Network (https://podcasts.apple.com/us/podcast/another-fake/id1000000003?uo=4)"
+        ].joined(separator: "--//--")
+
+        let result = try ImportFile.parse(data: Data(text.utf8))
+        #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_000_000_002), .apple(id: 1_000_000_003)])
+        #expect(result.feeds.map(\.title) == ["Made Up Show", "Another Fake"])
+        #expect(result.showNames == [ImportedShowName(title: "Invented Private Feed", publisher: nil)])
+    }
+
+    @Test func showLinksInANoteStayLinks() {
+        let note = "Two I like: Made Up Show by Nobody (https://podcasts.apple.com/us/podcast/a/id1000000004), "
+            + "and Another Fake by Fake Network (https://podcasts.apple.com/us/podcast/b/id1000000005). Enjoy"
+        let lines = [
+            "Made Up Show by Nobody (https://podcasts.apple.com/us/podcast/a/id1000000004)",
+            "shopping list", "milk", "eggs",
+            "Another Fake by Fake Network (https://podcasts.apple.com/us/podcast/b/id1000000005)", "bread"
+        ].joined(separator: "\n")
+        for text in [note, lines] {
+            let result = LinkTextParser.parse(text)
+            #expect(result.feeds.map { ShowLink($0.feedURL) } == [.apple(id: 1_000_000_004), .apple(id: 1_000_000_005)])
+            #expect(result.showNames.isEmpty)
+        }
     }
 
     @Test func mergeDeduplicates() throws {
