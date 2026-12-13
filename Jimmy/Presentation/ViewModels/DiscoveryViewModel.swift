@@ -2,6 +2,8 @@ import Foundation
 import Combine
 import os
 import JimmyKit
+import Network
+import SwiftUI
 
 /// Thrown by `DiscoveryViewModel.withTimeout(seconds:operation:)` when `operation` doesn't finish
 /// in time. Previously defined on the now-deleted `BackgroundRefreshService` (an unrelated type
@@ -27,6 +29,13 @@ class DiscoveryViewModel: ObservableObject {
     @Published private(set) var searchErrorMessage: String?
     /// Apple's top podcasts chart, in rank order.
     @Published var charts: [PodcastSearchResult] = []
+    /// Each chart show's rank, from the chart list `charts` was looked up from. Empty for a chart read from
+    /// the cache, whose order is its rank.
+    @Published private(set) var chartRanks: [Int: Int] = [:]
+    /// True while `charts` holds only the shows looked up so far, so its top shows aren't the chart's yet.
+    @Published private(set) var isChartPartial = false
+    /// Artwork colors sampled by `prefetch()`, so the hero opens on its color instead of fading into it.
+    @Published private(set) var artworkColors: [URL: Color] = [:]
     /// Why the charts failed to load, if they did.
     @Published var errorMessage: String?
     /// Why the last subscribe failed; non-nil presents the failure alert.
@@ -44,6 +53,8 @@ class DiscoveryViewModel: ObservableObject {
     private let chartsCacheURL: URL?
     /// True once the chart has loaded this launch; a chart read from the cache still gets refreshed.
     private var hasLoadedCharts = false
+    /// The chart load under way, which a second caller waits on instead of fetching again.
+    private var chartsLoad: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     private var searchTask: Task<Void, Never>?
 
@@ -89,21 +100,23 @@ class DiscoveryViewModel: ObservableObject {
             // each painted as it lands. Each request has its own 8 s limit and one retry, so there is
             // no single all-or-nothing timer.
             let entries = try await directory.topChartEntries(limit: 50)
-            let rank = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.id, $0) })
+            let rank = Dictionary(entries.enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
             let lookedUp = try await directory.lookup(ids: entries.map(\.id)) { [weak self] partial in
                 await MainActor.run {
-                    guard let self, self.charts.isEmpty || !self.hasLoadedCharts else { return }
                     // Paint early only when there is nothing from the cache on screen yet.
-                    if self.charts.isEmpty {
-                        self.charts = partial.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
-                            .map(Self.podcastSearchResult(from:))
-                    }
+                    guard let self, self.charts.isEmpty else { return }
+                    self.chartRanks = rank
+                    self.isChartPartial = true
+                    self.charts = partial.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
+                        .map(Self.podcastSearchResult(from:))
                 }
             }
 
             // The lookup doesn't promise the chart's order; put the shows back in rank order.
             let resultsByID = Dictionary(lookedUp.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            chartRanks = rank
             charts = entries.compactMap { resultsByID[$0.id] }.map(Self.podcastSearchResult(from:))
+            isChartPartial = false
             hasLoadedCharts = true
             if let chartsCacheURL, let data = try? JSONEncoder().encode(charts) {
                 try? data.write(to: chartsCacheURL, options: .atomic)
@@ -117,10 +130,52 @@ class DiscoveryViewModel: ObservableObject {
     }
 
     func loadDataIfNeeded() async {
-        // Once per launch; a failed load tries again next time Discover appears.
+        // Once per launch; a failed load tries again next time Discover appears. A load already under way,
+        // such as the launch prefetch, is joined rather than started again.
         guard !hasLoadedCharts else { return }
+        if let chartsLoad { return await chartsLoad.value }
 
-        await refreshData()
+        let load = Task { await refreshData() }
+        chartsLoad = load
+        await load.value
+        chartsLoad = nil
+    }
+
+    /// Loads Discover at launch, so the tab opens ready: the chart, then the artwork and colors of the
+    /// shows the hero is likely to open on. Skipped in Low Data Mode, and artwork waits for a network
+    /// that isn't metered; opening Discover still loads the chart either way.
+    func prefetch() async {
+        let path = await Self.currentPath()
+        guard !path.isConstrained else { return }
+        await loadDataIfNeeded()
+        guard !path.isExpensive else { return }
+
+        let urls = charts.prefix(DiscoverLanding.featureLimit * 2).compactMap(\.artworkURL)
+        await withTaskGroup(of: (URL, Color?).self) { group in
+            for url in urls {
+                group.addTask {
+                    _ = await BulletproofImageCache.shared.loadImage(from: url)
+                    return (url, await ArtworkColorExtractor.dominantColor(of: url))
+                }
+            }
+            for await (url, color) in group {
+                artworkColors[url] = color
+            }
+        }
+    }
+
+    /// The network path right now, from a one-off check.
+    private nonisolated static func currentPath() async -> (isConstrained: Bool, isExpensive: Bool) {
+        await withCheckedContinuation { continuation in
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in
+                // The handler runs on the monitor's serial queue; clearing it makes the first update the only one.
+                monitor.pathUpdateHandler = nil
+                monitor.cancel()
+                continuation.resume(returning: (path.isConstrained, path.isExpensive))
+            }
+            monitor.start(queue: DispatchQueue(label: "com.chenkahana.Jimmy.discover-prefetch"))
+        }
     }
 
     func searchPodcasts() async {
@@ -171,6 +226,14 @@ class DiscoveryViewModel: ObservableObject {
     func subscribedFeedURLs() -> Set<URL> {
         Set(AppModel.current?.podcasts.map(\.feedURL) ?? [])
     }
+
+    /// `FeedURLNormalizer` keys of every subscribed show, so `http`/`https` and trailing-slash variants match.
+    func followedFeedKeys() -> Set<String> {
+        Set(AppModel.current?.podcasts.map { FeedURLNormalizer.key(for: $0.feedURL) } ?? [])
+    }
+
+    /// True once the library's first snapshot has arrived, so an empty `followedFeedKeys()` means no follows.
+    var hasLoadedFollows: Bool { AppModel.current?.hasLoadedPodcasts ?? false }
 
     func isProcessing(_ result: PodcastSearchResult) -> Bool {
         processingFeedURLs.contains(result.feedURL)

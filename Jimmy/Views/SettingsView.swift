@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var importPill: ImportPillState?
     @State private var sharedFile: SharedFile?
     @State private var showingAssistant = false
+    @State private var confirmingClearNewBadges = false
 
     private static let playbackSpeeds: [Double] = [0.75, 1.0, 1.25, 1.5, 2.0]
     private static let skipBackIntervals: [Double] = [10, 15, 30, 45]
@@ -35,6 +36,8 @@ struct SettingsView: View {
         Form {
             playbackSection
             appearanceSection
+            librarySection
+            // One file importer per view: SwiftUI drops all but one when they share a view.
             syncSection
                 .fileImporter(
                     isPresented: $showingBackupImport,
@@ -56,7 +59,7 @@ struct SettingsView: View {
                         viewModel.showAlert(.jsonImport("Error selecting file: \(error.localizedDescription)"))
                     }
                 }
-            importSection
+            backupSection
                 .fileImporter(
                     isPresented: $viewModel.isJSONImporting,
                     allowedContentTypes: [.json, .plainText, .data, .text]
@@ -83,7 +86,7 @@ struct SettingsView: View {
             #if DEBUG
             developerSection
             #endif
-            destructiveSection
+            unfollowSection
         }
         .navigationTitle("Settings")
         #if DEBUG
@@ -144,6 +147,15 @@ struct SettingsView: View {
         } message: {
             Text("This unfollows every show and clears your queue. It can't be undone.")
         }
+        .confirmationDialog(
+            "Clear New Episode Badges?",
+            isPresented: $confirmingClearNewBadges,
+            titleVisibility: .visible
+        ) {
+            Button("Clear Badges", role: .destructive, action: clearNewEpisodeBadges)
+        } message: {
+            Text("Every show loses its new-episode dot. Episodes stay unplayed and keep their progress.")
+        }
     }
 
     // MARK: - Sections
@@ -178,13 +190,16 @@ struct SettingsView: View {
         } header: {
             Text("Playback")
         } footer: {
-            Text("Volume Boost evens out quiet and loud shows. High is louder still, for noisy places. Voice Clarity trims rumble and lifts speech slightly. Skip Silence jumps over long pauses in downloaded episodes, once Jimmy has analyzed them. Auto-Load Last Episode opens your last episode when Jimmy starts.")
+            footer("Volume Boost evens out quiet and loud shows. High is louder still, for noisy places. "
+                   + "Voice Clarity trims rumble and lifts speech slightly. "
+                   + "Skip Silence jumps over long pauses in downloaded episodes, once Jimmy has analyzed them. "
+                   + "Auto-Load Last Episode opens your last episode when Jimmy starts.")
         }
         .pickerStyle(.menu)
     }
 
     private var appearanceSection: some View {
-        Section("Appearance") {
+        Section {
             Picker("Color Scheme", selection: $viewModel.appearanceMode) {
                 ForEach(AppearanceMode.allCases, id: \.self) { mode in
                     Text(LocalizedStringKey(mode.displayName)).tag(mode)
@@ -192,22 +207,69 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
             Toggle("High Contrast Mode", isOn: $viewModel.highContrastMode)
+        } header: {
+            Text("Appearance")
+        } footer: {
+            footer("High Contrast Mode sets text in a heavier weight across Jimmy.")
+        }
+    }
+
+    private var librarySection: some View {
+        Section {
+            Button("Add Podcast by URL") {
+                viewModel.showingManualImport = true
+            }
+            Button("Clear New Episode Badges") {
+                confirmingClearNewBadges = true
+            }
+        } header: {
+            Text("Library")
+        } footer: {
+            footer("Clearing badges removes the dot from show artwork in Library without marking anything played. "
+                   + "Episodes published afterwards bring it back.")
         }
     }
 
     private var syncSection: some View {
         Section {
             Toggle("iCloud Sync", isOn: $viewModel.iCloudSyncEnabled)
+        } header: {
+            Text("Sync")
+        } footer: {
+            footer("Keeps the shows you follow, your queue and where you are in each episode "
+                   + "the same on all your devices.")
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
             Button("Export Full Backup") {
                 exportFullBackup()
             }
-            Button("Import Backup") {
+            Button("Restore from Backup") {
                 showingBackupImport = true
             }
+            Button("Import from Another App") {
+                ShellStore.shared.presentImport()
+            }
+            progressButton("Import Show List (JSON)", isLoading: viewModel.isJSONImporting) {
+                viewModel.isJSONImporting = true
+            }
+            Button("Export Subscriptions (OPML)") {
+                exportSubscriptions()
+            }
+            Button("Export App Data") {
+                Task {
+                    await viewModel.exportAppData()
+                }
+            }
         } header: {
-            Text("Sync & Backup")
+            Text("Backup & Transfer")
         } footer: {
-            Text("A full backup also includes playback state and bookmarks.")
+            footer("A full backup holds your shows, playback state and bookmarks, "
+                   + "and Restore from Backup brings them back. "
+                   + "A JSON show list has title, publisher and url fields for each show. "
+                   + "OPML lists your shows for other podcast apps.")
         }
     }
 
@@ -239,40 +301,13 @@ struct SettingsView: View {
         }
     }
 
-    private var importSection: some View {
-        Section {
-            Button("Import from Another App") {
-                ShellStore.shared.presentImport()
-            }
-            Button("Add Podcast by URL") {
-                viewModel.showingManualImport = true
-            }
-            progressButton("Import JSON File", isLoading: viewModel.isJSONImporting) {
-                viewModel.isJSONImporting = true
-            }
-            Button("Export App Data") {
-                Task {
-                    await viewModel.exportAppData()
-                }
-            }
-            Button("Export Subscriptions (OPML)") {
-                exportSubscriptions()
-            }
-        } header: {
-            Text("Import & Export")
-        } footer: {
-            Text("A JSON file lists each show with title, publisher and url fields. "
-                 + "OPML lists your shows for other podcast apps.")
-        }
-    }
-
     private var assistantSection: some View {
         Section {
             Button("Assistant") {
                 showingAssistant = true
             }
         } footer: {
-            Text("Ask Jimmy to play, queue, search, follow or set a sleep timer.")
+            footer("Ask Jimmy to play, queue, search, follow or set a sleep timer.")
         }
     }
 
@@ -303,20 +338,10 @@ struct SettingsView: View {
 
     #if DEBUG
     private var developerSection: some View {
-        Section("Developer") {
+        Section {
             NavigationLink("Listening Stats") {
                 ListeningStatsView()
             }
-        }
-    }
-    #endif
-
-    private var destructiveSection: some View {
-        Section {
-            Button("Unfollow All Shows", role: .destructive) {
-                viewModel.showClearSubscriptionsConfirmation = true
-            }
-            #if DEBUG
             Button("Clear Episode Cache", role: .destructive) {
                 Task {
                     await viewModel.clearEpisodeCache()
@@ -325,13 +350,31 @@ struct SettingsView: View {
             Button("Reset All Data", role: .destructive) {
                 viewModel.showAlert(.resetData)
             }
-            #endif
+        } header: {
+            Text("Developer")
         } footer: {
-            Text("Unfollowing all shows removes every show and empties your queue.")
+            footer("Debug builds only.")
+        }
+    }
+    #endif
+
+    private var unfollowSection: some View {
+        Section {
+            Button("Unfollow All Shows", role: .destructive) {
+                viewModel.showClearSubscriptionsConfirmation = true
+            }
+        } footer: {
+            footer("Unfollowing all shows removes every show and empties your queue.")
         }
     }
 
     // MARK: - Rows
+
+    private func footer(_ text: String) -> some View {
+        Text(text)
+            .font(.jimmy(.footnote))
+            .foregroundStyle(JimmyDesign.Palette.mutedText)
+    }
 
     private func progressButton(_ title: LocalizedStringKey, isLoading: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -344,6 +387,18 @@ struct SettingsView: View {
             }
         }
         .disabled(isLoading)
+    }
+
+    private func clearNewEpisodeBadges() {
+        Task {
+            do {
+                guard let store = AppModel.current?.readyStore else { throw AppModelError.storeNotReady }
+                let cleared = try await store.markAllEpisodesSeen()
+                showImportPill(.done(text: cleared == 0 ? "No new episodes" : "Badges cleared"))
+            } catch {
+                logger.error("Clearing new-episode badges failed: \(error)")
+            }
+        }
     }
 
     private func exportFullBackup() {
