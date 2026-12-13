@@ -243,7 +243,7 @@ struct LibraryView: View {
                 Task { await refreshLibrary() }
             }
         }
-        .font(.footnote)
+        .font(.jimmy(.footnote))
     }
 
     // MARK: - Content

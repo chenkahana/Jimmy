@@ -54,11 +54,15 @@ enum JimmyDesign {
     }
 
     enum Typography {
-        static let largeTitle = Font.title2.weight(.semibold)
-        static let title = Font.headline
-        static let body = Font.subheadline
-        static let caption = Font.caption.weight(.medium)
-        static let detail = Font.caption2
+        /// Geist Serif (SIL OFL 1.1, Jimmy/Resources/Fonts). It ships one weight, so `.weight(_:)`
+        /// and `.bold()` leave it at Regular.
+        static let family = "Geist Serif"
+
+        static let largeTitle = Font.jimmy(.title2).weight(.semibold)
+        static let title = Font.jimmy(.headline)
+        static let body = Font.jimmy(.subheadline)
+        static let caption = Font.jimmy(.caption).weight(.medium)
+        static let detail = Font.jimmy(.caption2)
     }
 
     enum Palette {
@@ -67,6 +71,53 @@ enum JimmyDesign {
         static let fieldFill = Color(uiColor: .tertiarySystemFill)
         static let divider = Color(uiColor: .separator)
         static let mutedText = Color.secondary
+    }
+}
+
+extension Font {
+    /// Geist Serif at a text style's default size, scaling with Dynamic Type like that style.
+    static func jimmy(_ style: TextStyle) -> Font {
+        .custom(JimmyDesign.Typography.family, size: style.defaultPointSize, relativeTo: style)
+    }
+}
+
+private extension Font.TextStyle {
+    /// The system size at the default (Large) text size.
+    var defaultPointSize: CGFloat {
+        switch self {
+        case .largeTitle: 34
+        case .title: 28
+        case .title2: 22
+        case .title3: 20
+        case .headline, .body: 17
+        case .callout: 16
+        case .subheadline: 15
+        case .footnote: 13
+        case .caption: 12
+        case .caption2: 11
+        @unknown default: 17
+        }
+    }
+}
+
+extension JimmyDesign.Typography {
+    /// Sets Geist Serif on the UIKit chrome SwiftUI draws with: navigation titles and segmented
+    /// pickers. The tab bar keeps the system font; it ignores `UITabBarItem` appearance.
+    @MainActor static func applyToSystemBars() {
+        let postScriptName = "GeistSerif-Regular"
+        func scaled(_ style: UIFont.TextStyle, size: CGFloat) -> UIFont {
+            guard let font = UIFont(name: postScriptName, size: size) else {
+                return .preferredFont(forTextStyle: style)
+            }
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: font)
+        }
+        let navigationBar = UINavigationBar.appearance()
+        navigationBar.titleTextAttributes = [.font: scaled(.headline, size: 17)]
+        navigationBar.largeTitleTextAttributes = [.font: scaled(.largeTitle, size: 34)]
+        // Fixed, like the system's segment labels: the control's height doesn't grow with its text.
+        if let segmentFont = UIFont(name: postScriptName, size: 13) {
+            UISegmentedControl.appearance().setTitleTextAttributes([.font: segmentFont], for: .normal)
+        }
     }
 }
 
@@ -142,13 +193,13 @@ struct JimmySectionHeader<Trailing: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: JimmyDesign.Spacing.md) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.jimmy(.title3).weight(.semibold))
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
 
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.subheadline)
+                        .font(.jimmy(.subheadline))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
