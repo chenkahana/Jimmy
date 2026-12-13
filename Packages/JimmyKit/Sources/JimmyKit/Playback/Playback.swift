@@ -300,6 +300,17 @@ public final class Playback {
         engine.volumeBoost = boost
     }
 
+    /// Measure the output level, for a view that shows it. Leave it off when nothing does: it adds an
+    /// audio tap.
+    public func setLevelMetering(_ enabled: Bool) {
+        engine.isMeteringLevel = enabled
+    }
+
+    /// RMS of the audio just played, 0...1 linear, while level metering is on. Not observed: poll it.
+    public var outputLevel: Float {
+        engine.outputLevel
+    }
+
     /// Turn the light voice EQ ("Voice clarity") on or off.
     public func setVoiceClarity(_ enabled: Bool) {
         engine.voiceClarity = enabled

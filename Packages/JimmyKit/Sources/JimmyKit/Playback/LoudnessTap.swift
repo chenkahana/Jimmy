@@ -23,14 +23,18 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
     private let knownLUFSBits: Atomic<UInt64>
     private let hasEstimatedLUFS: Atomic<Bool>
     private let estimatedLUFSBits: Atomic<UInt64>
+    private let metering: Atomic<Bool>
+    private let levelBits: Atomic<UInt32>
     private var voiceEQ: VoiceEQ?
     private var processor: LoudnessProcessor?
     private var follower: LoudnessFollower?
     private var layout: Layout?
 
-    init(boost: VolumeBoost, voiceClarity: Bool, measuredLUFS: Double? = nil) {
+    init(boost: VolumeBoost, voiceClarity: Bool, measuredLUFS: Double? = nil, metering: Bool = false) {
         boostCode = Atomic(Self.encode(boost))
         self.voiceClarity = Atomic(voiceClarity)
+        self.metering = Atomic(metering)
+        levelBits = Atomic(0)
         if let measuredLUFS, measuredLUFS.isFinite {
             knownLUFSBits = Atomic(measuredLUFS.bitPattern)
             hasKnownLUFS = Atomic(true)
@@ -46,6 +50,16 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
         guard hasEstimatedLUFS.load(ordering: .acquiring) else { return nil }
         let value = Double(bitPattern: estimatedLUFSBits.load(ordering: .relaxed))
         return value.isFinite ? value : nil
+    }
+
+    /// RMS of the last buffer played, 0...1 linear. Only measured while metering is on; 0 otherwise.
+    var outputLevel: Float {
+        Float(bitPattern: levelBits.load(ordering: .relaxed))
+    }
+
+    func setMetering(_ enabled: Bool) {
+        metering.store(enabled, ordering: .relaxed)
+        if !enabled { levelBits.store(0, ordering: .relaxed) }
     }
 
     var currentTargetGainDB: Double? {
@@ -99,6 +113,7 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
         guard let processor, let follower, let voiceEQ, let layout, frameCount > 0 else { return }
         let boost = Self.decode(boostCode.load(ordering: .relaxed))
         processor.compressorEnabled = boost.usesCompressor
+        let meters = metering.load(ordering: .relaxed)
 
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         let left: UnsafeMutablePointer<Float>
@@ -118,6 +133,12 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
             left = first.assumingMemoryBound(to: Float.self)
             if channels == 2 { right = left + 1 }
             stride = channels
+        }
+
+        // Metering alone (the Now Playing glow) leaves the audio untouched.
+        guard boost != .off || voiceClarity.load(ordering: .relaxed) else {
+            if meters { measureLevel(left: left, right: right, frameCount: frameCount, stride: stride) }
+            return
         }
 
         follower.process(
@@ -141,6 +162,23 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
             voiceEQ.process(left: left, right: right, frameCount: frameCount, leftStride: stride, rightStride: stride)
         }
         processor.process(left: left, right: right, frameCount: frameCount, leftStride: stride, rightStride: stride)
+        if meters { measureLevel(left: left, right: right, frameCount: frameCount, stride: stride) }
+    }
+
+    /// Stores the buffer's RMS across its channels. No allocation, no locks: safe on the audio thread.
+    private func measureLevel(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>?, frameCount: Int, stride: Int) {
+        var sum: Float = 0
+        for frame in 0..<frameCount {
+            let l = left[frame * stride]
+            sum += l * l
+            if let right {
+                let r = right[frame * stride]
+                sum += r * r
+            }
+        }
+        let samples = Float(frameCount * (right == nil ? 1 : 2))
+        let level = (sum / samples).squareRoot()
+        levelBits.store(level.isFinite ? level.bitPattern : 0, ordering: .relaxed)
     }
 
     private static func encode(_ boost: VolumeBoost) -> UInt8 {

@@ -120,5 +120,33 @@ struct LoudnessTapStateTests {
         processMono(state, samples: &samples)
         #expect(state.currentTargetGainDB == 0)
     }
+
+    @Test func meteringAloneMeasuresLevelAndLeavesAudioUntouched() {
+        let state = LoudnessTapState(boost: .off, voiceClarity: false, metering: true)
+        state.prepare(sampleRate: sampleRate, format: makeMonoFormat())
+
+        let input = LoudnessTestSignals.sine(amplitude: 0.2, seconds: 0.1)
+        var samples = input
+        processMono(state, samples: &samples)
+
+        #expect(samples == input)
+        #expect(abs(Double(state.outputLevel) - 0.2 / 2.0.squareRoot()) < 0.001)
+    }
+
+    @Test func levelStaysZeroUntilMeteringIsOnAndResetsWhenOff() {
+        let state = LoudnessTapState(boost: .normal, voiceClarity: false, measuredLUFS: -16)
+        state.prepare(sampleRate: sampleRate, format: makeMonoFormat())
+
+        var samples = LoudnessTestSignals.sine(amplitude: 0.2, seconds: 0.1)
+        processMono(state, samples: &samples)
+        #expect(state.outputLevel == 0)
+
+        state.setMetering(true)
+        processMono(state, samples: &samples)
+        #expect(state.outputLevel > 0)
+
+        state.setMetering(false)
+        #expect(state.outputLevel == 0)
+    }
 }
 #endif

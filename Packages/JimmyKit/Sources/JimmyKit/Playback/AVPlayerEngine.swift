@@ -38,6 +38,24 @@ public final class AVPlayerEngine: PlayerEngine {
         }
     }
 
+    public var isMeteringLevel = false {
+        didSet {
+            guard isMeteringLevel != oldValue else { return }
+            #if canImport(MediaToolbox)
+            loudnessState?.setMetering(isMeteringLevel)
+            #endif
+            applyVolumeBoost()
+        }
+    }
+
+    public var outputLevel: Float {
+        #if canImport(MediaToolbox)
+        loudnessState?.outputLevel ?? 0
+        #else
+        0
+        #endif
+    }
+
     public var measuredLUFS: Double? {
         didSet {
             guard measuredLUFS != oldValue else { return }
@@ -265,13 +283,18 @@ public final class AVPlayerEngine: PlayerEngine {
         }
     }
 
+    /// Whether the current item needs the audio tap: for volume boost, voice clarity or the level meter.
+    private var needsTap: Bool {
+        volumeBoost != .off || voiceClarity || isMeteringLevel
+    }
+
     /// Attaches, retunes or removes the loudness processing on the current item to match
-    /// `volumeBoost` and `voiceClarity`. Both off removes it, so there is no processing cost. Streams that expose no
-    /// progressive audio track (HLS) get no tap and play as they did before.
+    /// `volumeBoost`, `voiceClarity` and `isMeteringLevel`. All off removes it, so there is no processing cost.
+    /// Streams that expose no progressive audio track (HLS) get no tap and play as they did before.
     private func applyVolumeBoost() {
         #if canImport(MediaToolbox)
         guard let item = currentItem else { return }
-        guard volumeBoost != .off || voiceClarity else {
+        guard needsTap else {
             loudnessTask?.cancel()
             loudnessTask = nil
             loudnessState = nil
@@ -287,11 +310,12 @@ public final class AVPlayerEngine: PlayerEngine {
             guard let tracks = try? await item.asset.loadTracks(withMediaType: .audio),
                   let track = tracks.first else { return }
             // The item, or the setting, may have changed while the track list loaded.
-            guard let self, !Task.isCancelled, self.currentItem === item, (self.volumeBoost != .off || self.voiceClarity) else { return }
+            guard let self, !Task.isCancelled, self.currentItem === item, self.needsTap else { return }
             let state = LoudnessTapState(
                 boost: self.volumeBoost,
                 voiceClarity: self.voiceClarity,
-                measuredLUFS: self.measuredLUFS
+                measuredLUFS: self.measuredLUFS,
+                metering: self.isMeteringLevel
             )
             guard let mix = LoudnessTap.audioMix(for: track, state: state) else { return }
             item.audioMix = mix

@@ -16,6 +16,12 @@ public protocol PlayerEngine: AnyObject {
     /// Whether the light voice EQ ("Voice clarity") is applied. Takes effect like `volumeBoost`.
     var voiceClarity: Bool { get set }
 
+    /// Whether to measure `outputLevel`. Off by default; turn it on only while something shows the level.
+    var isMeteringLevel: Bool { get set }
+
+    /// RMS of the audio just played, 0...1 linear, while `isMeteringLevel` is on; 0 otherwise.
+    var outputLevel: Float { get }
+
     var measuredLUFS: Double? { get set }
     var learnedLUFS: Double? { get }
 

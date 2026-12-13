@@ -51,6 +51,10 @@ enum JimmyDesign {
         static let saturation: Double = 1.8
         static let scale: CGFloat = 1.1
         static let opacity: Double = 0.85
+        /// How much further the glow grows, and how much more opaque it gets, at the loudest
+        /// moment of an episode that plays (the "speaking" pulse). At rest it is the static glow.
+        static let speakingScale: CGFloat = 0.1
+        static let speakingOpacity: Double = 0.15
     }
 
     enum Typography {

@@ -13,6 +13,8 @@ final class FakePlayerEngine: PlayerEngine {
     var volume: Float = 1.0
     var volumeBoost: VolumeBoost = .off
     var voiceClarity = false
+    var isMeteringLevel = false
+    var outputLevel: Float = 0
     var measuredLUFS: Double?
     var learnedLUFS: Double?
     private(set) var currentTime: TimeInterval = 0
