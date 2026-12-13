@@ -9,26 +9,22 @@ public nonisolated enum DiscoverFeaturePaging {
     public static let maximumFeatureCount = 3
 
     /// The items eligible for the hero, capped at `maximumFeatureCount`.
-    public static func features<ID>(from items: [ID]) -> [ID] {
-        Array(items.prefix(maximumFeatureCount))
+    public static func features<Item: Identifiable>(from items: [Item]) -> [Item] {
+        var seen = Set<Item.ID>()
+        return Array(items.lazy.filter { seen.insert($0.id).inserted }.prefix(maximumFeatureCount))
     }
 
-    /// Resolves which item should be visible. The visible ID survives a refresh when it is
-    /// still eligible, so a re-rank never slides the feature out from under the listener.
-    /// When it is gone, the previous position is clamped into range. Nil hides the module.
-    public static func selection<ID: Hashable>(
-        currentID: ID?, in items: [ID], previouslySelectedIndex: Int = 0
-    ) -> Int? {
+    /// Preserve the visible ID on reordering, otherwise fall back to the first eligible item.
+    /// Nil hides the module.
+    public static func selection<ID: Equatable>(currentID: ID?, in items: [ID]) -> Int? {
         guard !items.isEmpty else { return nil }
-        if let currentID, let index = items.firstIndex(of: currentID) {
-            return index
-        }
-        return min(max(previouslySelectedIndex, 0), items.count - 1)
+        return currentID.flatMap { items.firstIndex(of: $0) } ?? 0
     }
 
-    /// Page controls are only meaningful with more than one feature.
-    public static func showsControls<ID>(items: [ID]) -> Bool {
-        items.count > 1
+    public static func swipeDelta(horizontal: Double, vertical: Double, rightToLeft: Bool) -> Int? {
+        guard abs(horizontal) >= 44, abs(horizontal) > abs(vertical) * 1.4 else { return nil }
+        let forward = rightToLeft ? horizontal > 0 : horizontal < 0
+        return forward ? 1 : -1
     }
 
     /// Moves the selection for a swipe or page-control activation. The hero does not wrap:

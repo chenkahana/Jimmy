@@ -11,22 +11,18 @@ struct DiscoverFeaturePagingTests {
     @Test func emptyFixtureHidesModule() {
         let items = [Int]()
         #expect(Paging.selection(currentID: nil, in: items) == nil)
-        #expect(Paging.showsControls(items: items) == false)
-        #expect(Paging.features(from: items) == [])
         #expect(Paging.moved(index: 0, by: 1, count: 0) == 0)
     }
 
     @Test func singleFixtureSelectsItAndHidesControls() {
         let items = ["only"]
         #expect(Paging.selection(currentID: nil, in: items) == 0)
-        #expect(Paging.showsControls(items: items) == false)
         #expect(Paging.moved(index: 0, by: 1, count: 1) == 0)
         #expect(Paging.moved(index: 0, by: -1, count: 1) == 0)
     }
 
     @Test func multipleFixturesShowControlsAndClampWithoutWrapping() {
         let items = ["a", "b", "c"]
-        #expect(Paging.showsControls(items: items))
         #expect(Paging.moved(index: 0, by: 1, count: 3) == 1)
         #expect(Paging.moved(index: 0, by: -1, count: 3) == 0)
         #expect(Paging.moved(index: 2, by: 1, count: 3) == 2)
@@ -38,14 +34,23 @@ struct DiscoverFeaturePagingTests {
         #expect(Paging.selection(currentID: "b", in: ["x", "a", "b"]) == 2)
     }
 
-    @Test func refreshClampsPreviousPositionWhenSelectionDisappears() {
-        #expect(Paging.selection(currentID: "gone", in: ["a", "b"], previouslySelectedIndex: 5) == 1)
-        #expect(Paging.selection(currentID: "gone", in: ["a", "b"], previouslySelectedIndex: -1) == 0)
+    @Test func refreshFallsBackToFirstWhenSelectionDisappears() {
+        #expect(Paging.selection(currentID: "gone", in: ["a", "b"]) == 0)
+    }
+
+    @Test func swipeRespectsLayoutDirectionAndLetsVerticalDragsGo() {
+        #expect(Paging.swipeDelta(horizontal: -80, vertical: 15, rightToLeft: false) == 1)
+        #expect(Paging.swipeDelta(horizontal: 80, vertical: 15, rightToLeft: false) == -1)
+        #expect(Paging.swipeDelta(horizontal: 80, vertical: 15, rightToLeft: true) == 1)
+        #expect(Paging.swipeDelta(horizontal: -80, vertical: 15, rightToLeft: true) == -1)
+        #expect(Paging.swipeDelta(horizontal: 70, vertical: 64, rightToLeft: false) == nil)
+        #expect(Paging.swipeDelta(horizontal: 36, vertical: 2, rightToLeft: false) == nil)
     }
 
     @Test func heroCapsAtThreeDistinctFeatures() {
-        #expect(Paging.features(from: ["a", "b", "c", "d"]) == ["a", "b", "c"])
-        #expect(Paging.features(from: ["a"]) == ["a"])
+        struct Feature: Identifiable { let id: String }
+        let items = ["a", "a", "b", "c", "d"].map { Feature(id: $0) }
+        #expect(Paging.features(from: items).map(\.id) == ["a", "b", "c"])
         #expect(Paging.maximumFeatureCount == 3)
     }
 }

@@ -14,36 +14,45 @@ struct DiscoverFeaturedEpisodes: View {
 
     var body: some View {
         let cards = cards
-        if let index = DiscoverFeaturePaging.selection(currentID: selectedID, in: cards.map(\.id)) {
-            VStack(spacing: 0) {
-                DiscoverEpisodeFeatureCard(episode: cards[index], shelf: section.shelf)
-                    .id(cards[index].id)
-                    .transition(reduceMotion ? .identity : .opacity)
-                    .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
-                        let dx = drag.translation.width
-                        guard abs(dx) >= 44, abs(dx) > abs(drag.translation.height) * 1.4 else { return }
-                        let forward = layoutDirection == .leftToRight ? dx < 0 : dx > 0
-                        select(DiscoverFeaturePaging.moved(index: index, by: forward ? 1 : -1, count: cards.count), in: cards)
-                    })
-                if cards.count > 1 {
-                    HStack(spacing: 0) {
-                        ForEach(cards.indices, id: \.self) { page in
-                            Button {
-                                select(page, in: cards)
-                            } label: {
-                                Capsule()
-                                    .fill(page == index ? Color.accentColor : Color.secondary)
-                                    .frame(width: page == index ? 24 : 7, height: 7)
-                                    .hitTarget()
+        let ids = cards.map(\.id)
+        Group {
+            if let index = DiscoverFeaturePaging.selection(currentID: selectedID, in: ids) {
+                VStack(spacing: 0) {
+                    DiscoverEpisodeFeatureCard(episode: cards[index], shelf: section.shelf)
+                        .id(cards[index].id)
+                        .transition(reduceMotion ? .identity : .opacity)
+                        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+                            guard let delta = DiscoverFeaturePaging.swipeDelta(
+                                horizontal: Double(drag.translation.width), vertical: Double(drag.translation.height),
+                                rightToLeft: layoutDirection == .rightToLeft
+                            ) else { return }
+                            select(DiscoverFeaturePaging.moved(index: index, by: delta, count: cards.count), in: cards)
+                        })
+                    if cards.count > 1 {
+                        HStack(spacing: 0) {
+                            ForEach(cards.indices, id: \.self) { page in
+                                Button {
+                                    select(page, in: cards)
+                                } label: {
+                                    Capsule()
+                                        .fill(page == index ? Color.accentColor : Color.secondary)
+                                        .frame(width: page == index ? 24 : 7, height: 7)
+                                        .hitTarget()
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Feature \(page + 1) of \(cards.count)")
+                                .accessibilityAddTraits(page == index ? .isSelected : [])
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Feature \(page + 1) of \(cards.count)")
-                            .accessibilityAddTraits(page == index ? .isSelected : [])
                         }
                     }
                 }
+                .padding(.vertical, JimmyDesign.Spacing.sm)
             }
-            .padding(.vertical, JimmyDesign.Spacing.sm)
+        }
+        .onChange(of: ids, initial: true) { _, newIDs in
+            if let index = DiscoverFeaturePaging.selection(currentID: selectedID, in: newIDs) {
+                selectedID = newIDs[index]
+            }
         }
     }
 
