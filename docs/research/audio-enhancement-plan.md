@@ -24,11 +24,17 @@ Step 0 below confirms it.
 ## Step 0: measure first (half a day)
 
 Pick 5 to 8 episodes across shows (loud, quiet, music-heavy, two-host, solo). For each, play in Jimmy and in
-Apple Podcasts at the same device volume and record the output (or analyze the files offline).
+Apple Podcasts at the same device volume and record the output of both apps. Offline analysis of the source
+file only establishes the source baseline — it cannot tell whether playback processing explains the
+difference, since both apps would analyze the same unprocessed file.
 
 - Measure integrated loudness (LUFS) and true peak per episode, for example with `ffmpeg -af ebur128=peak=true`.
 - Write the numbers into `docs/research/audio-loudness-baseline.md`.
-- Pass criterion for the project: Jimmy episodes land within about 1 LU of the target on all samples.
+- Pass criterion for the project: Jimmy episodes land within about 1 LU of the target on all samples, for
+  episodes whose measured loudness is within the Phase 2 gain cap (+12 dB) of the target — a -30 LUFS episode,
+  for example, needs 14 dB of gain to reach -16 LUFS and can only be brought to -18 LUFS, so it is out of range
+  for this criterion. Track out-of-range episodes separately; closing that gap (a second gain stage, or a
+  higher cap with more limiter headroom) is out of scope for this plan.
 
 If the episodes are already around -16 LUFS, loudness is not the gap and Phase 2 reorders (see Risks).
 
@@ -104,7 +110,9 @@ first. A per-show override can follow, as Apple does for Enhance Dialogue.
 - New: `Playback/LoudnessProcessor.swift`, `Playback/LoudnessTap.swift`, `Playback/LoudnessAnalyzer.swift`.
 - Change: `AVPlayerEngine.swift` (attach tap in `load`), `PlayerEngine.swift` (add `audioEnhancement`),
   the episode store model (loudness fields), Player settings UI.
-- Schema: additive fields only, so existing stores migrate without changes.
+- Schema: additive fields only. Still needs a new migration registered with `Store`'s `DatabaseMigrator`
+  (`Packages/JimmyKit/Sources/JimmyKit/Store/Store.swift`) per CONTRIBUTING.md's schema-change rule — additive
+  fields do not migrate existing stores on their own.
 
 ### Tests
 
