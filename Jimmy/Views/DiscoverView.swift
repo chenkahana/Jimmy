@@ -146,19 +146,9 @@ struct DiscoverView: View {
         let model = landingModel
         let followed = viewModel.followedFeedKeys()
         return List {
-            if let recommendations {
-                Section {
-                    ForEach(recommendations.cards) { episode in
-                        DiscoverEpisodeFeatureCard(episode: episode)
-                            .listRowSeparator(.hidden)
-                    }
-                } header: {
-                    switch recommendations.shelf {
-                    case .forYou: Text("For You")
-                    case .editorial: Text("Editor’s Picks")
-                    case .topicPilot: Text("TTS and open-source licensing")
-                    }
-                }
+            if let recommendations, !recommendations.cards.isEmpty {
+                DiscoverFeaturedEpisodes(section: recommendations)
+                    .listRowSeparator(.hidden)
             }
 
             if canPickFeature, !model.featured.isEmpty {
