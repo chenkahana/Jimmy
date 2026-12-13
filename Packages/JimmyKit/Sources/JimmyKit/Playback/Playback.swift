@@ -508,6 +508,9 @@ public final class Playback {
         let endedDuration = duration
         clearPendingSkip()
         if let standalone {
+            // Pause before rewinding so the finished preview doesn't start over on its own.
+            engine.pause()
+            isPlaying = false
             position = 0
             engine.seek(to: 0)
             standalone.savePosition(0)

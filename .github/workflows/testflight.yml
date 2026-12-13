@@ -57,7 +57,8 @@ jobs:
           [[ "$TRANSFER_REQUESTED" == true || "$TRANSFER_REQUESTED" == false ]]
           git merge-base --is-ancestor 40ba3dfcf581a8b8528570e692eba8fd967fba8d HEAD
           [[ "$(git diff --name-only 40ba3dfcf581a8b8528570e692eba8fd967fba8d HEAD)" == .github/workflows/testflight.yml ]]
-          git diff --quiet && git diff --cached --quiet
+          git diff --quiet
+          git diff --cached --quiet
           echo EXACT_APPROVED_PRODUCT_PASS
           echo PIN_PASS
           work=$(mktemp -d "$RUNNER_TEMP/jimmy-pilot-preflight.XXXXXXXX")
@@ -96,7 +97,9 @@ jobs:
           keychain="$w/signing.keychain-db"
           keypass=$(openssl rand -base64 24)
           fail() { printf '::error::%s\n' "$1"; exit 1; }
-          security list-keychains -d user > "$w/original-keychains.txt" 2> "$w/signing.log" || fail 'Keychain search list capture failed'
+          # Cleanup restores only a snapshot that was captured completely.
+          security list-keychains -d user > "$w/original-keychains.partial" 2> "$w/signing.log" || fail 'Keychain search list capture failed'
+          mv -- "$w/original-keychains.partial" "$w/original-keychains.txt"
           [[ -n "$BUILD_CERT_P12_BASE64" && -n "$BUILD_CERT_P12_PASSWORD" ]] || fail 'Existing signing material unavailable'
           printf '%s' "$BUILD_CERT_P12_BASE64" | tr -d '\r\n' | base64 -d > "$w/build.p12"
           p12pass=$(printf '%s' "$BUILD_CERT_P12_PASSWORD" | tr -d '\r\n')
@@ -315,12 +318,14 @@ jobs:
           assert opts['testFlightInternalTestingOnly'] is True and opts['signingStyle']=='manual'
           assert set(opts['provisioningProfiles'])=={'com.chenkahana.Jimmy','com.chenkahana.Jimmy.Widgets','com.chenkahana.Jimmy.watchkitapp'}
           opts['destination']='upload'
+          opts['manageAppVersionAndBuildNumber']=False
           (work/'internal-transfer.plist').write_bytes(plistlib.dumps(opts))
           PY
           plutil -lint -s "$w/internal-transfer.plist"
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :destination' "$w/internal-transfer.plist")" == upload ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$w/internal-transfer.plist")" == true ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :signingStyle' "$w/internal-transfer.plist")" == manual ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :manageAppVersionAndBuildNumber' "$w/internal-transfer.plist")" == false ]]
           xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           [[ -n "$xcode" ]] || fail 'Xcode 27 unavailable'
           export DEVELOPER_DIR="$xcode/Contents/Developer"
@@ -344,6 +349,7 @@ jobs:
         run: |
           set -euo pipefail
           outcome=0
+          removal=0
           if [[ "${PREFLIGHT_DIR:-}" == "$RUNNER_TEMP"/jimmy-pilot-preflight.* ]]; then
             if [[ -f "$PREFLIGHT_DIR/original-keychains.txt" ]]; then
               python3 - "$PREFLIGHT_DIR" <<'PY' >/dev/null 2>&1 || outcome=1
@@ -354,10 +360,14 @@ jobs:
             fi
             if [[ -f "$PREFLIGHT_DIR/installed.txt" ]]; then
               while IFS= read -r profile; do
-                [[ "$profile" == "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobileprovision ]] && rm -f -- "$profile"
+                if [[ "$profile" == "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobileprovision ]]; then
+                  rm -f -- "$profile" || removal=1
+                fi
               done < "$PREFLIGHT_DIR/installed.txt"
             fi
             security delete-keychain "$PREFLIGHT_DIR/signing.keychain-db" >/dev/null 2>&1 || true
-            rm -rf -- "$PREFLIGHT_DIR"
+            rm -rf -- "$PREFLIGHT_DIR" || removal=1
           fi
-          [[ "$outcome" == 0 ]] || { echo '::error::Original keychain search list could not be restored'; exit 1; }
+          [[ "$outcome" == 0 ]] || echo '::error::Original keychain search list could not be restored'
+          [[ "$removal" == 0 ]] || echo '::error::Some local signing or export data could not be removed'
+          [[ "$outcome" == 0 && "$removal" == 0 ]]

@@ -121,7 +121,8 @@ nonisolated enum PrivateHPRPreview {
 
     /// No outbound request on opt-in, render or restore. Only an explicit Play may fetch media.
     /// The AVPlayer receives the unmodified bytes only after verifying the dated receipt.
-    static func verifiedLocalMedia(allowDownload: Bool) async throws -> URL {
+    /// `@concurrent` keeps the file reads, hashing and write off the calling (main) actor.
+    @concurrent static func verifiedLocalMedia(allowDownload: Bool) async throws -> URL {
         let cache = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
                                                 appropriateFor: nil, create: true)
         let file = cache.appendingPathComponent("private-hpr4787-1402094a.mp3")

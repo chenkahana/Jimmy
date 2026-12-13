@@ -19,13 +19,17 @@ final class PrivateHPRPreviewTests: XCTestCase {
         let cards = PrivateHPRPreview.section(
             buildEnabled: true, optedIn: true, online: true, language: "en", now: current
         )?.cards
-        if PrivateHPRPreview.buildEnabled {
-            XCTAssertEqual(cards?.count, 1)
-            XCTAssertEqual(cards?.first?.host, "Archer72")
-            XCTAssertEqual(cards?.first?.show, "Hacker Public Radio")
-        } else {
-            XCTAssertNil(cards, "A public build must not have a private snapshot, even with opt-in forced")
-        }
+        // Set only by a private lane that also sets JIMMY_PRIVATE_HPR_PREVIEW, so the standard lane's
+        // expectation doesn't come from the flag under test.
+#if JIMMY_PRIVATE_HPR_PREVIEW_TESTS
+        XCTAssertTrue(PrivateHPRPreview.buildEnabled)
+        XCTAssertEqual(cards?.count, 1)
+        XCTAssertEqual(cards?.first?.host, "Archer72")
+        XCTAssertEqual(cards?.first?.show, "Hacker Public Radio")
+#else
+        XCTAssertFalse(PrivateHPRPreview.buildEnabled, "Standard builds must not enable the private HPR preview")
+        XCTAssertNil(cards, "A public build must not have a private snapshot, even with opt-in forced")
+#endif
     }
 
     func testLastEpisodeMarkerCannotBecomeAStoreIDOnRelaunch() {

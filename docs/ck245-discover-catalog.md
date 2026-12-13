@@ -62,7 +62,8 @@ opt a **separately distributed private build** in with Swift compilation
 condition `JIMMY_PRIVATE_HPR_PREVIEW` (for example, a private override via
 the untracked `Local.xcconfig`: `OTHER_SWIFT_FLAGS = $(inherited) -D JIMMY_PRIVATE_HPR_PREVIEW`).
 Do not enable the flag in shared signing config, in public CI/Release, or in
-the default distribution build. This flag is not a tester entitlement: the
+the default distribution build. Standard unit tests fail if it is on; a private
+test lane that sets it must also set `JIMMY_PRIVATE_HPR_PREVIEW_TESTS`. This flag is not a tester entitlement: the
 coordinator must restrict distribution of the flagged archive to Chen.
 Even in a flagged build, the English topic toggle defaults off; no ranking
 uses history, and no outbound request follows from opting in or rendering.
