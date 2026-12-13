@@ -109,13 +109,6 @@ struct LibraryView: View {
     /// "Add sample podcasts" empty-library bug: there's no separate cache to refresh.
     private var jimmyKitPodcasts: [JimmyKit.Podcast] { appModel.podcasts }
 
-    /// `allEpisodeItems` converted to the legacy `Jimmy.Episode` model (with progress/played/queue
-    /// state baked in), for the view code below that still renders the old `EpisodeCard`/
-    /// `EpisodeWithStatus`.
-    private var allEpisodes: [Jimmy.Episode] {
-        allEpisodeItems.map { $0.asLegacyEpisode() }
-    }
-
     private var searchPrompt: LocalizedStringKey {
         switch viewMode {
         case .shows: "Search Shows"
@@ -135,6 +128,10 @@ struct LibraryView: View {
     }
 
     private func openEpisode(_ item: JimmyKit.EpisodeListItem) {
+        openEpisode(item, sourceID: "library-download-\(item.episode.id.uuidString)")
+    }
+
+    private func openEpisode(_ item: JimmyKit.EpisodeListItem, sourceID: String) {
         let episode = item.asLegacyEpisode()
         let episodeWithState = EpisodeWithPlaybackState(
             episode: episode,
@@ -145,7 +142,7 @@ struct LibraryView: View {
                 updatedAt: Date()
             )
         )
-        selectedDestination = .episode(id: episode.id, cachedEpisode: episodeWithState, sourceID: "library-download-\(episode.id.uuidString)")
+        selectedDestination = .episode(id: episode.id, cachedEpisode: episodeWithState, sourceID: sourceID)
     }
 
     private var filteredPodcasts: [JimmyKit.Podcast] {
@@ -364,41 +361,41 @@ struct LibraryView: View {
 
 extension LibraryView {
 
+    /// The most recent episodes across shows, as rows divided by a single hairline. A lazy stack
+    /// rather than a `List`, so the actions live in the context menu.
     private var episodesList: some View {
-        LazyVStack(spacing: JimmyDesign.Spacing.sm) {
-            ForEach(recentEpisodesWithStatus, id: \.id) { episodeWithStatus in
-                EpisodeCard(
-                    episode: episodeWithStatus,
-                    onTap: {
-                        let episode = allEpisodes.first { $0.id == episodeWithStatus.id }
-                        if let episode {
-                            let sourceID = "library-episode-\(episode.id.uuidString)"
-                            let episodeWithState = EpisodeWithPlaybackState(
-                                episode: episode,
-                                playbackState: PlaybackState(episodeID: episode.id, position: 0, finished: false, updatedAt: Date())
-                            )
-                            selectedDestination = .episode(id: episode.id, cachedEpisode: episodeWithState, sourceID: sourceID)
-                        }
-                    },
-                    onPlay: {
-                        Task {
-                            if let episode = allEpisodes.first(where: { $0.id == episodeWithStatus.id }) {
-                                await playEpisode(episode)
-                            }
-                        }
-                    },
-                    onAddToQueue: {
-                        if let episode = allEpisodes.first(where: { $0.id == episodeWithStatus.id }) {
-                            addToQueue(episode)
-                        }
-                    },
-                    onToggleFinished: {
-                        if let episode = allEpisodes.first(where: { $0.id == episodeWithStatus.id }) {
-                            toggleFinished(episode)
-                        }
-                    }
+        let items = recentEpisodeItems
+        let podcastsByID = Dictionary(jimmyKitPodcasts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(items) { item in
+                let podcast = item.episode.podcastID.flatMap { podcastsByID[$0] }
+                let sourceID = "library-episode-\(item.episode.id.uuidString)"
+                EpisodeRow(
+                    style: .library,
+                    model: EpisodeRowModel(
+                        item: item,
+                        showTitle: podcast?.title,
+                        showArtworkURL: podcast?.artworkURL,
+                        playback: appModel.playback
+                    ),
+                    showsBottomDivider: item.id != items.last?.id,
+                    onOpen: { openEpisode(item, sourceID: sourceID) },
+                    trailing: { EmptyView() }
                 )
-                .matchedTransitionSource(id: "library-episode-\(episodeWithStatus.id.uuidString)", in: libraryNamespace)
+                .matchedTransitionSource(id: sourceID, in: libraryNamespace)
+                .contextMenu {
+                    let episode = item.asLegacyEpisode()
+                    Button("Play", systemImage: "play") {
+                        Task { await playEpisode(episode) }
+                    }
+                    Button("Add to Queue", systemImage: "text.badge.plus") {
+                        addToQueue(episode)
+                    }
+                    Button(episode.status.contains(.played) ? "Mark Unplayed" : "Mark Played",
+                           systemImage: episode.status.contains(.played) ? "circle" : "checkmark.circle") {
+                        toggleFinished(episode)
+                    }
+                }
             }
         }
     }
@@ -413,41 +410,6 @@ extension LibraryView {
                     finished: item.progress?.isFinished ?? false,
                     updatedAt: Date()
                 )
-            )
-        }
-    }
-
-    private var recentEpisodesWithStatus: [EpisodeWithStatus] {
-        let playback = appModel.playback
-
-        return recentEpisodeItems.map { item in
-            let episode = item.asLegacyEpisode()
-            let podcast = jimmyKitPodcasts.first { $0.id == episode.podcastID }
-            let podcastTitle = podcast?.title ?? "Unknown Podcast"
-
-            let duration = item.progress?.duration ?? episode.duration
-            let playProgress: Double
-            if let duration, duration > 0 {
-                playProgress = (item.progress?.position ?? 0) / duration
-            } else {
-                playProgress = 0.0
-            }
-
-            let isCurrentlyPlaying = (playback?.isPlaying ?? false) && playback?.currentEpisode?.id == episode.id
-
-            let status = EpisodeWithStatus.deriveStatus(
-                episode: episode,
-                playProgress: playProgress,
-                isQueued: item.isQueued,
-                isCurrentlyPlaying: isCurrentlyPlaying
-            )
-
-            return EpisodeWithStatus(
-                episode: episode,
-                podcastTitle: podcastTitle,
-                playProgress: playProgress,
-                status: status,
-                podcastArtworkURL: podcast?.artworkURL
             )
         }
     }

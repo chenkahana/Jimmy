@@ -102,8 +102,8 @@ struct QueueView: View {
     private var queueList: some View {
         List {
             Section {
-                ForEach(episodes) { episode in
-                    row(for: episode)
+                ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
+                    row(for: episode, at: index)
                 }
                 .onMove(perform: move)
                 .onDelete { offsets in
@@ -173,63 +173,47 @@ struct QueueView: View {
         }
     }
 
-    private func row(for episode: Episode) -> some View {
+    private func row(for episode: Episode, at index: Int) -> some View {
         let podcast = episode.podcastID.flatMap { podcastsByID[$0] }
-        let isCurrent = appModel.playback?.currentEpisode?.id == episode.id
-        let isPlaying = isCurrent && (appModel.playback?.isPlaying ?? false)
-        let sourceID = "queue-episode-\(episode.id.uuidString)"
-        let row = QueueEpisodeRow(
+        let model = EpisodeRowModel(
             episode: episode,
             showTitle: podcast?.title,
             showArtworkURL: podcast?.artworkURL,
-            isCurrent: isCurrent,
-            isPlaying: isPlaying,
-            isEditing: editMode.isEditing,
-            onPlay: { play(episode, isCurrent: isCurrent) }
+            playback: appModel.playback
         )
+        let sourceID = "queue-episode-\(episode.id.uuidString)"
+        let open = { showDetail(for: episode, sourceID: sourceID) }
 
-        return Button {
-            showDetail(for: episode, sourceID: sourceID)
-        } label: {
-            row
-        }
-        .matchedTransitionSource(id: sourceID, in: queueNamespace)
-        // The row's own Play button stays a real, separately tappable control for touch, but it
-        // would also be its own VoiceOver stop nested inside this row's Button; replacing the
-        // whole representation collapses the row to one stop, with Play/Pause as a custom action.
-        .accessibilityRepresentation {
-            Button(row.accessibilityText) {
-                showDetail(for: episode, sourceID: sourceID)
+        return VStack(alignment: .leading, spacing: 0) {
+            if let heading = boundaryHeading(at: index) {
+                Text(heading)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, JimmyDesign.Spacing.sm)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .accessibilityHint("Shows episode details")
-            .accessibilityAction(named: isPlaying ? "Pause" : "Play") {
-                play(episode, isCurrent: isCurrent)
+            EpisodeRow(style: .queue, model: model, onOpen: open, trailing: { playPauseButton(episode, model: model) })
+            // On the row itself, so the long-press preview is the episode alone, not its heading.
+            .contextMenu { contextActions(episode, model: model) }
+            .matchedTransitionSource(id: sourceID, in: queueNamespace)
+            // Open and Play/Pause are sibling controls for touch; VoiceOver gets one stop per
+            // episode, which opens it, with Play or Pause as a named action.
+            .accessibilityRepresentation {
+                Button(model.accessibilityLabel(for: .queue), action: open)
+                    .accessibilityHint("Shows episode details")
+                    .accessibilityAction(named: model.isPlaying ? "Pause" : "Play") {
+                        play(episode, isCurrent: model.isCurrent)
+                    }
             }
         }
         .swipeActions(edge: .leading) {
             playNextButton(episode)
             playedButton(episode)
         }
-        .swipeActions(edge: .trailing) {
+        // A full swipe would remove at once; Remove has to be tapped.
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             removeButton(episode)
             downloadButton(episode)
-        }
-        .contextMenu {
-            Button {
-                play(episode, isCurrent: isCurrent)
-            } label: {
-                Label(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause" : "play")
-            }
-            playNextButton(episode)
-            Button {
-                Task { await appModel.moveToBottom(episode.id) }
-            } label: {
-                Label("Move to End", systemImage: "arrow.down.to.line")
-            }
-            playedButton(episode)
-            downloadButton(episode)
-            Divider()
-            removeButton(episode)
         }
     }
 
@@ -264,7 +248,7 @@ struct QueueView: View {
         Button(role: .destructive) {
             remove(episode.id)
         } label: {
-            Label("Remove", systemImage: "minus.circle")
+            Label("Remove from Queue", systemImage: "minus.circle")
         }
     }
 
@@ -375,6 +359,62 @@ struct QueueView: View {
         let playedEpisodeIDs = episodes.filter { $0.status.contains(.played) }.map(\.id)
         for episodeID in playedEpisodeIDs {
             await appModel.dequeue(episodeID)
+        }
+    }
+}
+
+// MARK: - Row pieces
+
+extension QueueView {
+    /// Play or Pause, a sibling of the row's open button; hidden while editing, as before.
+    @ViewBuilder
+    private func playPauseButton(_ episode: Episode, model: EpisodeRowModel) -> some View {
+        if !editMode.isEditing {
+            Button {
+                play(episode, isCurrent: model.isCurrent)
+            } label: {
+                Image(systemName: model.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.title)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.tint)
+                    .hitTarget()
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+        }
+    }
+
+    @ViewBuilder
+    private func contextActions(_ episode: Episode, model: EpisodeRowModel) -> some View {
+        Button {
+            play(episode, isCurrent: model.isCurrent)
+        } label: {
+            Label(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause" : "play")
+        }
+        playNextButton(episode)
+        Button {
+            Task { await appModel.moveToBottom(episode.id) }
+        } label: {
+            Label("Move to End", systemImage: "arrow.down.to.line")
+        }
+        playedButton(episode)
+        downloadButton(episode)
+        Divider()
+        removeButton(episode)
+    }
+
+    /// "Now Playing" over the first row and "Up Next" over the second, only while the episode in the
+    /// player is first in the queue, which is where playing puts it. Otherwise the list stays one
+    /// run in queue order and the loaded episode is marked in its own row.
+    private func boundaryHeading(at index: Int) -> String? {
+        // Hidden while editing, so a dragged row never carries a heading to a place it isn't true.
+        guard !editMode.isEditing,
+              let currentID = appModel.playback?.currentEpisode?.id,
+              episodes.first?.id == currentID else { return nil }
+        switch index {
+        case 0: return "Now Playing"
+        case 1: return "Up Next"
+        default: return nil
         }
     }
 }

@@ -214,10 +214,25 @@ struct JimmyApp: App {
             }
         case .background:
             appModel.flushPlaybackForBackground()
+            // Hand fresh-episode fetching to the system: a frequent app-refresh task plus a
+            // deeper processing pass. Scheduled only here (and re-scheduled by the handlers)
+            // so foregrounding never pushes the pending dates out.
             Task(priority: .background) {
                 await BackgroundTaskManager.shared.scheduleBackgroundRefresh()
-                await BackgroundTaskManager.shared.scheduleLibraryIncrementalRefresh()
+                await BackgroundTaskManager.shared.scheduleLibraryProcessingRefresh()
             }
+            #if DEBUG
+            // CI proof hook (.github/workflows/background-refresh-proof.yml): BGTaskScheduler is
+            // unavailable on the simulator (submit throws `.unavailable` and the lldb
+            // `_simulateLaunch…` debug functions are device-only), so this runs the same
+            // refresh operations the task handler would, while the app is backgrounded.
+            if ProcessInfo.processInfo.arguments.contains("-simulateBackgroundRefresh") {
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    await BackgroundTaskManager.shared.performImmediateRefresh()
+                }
+            }
+            #endif
         default:
             break
         }
