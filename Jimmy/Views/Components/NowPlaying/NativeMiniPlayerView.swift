@@ -79,6 +79,7 @@ struct NativeMiniPlayerView: View {
             // The skip target's own inset makes up the rest of the trailing margin.
             .padding(.trailing, JimmyDesign.Spacing.xs)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .nowPlayingZoomSource()
             .popoverTip(MiniPlayerTip(), arrowEdge: .bottom)
         }
     }

@@ -1,0 +1,198 @@
+import SwiftUI
+import UIKit
+
+/// Now Playing grows out of the mini player and shrinks back into it.
+///
+/// SwiftUI's `matchedTransitionSource` reads the tab bar accessory's frame in the wrong place (36 pt off with the
+/// tab bar at full size, far more once it minimizes), so the zoom landed beside the pill and then jumped. This
+/// presents through UIKit's zoom transition instead, with the pill's own view as the source: UIKit reads its frame
+/// at the start of every open and close, wherever the tab bar has put it, and runs the interactive, cancellable
+/// swipe-down dismiss. Under Reduce Motion, and on iPad, Now Playing opens as a standard sheet.
+extension View {
+    /// `onDismiss` runs once a swipe-down has closed it. Read `isPresented` in `body`, so SwiftUI tracks it.
+    func nowPlayingZoomPresentation<Content: View>(
+        isPresented: Bool,
+        onDismiss: @escaping () -> Void,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        background(NowPlayingZoomPresenter(isPresented: isPresented, onDismiss: onDismiss, content: content))
+    }
+
+    /// Marks this view as the shape Now Playing zooms out of and back into. Put it on the mini player.
+    func nowPlayingZoomSource() -> some View {
+        background(NowPlayingZoomSourceAnchor().accessibilityHidden(true))
+    }
+}
+
+/// The mini player's view, for UIKit to read at the start of each transition.
+@MainActor
+private enum NowPlayingZoomSource {
+    static weak var view: UIView?
+}
+
+private struct NowPlayingZoomSourceAnchor: UIViewRepresentable {
+    func makeUIView(context: Context) -> AnchorView { AnchorView() }
+    func updateUIView(_ uiView: AnchorView, context: Context) {}
+
+    /// Empty and pill-shaped: UIKit takes the zoom's start and end corners from the source view's.
+    final class AnchorView: UIView {
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            layer.cornerCurve = .continuous
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { NowPlayingZoomSource.view = self }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            layer.cornerRadius = bounds.height / 2
+        }
+    }
+}
+
+struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
+    let isPresented: Bool
+    let onDismiss: () -> Void
+    let content: () -> Content
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let controller = UIViewController()
+        controller.view.isHidden = true
+        return controller
+    }
+
+    func updateUIViewController(_ presenter: UIViewController, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.onDismissed = onDismiss
+        coordinator.makeController = { [content] in Self.makeController(content: content) }
+        coordinator.presented?.rootView = AnyView(content())
+        coordinator.update(isPresented: isPresented, from: presenter)
+    }
+
+    private static func makeController(content: () -> Content) -> HostingController {
+        let controller = HostingController(rootView: AnyView(content()))
+        // Jimmy runs on iPad as an iPhone app (idiom .phone), where full screen puts the close button under the
+        // window controls, so iPad keeps the sheet.
+        if UIAccessibility.isReduceMotionEnabled || UIDevice.current.model.hasPrefix("iPad") {
+            controller.modalPresentationStyle = .pageSheet
+        } else {
+            // Over, not instead of, the tab view: it stays in the window, so SwiftUI keeps updating it (the close
+            // button's state change reaches this presenter) and the pill is laid out where it will be on close.
+            controller.modalPresentationStyle = .overFullScreen
+            controller.preferredTransition = .zoom { _ in
+                guard let source = NowPlayingZoomSource.view, source.window != nil else { return nil }
+                return source
+            }
+        }
+        return controller
+    }
+
+    @MainActor
+    final class Coordinator {
+        /// Set only once UIKit has taken the controller, so a refused presentation leaves nothing behind.
+        var presented: HostingController?
+        var wantsPresentation = false
+        var onDismissed: (() -> Void)?
+        var makeController: () -> HostingController = { HostingController(rootView: AnyView(EmptyView())) }
+        private weak var presenter: UIViewController?
+        /// The state asked for the close (the chevron), rather than a swipe-down.
+        private var closeRequested = false
+
+        func update(isPresented: Bool, from presenter: UIViewController) {
+            self.presenter = presenter
+            wantsPresentation = isPresented
+            if let presented {
+                if !isPresented {
+                    closeRequested = true
+                    if !presented.isBeingDismissed { presented.dismiss(animated: true) }
+                }
+            } else if isPresented {
+                present(newController(), from: presenter)
+            }
+        }
+
+        private func newController() -> HostingController {
+            closeRequested = false
+            let controller = makeController()
+            controller.onDisappearAfterDismissal = { [weak self] in self?.didDismiss() }
+            return controller
+        }
+
+        private func didDismiss() {
+            presented = nil
+            guard closeRequested, wantsPresentation else {
+                onDismissed?()
+                return
+            }
+            // Asked to open again (a deep link, say) while closing: open once it has gone, and keep that request.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.presented == nil, self.wantsPresentation, let presenter = self.presenter else {
+                    return
+                }
+                self.present(self.newController(), from: presenter)
+            }
+        }
+
+        func present(_ controller: HostingController, from presenter: UIViewController) {
+            // UIKit sometimes shows a controller it first refused, once the sheet in its way has gone.
+            if controller.presentingViewController != nil {
+                presented = controller
+                if !wantsPresentation { controller.dismiss(animated: true) }
+                return
+            }
+            // Over whatever is already up (Settings, say, when a deep link opens Now Playing).
+            var top = presenter
+            while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+            top.present(controller, animated: true)
+            if controller.presentingViewController != nil {
+                presented = controller
+            } else if let leaving = top.transitionCoordinator {
+                // UIKit refuses, silently, while a sheet is still leaving: try again once it has gone.
+                leaving.animate(alongsideTransition: nil) { [weak self, weak presenter] _ in
+                    DispatchQueue.main.async {
+                        guard let self, let presenter, self.presented == nil,
+                              self.wantsPresentation || controller.presentingViewController != nil else { return }
+                        self.present(controller, from: presenter)
+                    }
+                }
+            } else {
+                // Refused for good: hand the state back (after this view update), so the next tap presents.
+                DispatchQueue.main.async { [onDismissed] in onDismissed?() }
+            }
+        }
+    }
+
+    final class HostingController: UIHostingController<AnyView> {
+        var onDisappearAfterDismissal: (() -> Void)?
+        /// Presented over the tab view, which stays in the window, so VoiceOver must be kept out of it by hand.
+        private weak var coveredView: UIView?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard modalPresentationStyle == .overFullScreen else { return }
+            coveredView = presentingViewController?.view
+            coveredView?.accessibilityElementsHidden = true
+            UIAccessibility.post(notification: .screenChanged, argument: view)
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            coveredView?.accessibilityElementsHidden = false
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            // A swipe-down let go early cancels before this (and `viewDidAppear` hides the tab view again).
+            if isBeingDismissed { onDisappearAfterDismissal?() }
+        }
+    }
+}

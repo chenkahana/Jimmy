@@ -42,19 +42,19 @@ struct AppShell: View {
         }
         .modifier(OutcomeAnnouncements())
         .toastHost(bottomInset: appModel.playback?.currentEpisode != nil ? 148 : 96)
-        .sheet(isPresented: Binding(
-            get: { shell.presentation == .nowPlaying },
-            set: { isPresented in if !isPresented { shell.clearPresentation() } }
-        )) {
-            ExpandedNowPlayingView {
-                shell.clearPresentation()
+        .nowPlayingZoomPresentation(
+            isPresented: shell.presentation == .nowPlaying,
+            onDismiss: { shell.clearPresentation() },
+            content: {
+                ExpandedNowPlayingView {
+                    shell.clearPresentation()
+                }
+                .font(.jimmy(.body))
+                .environment(ShellStore.shared)
+                .environment(InteractionLatencyTracker.shared)
+                .environment(appModel)
             }
-            // The native tab accessory can move as the sheet closes. Use the standard
-            // sheet transition rather than zooming toward that moving source.
-            .environment(ShellStore.shared)
-            .environment(InteractionLatencyTracker.shared)
-            .environment(appModel)
-        }
+        )
         .onAppear {
             // Demo screenshots always start on Queue.
             guard !DemoLibrary.isRequested(), let tab = ShellTab(rawValue: savedTab), tab != shell.selectedTab else { return }
