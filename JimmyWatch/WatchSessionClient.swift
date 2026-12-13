@@ -45,15 +45,14 @@ final class WatchSessionClient: NSObject {
         }, errorHandler: nil)
     }
 
-    private func activated() {
-        let session = WCSession.default
-        if sync.activated(isReachable: session.isReachable, receivedContext: session.receivedApplicationContext) {
+    private func activated(isReachable: Bool) {
+        if sync.activated(isReachable: isReachable, receivedContext: WCSession.default.receivedApplicationContext) {
             requestState()
         }
     }
 
-    private func reachabilityChanged() {
-        if sync.reachabilityChanged(to: WCSession.default.isReachable) {
+    private func reachabilityChanged(to isReachable: Bool) {
+        if sync.reachabilityChanged(to: isReachable) {
             requestState()
         }
     }
@@ -65,11 +64,14 @@ extension WatchSessionClient: WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
-        Task { @MainActor in self.activated() }
+        // Reachability is read here, not after the hop, so queued changes are applied in order.
+        let reachable = session.isReachable
+        Task { @MainActor in self.activated(isReachable: reachable) }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
-        Task { @MainActor in self.reachabilityChanged() }
+        let reachable = session.isReachable
+        Task { @MainActor in self.reachabilityChanged(to: reachable) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
