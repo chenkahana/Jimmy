@@ -26,12 +26,25 @@ extension AppModel {
         guard request == playRequestCount,
               await playback.load(episode: episode, startPlaying: startPlaying),
               request == playRequestCount else { return false }
-        await enqueue(episode.id, at: 1) { request == self.playRequestCount }
+        await writeQueue(for: request) { await $0.enqueue(episode.id, at: 1) }
         guard request == playRequestCount else { return false }
         if let fileURL = downloads?.fileURL(for: episode.id) {
             analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
         }
         return true
+    }
+
+    /// Runs Play's and Next's Queue writes one at a time, in the order they were requested, and
+    /// skips one whose Play a newer one overtook, so a slow write can't land after a newer one.
+    private func writeQueue(for request: Int, _ write: @escaping (AppModel) async -> Void) async {
+        let previous = playQueueWrite
+        let task = Task { [weak self] in
+            await previous?.value
+            guard let self, request == self.playRequestCount else { return }
+            await write(self)
+        }
+        playQueueWrite = task
+        await task.value
     }
 
     func analyzeInBackgroundIfNeeded(episodeID: UUID, fileURL: URL) {
@@ -248,7 +261,7 @@ extension AppModel {
         // `play` loads `next` (saving the current position first) and moves it to the front.
         guard await play(queue[index + 1], startPlaying: playback.isPlaying) else { return false }
         let request = playRequestCount
-        await moveToBottom(current.id) { request == self.playRequestCount }
+        await writeQueue(for: request) { await $0.moveToBottom(current.id) }
         return request == playRequestCount
     }
 }

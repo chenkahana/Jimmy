@@ -76,6 +76,8 @@ final class AppModel: Sendable {
     var activeAnalysisIDs: Set<UUID> = []
     /// Counts `play` calls, so only the latest of two quick Play taps loads and goes to the front.
     var playRequestCount = 0
+    /// The last Queue write Play or Next started; the next one waits for it, so they land in order.
+    var playQueueWrite: Task<Void, Never>?
 
     /// Old singletons that can't read the environment (episode rows, `AppDataDocument`'s iCloud
     /// sync, ...) reach the queue and `playback` through this until
@@ -315,15 +317,12 @@ extension AppModel {
     /// `GRDBPlaybackStateRepository` used to, so old `ObservableObject` view models that can't
     /// use `@Observable` tracking (unlike a SwiftUI view body reading `AppModel` directly) stay
     /// live without each one re-implementing its own polling.
-    /// `isCurrent` is checked after the queue read, right before the write, so a request that
-    /// something newer overtook meanwhile doesn't reorder the queue.
-    func enqueue(_ episodeID: UUID, at position: Int? = nil, if isCurrent: () -> Bool = { true }) async {
+    func enqueue(_ episodeID: UUID, at position: Int? = nil) async {
         guard let readyStore else { return }
         // Read the live queue rather than trusting `self.queue`: it's only refreshed
         // asynchronously by `observeQueue()`, so it can still be stale immediately after a
         // preceding enqueue/dequeue call on the same episode-adding sequence.
         let currentQueue = (try? await readyStore.queue()) ?? []
-        guard isCurrent() else { return }
         let wasQueued = currentQueue.contains { $0.id == episodeID }
         try? await readyStore.enqueue(episodeID, at: position ?? currentQueue.count + 1)
         NotificationCenter.default.post(name: wasQueued ? .queueOrderChanged : .episodeAddedToQueue, object: episodeID)
@@ -340,11 +339,9 @@ extension AppModel {
     }
 
     /// Moves an already-queued `episodeID` to the end of the queue. A no-op if it isn't queued.
-    /// `isCurrent` is checked after the queue read, right before the write, as in `enqueue`.
-    func moveToBottom(_ episodeID: UUID, if isCurrent: () -> Bool = { true }) async {
+    func moveToBottom(_ episodeID: UUID) async {
         guard let readyStore else { return }
         let currentQueue = (try? await readyStore.queue()) ?? []
-        guard isCurrent() else { return }
         await moveInQueue(episodeID, to: currentQueue.count)
     }
 
