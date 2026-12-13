@@ -11,7 +11,8 @@ struct SuggestionsView: View {
     @State private var viewModel: SuggestionsViewModel?
     @State private var subscribedFeedURLs: Set<URL> = []
     @State private var subscribingFeedURLs: Set<URL> = []
-    /// Episodes added here whose queue write hasn't landed yet, so ✓ shows at once.
+    /// Episodes added here that the live queue doesn't show yet, so ✓ shows at once and a second
+    /// tap can't enqueue again (which would move the episode to the end).
     @State private var pendingQueuedIDs: Set<UUID> = []
     @State private var openedEpisode: OpenedEpisode?
     @Namespace private var namespace
@@ -41,6 +42,14 @@ struct SuggestionsView: View {
                     sourceID: opened.sourceID,
                     namespace: namespace
                 )
+            }
+            // Once the live queue shows an added episode, it alone decides ✓, so a later removal shows.
+            .onChange(of: appModel.queueEpisodeIDs) { _, ids in
+                pendingQueuedIDs.subtract(ids)
+            }
+            // Back from an episode: it may have been played or marked played meanwhile.
+            .onChange(of: openedEpisode) { _, opened in
+                if opened == nil { Task { await viewModel?.refreshProgress() } }
             }
             .task {
                 if viewModel == nil {
@@ -233,10 +242,7 @@ struct SuggestionsView: View {
     private func addToQueue(_ episode: JimmyKit.Episode) {
         guard !isQueued(episode.id) else { return }
         pendingQueuedIDs.insert(episode.id)
-        Task {
-            await appModel.queueEpisode(episode)
-            pendingQueuedIDs.remove(episode.id)
-        }
+        Task { await appModel.queueEpisode(episode) }
     }
 
     /// Read from the live queue, so removing an episode elsewhere (its detail page) shows here.
@@ -298,7 +304,7 @@ extension SuggestionsView {
                 follow(show)
             } label: {
                 if subscribingFeedURLs.contains(show.feedURL) {
-                    ProgressView()
+                    DelayedProgressView()
                         .controlSize(.small)
                 } else {
                     Text("Follow")

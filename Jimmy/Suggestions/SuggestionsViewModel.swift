@@ -134,6 +134,19 @@ final class SuggestionsViewModel {
         newShows = newShowItems
     }
 
+    /// Re-reads progress for the suggested episodes without re-ranking, so a row shows an episode
+    /// played or marked played since the list loaded.
+    func refreshProgress() async {
+        let byID = Dictionary(
+            await actions.allProgress().map { ($0.episodeID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for index in upNext.indices {
+            guard case .episode(let episode, _) = upNext[index].kind else { continue }
+            upNext[index].progress = byID[episode.id]
+        }
+    }
+
     // MARK: - Plain reasons (always computed; shown as-is when the model is unavailable)
 
     private static func plainReason(for candidate: UpNextSuggestion, showTitle: String) -> String {
