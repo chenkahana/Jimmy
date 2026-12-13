@@ -1,0 +1,29 @@
+include:
+  - project.yml
+targets:
+  JimmyDiscoverProductionUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: JimmyUITests/DiscoverProductionUITests.swift
+      - path: JimmyUITests/PrivateHPRNativeProof.swift
+    dependencies:
+      - target: Jimmy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).JimmyDiscoverProductionUITests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        SWIFT_EMIT_LOC_STRINGS: NO
+        TEST_TARGET_NAME: Jimmy
+schemes:
+  JimmyDiscoverProductionProof:
+    build:
+      targets:
+        Jimmy: all
+        JimmyDiscoverProductionUITests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - JimmyDiscoverProductionUITests

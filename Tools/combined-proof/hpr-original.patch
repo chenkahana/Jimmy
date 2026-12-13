@@ -1,0 +1,452 @@
+diff --git a/Jimmy/DiscoverProofTransport.swift b/Jimmy/DiscoverProofTransport.swift
+new file mode 100644
+index 0000000..6b365ce
+--- /dev/null
++++ b/Jimmy/DiscoverProofTransport.swift
+@@ -0,0 +1,67 @@
++import Foundation
++
++// Only materialized in the disposable native proof checkout. No real feeds or private data.
++nonisolated final class DiscoverProofTransport: URLProtocol, @unchecked Sendable {
++    static func session() -> URLSession? {
++        guard ProcessInfo.processInfo.arguments.contains("-discoverProductionProof") else { return nil }
++        let config = URLSessionConfiguration.ephemeral
++        config.protocolClasses = [Self.self]
++        return URLSession(configuration: config)
++    }
++
++    private static let shows: [(Int, String, String)] = [
++        (8101, "Fixture Deep Space", "Science"), (8102, "Fixture Long Reads", "Arts"),
++        (8103, "Fixture Ocean Lab", "Science"), (8104, "Fixture Sound Garden", "Arts")
++    ]
++
++    override class func canInit(with request: URLRequest) -> Bool { true }
++    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
++    override func stopLoading() {}
++
++    override func startLoading() {
++        guard let url = request.url else { return fail() }
++        let mode = ProcessInfo.processInfo.environment["DISCOVER_PROOF_MODE"] ?? "normal"
++        let data: Data
++        let mime: String
++        do {
++            if url.host == "fixture.invalid", url.path.hasPrefix("/show/") {
++                guard let id = Int(url.deletingPathExtension().lastPathComponent), let show = Self.shows.first(where: { $0.0 == id }) else { return fail() }
++                let rss = """
++                <?xml version="1.0" encoding="UTF-8"?>
++                <rss version="2.0"><channel><title>\(show.1)</title><link>https://fixture.invalid/</link><description>Native proof show</description><item><title>Fixture Episode</title><guid>fixture-\(id)</guid><enclosure url="https://fixture.invalid/audio/\(id).mp3" length="1000" type="audio/mpeg"/><pubDate>Fri, 11 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>
++                """
++                data = Data(rss.utf8)
++                mime = "application/rss+xml"
++            } else {
++                guard url.host == "itunes.apple.com" || url.host == "rss.applemarketingtools.com", !mode.hasPrefix("offline") else { return fail() }
++                let body: [String: Any]
++                if url.path.contains("/rss/toppodcasts/") {
++                    let entries: [[String: Any]] = mode == "empty" ? [] : Self.shows.map { (id, title, _) in
++                        ["im:name": ["label": title], "im:artist": ["label": "Proof Studio"], "im:image": [], "id": ["attributes": ["im:id": String(id)]]]
++                    }
++                    body = ["feed": ["entry": entries]]
++                } else if url.path.hasSuffix("/podcasts.json") {
++                    body = ["feed": ["results": []]]
++                } else if url.path == "/lookup" || url.path == "/search" {
++                    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
++                    let allowed = Set((items.first(where: { $0.name == "id" })?.value ?? "").split(separator: ",").compactMap { Int($0) })
++                    let term = items.first(where: { $0.name == "term" })?.value ?? ""
++                    let rows = Self.shows.filter { row in
++                        url.path == "/lookup" ? allowed.contains(row.0) : (!term.isEmpty && row.1.localizedCaseInsensitiveContains(term))
++                    }
++                    body = ["results": rows.map { (id, title, genre) in
++                        ["collectionId": id, "artistName": "Proof Studio", "collectionName": title, "primaryGenreName": genre, "trackCount": 1, "feedUrl": "https://fixture.invalid/show/\(id).xml"]
++                    }]
++                } else { return fail() }
++                data = try JSONSerialization.data(withJSONObject: body)
++                mime = "application/json"
++            }
++        } catch { return fail() }
++        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": mime]) else { return fail() }
++        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
++        client?.urlProtocol(self, didLoad: data)
++        client?.urlProtocolDidFinishLoading(self)
++    }
++
++    private func fail() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
++}
+diff --git a/Jimmy/HPRNativeReceipt.swift b/Jimmy/HPRNativeReceipt.swift
+new file mode 100644
+index 0000000..23aa7e9
+--- /dev/null
++++ b/Jimmy/HPRNativeReceipt.swift
+@@ -0,0 +1,44 @@
++import SwiftUI
++import JimmyKit
++
++// Proof-only observations against a disposable Store. The publisher URLSession and player are untouched.
++struct HPRNativeReceipt: View {
++    let model: AppModel
++    @State private var receipt = "waiting"
++
++    var body: some View {
++        VStack(alignment: .leading, spacing: 0) {
++            Text("flag=\(PrivateHPRPreview.buildEnabled);autoRestore=\(UserDefaults.standard.bool(forKey: "autoRestoreLastEpisode"))")
++                .accessibilityIdentifier("hpr-native.flag")
++            Text(receipt).accessibilityIdentifier("hpr-native.store")
++            Text("\(model.playback?.isStandalone == true);\(model.playback?.isPlaying == true);\(model.playback?.position ?? 0)")
++                .accessibilityIdentifier("hpr-native.playback")
++        }
++        .font(.system(size: 6, design: .monospaced))
++        .lineLimit(1)
++        .task {
++            do {
++                guard let store = model.readyStore else { return }
++                if try await store.podcasts().isEmpty {
++                    for key in [8101, 8102] {
++                        guard let url = URL(string: "https://fixture.invalid/show/\(key).xml") else { return }
++                        let show = try await model.subscribe(feedURL: url)
++                        if let episode = try await store.episodes(podcastID: show.id).first {
++                            try await store.enqueue(episode.id, at: key - 8100)
++                        }
++                    }
++                }
++                while !Task.isCancelled {
++                    let queueIDs = try await store.queue().map { $0.id.uuidString }.joined(separator: ",")
++                    let followIDs = try await store.podcasts().map { $0.id.uuidString }.sorted().joined(separator: ",")
++                    let previewSaved = try await store.episode(id: PrivateHPRPreview.playbackID) != nil
++                    receipt = "queue=\(queueIDs);follow=\(followIDs);storedPreview=\(previewSaved)"
++                    try await Task.sleep(for: .milliseconds(250))
++                }
++            } catch is CancellationError {
++            } catch {
++                receipt = "proof-store-error: \(error)"
++            }
++        }
++    }
++}
+diff --git a/Jimmy/JimmyApp.swift b/Jimmy/JimmyApp.swift
+index c29720c..b696cde 100644
+--- a/Jimmy/JimmyApp.swift
++++ b/Jimmy/JimmyApp.swift
+@@ -1,4 +1,5 @@
+ import SwiftUI
++import JimmyKit
+ import os.log
+ import UIKit
+ import TipKit
+@@ -45,12 +46,23 @@ struct JimmyApp: App {
+ 
+     init() {
+         let isDemoLibrary = DemoLibrary.isRequested()
+-        let databasePath = AppModel.launchDatabasePath(isRunningUnitTests: isRunningUnitTests)
++        let isDiscoverProof = ProcessInfo.processInfo.arguments.contains("-discoverProductionProof")
++        let isHPRProof = ProcessInfo.processInfo.arguments.contains("-hprNativeProof")
++        let proofDatabase = AppModel.defaultDatabasePath().replacingOccurrences(of: "jimmy.db", with: "hpr-native-proof.db")
++        if isHPRProof, ProcessInfo.processInfo.arguments.contains("-hprNativeReset") {
++            for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: proofDatabase + suffix) }
++            UserDefaults.standard.removeObject(forKey: PrivateHPRPreview.optInKey)
++            UserDefaults.standard.removeObject(forKey: PrivateHPRPreview.lastEpisodeKey)
++            UserDefaults.standard.removeObject(forKey: PrivateHPRPreview.positionKey)
++            UserDefaults.standard.set(true, forKey: "autoRestoreLastEpisode")
++        }
++        let databasePath = isHPRProof ? proofDatabase : AppModel.launchDatabasePath(isRunningUnitTests: isRunningUnitTests || isDiscoverProof)
+         let model = AppModel(
+             databasePath: databasePath,
+             // Demo-library screenshots start from an empty store seeded over the network (see
+             // below), never from whatever legacy data happens to be on disk.
+-            legacyInput: (isRunningUnitTests || isDemoLibrary) ? { nil } : { AppModel.legacyInputFromDisk() }
++            legacyInput: (isRunningUnitTests || isDemoLibrary || isDiscoverProof) ? { nil } : { AppModel.legacyInputFromDisk() },
++            feedFetcher: FeedFetcher(session: DiscoverProofTransport.session())
+         )
+         _appModel = State(initialValue: model)
+         AppModel.current = model
+@@ -135,6 +147,21 @@ struct JimmyApp: App {
+     private var readyContent: some View {
+         ZStack {
+             AppShell()
++            if ProcessInfo.processInfo.arguments.contains("-discoverProductionProof") {
++                VStack {
++                    if ProcessInfo.processInfo.arguments.contains("-hprNativeProof") {
++                        HPRNativeReceipt(model: appModel)
++                    }
++                    HStack {
++                        Text("followed=\(appModel.podcasts.count);queue=\(appModel.queue.count)")
++                            .font(.caption2)
++                            .accessibilityIdentifier("discover-proof.store-state")
++                        Spacer()
++                    }
++                    Spacer()
++                }
++                .allowsHitTesting(false)
++            }
+ 
+             #if DEBUG
+             if showsPerformanceHUD {
+diff --git a/Jimmy/Presentation/ViewModels/DiscoveryViewModel.swift b/Jimmy/Presentation/ViewModels/DiscoveryViewModel.swift
+index e2f19ba..9e7db16 100644
+--- a/Jimmy/Presentation/ViewModels/DiscoveryViewModel.swift
++++ b/Jimmy/Presentation/ViewModels/DiscoveryViewModel.swift
+@@ -12,7 +12,17 @@ private struct TimeoutError: Error {}
+ @MainActor
+ class DiscoveryViewModel: ObservableObject {
+     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "DiscoveryViewModel")
+-    static let shared = DiscoveryViewModel(directory: PodcastDirectory())
++    static let shared: DiscoveryViewModel = {
++        guard let session = DiscoverProofTransport.session() else {
++            return DiscoveryViewModel(directory: PodcastDirectory())
++        }
++        let mode = ProcessInfo.processInfo.environment["DISCOVER_PROOF_MODE"] ?? "normal"
++        let cacheName = mode == "offline-reuse-cache" || mode == "stale-warm" ? "stale" : mode
++        let cache = defaultChartsCacheURL?.deletingLastPathComponent()
++            .appendingPathComponent("discover-proof-\(cacheName).json")
++        if mode != "offline-reuse-cache", let cache { try? FileManager.default.removeItem(at: cache) }
++        return DiscoveryViewModel(directory: PodcastDirectory(session: session), chartsCacheURL: cache)
++    }()
+     // MARK: - Published Properties
+     @Published var searchText: String = ""
+     /// Starts true: Discover loads the chart as soon as it appears, so its first frame shows placeholders, not
+diff --git a/JimmyUITests/DiscoverProductionUITests.swift b/JimmyUITests/DiscoverProductionUITests.swift
+new file mode 100644
+index 0000000..30b6fe4
+--- /dev/null
++++ b/JimmyUITests/DiscoverProductionUITests.swift
+@@ -0,0 +1,120 @@
++import XCTest
++
++final class DiscoverProductionUITests: XCTestCase {
++    private func start(_ mode: String = "normal") -> XCUIApplication {
++        let app = XCUIApplication()
++        app.launchArguments = ["-skipOnboarding", "-discoverProductionProof", "-selectedTab", "queue"]
++        app.launchEnvironment["DISCOVER_PROOF_MODE"] = mode
++        app.launch()
++        XCTAssertTrue(app.tabBars.buttons["Search"].waitForExistence(timeout: 12))
++        app.tabBars.buttons["Search"].tap()
++        XCTAssertTrue(app.navigationBars["Discover"].waitForExistence(timeout: 8))
++        return app
++    }
++
++    func testProductionSearchTopicsPopularAndExplicitFollow() throws {
++        let app = start()
++        let science = app.buttons["Science"]
++        XCTAssertTrue(science.waitForExistence(timeout: 12))
++        XCTAssertFalse(app.keyboards.firstMatch.exists, "The first Search tab tap must not open the keyboard")
++        XCTAssertFalse(app.staticTexts["TTS and open-source licensing"].exists, "Unapproved pilot stays hidden on the production screen")
++        XCTAssertFalse(app.staticTexts["For You"].exists)
++        assertStore(app, followed: 0, queue: 0)
++        capture("01-Discover-production", app)
++        science.tap()
++        XCTAssertTrue(app.navigationBars["Science"].waitForExistence(timeout: 6))
++        let deepSpace = openButton(app, "Fixture Deep Space")
++        XCTAssertTrue(deepSpace.waitForExistence(timeout: 6))
++        XCTAssertFalse(openButton(app, "Fixture Long Reads").exists, "Arts must not appear in Science")
++        deepSpace.tap()
++        XCTAssertTrue(app.staticTexts["Fixture Deep Space"].waitForExistence(timeout: 8))
++        back(app)
++        XCTAssertTrue(app.navigationBars["Science"].waitForExistence(timeout: 6))
++        XCTAssertTrue(openButton(app, "Fixture Deep Space").exists)
++        XCTAssertTrue(app.buttons["Follow Fixture Deep Space"].isEnabled, "Opening must not follow")
++        capture("02-Topic-return-context", app)
++        app.buttons["Follow Fixture Deep Space"].tap()
++        let following = app.buttons["Following Fixture Deep Space"]
++        XCTAssertTrue(following.waitForExistence(timeout: 10))
++        XCTAssertFalse(following.isEnabled)
++        capture("03-Explicit-Follow", app)
++        back(app)
++        XCTAssertTrue(app.navigationBars["Discover"].waitForExistence(timeout: 6))
++        XCTAssertTrue(app.buttons["Science"].exists)
++        XCTAssertFalse(openButton(app, "Fixture Sound Garden").exists, "Landing must preview only the first three chart rows")
++        let seeAll = app.buttons["See All Popular Shows"]
++        for _ in 0..<4 where !seeAll.isHittable { app.swipeUp() }
++        XCTAssertTrue(seeAll.isHittable)
++        seeAll.tap()
++        XCTAssertTrue(app.navigationBars["Popular"].waitForExistence(timeout: 6))
++        let fourth = openButton(app, "Fixture Sound Garden")
++        for _ in 0..<4 where !fourth.isHittable { app.swipeUp() }
++        XCTAssertTrue(fourth.isHittable, "Full chart exposes its fourth show")
++        capture("04-Popular-full-chart", app)
++        back(app)
++        let field = app.searchFields.firstMatch
++        for _ in 0..<4 where !field.isHittable { app.swipeDown() }
++        XCTAssertTrue(field.isHittable)
++        field.tap()
++        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 6))
++        field.typeText("Long Reads")
++        let result = openButton(app, "Fixture Long Reads")
++        XCTAssertTrue(result.waitForExistence(timeout: 8))
++        result.tap()
++        XCTAssertTrue(app.staticTexts["Fixture Long Reads"].waitForExistence(timeout: 8))
++        back(app)
++        XCTAssertTrue(result.waitForExistence(timeout: 8))
++        XCTAssertEqual(field.value as? String, "Long Reads")
++        capture("05-Search-return-query", app)
++        // Assert Follow and Queue via the app's observed Store state, not a tap obscured by Search.
++        assertStore(app, followed: 1, queue: 0)
++    }
++
++    func testFreshEmpty() {
++        let app = start("empty")
++        XCTAssertTrue(app.staticTexts["No popular shows are available right now."].waitForExistence(timeout: 12))
++        XCTAssertFalse(app.staticTexts["Browse Topics"].exists)
++        capture("06-Fresh-empty", app)
++    }
++
++    func testFreshOffline() {
++        let app = start("offline")
++        XCTAssertTrue(app.staticTexts["Couldn’t load popular shows"].waitForExistence(timeout: 12))
++        XCTAssertTrue(app.buttons["Try Again"].exists)
++        XCTAssertFalse(openButton(app, "Fixture Deep Space").exists)
++        capture("07-Fresh-offline", app)
++    }
++
++    func testStaleChartKeptOnFailedRefresh() {
++        var app = start("stale-warm")
++        XCTAssertTrue(openButton(app, "Fixture Deep Space").waitForExistence(timeout: 12))
++        app.terminate()
++        app = start("offline-reuse-cache")
++        XCTAssertTrue(app.staticTexts["Showing available chart results"].waitForExistence(timeout: 12))
++        XCTAssertTrue(openButton(app, "Fixture Deep Space").exists)
++        let available = app.buttons["Science"]
++        XCTAssertTrue(available.exists)
++        capture("08-Stale-chart-offline", app)
++    }
++
++    private func assertStore(_ app: XCUIApplication, followed: Int, queue: Int) {
++        let state = app.staticTexts["discover-proof.store-state"]
++        let expected = "followed=\(followed);queue=\(queue)"
++        let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", expected), object: state)
++        XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 8), .completed,
++                       "Expected exact Store observation \(expected); got \(state.exists ? state.label : "no receipt")")
++    }
++
++    private func openButton(_ app: XCUIApplication, _ title: String) -> XCUIElement {
++        app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label BEGINSWITH 'Follow')", title)).firstMatch
++    }
++
++    private func back(_ app: XCUIApplication) { app.navigationBars.firstMatch.buttons.firstMatch.tap() }
++
++    private func capture(_ name: String, _ app: XCUIApplication) {
++        let a = XCTAttachment(screenshot: app.screenshot())
++        a.name = name
++        a.lifetime = .keepAlways
++        add(a)
++    }
++}
+diff --git a/JimmyUITests/PrivateHPRNativeProof.swift b/JimmyUITests/PrivateHPRNativeProof.swift
+new file mode 100644
+index 0000000..7d947fc
+--- /dev/null
++++ b/JimmyUITests/PrivateHPRNativeProof.swift
+@@ -0,0 +1,116 @@
++import XCTest
++
++final class PrivateHPRNativeProof: XCTestCase {
++    private let title = "Is Piper TTS still open source in 2026?"
++    private let topic = "TTS and open-source licensing"
++
++    private func start(reset: Bool) -> XCUIApplication {
++        let app = XCUIApplication()
++        app.launchArguments = ["-skipOnboarding", "-discoverProductionProof", "-hprNativeProof", "-selectedTab", "queue", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
++        if reset { app.launchArguments.append("-hprNativeReset") }
++        app.launchEnvironment["DISCOVER_PROOF_MODE"] = "normal"
++        app.launch()
++        XCTAssertTrue(app.tabBars.buttons["Search"].waitForExistence(timeout: 20))
++        app.tabBars.buttons["Search"].tap()
++        XCTAssertTrue(app.navigationBars["Discover"].waitForExistence(timeout: 10))
++        return app
++    }
++
++    func testExplicitOptInAndRealPlaybackWithoutStoreChanges() throws {
++        var app = start(reset: true)
++        let flag = app.staticTexts["hpr-native.flag"]
++        XCTAssertTrue(flag.waitForExistence(timeout: 15))
++        XCTAssertEqual(flag.label, "flag=true;autoRestore=true")
++        let baseline = try XCTUnwrap(storeState(app))
++        XCTAssertEqual(baseline.split(separator: ";").first?.split(separator: ",").count, 2)
++        XCTAssertTrue(baseline.contains(";follow="))
++        XCTAssertFalse(baseline.contains(";follow=;"))
++        XCTAssertTrue(baseline.hasSuffix(";storedPreview=false"))
++        XCTAssertFalse(app.staticTexts[title].exists)
++        capture("01-private-off-by-default", app)
++
++        var toggle = app.switches[topic]
++        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
++        XCTAssertEqual(toggle.value as? String, "0")
++        try changeSwitch(toggle, from: "0", to: "1", in: app)
++        guard app.staticTexts[title].waitForExistence(timeout: 20) else {
++            capture("enabled-but-item-missing", app)
++            XCTFail("Switch is verified on but the real item did not render")
++            throw ProofError.cardMissing
++        }
++        for label in ["Hosted by Archer72", "Hacker Public Radio", "Episode source", "CC BY-SA 4.0"] {
++            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: label).firstMatch.exists, "Missing visible credit: \(label)")
++        }
++        capture("02-opt-in-and-linked-credit", app)
++        let play = app.buttons["Play \(title)"]
++        for _ in 0..<4 where !play.isHittable { app.swipeUp() }
++        XCTAssertTrue(play.isHittable)
++        play.tap()
++        wait(app, "real playback advances beyond three seconds", timeout: 60) { status in
++            status.standalone && status.running && status.position >= 3
++        }
++        XCTAssertEqual(storeState(app), baseline)
++        capture("03-real-playback", app)
++
++        XCUIDevice.shared.press(.home)
++        app.terminate()
++        app = start(reset: false)
++        wait(app, "same private episode restores paused", timeout: 30) { status in
++            status.standalone && !status.running
++        }
++        XCTAssertEqual(storeState(app), baseline)
++        capture("04-relaunch-paused-queue-unchanged", app)
++        toggle = app.switches[topic]
++        XCTAssertEqual(toggle.value as? String, "1")
++        try changeSwitch(toggle, from: "1", to: "0", in: app)
++        wait(app, "private playback clears on opt-out", timeout: 10) { !$0.standalone && !$0.running }
++        XCTAssertFalse(app.staticTexts[title].exists)
++        XCTAssertEqual(storeState(app), baseline)
++        capture("05-opt-out", app)
++    }
++
++    private func changeSwitch(_ toggle: XCUIElement, from: String, to: String, in app: XCUIApplication) throws {
++        guard toggle.waitForExistence(timeout: 10), toggle.isHittable, toggle.value as? String == from else {
++            XCTFail("Topic switch not visibly hittable with expected value \(from)")
++            throw ProofError.switchTransition
++        }
++        // On iOS the accessible switch can span the label and control. Tap the trailing knob, not the row center.
++        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
++        let predicate = NSPredicate(format: "value == %@", to)
++        guard XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: toggle)], timeout: 5) == .completed else {
++            capture("switch-transition-failed-before-card-check", app)
++            XCTFail("Topic switch did not change \(from) → \(to); observed \(String(describing: toggle.value))")
++            throw ProofError.switchTransition
++        }
++        capture("switch-value-\(to)-verified", app)
++    }
++
++    private enum ProofError: Error { case switchTransition, cardMissing }
++
++    private func storeState(_ app: XCUIApplication) -> String? {
++        let query = app.staticTexts["hpr-native.store"]
++        let predicate = NSPredicate(format: "exists == true AND label BEGINSWITH %@", "queue=")
++        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: query)
++        return XCTWaiter.wait(for: [expectation], timeout: 15) == .completed ? query.label : nil
++    }
++
++    private func wait(_ app: XCUIApplication, _ reason: String, timeout: TimeInterval,
++                      condition: @escaping ((standalone: Bool, running: Bool, position: Double)) -> Bool) {
++        let status = app.staticTexts["hpr-native.playback"]
++        let predicate = NSPredicate { _, _ in
++            guard status.exists else { return false }
++            let values = status.label.split(separator: ";").map(String.init)
++            guard values.count == 3, let position = Double(values[2]) else { return false }
++            return condition((values[0] == "true", values[1] == "true", position))
++        }
++        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout)
++        XCTAssertEqual(result, .completed, "Expected \(reason); observed \(status.exists ? status.label : "no receipt")")
++    }
++
++    private func capture(_ name: String, _ app: XCUIApplication) {
++        let attachment = XCTAttachment(screenshot: app.screenshot())
++        attachment.name = name
++        attachment.lifetime = .keepAlways
++        add(attachment)
++    }
++}
