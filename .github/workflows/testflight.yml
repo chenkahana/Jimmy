@@ -3,6 +3,11 @@ name: TestFlight
 on:
   workflow_dispatch:
     inputs:
+      pilot_internal_transfer:
+        description: 'Explicitly transfer approved Jimmy 7.3 (202612131200) to internal TestFlight only'
+        required: true
+        default: false
+        type: boolean
       expected_commit:
         description: 'Exact preflight branch commit (40 lowercase hex digits)'
         required: true
@@ -33,12 +38,14 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     env:
+      TRANSFER_REQUESTED: ${{ inputs.pilot_internal_transfer }}
       EXPECTED_COMMIT: ${{ inputs.expected_commit }}
       BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Pin exact source and prepare local export settings
         shell: bash
@@ -46,6 +53,12 @@ jobs:
           set -euo pipefail
           [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUILD_NUMBER" =~ ^[0-9]{12}$ ]]
           [[ "$(git rev-parse HEAD)" == "$EXPECTED_COMMIT" && "$GITHUB_SHA" == "$EXPECTED_COMMIT" ]]
+          [[ "$BUILD_NUMBER" == 202612131200 ]]
+          [[ "$TRANSFER_REQUESTED" == true || "$TRANSFER_REQUESTED" == false ]]
+          git merge-base --is-ancestor 40ba3dfcf581a8b8528570e692eba8fd967fba8d HEAD
+          [[ "$(git diff --name-only 40ba3dfcf581a8b8528570e692eba8fd967fba8d HEAD)" == .github/workflows/testflight.yml ]]
+          git diff --quiet && git diff --cached --quiet
+          echo EXACT_APPROVED_PRODUCT_PASS
           echo PIN_PASS
           work=$(mktemp -d "$RUNNER_TEMP/jimmy-pilot-preflight.XXXXXXXX")
           chmod 700 "$work"
@@ -208,12 +221,45 @@ jobs:
           assert str(jimmy[0]['CURRENT_PROJECT_VERSION']) == sys.argv[2]
           PY
           echo FLAG_PASS
+          cat > "$w/verify-apps.py" <<'PY'
+          import datetime, hashlib, pathlib, plistlib, subprocess, sys, tempfile
+          root, opts_file, phase, build = sys.argv[1:]
+          root = pathlib.Path(root)
+          opts = plistlib.loads(pathlib.Path(opts_file).read_bytes())
+          profiles = opts['provisioningProfiles']
+          sign_hash = opts['signingCertificate']
+          team = 'DPF8459C2J'
+          wanted = {'com.chenkahana.Jimmy','com.chenkahana.Jimmy.Widgets','com.chenkahana.Jimmy.watchkitapp'}
+          assert set(profiles) == wanted and opts['teamID']==team and opts['signingStyle']=='manual'
+          assert opts['method']=='app-store-connect' and opts['testFlightInternalTestingOnly'] is True
+          assert root.is_dir() and root.name=='Jimmy.app'
+          seen=set()
+          for app in (root, *sorted(root.rglob('*.app')), *sorted(root.rglob('*.appex'))):
+              with (app/'Info.plist').open('rb') as handle: info=plistlib.load(handle)
+              bundle=info['CFBundleIdentifier']
+              assert bundle in wanted and bundle not in seen
+              seen.add(bundle)
+              assert info['CFBundleShortVersionString']=='7.3' and info['CFBundleVersion']==build
+              subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True,capture_output=True)
+              ent=plistlib.loads(subprocess.run(['codesign','-d','--entitlements','-','--xml',str(app)],check=True,capture_output=True).stdout)
+              assert ent['application-identifier']==team+'.'+bundle and ent['com.apple.developer.team-identifier']==team
+              assert not ent.get('get-task-allow')
+              profile=plistlib.loads(subprocess.run(['security','cms','-D','-i',str(app/'embedded.mobileprovision')],check=True,capture_output=True).stdout)
+              assert profile['UUID'].lower()==profiles[bundle].lower() and team in profile['TeamIdentifier']
+              assert profile['ExpirationDate']>datetime.datetime.utcnow()
+              assert profile['Entitlements']['application-identifier']==team+'.'+bundle and profile['Entitlements'].get('get-task-allow') is False
+              assert not profile.get('ProvisionedDevices') and not profile.get('ProvisionsAllDevices')
+              assert sign_hash in {hashlib.sha1(c).hexdigest().upper() for c in profile['DeveloperCertificates']}
+              with tempfile.TemporaryDirectory() as tmp:
+                  prefix=pathlib.Path(tmp)/'cert'
+                  subprocess.run(['codesign','-d','--extract-certificates='+str(prefix),str(app)],check=True,capture_output=True)
+                  assert hashlib.sha1(pathlib.Path(str(prefix)+'0').read_bytes()).hexdigest().upper()==sign_hash
+          assert seen==wanted
+          PY
           verify() {
             local app="$1" phase="$2"
-            [[ -d "$app" && -f "$app/Info.plist" ]] || fail "$phase app missing"
-            [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist" 2>/dev/null)" == "$BUILD_NUMBER" ]] || fail "$phase bundle version mismatch"
-            codesign --verify --deep --strict "$app" > "$w/$phase-signature.log" 2>&1 || fail "$phase signature verification failed"
-            printf '%s_BUNDLE_VERSION_PASS\n%s_SIGN_PASS\n' "$phase" "$phase"
+            python3 "$w/verify-apps.py" "$app" "$w/internal-local.plist" "$phase" "$BUILD_NUMBER" > "$w/$phase-verify.log" 2>&1 || fail "$phase bundle identity, version, profile, certificate or signature verification failed"
+            printf '%s_APP_PROFILE_CERT_VERSION_SIGNATURE_PASS\n' "$phase"
           }
           # Deliberately no provisioning updates, App Store Connect credentials, upload or artifact publication.
           xcodebuild "${common[@]}" -archivePath "$w/Jimmy.xcarchive" archive > "$w/archive.log" 2>&1 || fail 'Local archive failed; existing profiles must already be available'
@@ -227,6 +273,70 @@ jobs:
           unzip -q "${files[0]}" -d "$w/unpacked" > "$w/unpack.log" 2>&1 || fail 'Local IPA extraction failed'
           verify "$w/unpacked/Payload/Jimmy.app" EXPORT
           echo LOCAL_PREFLIGHT_PASS
+          # Bind the final step to this exact already-verified archive. Receipt is local-only.
+          cat > "$w/archive-receipt.py" <<'PY'
+          import hashlib, os, pathlib, stat, sys
+          root = pathlib.Path(sys.argv[1])
+          h = hashlib.sha256()
+          for path in sorted(root.rglob('*')):
+              h.update(os.fsencode(path.relative_to(root))+b'\0')
+              h.update(str(stat.S_IMODE(path.lstat().st_mode)).encode()+b'\0')
+              if path.is_symlink(): h.update(os.fsencode(os.readlink(path)))
+              elif path.is_file():
+                  with path.open('rb') as handle:
+                      for block in iter(lambda: handle.read(131072),b''): h.update(block)
+              h.update(b'\0')
+          print(h.hexdigest())
+          PY
+          python3 "$w/archive-receipt.py" "$w/Jimmy.xcarchive" > "$w/verified-archive.sha256"
+
+      - name: Transfer approved build to internal TestFlight only
+        if: success() && inputs.pilot_internal_transfer == true && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/ck-245-private-hpr-preview' && github.repository == 'chenkahana/Jimmy'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          w="$PREFLIGHT_DIR"
+          fail() { printf '::error::%s\n' "$1"; exit 1; }
+          [[ "$TRANSFER_REQUESTED" == true && "$BUILD_NUMBER" == 202612131200 ]]
+          [[ "$GITHUB_SHA" == "$EXPECTED_COMMIT" && "$(git rev-parse HEAD)" == "$EXPECTED_COMMIT" ]]
+          [[ "$(git diff --name-only 40ba3dfcf581a8b8528570e692eba8fd967fba8d HEAD)" == .github/workflows/testflight.yml ]]
+          [[ -s "$w/verified-archive.sha256" ]] || fail 'No local verification receipt'
+          python3 "$w/archive-receipt.py" "$w/Jimmy.xcarchive" > "$w/pretransfer-archive.sha256"
+          cmp -s "$w/verified-archive.sha256" "$w/pretransfer-archive.sha256" || fail 'Verified archive changed'
+          python3 - "$w" <<'PY' || exit 1
+          import pathlib, plistlib, sys
+          work=pathlib.Path(sys.argv[1]); opts=plistlib.loads((work/'internal-local.plist').read_bytes())
+          assert opts['method']=='app-store-connect' and opts['destination']=='export'
+          assert opts['testFlightInternalTestingOnly'] is True and opts['signingStyle']=='manual'
+          assert set(opts['provisioningProfiles'])=={'com.chenkahana.Jimmy','com.chenkahana.Jimmy.Widgets','com.chenkahana.Jimmy.watchkitapp'}
+          opts['destination']='upload'
+          (work/'internal-transfer.plist').write_bytes(plistlib.dumps(opts))
+          PY
+          plutil -lint -s "$w/internal-transfer.plist"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :destination' "$w/internal-transfer.plist")" == upload ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$w/internal-transfer.plist")" == true ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :signingStyle' "$w/internal-transfer.plist")" == manual ]]
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          [[ -n "$xcode" ]] || fail 'Xcode 27 unavailable'
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ && -n "$ASC_API_KEY_P8" && -n "$ASC_ISSUER_ID" ]]
+          key="$w/AuthKey_${ASC_KEY_ID}.p8"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$ASC_API_KEY_P8" > "$key"
+          unset ASC_API_KEY_P8
+          echo SAME_ARCHIVE_INTERNAL_ONLY_TRANSFER_START
+          # Re-export the exact verified archive; local IPA is not a byte-identity receipt for Apple's export.
+          # No -allowProvisioningUpdates, automatic signing, alternate plist, or fallback uploader.
+          xcodebuild -exportArchive -archivePath "$w/Jimmy.xcarchive" \
+            -exportOptionsPlist "$w/internal-transfer.plist" -exportPath "$w/transfer" \
+            -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            > "$w/transfer.log" 2>&1 || fail 'Internal-only transfer command failed; check provider state before any retry'
+          echo INTERNAL_ONLY_TRANSFER_COMMAND_PASS
 
       - name: Remove local signing and export data
         if: always()
