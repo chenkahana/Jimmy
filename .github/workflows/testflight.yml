@@ -265,23 +265,42 @@ jobs:
           lockdir=Jimmy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
           mkdir -p "$lockdir"
           cp Packages/JimmyKit/Package.resolved "$lockdir/Package.resolved"
-          common=( -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -clonedSourcePackagesDirPath "$w/packages" -project Jimmy.xcodeproj -scheme Jimmy -configuration Release -destination generic/platform=iOS "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" )
-          xcodebuild "${common[@]}" -showBuildSettings -json > "$w/settings.json" 2> "$w/settings.log" || fail 'Build settings unavailable'
-          python3 - "$w/settings.json" "$BUILD_NUMBER" "$w/internal-local.plist" <<'PY'
+          pinned=( -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -clonedSourcePackagesDirPath "$w/packages" -project Jimmy.xcodeproj -configuration Release "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" )
+          common=( "${pinned[@]}" -scheme Jimmy -destination generic/platform=iOS )
+          for spec in Jimmy:iphoneos JimmyWidgets:iphoneos JimmyWatch:watchos; do
+            target=${spec%%:*}; sdk=${spec#*:}
+            /usr/bin/xcodebuild "${pinned[@]}" -target "$target" -sdk "$sdk" -showBuildSettings -json > "$w/$target-settings.json" 2> "$w/$target-settings.log" \
+              || fail "JIMMY_SIGNING_SETTINGS_QUERY_FAILED target=$target"
+          done
+          /usr/bin/python3 -I - "$w" "$BUILD_NUMBER" <<'PY'
           import json, plistlib, sys
           from pathlib import Path
-          rows = json.loads(Path(sys.argv[1]).read_text())
-          opts = plistlib.loads(Path(sys.argv[3]).read_bytes())
-          wanted = {'Jimmy':'com.chenkahana.Jimmy', 'JimmyWidgets':'com.chenkahana.Jimmy.Widgets', 'JimmyWatch':'com.chenkahana.Jimmy.watchkitapp'}
-          targets = [r for r in rows if r.get('target') in wanted]
-          assert len(targets)==len(wanted) and {r['target'] for r in targets}==set(wanted)
-          for r in targets:
-              b=r['buildSettings']; bundle=wanted[r['target']]
-              assert b['PRODUCT_BUNDLE_IDENTIFIER']==bundle and b['DEVELOPMENT_TEAM']==opts['teamID']
-              assert b['CODE_SIGN_STYLE']=='Manual' and b['CODE_SIGN_IDENTITY']==opts['signingCertificate']
-              assert b['PROVISIONING_PROFILE_SPECIFIER'].lower()==opts['provisioningProfiles'][bundle].lower()
-              assert b['MARKETING_VERSION']=='7.3' and str(b['CURRENT_PROJECT_VERSION'])==sys.argv[2]
-              assert 'JIMMY_PRIVATE_HPR_PREVIEW' not in b.get('SWIFT_ACTIVE_COMPILATION_CONDITIONS','').split()
+          work = Path(sys.argv[1]); build = sys.argv[2]
+          opts = plistlib.loads((work/'internal-local.plist').read_bytes())
+          wanted = {'Jimmy':('com.chenkahana.Jimmy','iphoneos'),
+                    'JimmyWidgets':('com.chenkahana.Jimmy.Widgets','iphoneos'),
+                    'JimmyWatch':('com.chenkahana.Jimmy.watchkitapp','watchos')}
+          def require(ok, target, check):
+              if not ok:
+                  raise SystemExit(f'JIMMY_SIGNING_SETTINGS_CHECK_FAILED target={target} check={check}')
+          for target, (bundle, platform) in wanted.items():
+              try:
+                  rows = json.loads((work/f'{target}-settings.json').read_bytes())
+                  selected = [row['buildSettings'] for row in rows if row.get('target') == target]
+              except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                  require(False, target, 'settings-json')
+              require(len(selected)==1, target, 'target-row')
+              b=selected[0]
+              require(b.get('CONFIGURATION')=='Release' and b.get('PLATFORM_NAME')==platform, target, 'release-platform')
+              require(b.get('PRODUCT_BUNDLE_IDENTIFIER')==bundle, target, 'bundle')
+              require(b.get('DEVELOPMENT_TEAM')==opts['teamID'], target, 'team')
+              require(b.get('CODE_SIGN_STYLE')=='Manual', target, 'manual-signing')
+              require(b.get('CODE_SIGN_IDENTITY')==opts['signingCertificate'], target, 'certificate')
+              require(b.get('PROVISIONING_PROFILE_SPECIFIER','').lower()==opts['provisioningProfiles'][bundle].lower(), target, 'profile')
+              require(b.get('MARKETING_VERSION')=='7.3', target, 'marketing-version')
+              require(str(b.get('CURRENT_PROJECT_VERSION'))==build, target, 'build-number')
+              require('JIMMY_PRIVATE_HPR_PREVIEW' not in b.get('SWIFT_ACTIVE_COMPILATION_CONDITIONS','').split(), target, 'default-off-hpr')
+              print(f'JIMMY_SIGNING_SETTINGS_PASS target={target}')
           PY
           cmp -s Packages/JimmyKit/Package.resolved "$lockdir/Package.resolved" || fail 'Xcode lockfile changed'
           package="$w/packages/checkouts/GRDB.swift"
