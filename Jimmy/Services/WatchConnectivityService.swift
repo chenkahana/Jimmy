@@ -22,15 +22,20 @@ final class WatchConnectivityService: NSObject, WCSessionDelegate {
     /// next time it's reachable.
     func update(_ state: WatchSessionState) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
-        guard let data = try? JSONEncoder().encode(state) else { return }
-        try? WCSession.default.updateApplicationContext(["state": data])
+        guard let context = try? state.applicationContext() else { return }
+        try? WCSession.default.updateApplicationContext(context)
     }
 
     // MARK: - WCSessionDelegate
     // WCSession calls these on its own background queue, so they're nonisolated and hop to the
     // main actor themselves.
 
-    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+    /// `update(_:)` drops whatever `AppModel` pushes before activation completes (the first
+    /// pushes at launch always arrive first), so publish the current state once it has.
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        guard activationState == .activated else { return }
+        Task { @MainActor in AppModel.current?.pushWatchState() }
+    }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
 
@@ -58,7 +63,7 @@ final class WatchConnectivityService: NSObject, WCSessionDelegate {
         Task { @MainActor in
             let state = AppModel.current?.watchState() ?? WatchSessionState()
             let data = (try? JSONEncoder().encode(state)) ?? Data()
-            replyHandler(["state": data])
+            replyHandler([WatchSessionState.contextKey: data])
         }
     }
 }
