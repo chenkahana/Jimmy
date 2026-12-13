@@ -172,6 +172,11 @@ class DiscoveryViewModel: ObservableObject {
         Set(AppModel.current?.podcasts.map(\.feedURL) ?? [])
     }
 
+    /// `FeedURLNormalizer` keys of every subscribed show, so `http`/`https` and trailing-slash variants match.
+    func followedFeedKeys() -> Set<String> {
+        Set(AppModel.current?.podcasts.map { FeedURLNormalizer.key(for: $0.feedURL) } ?? [])
+    }
+
     func isProcessing(_ result: PodcastSearchResult) -> Bool {
         processingFeedURLs.contains(result.feedURL)
     }

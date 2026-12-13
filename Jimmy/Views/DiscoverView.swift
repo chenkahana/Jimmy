@@ -13,6 +13,10 @@ struct DiscoverView: View {
     @State private var selectedDestination: DiscoverNavigationDestination?
     @State private var selectedCatalog: DiscoverCatalogDestination?
     @State private var detailOpenToken: InteractionLatencyTracker.Token?
+    /// The Top Charts topic filter; nil is All. Kept while the listener opens shows and comes back.
+    @State private var selectedTopic: String?
+    /// The hero's shows, fixed the first time they're shown (see `DiscoverLanding.init`).
+    @State private var pinnedFeatureIDs: [Int]?
     /// `RecentSearches.storage`: the last few submitted queries, newest first, one per line.
     @AppStorage("discoverRecentSearches") private var recentSearchesStorage = ""
 
@@ -81,9 +85,9 @@ struct DiscoverView: View {
             .navigationDestination(item: $selectedCatalog) { destination in
                 switch destination {
                 case .popular:
-                    catalogPage(title: "Popular", shows: viewModel.charts, source: "popular")
+                    catalogPage(title: "Top Charts", shows: landingModel.chart(topic: nil), source: "popular")
                 case .topic(let topic):
-                    catalogPage(title: topic, shows: shows(in: topic), source: "topic-\(topic)")
+                    catalogPage(title: topic, shows: landingModel.chart(topic: topic), source: "topic-\(topic)")
                 }
             }
     }
@@ -122,18 +126,19 @@ struct DiscoverView: View {
         }
     }
 
-    private var topics: [String] {
-        Array(Set(viewModel.charts.map(\.genre).filter {
-            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    private var landingModel: DiscoverLanding {
+        DiscoverLanding(
+            charts: viewModel.charts, followedFeedKeys: viewModel.followedFeedKeys(), pinnedFeatureIDs: pinnedFeatureIDs
+        )
     }
 
-    private func shows(in topic: String) -> [PodcastSearchResult] {
-        viewModel.charts.filter { $0.genre == topic }
-    }
+    /// How many chart rows the landing page shows before See All.
+    private static let chartPreviewCount = 10
 
     private var landing: some View {
-        List {
+        let model = landingModel
+        let followed = viewModel.followedFeedKeys()
+        return List {
             if let recommendations {
                 Section {
                     ForEach(recommendations.cards) { episode in
@@ -149,44 +154,33 @@ struct DiscoverView: View {
                 }
             }
 
-            if !topics.isEmpty {
-                Section {
-                    DiscoverTopicGrid(topics: topics) { topic in
-                        selectedCatalog = .topic(topic)
-                    }
-                    .listRowSeparator(.hidden)
-                } header: {
-                    Text("Browse Topics")
+            if !model.featured.isEmpty {
+                DiscoverFeatureCarousel(featured: model.featured) { entry, minHeight in
+                    let sourceID = "discover-feature-\(entry.id)"
+                    DiscoverFeatureCard(
+                        entry: entry,
+                        isSubscribed: followed.contains(FeedURLNormalizer.key(for: entry.show.feedURL)),
+                        isProcessing: viewModel.isProcessing(entry.show),
+                        onOpen: { openPodcast(entry.show, sourceID: sourceID) },
+                        onFollow: { Task { await viewModel.subscribe(to: entry.show) } },
+                        minHeight: minHeight
+                    )
+                    .matchedTransitionSource(id: sourceID, in: discoverNamespace)
+                }
+                .padding(.top, JimmyDesign.Spacing.sm)
+                .landingRow()
+                .onChange(of: model.featured.map(\.id), initial: true) { _, ids in
+                    pinnedFeatureIDs = ids
                 }
             }
 
-            Section {
-                if viewModel.charts.isEmpty {
-                    popularUnavailable
-                        .listRowSeparator(.hidden)
-                } else {
-                    if viewModel.errorMessage != nil && !viewModel.isLoading {
-                        Label("Showing available chart results", systemImage: "clock.arrow.circlepath")
-                            .font(.jimmy(.footnote))
-                            .foregroundStyle(.secondary)
-                    }
-                    chartRows(
-                        Array(viewModel.charts.prefix(3)), source: "landing",
-                        showRank: !viewModel.isLoading, onOpen: openPodcast
-                    )
-                    if viewModel.charts.count > 3 {
-                        Button("See All Popular Shows") { selectedCatalog = .popular }
-                            .frame(minHeight: JimmyDesign.minHit, alignment: .leading)
-                    }
-                    if viewModel.errorMessage != nil && !viewModel.isLoading {
-                        retryPopular
-                    }
-                }
-            } header: {
-                Text("Popular")
-            } footer: {
-                Text("From Apple Podcasts charts")
+            ForEach(model.shelves) { shelf in
+                shelfView(shelf)
+                    .padding(.top, DiscoverLayout.sectionGap - JimmyDesign.Spacing.md)
+                    .landingRow()
             }
+
+            chartsSection(model, followed: followed)
 
             if !recentSearches.queries.isEmpty {
                 Section {
@@ -217,13 +211,13 @@ struct DiscoverView: View {
                     .font(.jimmy(.headline))
                 Text("Check your connection and try again. Downloaded episodes are still in Library.")
                     .font(.jimmy(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                 retryPopular
             }
             .padding(.vertical, JimmyDesign.Spacing.sm)
         } else {
             Text("No popular shows are available right now.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(JimmyDesign.Palette.mutedText)
         }
     }
 
@@ -232,9 +226,9 @@ struct DiscoverView: View {
             .frame(minHeight: JimmyDesign.minHit, alignment: .leading)
     }
 
-    private func catalogPage(title: String, shows: [PodcastSearchResult], source: String) -> some View {
+    private func catalogPage(title: String, shows: [DiscoverLanding.RankedShow], source: String) -> some View {
         DiscoverCatalogPage(title: title, isEmpty: shows.isEmpty) { selection in
-            chartRows(shows, source: source, showRank: source == "popular" && !viewModel.isLoading) { result, sourceID in
+            chartRows(shows, source: source, showRank: !viewModel.isLoading) { result, sourceID in
                 selection.wrappedValue = prepareShowDetail(result, sourceID: sourceID)
             }
         } detail: { destination in
@@ -243,16 +237,17 @@ struct DiscoverView: View {
     }
 
     private func chartRows(
-        _ shows: [PodcastSearchResult], source: String, showRank: Bool,
+        _ shows: [DiscoverLanding.RankedShow], source: String, showRank: Bool,
         onOpen: @escaping (PodcastSearchResult, String) -> Void
     ) -> some View {
-        let subscribedFeedURLs = viewModel.subscribedFeedURLs()
-        return ForEach(Array(shows.enumerated()), id: \.element.id) { index, result in
+        let followed = viewModel.followedFeedKeys()
+        return ForEach(shows) { entry in
+            let result = entry.show
             let sourceID = "discover-\(source)-\(result.id)"
             DiscoverTopShowRow(
-                index: showRank ? index + 1 : nil,
+                index: showRank ? entry.rank : nil,
                 result: result,
-                isSubscribed: subscribedFeedURLs.contains(result.feedURL),
+                isSubscribed: followed.contains(FeedURLNormalizer.key(for: result.feedURL)),
                 isProcessing: viewModel.isProcessing(result),
                 onOpen: { onOpen(result, sourceID) },
                 onSubscribe: { Task { await viewModel.subscribe(to: result) } }
@@ -266,7 +261,7 @@ struct DiscoverView: View {
             updateRecentSearches { $0.clear() }
         }
         .font(.jimmy(.body))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(JimmyDesign.Palette.mutedText)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityLabel("Clear Recent Searches")
@@ -337,6 +332,79 @@ struct DiscoverView: View {
         DiscoverView()
     }
     .environment(ShellStore.shared)
+}
+
+// MARK: - Landing Modules
+
+extension DiscoverView {
+    @ViewBuilder
+    private func shelfView(_ shelf: DiscoverLanding.Shelf) -> some View {
+        let source = "discover-shelf-\(shelf.shows.first?.id ?? 0)"
+        switch shelf.kind {
+        case .becauseYouFollow(let showTitle, let topic):
+            DiscoverShelf(
+                title: "Because You Follow \(showTitle)",
+                subtitle: "More \(topic) from the charts",
+                shows: shelf.shows, detail: { $0.show.author },
+                sourceID: { "\(source)-\($0.id)" }, namespace: discoverNamespace,
+                onOpen: { openPodcast($0.show, sourceID: "\(source)-\($0.id)") }
+            )
+        case .topOfEachTopic:
+            DiscoverShelf(
+                title: "Top Show in Each Topic",
+                subtitle: nil,
+                shows: shelf.shows, detail: { $0.show.genre },
+                sourceID: { "\(source)-\($0.id)" }, namespace: discoverNamespace,
+                onOpen: { openPodcast($0.show, sourceID: "\(source)-\($0.id)") }
+            )
+        }
+    }
+
+    /// Apple's chart, with ranks from the whole chart even when one topic is showing.
+    @ViewBuilder
+    private func chartsSection(_ model: DiscoverLanding, followed: Set<String>) -> some View {
+        let topic = selectedTopic.flatMap { model.topics.contains($0) ? $0 : nil }
+        let shows = model.chart(topic: topic)
+        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.md) {
+            DiscoverSectionTitle(
+                title: "Top Charts",
+                subtitle: topic.map { "\($0) · ranked among all Apple Podcasts shows" }
+                    ?? "Apple Podcasts · United States"
+            )
+            .padding(.horizontal, DiscoverLayout.margin)
+            if model.topics.count > 1 {
+                DiscoverTopicChips(topics: model.topics, selection: $selectedTopic)
+            }
+        }
+        .padding(.top, DiscoverLayout.sectionGap - JimmyDesign.Spacing.md)
+        .landingRow()
+
+        if viewModel.charts.isEmpty {
+            popularUnavailable
+                .listRowSeparator(.hidden)
+        } else {
+            if viewModel.errorMessage != nil && !viewModel.isLoading {
+                Label("Showing the last chart that loaded", systemImage: "clock.arrow.circlepath")
+                    .font(.jimmy(.footnote))
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
+                    .listRowSeparator(.hidden)
+            }
+            chartRows(Array(shows.prefix(Self.chartPreviewCount)), source: "landing", showRank: !viewModel.isLoading,
+                      onOpen: openPodcast)
+            if shows.count > Self.chartPreviewCount {
+                Button("See All \(shows.count) Shows") {
+                    selectedCatalog = topic.map { .topic($0) } ?? .popular
+                }
+                .font(.jimmy(.body))
+                .frame(minHeight: JimmyDesign.minHit, alignment: .leading)
+                .listRowSeparator(.hidden, edges: .bottom)
+            }
+            if viewModel.errorMessage != nil && !viewModel.isLoading {
+                retryPopular
+                    .listRowSeparator(.hidden)
+            }
+        }
+    }
 }
 
 // MARK: - Recent Searches
@@ -412,7 +480,7 @@ private struct DiscoverCatalogPage<Rows: View, Detail: View>: View {
         List {
             if isEmpty {
                 Text("No shows are available right now.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
             } else {
                 rows($selectedShow)
             }
@@ -448,6 +516,15 @@ private enum DiscoverCatalogDestination: Hashable {
     case topic(String)
 }
 
+
+private extension View {
+    /// A full-width landing module: it draws its own margins, so the row adds none and no separator.
+    func landingRow() -> some View {
+        listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
 
 private nonisolated enum DiscoverRecommendationConnectivity {
     static func updates() -> AsyncStream<Bool> {
