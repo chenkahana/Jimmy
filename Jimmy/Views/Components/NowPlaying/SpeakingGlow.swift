@@ -31,8 +31,8 @@ struct SpeakingGlow: ViewModifier {
                     level = 0
                     return
                 }
-                playback.setLevelMetering(true)
-                defer { playback.setLevelMetering(false) }
+                playback.beginLevelMetering()
+                defer { playback.endLevelMetering() }
                 var envelope = LevelEnvelope()
                 var last = Date()
                 while !Task.isCancelled {

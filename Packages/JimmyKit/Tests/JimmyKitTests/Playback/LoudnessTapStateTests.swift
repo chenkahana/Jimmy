@@ -148,5 +148,38 @@ struct LoudnessTapStateTests {
         state.setMetering(false)
         #expect(state.outputLevel == 0)
     }
+
+    @Test func levelReadsZeroWhileMeteringIsOffEvenIfABufferPublishesLate() {
+        let state = LoudnessTapState(boost: .off, voiceClarity: false, metering: true)
+        state.prepare(sampleRate: sampleRate, format: makeMonoFormat())
+        var samples = LoudnessTestSignals.sine(amplitude: 0.2, seconds: 0.1)
+
+        state.setMetering(false)
+        // Stands in for a callback that read the flag as on just before it went off.
+        state.setMetering(true)
+        processMono(state, samples: &samples)
+        state.setMetering(false)
+        #expect(state.outputLevel == 0)
+
+        state.setMetering(true)
+        #expect(state.outputLevel == 0)
+    }
+
+    @Test func resumingAfterAMeteringOnlyStretchDoesNotReplayHeldAudio() {
+        let state = LoudnessTapState(boost: .normal, voiceClarity: false, measuredLUFS: -16, metering: true)
+        state.prepare(sampleRate: sampleRate, format: makeMonoFormat())
+
+        var loud = LoudnessTestSignals.sine(amplitude: 0.2, seconds: 0.1)
+        processMono(state, samples: &loud)
+
+        state.update(boost: .off, voiceClarity: false, measuredLUFS: -16)
+        var bypassed = LoudnessTestSignals.sine(amplitude: 0.2, seconds: 0.1)
+        processMono(state, samples: &bypassed)
+
+        state.update(boost: .normal, voiceClarity: false, measuredLUFS: -16)
+        var silence = [Float](repeating: 0, count: 4_800)
+        processMono(state, samples: &silence)
+        #expect(silence.allSatisfy { $0 == 0 })
+    }
 }
 #endif

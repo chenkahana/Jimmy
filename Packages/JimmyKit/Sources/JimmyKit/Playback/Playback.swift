@@ -104,6 +104,7 @@ public final class Playback {
     private var lastSkippedRange: SilenceRange?
     /// Counts `load` calls, so a load that a newer one overtook while it waited can stand down.
     private var loadCount = 0
+    private var levelMeteringRequests = 0
     /// Whether the newest load is still looking up; an overtaken load still running doesn't count.
     private var newestLoadPending = false
     /// The load whose episode is current; a replay of the same episode is a different load.
@@ -300,10 +301,18 @@ public final class Playback {
         engine.volumeBoost = boost
     }
 
-    /// Measure the output level, for a view that shows it. Leave it off when nothing does: it adds an
+    /// Start measuring the output level, for a view that shows it. Balance every call with
+    /// `endLevelMetering()`: metering stays on while any caller still wants it, since it adds an
     /// audio tap.
-    public func setLevelMetering(_ enabled: Bool) {
-        engine.isMeteringLevel = enabled
+    public func beginLevelMetering() {
+        levelMeteringRequests += 1
+        engine.isMeteringLevel = true
+    }
+
+    /// Release one `beginLevelMetering()`. Metering stops once every caller has released it.
+    public func endLevelMetering() {
+        levelMeteringRequests = max(0, levelMeteringRequests - 1)
+        engine.isMeteringLevel = levelMeteringRequests > 0
     }
 
     /// RMS of the audio just played, 0...1 linear, while level metering is on. Not observed: poll it.

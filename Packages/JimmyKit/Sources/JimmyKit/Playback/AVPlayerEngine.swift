@@ -307,10 +307,12 @@ public final class AVPlayerEngine: PlayerEngine {
         }
         guard loudnessTask == nil else { return }
         loudnessTask = Task { @MainActor [weak self] in
-            guard let tracks = try? await item.asset.loadTracks(withMediaType: .audio),
-                  let track = tracks.first else { return }
+            let track = try? await item.asset.loadTracks(withMediaType: .audio).first
             // The item, or the setting, may have changed while the track list loaded.
-            guard let self, !Task.isCancelled, self.currentItem === item, self.needsTap else { return }
+            guard let self, !Task.isCancelled, self.currentItem === item else { return }
+            // An attempt that attaches nothing clears itself, so the next demand for the tap retries.
+            defer { if self.loudnessState == nil { self.loudnessTask = nil } }
+            guard let track, self.needsTap else { return }
             let state = LoudnessTapState(
                 boost: self.volumeBoost,
                 voiceClarity: self.voiceClarity,

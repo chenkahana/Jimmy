@@ -18,6 +18,23 @@ struct PlaybackTests {
         return (playback, engine)
     }
 
+    @Test func levelMeteringStaysOnUntilEveryRequestEnds() {
+        let (playback, engine) = makeSUT()
+
+        playback.beginLevelMetering()
+        playback.beginLevelMetering()
+        playback.endLevelMetering()
+        #expect(engine.isMeteringLevel)
+
+        playback.endLevelMetering()
+        #expect(!engine.isMeteringLevel)
+
+        // An extra end doesn't leave a debt that swallows the next begin.
+        playback.endLevelMetering()
+        playback.beginLevelMetering()
+        #expect(engine.isMeteringLevel)
+    }
+
     @Test func loadingAnEpisodeLoadsItIntoTheEngine() async {
         let (playback, engine) = makeSUT()
         let episode = makeEpisode()

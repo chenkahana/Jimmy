@@ -29,6 +29,8 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
     private var processor: LoudnessProcessor?
     private var follower: LoudnessFollower?
     private var layout: Layout?
+    /// Whether the last buffer skipped processing (metering only). Audio thread only.
+    private var bypassed = false
 
     init(boost: VolumeBoost, voiceClarity: Bool, measuredLUFS: Double? = nil, metering: Bool = false) {
         boostCode = Atomic(Self.encode(boost))
@@ -52,14 +54,17 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
         return value.isFinite ? value : nil
     }
 
-    /// RMS of the last buffer played, 0...1 linear. Only measured while metering is on; 0 otherwise.
+    /// RMS of the last buffer played, 0...1 linear. Only measured while metering is on; 0 otherwise,
+    /// even if a buffer that started before metering went off publishes a reading afterwards.
     var outputLevel: Float {
-        Float(bitPattern: levelBits.load(ordering: .relaxed))
+        guard metering.load(ordering: .relaxed) else { return 0 }
+        return Float(bitPattern: levelBits.load(ordering: .relaxed))
     }
 
     func setMetering(_ enabled: Bool) {
+        // Clear first, so turning metering back on never shows the previous session's reading.
+        levelBits.store(0, ordering: .relaxed)
         metering.store(enabled, ordering: .relaxed)
-        if !enabled { levelBits.store(0, ordering: .relaxed) }
     }
 
     var currentTargetGainDB: Double? {
@@ -137,8 +142,15 @@ nonisolated final class LoudnessTapState: @unchecked Sendable {
 
         // Metering alone (the Now Playing glow) leaves the audio untouched.
         guard boost != .off || voiceClarity.load(ordering: .relaxed) else {
+            bypassed = true
             if meters { measureLevel(left: left, right: right, frameCount: frameCount, stride: stride) }
             return
+        }
+        if bypassed {
+            // Processing resumes: don't replay audio the limiter held from before the bypass.
+            bypassed = false
+            processor.reset()
+            voiceEQ.reset()
         }
 
         follower.process(

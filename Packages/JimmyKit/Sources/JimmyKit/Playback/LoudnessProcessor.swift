@@ -95,6 +95,20 @@ public nonisolated final class LoudnessProcessor: @unchecked Sendable {
         held.deallocate()
     }
 
+    /// Forgets all audio seen so far: the limiter's delay line, the compressor and the eased gain.
+    /// Allocates nothing, so it is safe on the audio thread.
+    public func reset() {
+        gain = targetLinear
+        meanSquare = 0
+        reductionDB = 0
+        position = 0
+        delayLeft.update(repeating: 0, count: window)
+        delayRight.update(repeating: 0, count: window)
+        required.update(repeating: 1, count: window)
+        held.update(repeating: 1, count: window)
+        heldSum = Double(window)
+    }
+
     /// Processes `frameCount` frames in place. Pass `right: nil` for mono. The strides let one
     /// routine handle both layouts: 1 for separate (planar) channel buffers, 2 for interleaved
     /// stereo (`left` at the start, `right` one sample after it).
