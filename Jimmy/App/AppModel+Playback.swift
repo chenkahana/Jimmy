@@ -14,14 +14,19 @@ extension AppModel {
     /// itself — see `playback.resolveAudioURL`), and moves it to queue position 1 — the same
     /// "resume/play now always goes to the front of the queue" behavior `AudioPlayerService
     /// .loadEpisode` applied.
-    func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async {
-        guard let playback else { return }
+    ///
+    /// Returns `Playback.load`'s result: whether this call installed a media item for `episode`
+    /// (not whether a remote stream is ready).
+    @discardableResult
+    func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async -> Bool {
+        guard let playback else { return false }
         await ensureEpisodeIsSaved(episode)
-        await playback.load(episode: episode, startPlaying: startPlaying)
+        let installed = await playback.load(episode: episode, startPlaying: startPlaying)
         await enqueue(episode.id, at: 1)
         if let fileURL = downloads?.fileURL(for: episode.id) {
             analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
         }
+        return installed
     }
 
     func analyzeInBackgroundIfNeeded(episodeID: UUID, fileURL: URL) {
