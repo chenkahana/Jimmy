@@ -74,6 +74,8 @@ final class AppModel: Sendable {
     var listeningSessionStartedAt: Date?
     var listeningSessionPodcastID: UUID?
     var activeAnalysisIDs: Set<UUID> = []
+    /// Counts `play` calls, so only the latest of two quick Play taps loads and goes to the front.
+    var playRequestCount = 0
 
     /// Old singletons that can't read the environment (episode rows, `AppDataDocument`'s iCloud
     /// sync, ...) reach the queue and `playback` through this until

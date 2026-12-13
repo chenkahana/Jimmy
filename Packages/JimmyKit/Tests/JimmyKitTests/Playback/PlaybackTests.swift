@@ -45,6 +45,26 @@ struct PlaybackTests {
         #expect(playback.currentEpisode == episode)
     }
 
+    /// CK-254: two quick Play requests whose lookups finish in the opposite order. The later
+    /// request decides what plays, whichever load finishes last.
+    @Test func theLaterLoadWinsWhenTheEarlierOneFinishesLast() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        let cedar = Episode(title: "Cedar", audioURL: URL(string: "https://example.com/cedar.mp3"), duration: 1_000)
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        await playback.load(episode: cedar, startPlaying: true)
+        progressStore.releaseLoad(for: birch.id)
+        await birchLoad.value
+
+        #expect(playback.currentEpisode == cedar)
+        #expect(engine.loadedURLs == [cedar.audioURL])
+        #expect(playback.isPlaying)
+    }
+
     @Test func playStartsTheEngineAndSetsIsPlaying() async {
         let (playback, engine) = makeSUT()
         await playback.load(episode: makeEpisode())

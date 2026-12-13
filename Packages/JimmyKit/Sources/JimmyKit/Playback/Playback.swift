@@ -102,6 +102,8 @@ public final class Playback {
     private var lastPersistedLearnedLUFS: Double?
     private var pendingSkipEnd: TimeInterval?
     private var lastSkippedRange: SilenceRange?
+    /// Counts `load` calls, so a load that a newer one overtook while it waited can stand down.
+    private var loadCount = 0
 
     public init(
         engine: PlayerEngine,
@@ -138,9 +140,13 @@ public final class Playback {
         chapters: [Chapter] = [],
         startPlaying: Bool = false
     ) async {
+        loadCount += 1
+        let load = loadCount
         await flush()
 
         let progress = await progressStore.loadProgress(for: episode.id)
+        // The last load called wins, even when an earlier one finishes its lookups after it.
+        guard load == loadCount else { return }
 
         currentEpisode = episode
         self.chapters = chapters
@@ -162,8 +168,8 @@ public final class Playback {
         } else {
             ranges = await silenceRangesProvider(episode.id)
         }
-        // A newer load may have started while the lookup ran; keep only this episode's state.
-        guard currentEpisode?.id == episode.id else { return }
+        // A newer load, or a stop, may have come in while the lookup ran; keep only this episode's state.
+        guard load == loadCount, currentEpisode?.id == episode.id else { return }
         silenceRanges = ranges
         hasCompleteAnalysis = analysis.map { !$0.isStreamEstimate } ?? false
         engine.measuredLUFS = analysis?.integratedLUFS

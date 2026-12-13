@@ -16,8 +16,13 @@ extension AppModel {
     /// .loadEpisode` applied.
     func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async {
         guard let playback else { return }
+        playRequestCount += 1
+        let request = playRequestCount
         await ensureEpisodeIsSaved(episode)
+        // A later Play that came in while this one waited wins; this one stands down.
+        guard request == playRequestCount else { return }
         await playback.load(episode: episode, startPlaying: startPlaying)
+        guard request == playRequestCount else { return }
         await enqueue(episode.id, at: 1)
         if let fileURL = downloads?.fileURL(for: episode.id) {
             analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
