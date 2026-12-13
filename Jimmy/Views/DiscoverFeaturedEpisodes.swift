@@ -4,9 +4,18 @@ import SwiftUI
 /// Presentation only. The existing reviewed catalog still decides what may appear.
 struct DiscoverFeaturedEpisodes: View {
     let section: DiscoverRecommendationAdapter.Section
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var selectedID: DiscoverEpisodeRanker.EpisodeID?
+
+    private let reduceMotionOverride: Bool?
+
+    init(section: DiscoverRecommendationAdapter.Section, reduceMotionOverride: Bool? = nil) {
+        self.section = section
+        self.reduceMotionOverride = reduceMotionOverride
+    }
+
+    private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
 
     private var cards: [DiscoverRecommendationAdapter.Card] {
         DiscoverFeaturePaging.features(from: section.cards)

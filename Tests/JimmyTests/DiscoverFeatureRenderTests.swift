@@ -18,7 +18,7 @@ final class DiscoverFeatureRenderTests: XCTestCase {
             let section = try fixture(count: count)
             let content = VStack(alignment: .leading, spacing: 16) {
                 Text("Discover").font(.largeTitle.bold())
-                if let section { DiscoverFeaturedEpisodes(section: section) }
+                if let section { DiscoverFeaturedEpisodes(section: section, reduceMotionOverride: reduceMotion) }
                 Text("Browse Topics").font(.headline)
             }
             .padding(16)
@@ -26,7 +26,6 @@ final class DiscoverFeatureRenderTests: XCTestCase {
             .background(JimmyDesign.Palette.canvas)
             .environment(\.dynamicTypeSize, size)
             .environment(\.colorScheme, scheme)
-            .environment(\.accessibilityReduceMotion, reduceMotion)
             .environment(\.layoutDirection, direction)
             let renderer = ImageRenderer(content: content)
             let image = try XCTUnwrap(renderer.uiImage, name)

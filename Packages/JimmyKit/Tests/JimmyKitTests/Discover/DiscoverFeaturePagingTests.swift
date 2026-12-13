@@ -22,7 +22,6 @@ struct DiscoverFeaturePagingTests {
     }
 
     @Test func multipleFixturesShowControlsAndClampWithoutWrapping() {
-        let items = ["a", "b", "c"]
         #expect(Paging.moved(index: 0, by: 1, count: 3) == 1)
         #expect(Paging.moved(index: 0, by: -1, count: 3) == 0)
         #expect(Paging.moved(index: 2, by: 1, count: 3) == 2)
