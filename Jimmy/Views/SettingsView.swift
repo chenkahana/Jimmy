@@ -279,9 +279,25 @@ struct SettingsView: View {
     private var aboutSection: some View {
         Section("About") {
             LabeledContent("Version", value: Self.appVersion)
+            repositoryLink("Privacy Policy", path: "docs/privacy.md")
+            NavigationLink("Open-source licenses") {
+                List {
+                    repositoryLink("Mozilla Public License 2.0", path: "LICENSE")
+                    repositoryLink("Third-party notices", path: "THIRD_PARTY_NOTICES.md")
+                }
+                .navigationTitle("Open-source licenses")
+            }
             Button("Send Feedback") {
                 viewModel.showingFeedbackForm = true
             }
+        }
+    }
+
+    /// A link to a file on the public repository's main branch.
+    @ViewBuilder
+    private func repositoryLink(_ title: String, path: String) -> some View {
+        if let url = URL(string: "https://github.com/chenkahana/Jimmy/blob/main/\(path)") {
+            Link(title, destination: url)
         }
     }
 
