@@ -73,7 +73,7 @@ struct EpisodeDetailView: View {
                 if let podcast = viewModel.podcast {
                     Text(podcast.title)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(JimmyDesign.Palette.mutedText)
                 }
                 Text(title)
                     .font(.title2.weight(.bold))
@@ -82,7 +82,7 @@ struct EpisodeDetailView: View {
                 if !details.isEmpty {
                     Text(details)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(JimmyDesign.Palette.mutedText)
                         .monospacedDigit()
                 }
             }
