@@ -190,9 +190,9 @@ struct LibraryRouteLoadingView: View {
             VStack(spacing: JimmyDesign.Spacing.sm) {
                 ProgressView()
                 Text(title)
-                    .font(.headline)
+                    .font(.jimmy(.headline))
                 Text(subtitle)
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }

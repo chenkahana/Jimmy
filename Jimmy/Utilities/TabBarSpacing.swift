@@ -71,7 +71,7 @@ struct TabBarSpacingPreview: View {
                         .frame(height: 60)
                         .overlay(
                             Text("Content Item \(index + 1)")
-                                .font(.headline)
+                                .font(.jimmy(.headline))
                         )
                 }
             }
@@ -87,7 +87,7 @@ struct TabBarSpacingPreview: View {
                     .frame(height: TabBarSpacing.totalSpacing)
                     .overlay(
                         Text("Tab Bar Area")
-                            .font(.caption)
+                            .font(.jimmy(.caption))
                             .foregroundColor(.red)
                     )
             }

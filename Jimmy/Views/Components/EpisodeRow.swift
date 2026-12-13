@@ -244,7 +244,7 @@ struct EpisodeRow<Trailing: View>: View {
     private func textColumn(_ snippet: String?) -> some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
             Text(model.title)
-                .font(.headline)
+                .font(.jimmy(.headline))
                 .foregroundStyle(model.isPlayed ? .secondary : .primary)
                 .lineLimit(isStacked ? nil : style.titleLineLimit)
                 .multilineTextAlignment(.leading)
@@ -253,7 +253,7 @@ struct EpisodeRow<Trailing: View>: View {
 
             if let snippet {
                 Text(snippet)
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundStyle(.secondary)
                     .lineLimit(isStacked ? 3 : 2)
                     .multilineTextAlignment(.leading)
@@ -293,7 +293,7 @@ struct EpisodeRow<Trailing: View>: View {
                 }
             }
         }
-        .font(.footnote)
+        .font(.jimmy(.footnote))
         .foregroundStyle(JimmyDesign.Palette.mutedText)
         .monospacedDigit()
     }
@@ -315,7 +315,7 @@ struct EpisodeRow<Trailing: View>: View {
         if model.isPlayed, let onPlayedTap {
             Button(action: onPlayedTap) {
                 Label("Played", systemImage: "checkmark")
-                    .font(.footnote.weight(.medium))
+                    .font(.jimmy(.footnote).weight(.medium))
                     .foregroundStyle(.secondary)
                     .hitTarget(alignment: .leading)
             }
@@ -334,7 +334,7 @@ struct EpisodeMoreMenu<Content: View>: View {
     var body: some View {
         Menu(content: content) {
             Image(systemName: "ellipsis")
-                .font(.body.weight(.semibold))
+                .font(.jimmy(.body).weight(.semibold))
                 .foregroundStyle(.secondary)
                 .hitTarget()
         }
