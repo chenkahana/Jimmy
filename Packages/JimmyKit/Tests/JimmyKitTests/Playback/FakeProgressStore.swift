@@ -7,6 +7,8 @@ final class FakeProgressStore: ProgressStore {
     private var heldEpisodeIDs: Set<UUID> = []
     private var heldLoads: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var holdsSaves = false
+    /// When set, `saveProgress` drops the save, as the store does when a write fails.
+    var dropsSaves = false
     private var heldSaves: [CheckedContinuation<Void, Never>] = []
 
     func loadProgress(for episodeID: UUID) async -> JimmyKit.Progress? {
@@ -20,6 +22,7 @@ final class FakeProgressStore: ProgressStore {
         if holdsSaves {
             await withCheckedContinuation { heldSaves.append($0) }
         }
+        if dropsSaves { return }
         savedProgresses.append(progress)
         stored[progress.episodeID] = progress
     }

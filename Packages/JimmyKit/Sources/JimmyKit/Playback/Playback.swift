@@ -108,10 +108,11 @@ public final class Playback {
     private var newestLoadPending = false
     /// The load whose episode is current; a replay of the same episode is a different load.
     private var installedLoad = 0
-    /// Set once the installed load's episode is saved as finished, so a flush — from a load that
-    /// starts afterwards, a pause, or the app going to the background — can't save it as
-    /// unfinished again. A seek clears it, since that means listening to it again.
-    private var finishedLoad: Int?
+    /// The finished row saved for the installed load's episode. A flush — from a load that starts
+    /// afterwards, a pause, or the app going to the background — saves this row again instead of
+    /// the live position, so it can't save the episode as unfinished, and it retries the row if
+    /// that save didn't land. A seek clears it, since that means listening to it again.
+    private var finished: (load: Int, progress: Progress)?
 
     public init(
         engine: PlayerEngine,
@@ -173,7 +174,7 @@ public final class Playback {
         // hadn't landed when progress was read.
         // An end after that seek wins: the finished episode starts over at its saved 0.
         let keepsSeek = currentEpisode?.id == episode.id && seekCount != seeksBefore
-            && finishedLoad != installedLoad
+            && finished?.load != installedLoad
 
         // Nothing from here on awaits, so the episode Playback publishes, saves progress under
         // and finishes is always the one the engine holds.
@@ -271,7 +272,7 @@ public final class Playback {
         let clamped = clampedPosition(time)
         engine.seek(to: clamped)
         position = clamped
-        finishedLoad = nil
+        finished = nil
         seekCount += 1
         updateCurrentChapter()
         await flush()
@@ -339,7 +340,11 @@ public final class Playback {
     /// Save the current position immediately, bypassing the throttle. Call on pause, seek,
     /// episode change, and when the app is about to enter the background.
     public func flush() async {
-        guard let episode = currentEpisode, finishedLoad != installedLoad else { return }
+        guard let episode = currentEpisode else { return }
+        if let finished, finished.load == installedLoad {
+            await progressStore.saveProgress(finished.progress)
+            return
+        }
         let now = clock.now()
         lastSaveAt = now
         await persist(episodeID: episode.id, at: now)
@@ -466,7 +471,7 @@ public final class Playback {
         )
         await progressStore.saveProgress(finishedProgress)
         // A seek while that saved means listening again, so it stays open to saves.
-        if installedLoad == ended, seekCount == seeksAtEnd { finishedLoad = ended }
+        if installedLoad == ended, seekCount == seeksAtEnd { finished = (ended, finishedProgress) }
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 

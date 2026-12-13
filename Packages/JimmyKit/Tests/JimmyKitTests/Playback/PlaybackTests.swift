@@ -254,6 +254,25 @@ struct PlaybackTests {
         #expect(engine.loadedStartPositions.last == 0)
     }
 
+    /// A finished save that didn't land is saved again by the next flush, once storage recovers.
+    @Test func aFlushRetriesAFinishedSaveThatFailed() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"))
+        await playback.load(episode: alder, startPlaying: true)
+        await engine.simulateTimeUpdate(300)
+        await playback.flush()
+        progressStore.dropsSaves = true
+
+        await engine.simulateEndOfItem()
+        #expect(progressStore.stored[alder.id]?.isFinished == false)
+        progressStore.dropsSaves = false
+        await playback.flush()
+
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+        #expect(progressStore.stored[alder.id]?.position == 0)
+    }
+
     /// A load a newer one already overtook can't install anything, so it doesn't hold up auto-advance.
     @Test func anOvertakenLoadDoesNotBlockAutoAdvance() async {
         let progressStore = FakeProgressStore()
