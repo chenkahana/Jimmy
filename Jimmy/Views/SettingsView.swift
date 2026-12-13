@@ -3,15 +3,21 @@ import JimmyKit
 import UniformTypeIdentifiers
 import os
 
+/// A file for the share sheet. `.sheet(item:)` presents it with its URL already set, where
+/// `sheet(isPresented:)` could open on a stale nil URL the first time and show a blank sheet.
+private struct SharedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
 /// Settings as a grouped `Form`. It has no `NavigationStack` of its own, so it works as a tab root
 /// and inside a sheet's `NavigationStack`.
 struct SettingsView: View {
     private let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "SettingsView")
     @StateObject private var viewModel = SettingsViewModel.shared
-    @State private var showingBackupShare = false
     @State private var showingBackupImport = false
     @State private var importPill: ImportPillState?
-    @State private var backupFileURL: URL?
+    @State private var sharedFile: SharedFile?
     @State private var showingAssistant = false
 
     private static let playbackSpeeds: [Double] = [0.75, 1.0, 1.25, 1.5, 2.0]
@@ -111,10 +117,8 @@ struct SettingsView: View {
         .sheet(isPresented: $viewModel.showingManualImport) {
             ManualImportView()
         }
-        .sheet(isPresented: $showingBackupShare) {
-            if let url = backupFileURL {
-                ShareSheet(items: [url])
-            }
+        .sheet(item: $sharedFile) { file in
+            ShareSheet(items: [file.url])
         }
         .alert(
             alertTitle(),
@@ -251,10 +255,14 @@ struct SettingsView: View {
                     await viewModel.exportAppData()
                 }
             }
+            Button("Export Subscriptions (OPML)") {
+                exportSubscriptions()
+            }
         } header: {
             Text("Import & Export")
         } footer: {
-            Text("A JSON file lists each show with title, publisher and url fields.")
+            Text("A JSON file lists each show with title, publisher and url fields. "
+                 + "OPML lists your shows for other podcast apps.")
         }
     }
 
@@ -325,10 +333,20 @@ struct SettingsView: View {
     private func exportFullBackup() {
         Task {
             do {
-                backupFileURL = try await BackupService.shared.exportBackup()
-                showingBackupShare = true
+                sharedFile = try await SharedFile(url: BackupService.shared.exportBackup())
             } catch {
                 logger.error("Backup export failed: \(error)")
+            }
+        }
+    }
+
+    private func exportSubscriptions() {
+        Task {
+            do {
+                guard let store = AppModel.current?.readyStore else { throw AppModelError.storeNotReady }
+                sharedFile = try await SharedFile(url: SettingsViewModel.exportSubscriptions(from: store))
+            } catch {
+                logger.error("OPML export failed: \(error)")
             }
         }
     }

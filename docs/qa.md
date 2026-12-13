@@ -96,7 +96,7 @@ make run  # Build, install, launch, and screenshot
 - [ ] Import Apple Podcast export: Import an Apple Podcasts OPML export; subscriptions import without errors
 - [ ] Import Spotify show list: Import a Spotify export (if supported); shows are looked up and subscribed
 - [ ] Import Google Takeout podcast data: Import Google Podcast export; subscriptions restore correctly
-- [ ] Export OPML: Tap Export in Settings; OPML file is generated and saved to Files or shared via Mail
+- [ ] Export OPML: In Settings → Import & Export, tap Export Subscriptions (OPML); the share sheet offers "Jimmy Subscriptions <date>.opml" listing every followed show, to save to Files or send via Mail
 - [ ] Import with malformed OPML: Upload a broken OPML file; app shows an error and allows retry without crashing
 
 ### Settings
