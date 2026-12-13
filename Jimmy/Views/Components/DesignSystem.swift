@@ -51,12 +51,19 @@ enum JimmyDesign {
         static let saturation: Double = 1.8
         static let scale: CGFloat = 1.1
         static let opacity: Double = 0.85
+        /// How much further the glow grows, and how much more opaque it gets, at the loudest
+        /// moment of an episode that plays (the "speaking" pulse). At rest it is the static glow.
+        static let speakingScale: CGFloat = 0.1
+        static let speakingOpacity: Double = 0.15
     }
 
     enum Typography {
-        /// Geist Serif (SIL OFL 1.1, Jimmy/Resources/Fonts). It ships one weight, so `.weight(_:)`
-        /// and `.bold()` leave it at Regular.
+        /// Titles: Nunito (SIL OFL 1.1, Jimmy/Resources/Fonts), Bold for title sizes and SemiBold
+        /// for headlines. Everything else: Geist Serif (same license and folder), which ships one
+        /// weight, so `.weight(_:)` and `.bold()` leave it at Regular.
         static let family = "Geist Serif"
+        static let titleBold = "Nunito-Bold"
+        static let titleSemiBold = "Nunito-SemiBold"
 
         static let largeTitle = Font.jimmy(.title2).weight(.semibold)
         static let title = Font.jimmy(.headline)
@@ -88,9 +95,15 @@ enum JimmyDesign {
 }
 
 extension Font {
-    /// Geist Serif at a text style's default size, scaling with Dynamic Type like that style.
+    /// Jimmy's face for a text style at its default size, scaling with Dynamic Type like that style:
+    /// Nunito for the title styles and headline, Geist Serif for the rest.
     static func jimmy(_ style: TextStyle) -> Font {
-        .custom(JimmyDesign.Typography.family, size: style.defaultPointSize, relativeTo: style)
+        let name = switch style {
+        case .largeTitle, .title, .title2, .title3: JimmyDesign.Typography.titleBold
+        case .headline: JimmyDesign.Typography.titleSemiBold
+        default: JimmyDesign.Typography.family
+        }
+        return .custom(name, size: style.defaultPointSize, relativeTo: style)
     }
 }
 
@@ -114,21 +127,21 @@ private extension Font.TextStyle {
 }
 
 extension JimmyDesign.Typography {
-    /// Sets Geist Serif on the UIKit chrome SwiftUI draws with: navigation titles and segmented
-    /// pickers. The tab bar keeps the system font; it ignores `UITabBarItem` appearance.
+    /// Sets Jimmy's faces on the UIKit chrome SwiftUI draws with: Nunito on navigation titles,
+    /// Geist Serif on segmented pickers. The tab bar keeps the system font; it ignores
+    /// `UITabBarItem` appearance.
     @MainActor static func applyToSystemBars() {
-        let postScriptName = "GeistSerif-Regular"
-        func scaled(_ style: UIFont.TextStyle, size: CGFloat) -> UIFont {
-            guard let font = UIFont(name: postScriptName, size: size) else {
+        func scaled(_ name: String, _ style: UIFont.TextStyle, size: CGFloat) -> UIFont {
+            guard let font = UIFont(name: name, size: size) else {
                 return .preferredFont(forTextStyle: style)
             }
             return UIFontMetrics(forTextStyle: style).scaledFont(for: font)
         }
         let navigationBar = UINavigationBar.appearance()
-        navigationBar.titleTextAttributes = [.font: scaled(.headline, size: 17)]
-        navigationBar.largeTitleTextAttributes = [.font: scaled(.largeTitle, size: 34)]
+        navigationBar.titleTextAttributes = [.font: scaled(titleSemiBold, .headline, size: 17)]
+        navigationBar.largeTitleTextAttributes = [.font: scaled(titleBold, .largeTitle, size: 34)]
         // Fixed, like the system's segment labels: the control's height doesn't grow with its text.
-        if let segmentFont = UIFont(name: postScriptName, size: 13) {
+        if let segmentFont = UIFont(name: "GeistSerif-Regular", size: 13) {
             UISegmentedControl.appearance().setTitleTextAttributes([.font: segmentFont], for: .normal)
         }
     }

@@ -1,5 +1,6 @@
 import JimmyKit
 import SwiftUI
+import UIKit
 
 /// The tab bar's bottom accessory. Inline: art, title, play. Expanded adds time left and skip
 /// forward. Tapping the art or title opens Now Playing. At accessibility text sizes skip forward goes, so
@@ -9,17 +10,30 @@ struct NativeMiniPlayerView: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     let onTap: () -> Void
 
     var body: some View {
         if let playback = appModel.playback, let episode = playback.currentEpisode {
             let isExpanded = placement == .expanded
+            let reference = QueueArtworkHandoff.AccessoryReference(
+                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showArtworkURL(for: episode)
+            )
+            let presentation = queueArtworkHandoff?.accessoryPresentation(for: reference)
+                ?? QueueArtworkHandoff.AccessoryPresentation(reference: reference, image: nil)
             HStack(spacing: JimmyDesign.Spacing.md) {
                 Button(action: onTap) {
                     HStack(spacing: JimmyDesign.Spacing.md) {
-                        artwork(episode.artworkURL ?? showArtworkURL(for: episode), side: isExpanded ? 36 : 28)
+                        artworkSlot(presentation, side: isExpanded ? 36 : 28)
+                            .onChange(of: reference, initial: true) { _, reference in
+                                queueArtworkHandoff?.updateAccessoryReference(reference)
+                            }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                queueArtworkHandoff?.updateDestination(frame)
+                            }
+                            .onDisappear { queueArtworkHandoff?.updateDestination(nil) }
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(episode.title)
+                            Text(presentation.reference.title)
                                 .font(.jimmy(.subheadline).weight(.semibold))
                                 .lineLimit(1)
                             if isExpanded, let timeLeft = timeLeft(playback) {
@@ -90,6 +104,22 @@ struct NativeMiniPlayerView: View {
         }
     }
 
+    @ViewBuilder
+    private func artworkSlot(_ presentation: QueueArtworkHandoff.AccessoryPresentation, side: CGFloat) -> some View {
+        if let image = presentation.image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: side, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
+                .accessibilityHidden(true)
+        } else {
+            // Keep the already-rendered loader and URL while holding the outgoing
+            // cover. A skipped or cancelled handoff uses the new URL's own loader.
+            artwork(presentation.reference.url, side: side)
+        }
+    }
+
     private func artwork(_ url: URL?, side: CGFloat) -> some View {
         BulletproofAsyncImage(url: url) { image in
             image
@@ -98,6 +128,7 @@ struct NativeMiniPlayerView: View {
         } placeholder: {
             Color(.secondarySystemFill)
         }
+        .id(url)
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
         .accessibilityHidden(true)

@@ -28,6 +28,11 @@ public nonisolated final class VoiceEQ: @unchecked Sendable {
             z2 = b2 * x - a2 * y
             return y
         }
+
+        mutating func clear() {
+            z1 = 0
+            z2 = 0
+        }
     }
 
     private var highPassLeft = Biquad()
@@ -65,6 +70,14 @@ public nonisolated final class VoiceEQ: @unchecked Sendable {
         presence.a2 = (1 - alpha / amplitude) / a0
         presenceLeft = presence
         presenceRight = presence
+    }
+
+    /// Clears the filters' memory of earlier audio. Safe on the audio thread.
+    public func reset() {
+        highPassLeft.clear()
+        highPassRight.clear()
+        presenceLeft.clear()
+        presenceRight.clear()
     }
 
     /// Filters `frameCount` frames in place. Pass `right: nil` for mono. Strides work as in
