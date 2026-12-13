@@ -383,18 +383,16 @@ class SettingsViewModel: ObservableObject {
         return outcome.importedCount
     }
 
-    func exportSubscriptions(progressHandler: @escaping (Double) -> Void) async throws -> URL {
-        progressHandler(0.1)
-        let feeds = (await AppModel.current?.podcasts ?? []).map {
+    /// Writes every followed show to "Jimmy Subscriptions <yyyy-MM-dd>.opml" in the temporary
+    /// directory, for the share sheet.
+    static func exportSubscriptions(from store: Store, on date: Date = .now) async throws -> URL {
+        let feeds = try await store.podcasts().map {
             JimmyKit.ImportedFeed(feedURL: $0.feedURL, title: $0.title)
         }
-        progressHandler(0.5)
-
-        let data = JimmyKit.OPMLWriter.write(feeds)
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("jimmy_subscriptions.opml")
-        try data.write(to: tempURL, options: .atomic)
-        progressHandler(1.0)
-        return tempURL
+        let day = date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Jimmy Subscriptions \(day).opml")
+        try JimmyKit.OPMLWriter.write(feeds).write(to: url, options: .atomic)
+        return url
     }
     
     // MARK: - Debug Information
@@ -498,13 +496,6 @@ class SettingsViewModel: ObservableObject {
         await MainActor.run {
             isExporting = true
         }
-        defer { 
-            Task { @MainActor in
-                self.isExporting = false
-            }
-        }
-        
-        _ = try? await exportSubscriptions(progressHandler: { _ in })
     }
     
     func importFromJSON(fileURL: URL? = nil) async {

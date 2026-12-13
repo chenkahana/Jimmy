@@ -1,16 +1,16 @@
 import Foundation
 
-/// Writes feeds out as an OPML subscription export that `OPMLParser` can read back.
+/// Writes feeds out as an OPML 2.0 subscription list that `OPMLParser` can read back.
 public nonisolated enum OPMLWriter {
     public static func write(_ feeds: [ImportedFeed]) -> Data {
         var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        xml += "<opml version=\"1.0\">\n"
+        xml += "<opml version=\"2.0\">\n"
         xml += "  <head>\n    <title>Jimmy Subscriptions</title>\n  </head>\n"
         xml += "  <body>\n"
         for feed in feeds {
             let title = escape(feed.title ?? feed.feedURL.absoluteString)
             let url = escape(feed.feedURL.absoluteString)
-            xml += "    <outline text=\"\(title)\" xmlUrl=\"\(url)\" />\n"
+            xml += "    <outline type=\"rss\" text=\"\(title)\" xmlUrl=\"\(url)\" />\n"
         }
         xml += "  </body>\n"
         xml += "</opml>\n"
