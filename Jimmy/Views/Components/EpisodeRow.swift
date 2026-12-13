@@ -294,7 +294,7 @@ struct EpisodeRow<Trailing: View>: View {
             }
         }
         .font(.jimmy(.footnote))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(JimmyDesign.Palette.mutedText)
         .monospacedDigit()
     }
 

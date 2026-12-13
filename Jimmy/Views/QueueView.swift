@@ -114,7 +114,7 @@ struct QueueView: View {
 
                 Text(summary)
                     .font(.jimmy(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                     .monospacedDigit()
                     .listRowSeparator(.hidden)
             }
@@ -188,7 +188,7 @@ struct QueueView: View {
             if let heading = boundaryHeading(at: index) {
                 Text(heading)
                     .font(.jimmy(.footnote).weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                     .padding(.top, JimmyDesign.Spacing.sm)
                     .accessibilityAddTraits(.isHeader)
             }

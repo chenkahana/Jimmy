@@ -28,12 +28,12 @@ make run  # Build, install, launch, and screenshot
 
 ### Library Screen
 
-- [ ] Browse subscriptions list: Podcasts appear in alphabetical order with artwork, title, and unplay count
+- [ ] Browse subscriptions list: Shows appear newest episode first by default, or A–Z when Sort is set to Name (A–Z), with artwork, title, and unplay count
 - [ ] Pull to refresh: New episodes appear for all podcasts; no duplicates
 - [ ] Add podcast by URL: Entering a valid podcast URL subscribes and adds episodes within 30 seconds
 - [ ] Add podcast by search: Search for a popular podcast (e.g., "NPR"), tap to subscribe, episodes load
 - [ ] Unsubscribe from podcast: Podcast is removed from the library, and its episodes leave the queue
-- [ ] Sort podcasts: Each option in the sort menu reorders the list, and the choice survives a relaunch
+- [ ] Sort podcasts: The Sort button in Shows offers Latest Episode (default) and Name (A–Z); A–Z ignores case and accents, and the choice survives a relaunch
 - [ ] Empty library on first launch: Empty state message appears; Add Podcast button is prominent
 
 ### Podcast Detail and Episode
