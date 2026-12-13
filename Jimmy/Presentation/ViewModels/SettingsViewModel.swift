@@ -52,7 +52,6 @@ class SettingsViewModel: ObservableObject {
     @Published var activeAlert: SettingsAlert?
     
     // Import/Export States (KEEP @Published - bound to UI loading states)
-    @Published var isExporting = false
     @Published var isImporting = false
     @Published var showingManualImport = false
     @Published var isJSONImporting = false
@@ -494,12 +493,6 @@ class SettingsViewModel: ObservableObject {
     }
     
     // MARK: - Additional Import/Export Actions
-    func exportAppData() async {
-        await MainActor.run {
-            isExporting = true
-        }
-    }
-    
     func importFromJSON(fileURL: URL? = nil) async {
         guard let fileURL = fileURL else {
             await MainActor.run {
