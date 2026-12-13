@@ -43,21 +43,26 @@ final class PrivateHPRPreviewTests: XCTestCase {
         XCTAssertEqual(PrivateHPRPreview.restoreTarget(in: reopened), .library(ordinary))
     }
 
-    func testRedirectsAllowOnlyTheExactHTTPSPublisherMedia() {
-        let locations = [
+    func testDeliveryAllowsOnlyTheExactVerifiedHTTPSObject() {
+        let host = "hpr.nyc3.cdn.digitaloceanspaces.com"
+        let path = "/eps/hpr4787/hpr4787.mp3"
+        let exact = "https://\(host)\(path)"
+        XCTAssertTrue(PrivateHPRPreview.isApprovedMediaURL(URL(string: exact)!))
+        for rejected in [
+            "http://\(host)\(path)",
+            "https://\(host).invalid\(path)",
+            "https://other.nyc3.cdn.digitaloceanspaces.com\(path)",
+            "https://\(host):443\(path)",
+            "https://user@\(host)\(path)",
+            "https://\(host)/eps/hpr4788/hpr4788.mp3",
+            "https://\(host)/eps/hpr4787/hpr4787.ogg",
+            "\(exact)?variant=modified",
+            "\(exact)#fragment",
             "https://hub.hackerpublicradio.org/ccdn.php?filename=/eps/hpr4787/hpr4787.mp3",
-            "https://alpha.nl.eu.mirror.hackerpublicradio.org/eps/hpr4787/hpr4787.mp3"
-        ]
-        for location in locations {
-            XCTAssertTrue(PrivateHPRPreview.isApprovedMediaURL(URL(string: location)!))
-        }
-        for location in [
-            "http://alpha.nl.eu.mirror.hackerpublicradio.org/eps/hpr4787/hpr4787.mp3",
-            "https://alpha.mirror.hackerpublicradio.org.invalid/eps/hpr4787/hpr4787.mp3",
-            "https://alpha.mirror.hackerpublicradio.org/eps/hpr4787/hpr4787.ogg",
-            "https://alpha.mirror.hackerpublicradio.org/eps/hpr4787/hpr4787.mp3?variant=modified"
+            "https://alpha.nl.eu.mirror.hackerpublicradio.org\(path)",
+            "https://archive.org/download/hpr4787/hpr4787.mp3"
         ] {
-            XCTAssertFalse(PrivateHPRPreview.isApprovedMediaURL(URL(string: location)!))
+            XCTAssertFalse(PrivateHPRPreview.isApprovedMediaURL(URL(string: rejected)!), rejected)
         }
     }
 }

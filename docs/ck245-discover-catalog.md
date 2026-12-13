@@ -85,9 +85,14 @@ fresh review. None of these checks is native Jimmy audio proof.
 
 ### Playback and exact-head proof
 
-First explicit Play obtains the original MP3 using HTTPS-only redirects to
-the exact episode on publisher mirrors, validates size and hash, and plays
-those unaltered bytes through the normal native player. A verified copy is
+The RSS enclosure remains the canonical publisher GUID and may rotate among
+delivery providers. A Dec 13 full fetch through the publisher endpoint reached
+[its DigitalOcean delivery object](https://hpr.nyc3.cdn.digitaloceanspaces.com/eps/hpr4787/hpr4787.mp3).
+Direct HTTPS requests to that same object returned the pinned 6,508,755-byte
+MP3 and exact digest, and its full decode matched. Explicit Play requests only
+this exact object, rejects all redirects, and validates size and hash before
+using the normal native player. Internet Archive and rotating mirrors are not
+allowed as fallback routes. A verified copy is
 kept in the app cache; a missing/corrupt cache, expiry, disabled build, or
 disabled opt-in prevents preview restore. Relaunch with auto-restore enabled
 rechecks the cached bytes and restores paused, with no network request and

@@ -76,6 +76,9 @@ nonisolated enum PrivateHPRPreview {
     private static let source = URL(string: "https://hackerpublicradio.org/eps/hpr4787/index.html")!
     private static let license = URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!
     private static let enclosure = URL(string: "https://hub.hackerpublicradio.org/ccdn.php?filename=/eps/hpr4787/hpr4787.mp3")!
+    // The RSS enclosure is the canonical GUID. HPR rotates its destinations; playback pins
+    // this exact verified delivery object instead of following the enclosure's redirects.
+    private static let deliveryURL = URL(string: "https://hpr.nyc3.cdn.digitaloceanspaces.com/eps/hpr4787/hpr4787.mp3")!
     private static let mediaSHA256 = "1402094aa74bbb69225580fe4f1f449e1eab3adeb7e9f69549fea8d8140f1b61"
     private static let mediaBytes = 6_508_755
     private static let mediaDuration: TimeInterval = 813.36
@@ -129,9 +132,9 @@ nonisolated enum PrivateHPRPreview {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForResource = 45
-        let session = URLSession(configuration: configuration, delegate: RedirectPolicy(), delegateQueue: nil)
+        let session = URLSession(configuration: configuration, delegate: RejectRedirects(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
-        let (temporary, response) = try await session.download(from: enclosure)
+        let (temporary, response) = try await session.download(from: deliveryURL)
         defer { try? FileManager.default.removeItem(at: temporary) }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               http.mimeType == "audio/mpeg", http.url.map(isApprovedMediaURL) == true else {
@@ -146,12 +149,7 @@ nonisolated enum PrivateHPRPreview {
     }
 
     static func isApprovedMediaURL(_ url: URL) -> Bool {
-        if url == enclosure { return true }
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme == "https", let host = parts.host, host.hasSuffix(".mirror.hackerpublicradio.org"),
-              parts.path == "/eps/hpr4787/hpr4787.mp3", parts.port == nil,
-              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { return false }
-        return true
+        url.absoluteString == deliveryURL.absoluteString
     }
 
     private static func mediaMatches(_ data: Data) -> Bool {
@@ -159,10 +157,10 @@ nonisolated enum PrivateHPRPreview {
         return SHA256.hash(data: data).map { String(format: "%02x", Int($0)) }.joined() == mediaSHA256
     }
 
-    private nonisolated final class RedirectPolicy: NSObject, URLSessionTaskDelegate {
+    private nonisolated final class RejectRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            completionHandler(request.url.map(PrivateHPRPreview.isApprovedMediaURL) == true ? request : nil)
+            completionHandler(nil)
         }
     }
 }
