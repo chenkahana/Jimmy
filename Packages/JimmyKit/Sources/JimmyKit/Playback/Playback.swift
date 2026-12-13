@@ -108,6 +108,10 @@ public final class Playback {
     private var newestLoadPending = false
     /// The load whose episode is current; a replay of the same episode is a different load.
     private var installedLoad = 0
+    /// Set once the installed load's episode is saved as finished, so a flush — from a load that
+    /// starts afterwards, a pause, or the app going to the background — can't save it as
+    /// unfinished again. A seek clears it, since that means listening to it again.
+    private var finishedLoad: Int?
 
     public init(
         engine: PlayerEngine,
@@ -265,6 +269,7 @@ public final class Playback {
         let clamped = clampedPosition(time)
         engine.seek(to: clamped)
         position = clamped
+        finishedLoad = nil
         seekCount += 1
         updateCurrentChapter()
         await flush()
@@ -332,7 +337,7 @@ public final class Playback {
     /// Save the current position immediately, bypassing the throttle. Call on pause, seek,
     /// episode change, and when the app is about to enter the background.
     public func flush() async {
-        guard let episode = currentEpisode else { return }
+        guard let episode = currentEpisode, finishedLoad != installedLoad else { return }
         let now = clock.now()
         lastSaveAt = now
         await persist(episodeID: episode.id, at: now)
@@ -457,17 +462,12 @@ public final class Playback {
             updatedAt: clock.now()
         )
         await progressStore.saveProgress(finishedProgress)
-        // A newer load takes over from here. Until it installs, don't leave the finished episode
-        // current, where a flush would overwrite its finished row.
-        if owner != loadCount || newestLoadPending, installedLoad == ended { currentEpisode = nil }
+        if installedLoad == ended { finishedLoad = ended }
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 
         guard advance, let next = await queueSource.episode(after: episode.id) else { return }
-        guard owner == loadCount else {
-            if newestLoadPending, installedLoad == ended { currentEpisode = nil }
-            return
-        }
+        guard owner == loadCount else { return }
 
         // Clear `currentEpisode` before `load(next)`: its own initial `flush()` reads
         // `currentEpisode`, and if it still pointed at the episode that just finished, it would

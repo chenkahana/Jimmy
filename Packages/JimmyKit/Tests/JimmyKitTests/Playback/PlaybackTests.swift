@@ -104,9 +104,9 @@ struct PlaybackTests {
         await progressStore.waitUntilHoldingLoad(for: cedar.id)
         await engine.simulateEndOfItem()
 
-        // Not left current meanwhile, where a flush would overwrite its finished row.
-        #expect(playback.currentEpisode == nil)
+        // A flush before Cedar installs leaves Alder's finished row alone.
         await playback.flush()
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
         progressStore.releaseLoad(for: cedar.id)
 
         #expect(await cedarLoad.value)
@@ -188,6 +188,28 @@ struct PlaybackTests {
         #expect(engine.loadedStartPositions.last == 200)
         progressStore.releaseSave()
         await seek.value
+    }
+
+    /// A load that starts while the finished episode looks up what's next, with nothing queued,
+    /// doesn't save that episode as unfinished when it flushes.
+    @Test func aLoadStartedDuringAnEmptyQueueLookupKeepsTheFinishedRow() async {
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(progressStore: progressStore, queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"))
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        await engine.simulateTimeUpdate(300)
+        queueSource.holdsLookup = true
+
+        let ending = Task { await engine.simulateEndOfItem() }
+        await queueSource.waitUntilHoldingLookup()
+        await playback.load(episode: birch, startPlaying: true)
+        queueSource.releaseLookup()
+        await ending.value
+
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+        #expect(playback.currentEpisode == birch)
     }
 
     /// A load a newer one already overtook can't install anything, so it doesn't hold up auto-advance.
