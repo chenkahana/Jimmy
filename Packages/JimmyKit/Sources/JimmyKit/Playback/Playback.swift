@@ -104,6 +104,7 @@ public final class Playback {
     private var lastSkippedRange: SilenceRange?
     /// Counts `load` calls, so a load that a newer one overtook while it waited can stand down.
     private var loadCount = 0
+    private var loadsInFlight = 0
 
     public init(
         engine: PlayerEngine,
@@ -135,32 +136,22 @@ public final class Playback {
     /// it actually just finished, because `finishCurrentEpisode` saves its position as 0. (An
     /// episode merely in its last few percent, or one the legacy "played" flag was set on by the
     /// one-time migration, keeps its saved position instead of restarting.)
+    ///
+    /// The last load called wins: one that a newer load or `stop()` overtook while it looked up
+    /// progress and analysis changes nothing and returns `false`.
+    @discardableResult
     public func load(
         episode: Episode,
         chapters: [Chapter] = [],
         startPlaying: Bool = false
-    ) async {
+    ) async -> Bool {
         loadCount += 1
         let load = loadCount
+        loadsInFlight += 1
+        defer { loadsInFlight -= 1 }
         await flush()
 
         let progress = await progressStore.loadProgress(for: episode.id)
-        // The last load called wins, even when an earlier one finishes its lookups after it.
-        guard load == loadCount else { return }
-
-        currentEpisode = episode
-        self.chapters = chapters
-        position = progress?.position ?? 0
-        duration = progress?.duration ?? episode.duration
-        lastSaveAt = nil
-        updateCurrentChapter()
-        silenceRanges = []
-        hasCompleteAnalysis = false
-        lastPersistedLearnedLUFS = nil
-        clearPendingSkip()
-        engine.measuredLUFS = nil
-        engine.setSilenceRanges([], enabled: skipSilenceEnabled)
-
         let analysis = await audioAnalysisProvider(episode.id)
         let ranges: [SilenceRange]
         if let analysis {
@@ -168,15 +159,26 @@ public final class Playback {
         } else {
             ranges = await silenceRangesProvider(episode.id)
         }
-        // A newer load, or a stop, may have come in while the lookup ran; keep only this episode's state.
-        guard load == loadCount, currentEpisode?.id == episode.id else { return }
+        guard load == loadCount else { return false }
+
+        // Nothing from here on awaits, so the episode Playback publishes, saves progress under
+        // and finishes is always the one the engine holds.
+        currentEpisode = episode
+        self.chapters = chapters
+        position = progress?.position ?? 0
+        duration = progress?.duration ?? episode.duration
+        lastSaveAt = nil
+        updateCurrentChapter()
         silenceRanges = ranges
         hasCompleteAnalysis = analysis.map { !$0.isStreamEstimate } ?? false
+        lastPersistedLearnedLUFS = nil
+        clearPendingSkip()
         engine.measuredLUFS = analysis?.integratedLUFS
+        engine.setSilenceRanges([], enabled: skipSilenceEnabled)
 
         guard let url = resolveAudioURL(episode) else {
             isPlaying = false
-            return
+            return true
         }
 
         // The engine defers actually seeking to `position` until the item reports ready, instead
@@ -192,6 +194,7 @@ public final class Playback {
         } else {
             isPlaying = false
         }
+        return true
     }
 
     // MARK: - Transport
@@ -229,6 +232,7 @@ public final class Playback {
     /// playing is no longer available (e.g. its podcast was unsubscribed) — unlike `pause()`,
     /// which keeps `currentEpisode` so playback can resume.
     public func stop() async {
+        loadCount += 1
         await flush()
         engine.pause()
         isPlaying = false
@@ -442,7 +446,8 @@ public final class Playback {
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 
-        guard advance, let next = await queueSource.episode(after: episode.id) else { return }
+        // A Play the user already asked for, still loading, goes ahead instead of the queue's next.
+        guard advance, let next = await queueSource.episode(after: episode.id), loadsInFlight == 0 else { return }
 
         // Clear `currentEpisode` before `load(next)`: its own initial `flush()` reads
         // `currentEpisode`, and if it still pointed at the episode that just finished, it would

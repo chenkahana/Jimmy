@@ -56,13 +56,75 @@ struct PlaybackTests {
 
         let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
         await progressStore.waitUntilHoldingLoad(for: birch.id)
-        await playback.load(episode: cedar, startPlaying: true)
+        let cedarApplied = await playback.load(episode: cedar, startPlaying: true)
         progressStore.releaseLoad(for: birch.id)
-        await birchLoad.value
+        let birchApplied = await birchLoad.value
 
+        #expect(cedarApplied)
+        #expect(!birchApplied)
         #expect(playback.currentEpisode == cedar)
         #expect(engine.loadedURLs == [cedar.audioURL])
         #expect(playback.isPlaying)
+    }
+
+    /// A load still looking up doesn't publish its episode, so progress the playing item reports
+    /// meanwhile is saved under the episode the engine actually holds.
+    @Test func aPendingLoadLeavesThePlayingEpisodeCurrent() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+
+        #expect(playback.currentEpisode == alder)
+        #expect(engine.loadedURLs == [alder.audioURL])
+        progressStore.releaseLoad(for: birch.id)
+        #expect(await birchLoad.value)
+        #expect(playback.currentEpisode == birch)
+    }
+
+    /// The playing episode ending while the user's Play is still loading finishes it, but doesn't
+    /// auto-advance over that Play.
+    @Test func endOfItemDoesNotAutoAdvanceOverAPendingLoad() async {
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let (playback, engine) = makeSUT(progressStore: progressStore, queueSource: queueSource)
+        let alder = Episode(title: "Alder", audioURL: URL(string: "https://example.com/alder.mp3"), duration: 1_000)
+        let queued = Episode(title: "Queued", audioURL: URL(string: "https://example.com/queued.mp3"), duration: 1_000)
+        let cedar = Episode(title: "Cedar", audioURL: URL(string: "https://example.com/cedar.mp3"), duration: 1_000)
+        queueSource.queue = [queued]
+        await playback.load(episode: alder, startPlaying: true)
+        progressStore.holdLoads(for: cedar.id)
+
+        let cedarLoad = Task { await playback.load(episode: cedar, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: cedar.id)
+        await engine.simulateEndOfItem()
+        progressStore.releaseLoad(for: cedar.id)
+
+        #expect(await cedarLoad.value)
+        #expect(playback.currentEpisode == cedar)
+        #expect(engine.loadedURLs == [alder.audioURL, cedar.audioURL])
+        #expect(progressStore.stored[alder.id]?.isFinished == true)
+    }
+
+    @Test func stopCancelsALoadStillLookingUp() async {
+        let progressStore = FakeProgressStore()
+        let (playback, engine) = makeSUT(progressStore: progressStore)
+        let birch = Episode(title: "Birch", audioURL: URL(string: "https://example.com/birch.mp3"), duration: 1_000)
+        progressStore.holdLoads(for: birch.id)
+
+        let birchLoad = Task { await playback.load(episode: birch, startPlaying: true) }
+        await progressStore.waitUntilHoldingLoad(for: birch.id)
+        await playback.stop()
+        progressStore.releaseLoad(for: birch.id)
+
+        #expect(await birchLoad.value == false)
+        #expect(playback.currentEpisode == nil)
+        #expect(engine.loadedURLs.isEmpty)
     }
 
     @Test func playStartsTheEngineAndSetsIsPlaying() async {

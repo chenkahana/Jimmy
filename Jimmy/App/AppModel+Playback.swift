@@ -14,19 +14,23 @@ extension AppModel {
     /// itself — see `playback.resolveAudioURL`), and moves it to queue position 1 — the same
     /// "resume/play now always goes to the front of the queue" behavior `AudioPlayerService
     /// .loadEpisode` applied.
-    func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async {
-        guard let playback else { return }
+    ///
+    /// Returns `false`, changing nothing, when a later Play or load overtook this one while it
+    /// waited: callers act on the result only when it's `true`.
+    @discardableResult
+    func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async -> Bool {
+        guard let playback else { return false }
         playRequestCount += 1
         let request = playRequestCount
         await ensureEpisodeIsSaved(episode)
-        // A later Play that came in while this one waited wins; this one stands down.
-        guard request == playRequestCount else { return }
-        await playback.load(episode: episode, startPlaying: startPlaying)
-        guard request == playRequestCount else { return }
+        guard request == playRequestCount,
+              await playback.load(episode: episode, startPlaying: startPlaying),
+              request == playRequestCount else { return false }
         await enqueue(episode.id, at: 1)
         if let fileURL = downloads?.fileURL(for: episode.id) {
             analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
         }
+        return true
     }
 
     func analyzeInBackgroundIfNeeded(episodeID: UUID, fileURL: URL) {
@@ -232,12 +236,17 @@ extension AppModel {
 extension AppModel {
     /// "Next track" in a queue: plays the episode after the current one, and sends the current one to the end of the
     /// queue with its position saved, so pressing Next again moves on through the queue instead of bouncing back.
-    func skipToNextInQueue() async {
-        guard let playback, let readyStore, let current = playback.currentEpisode else { return }
+    /// Returns whether it moved to the next episode; `false` when there was none, or a newer Play
+    /// overtook this one.
+    @discardableResult
+    func skipToNextInQueue() async -> Bool {
+        guard let playback, let readyStore, let current = playback.currentEpisode else { return false }
         let queue = (try? await readyStore.queue()) ?? []
-        guard let index = queue.firstIndex(where: { $0.id == current.id }), index + 1 < queue.count else { return }
+        guard let index = queue.firstIndex(where: { $0.id == current.id }),
+              index + 1 < queue.count else { return false }
         // `play` loads `next` (saving the current position first) and moves it to the front.
-        await play(queue[index + 1], startPlaying: playback.isPlaying)
+        guard await play(queue[index + 1], startPlaying: playback.isPlaying) else { return false }
         await moveToBottom(current.id)
+        return true
     }
 }
