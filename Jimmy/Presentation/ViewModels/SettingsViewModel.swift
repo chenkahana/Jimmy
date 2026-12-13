@@ -383,14 +383,16 @@ class SettingsViewModel: ObservableObject {
         return outcome.importedCount
     }
 
-    /// Writes every followed show to "Jimmy Subscriptions <yyyy-MM-dd>.opml" in the temporary
-    /// directory, for the share sheet.
+    /// Writes every followed show to "Jimmy Subscriptions <yyyy-MM-dd>.opml" for the share sheet,
+    /// in a fresh temporary folder so a later export never overwrites a file still being shared.
     static func exportSubscriptions(from store: Store, on date: Date = .now) async throws -> URL {
         let feeds = try await store.podcasts().map {
             JimmyKit.ImportedFeed(feedURL: $0.feedURL, title: $0.title)
         }
         let day = date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Jimmy Subscriptions \(day).opml")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("Jimmy Subscriptions \(day).opml")
         try JimmyKit.OPMLWriter.write(feeds).write(to: url, options: .atomic)
         return url
     }

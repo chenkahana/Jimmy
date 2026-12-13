@@ -24,7 +24,7 @@ final class SubscriptionsOPMLExportTests: XCTestCase {
 
         let url = try await SettingsViewModel.exportSubscriptions(from: store, on: date)
 
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         XCTAssertEqual(url.lastPathComponent, "Jimmy Subscriptions 2026-12-13.opml")
         let data = try Data(contentsOf: url)
         let xml = try XCTUnwrap(String(data: data, encoding: .utf8))
@@ -33,5 +33,9 @@ final class SubscriptionsOPMLExportTests: XCTestCase {
         let parsed = try OPMLParser.parse(data: data)
         XCTAssertEqual(Set(parsed.feeds.map(\.feedURL)), Set(shows.map(\.feedURL)))
         XCTAssertEqual(Set(parsed.feeds.compactMap(\.title)), Set(shows.map(\.title)))
+
+        let second = try await SettingsViewModel.exportSubscriptions(from: store, on: date)
+        addTeardownBlock { try? FileManager.default.removeItem(at: second.deletingLastPathComponent()) }
+        XCTAssertNotEqual(second, url, "a second export must not overwrite a file that may still be shared")
     }
 }
