@@ -65,7 +65,7 @@ jobs:
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$work/internal-local.plist")" == true ]]
           echo INTERNAL_LOCAL_MODE_PASS
 
-      - name: Archive then locally export and verify
+      - name: Install only verified profiles and the existing signing identity
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -82,19 +82,8 @@ jobs:
           w="$PREFLIGHT_DIR"
           keychain="$w/signing.keychain-db"
           keypass=$(openssl rand -base64 24)
-          cleanup() {
-            security delete-keychain "$keychain" >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
           fail() { printf '::error::%s\n' "$1"; exit 1; }
-          export XCODE_MAJOR=27
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          [[ -n "$xcode" ]] || fail 'Xcode 27 unavailable'
-          export DEVELOPER_DIR="$xcode/Contents/Developer"
-          xcodebuild -help > "$w/xcode-help" 2>&1 || true
-          grep -q testFlightInternalTestingOnly "$w/xcode-help" || fail 'Internal-only export key unsupported'
-          echo XCODE_INTERNAL_KEY_PASS
-          command -v xcodegen >/dev/null || brew install xcodegen > "$w/install.log" 2>&1 || fail 'XcodeGen install failed'
+          security list-keychains -d user > "$w/original-keychains.txt" 2> "$w/signing.log" || fail 'Keychain search list capture failed'
           [[ -n "$BUILD_CERT_P12_BASE64" && -n "$BUILD_CERT_P12_PASSWORD" ]] || fail 'Existing signing material unavailable'
           printf '%s' "$BUILD_CERT_P12_BASE64" | tr -d '\r\n' | base64 -d > "$w/build.p12"
           p12pass=$(printf '%s' "$BUILD_CERT_P12_PASSWORD" | tr -d '\r\n')
@@ -102,7 +91,11 @@ jobs:
           security unlock-keychain -p "$keypass" "$keychain" >> "$w/signing.log" 2>&1 || fail 'Ephemeral signing keychain unlock failed'
           security import "$w/build.p12" -k "$keychain" -P "$p12pass" -T /usr/bin/codesign -T /usr/bin/security >> "$w/signing.log" 2>&1 || fail 'Existing certificate import failed'
           rm -f "$w/build.p12"
-          security list-keychains -d user -s "$keychain" >> "$w/signing.log" 2>&1 || fail 'Keychain registration failed'
+          python3 - "$w" "$keychain" <<'PY' >> "$w/signing.log" 2>&1 || fail 'Keychain registration failed'
+          import pathlib, shlex, subprocess, sys
+          saved = shlex.split((pathlib.Path(sys.argv[1])/'original-keychains.txt').read_text())
+          subprocess.run(['security','list-keychains','-d','user','-s',sys.argv[2],*saved],check=True)
+          PY
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keypass" "$keychain" >> "$w/signing.log" 2>&1 || fail 'Signing key authorization failed'
           security find-identity -v -p codesigning "$keychain" > "$w/identities.log" 2>&1 || fail 'Existing signing identities unavailable'
           python3 - "$w" <<'PY' > "$w/profile.log" 2>&1 || fail 'Read-only profile validation or local manual signing setup failed'
@@ -181,6 +174,27 @@ jobs:
           opts.write_bytes(plistlib.dumps(parsed))
           PY
           echo EXISTING_MANUAL_PROFILES_PASS
+          rm -f -- "$w/identities.log" "$w/profile.log" "$w/signing.log" "$w/"*.mobileprovision
+          unset ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8 BUILD_CERT_P12_BASE64 BUILD_CERT_P12_PASSWORD keypass p12pass
+
+      - name: Archive then locally export and verify with no Apple credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          w="$PREFLIGHT_DIR"
+          fail() { printf '::error::%s\n' "$1"; exit 1; }
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8 BUILD_CERT_P12_BASE64 BUILD_CERT_P12_PASSWORD; do
+            [[ -z "$(printenv "$name" 2>/dev/null || true)" ]] || fail 'Apple credential unexpectedly present in build shell'
+          done
+          echo BUILD_CREDENTIALS_ABSENT_PASS
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          [[ -n "$xcode" ]] || fail 'Xcode 27 unavailable'
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -help > "$w/xcode-help" 2>&1 || true
+          grep -q testFlightInternalTestingOnly "$w/xcode-help" || fail 'Internal-only export key unsupported'
+          echo XCODE_INTERNAL_KEY_PASS
+          command -v xcodegen >/dev/null || brew install xcodegen > "$w/install.log" 2>&1 || fail 'XcodeGen install failed'
           make project > "$w/project.log" 2>&1 || fail 'Project generation failed'
           common=( -project Jimmy.xcodeproj -scheme Jimmy -configuration Release -destination generic/platform=iOS 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) JIMMY_PRIVATE_HPR_PREVIEW' "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" )
           xcodebuild "${common[@]}" -showBuildSettings -json > "$w/settings.json" 2> "$w/settings.log" || fail 'Build settings unavailable'
@@ -219,7 +233,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          outcome=0
           if [[ "${PREFLIGHT_DIR:-}" == "$RUNNER_TEMP"/jimmy-pilot-preflight.* ]]; then
+            if [[ -f "$PREFLIGHT_DIR/original-keychains.txt" ]]; then
+              python3 - "$PREFLIGHT_DIR" <<'PY' >/dev/null 2>&1 || outcome=1
+          import pathlib, shlex, subprocess, sys
+          saved = shlex.split((pathlib.Path(sys.argv[1])/'original-keychains.txt').read_text())
+          subprocess.run(['security','list-keychains','-d','user','-s',*saved],check=True)
+          PY
+            fi
             if [[ -f "$PREFLIGHT_DIR/installed.txt" ]]; then
               while IFS= read -r profile; do
                 [[ "$profile" == "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobileprovision ]] && rm -f -- "$profile"
@@ -228,3 +250,4 @@ jobs:
             security delete-keychain "$PREFLIGHT_DIR/signing.keychain-db" >/dev/null 2>&1 || true
             rm -rf -- "$PREFLIGHT_DIR"
           fi
+          [[ "$outcome" == 0 ]] || { echo '::error::Original keychain search list could not be restored'; exit 1; }
