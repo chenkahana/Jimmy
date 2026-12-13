@@ -127,12 +127,12 @@ struct SuggestionsView: View {
             Text(note)
                 .foregroundStyle(JimmyDesign.Palette.mutedText)
         }
-        .font(.footnote)
+        .font(.jimmy(.footnote))
     }
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.title3.weight(.semibold))
+            .font(.jimmy(.title3).weight(.semibold))
             // `Color.primary`, not `.primary`: a list header dims the hierarchical style.
             .foregroundStyle(Color.primary)
             .textCase(nil)
@@ -228,7 +228,7 @@ struct SuggestionsView: View {
             addToQueue(episode)
         } label: {
             Image(systemName: isQueued ? "checkmark.circle.fill" : "plus.circle.fill")
-                .font(.title)
+                .font(.jimmy(.title))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
                 .contentTransition(.symbolEffect(.replace))
@@ -270,12 +270,12 @@ extension SuggestionsView {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                 Text(show.title)
-                    .font(.headline)
+                    .font(.jimmy(.headline))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                 if !show.author.isEmpty {
                     Text(show.author)
-                        .font(.footnote)
+                        .font(.jimmy(.footnote))
                         .foregroundStyle(JimmyDesign.Palette.mutedText)
                         .lineLimit(1)
                 }
@@ -294,7 +294,7 @@ extension SuggestionsView {
     private func followButton(_ show: SuggestedShowResult) -> some View {
         if subscribedFeedURLs.contains(show.feedURL) {
             Label("Following", systemImage: "checkmark")
-                .font(.subheadline.weight(.semibold))
+                .font(.jimmy(.subheadline).weight(.semibold))
                 .foregroundStyle(.tint)
                 .padding(.horizontal, JimmyDesign.Spacing.md)
                 .frame(minHeight: JimmyDesign.minHit)
@@ -308,7 +308,7 @@ extension SuggestionsView {
                         .controlSize(.small)
                 } else {
                     Text("Follow")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.jimmy(.subheadline).weight(.semibold))
                 }
             }
             .buttonStyle(.borderedProminent)

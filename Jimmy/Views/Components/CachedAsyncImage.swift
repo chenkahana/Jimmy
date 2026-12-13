@@ -390,7 +390,7 @@ struct PodcastGridArtwork: View {
                         .fill(.black.opacity(0.4))
                     
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.largeTitle)
+                        .font(.jimmy(.largeTitle))
                         .foregroundColor(.white)
                 }
             }
@@ -491,12 +491,12 @@ struct UnifiedEmptyStateView: View {
                 // Text content
                 VStack(spacing: 8) {
                     Text(title)
-                        .font(.title2)
+                        .font(.jimmy(.title2))
                         .fontWeight(.semibold)
                         .foregroundColor(.primary)
                     
                     Text(subtitle)
-                        .font(.body)
+                        .font(.jimmy(.body))
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)

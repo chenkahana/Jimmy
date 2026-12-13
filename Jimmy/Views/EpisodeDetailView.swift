@@ -72,16 +72,16 @@ struct EpisodeDetailView: View {
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                 if let podcast = viewModel.podcast {
                     Text(podcast.title)
-                        .font(.subheadline)
+                        .font(.jimmy(.subheadline))
                         .foregroundStyle(JimmyDesign.Palette.mutedText)
                 }
                 Text(title)
-                    .font(.title2.weight(.bold))
+                    .font(.jimmy(.title2).weight(.bold))
                     .accessibilityAddTraits(.isHeader)
                     .onScrollVisibilityChange { isTitleVisible = $0 }
                 if !details.isEmpty {
                     Text(details)
-                        .font(.footnote)
+                        .font(.jimmy(.footnote))
                         .foregroundStyle(JimmyDesign.Palette.mutedText)
                         .monospacedDigit()
                 }
@@ -143,8 +143,7 @@ struct EpisodeDetailView: View {
     private var showNotesSection: some View {
         if let showNotes {
             Text(showNotes)
-                .font(.body)
-                .fontDesign(.serif)
+                .font(.jimmy(.body))
                 .lineSpacing(6)
                 .textSelection(.enabled)
                 .environment(\.openURL, OpenURLAction { url in
@@ -183,7 +182,7 @@ struct EpisodeDetailView: View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
             HStack {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.jimmy(.title3).weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 trailing

@@ -45,7 +45,7 @@ Reviews are screenshot reviews, not code-value reviews: numerically equal but op
 | Accent (Signal) | `#3139FB`, dark `#5563FF` (`AccentColor` asset). Boaz's light value; the dark value is lighter than `#3139FB` but keeps white text on filled buttons at 4.5:1 |
 | Neutrals | `systemBackground`, `label`, `secondaryLabel`, `tertiaryLabel`, `separator`, grouped backgrounds in `Form` |
 | Artwork color | `ArtworkColorExtractor`, made legible before use |
-| Type | SF Pro text styles; New York (`.serif`) for show notes and transcripts, line spacing 6. `monospacedDigit()` for times. No `design: .rounded`, no fixed point sizes except capped transport glyphs |
+| Type | Geist Serif (`Font.jimmy(_:)`) at the system text styles' sizes, scaling with Dynamic Type; show notes and transcripts at line spacing 6. `monospacedDigit()` for times. No `design: .rounded`, no fixed point sizes except capped transport glyphs |
 | Spacing | 4, 8, 12, 16, 24, 32; system list margins |
 | Radius | artwork 0.18 × side (continuous), nested shapes concentric, sheets and panels use the system radius |
 | Motion | panels `.snappy(duration: 0.3)`, paging `.spring(response: 0.38, dampingFraction: 0.82)`, press scale 0.95; Reduce Motion `.easeOut(duration: 0.2)` |

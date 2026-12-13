@@ -31,7 +31,7 @@ struct TranscriptView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.filteredSegments.isEmpty {
                 Text(viewModel.searchText.isEmpty ? "No transcript available" : "No matches")
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
@@ -79,7 +79,7 @@ struct TranscriptSegmentRow: View {
                     .frame(width: 50, alignment: .trailing)
 
                 Text(segment.text)
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundColor(isCurrent ? .primary : .secondary)
                     .fontWeight(isCurrent ? .medium : .regular)
                     .multilineTextAlignment(.leading)
