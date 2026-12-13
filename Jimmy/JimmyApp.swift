@@ -54,6 +54,7 @@ struct JimmyApp: App {
         )
         _appModel = State(initialValue: model)
         AppModel.current = model
+        JimmyDesign.Typography.applyToSystemBars()
 
         // BGTaskScheduler only accepts registrations before launch finishes, so this can't wait
         // for a launch-failure retry; the handlers' `refreshAll()` does nothing until the store opens.
@@ -96,6 +97,9 @@ struct JimmyApp: App {
                 let podcastCount = (try? await model.readyStore?.podcasts().count) ?? 0
                 Onboarding.shared.presentIfNeeded(podcastCount: podcastCount)
             }
+
+            // Discover loads in the background, so the tab is ready by the time it's opened.
+            Task(priority: .utility) { await DiscoveryViewModel.shared.prefetch() }
         }
 
         if !isRunningUnitTests && !DemoLibrary.isRequested() {
@@ -124,6 +128,7 @@ struct JimmyApp: App {
                     )
                 }
             }
+            .font(.jimmy(.body))
             .environment(appModel)
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in

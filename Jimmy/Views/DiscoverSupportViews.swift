@@ -13,17 +13,24 @@ private struct DiscoverSubscribeButton: View {
     let isSubscribed: Bool
     var isProcessing: Bool = false
     let onSubscribe: () -> Void
+    @ScaledMetric(relativeTo: .body) private var scaledDiameter: CGFloat = 36
 
     var body: some View {
         Button {
             if !isSubscribed && !isProcessing { onSubscribe() }
         } label: {
-            DiscoverActionCapsule(
-                isProcessing ? "Following…" : (isSubscribed ? "Following" : "Follow"),
-                symbol: isSubscribed ? "checkmark" : "plus",
-                foreground: isSubscribed || isProcessing ? .secondary : .primary,
-                fill: JimmyDesign.Palette.fieldFill
-            )
+            Group {
+                if isProcessing {
+                    ProgressView()
+                } else {
+                    Image(systemName: isSubscribed ? "checkmark" : "plus")
+                        .font(.jimmy(.body).weight(.semibold))
+                }
+            }
+            .foregroundStyle(isSubscribed ? Color.accentColor : .primary)
+            .frame(width: min(scaledDiameter, 56), height: min(scaledDiameter, 56))
+            .background(JimmyDesign.Palette.fieldFill, in: Circle())
+            .hitTarget()
         }
         .buttonStyle(.plain)
         .disabled(isSubscribed || isProcessing)
@@ -51,10 +58,10 @@ private struct DiscoverShowRow: View {
                 HStack(spacing: JimmyDesign.Spacing.sm) {
                     if let index {
                         Text("\(index)")
-                            .font(.footnote.weight(.semibold))
+                            .font(.jimmy(.title3))
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(minWidth: 22, alignment: .trailing)
+                            .foregroundStyle(.primary)
+                            .frame(minWidth: 28, alignment: .leading)
                             .accessibilityHidden(true)
                     }
                     PodcastArtworkView(
@@ -65,15 +72,16 @@ private struct DiscoverShowRow: View {
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(result.title)
-                            .font(.body.weight(.semibold))
+                            .font(.jimmy(.body).weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         Text(subtitle)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(.jimmy(.footnote))
+                            .foregroundStyle(JimmyDesign.Palette.mutedText)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     }
                     .multilineTextAlignment(.leading)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 }
                 .frame(maxWidth: .infinity, minHeight: JimmyDesign.minHit, alignment: .leading)
                 .contentShape(Rectangle())
@@ -122,42 +130,8 @@ struct DiscoverSearchResultRow: View {
     }
 }
 
-struct DiscoverTopicGrid: View {
-    let topics: [String]
-    let onOpen: (String) -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JimmyDesign.Spacing.sm), count: count),
-                  alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
-            ForEach(topics, id: \.self) { topic in
-                Button { onOpen(topic) } label: {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(topic)
-                            .font(.subheadline.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: JimmyDesign.Spacing.xs)
-                        Image(systemName: "chevron.forward")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, JimmyDesign.Spacing.md)
-                    .padding(.vertical, JimmyDesign.Spacing.xs)
-                    .frame(minHeight: JimmyDesign.minHit)
-                    .background(JimmyDesign.Palette.fieldFill, in: .rect(cornerRadius: JimmyDesign.Radius.md))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.vertical, JimmyDesign.Spacing.sm)
-    }
-}
-
 /// The private preview plays independently of the Store. No Queue or Follow action is offered.
-struct DiscoverEpisodeFeatureCard: View {
+struct PrivateHPRPreviewCard: View {
     let episode: DiscoverRecommendationAdapter.Card
     let isLoading: Bool
     let onPlay: () -> Void
@@ -169,18 +143,18 @@ struct DiscoverEpisodeFeatureCard: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(episode.title)
-                .font(.title2.weight(.semibold))
+                .font(.jimmy(.title2).weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             Text("Hosted by \(episode.host)")
                 .foregroundStyle(.secondary)
             Link(episode.show, destination: PrivateHPRPreview.publisherURL)
-                .font(.footnote)
+                .font(.jimmy(.footnote))
             Link("Episode source", destination: episode.sourceURL)
-                .font(.footnote)
+                .font(.jimmy(.footnote))
             Link(episode.licenseTitle, destination: episode.licenseURL)
-                .font(.footnote)
+                .font(.jimmy(.footnote))
             reason
-                .font(.footnote)
+                .font(.jimmy(.footnote))
                 .foregroundStyle(.secondary)
             Button(action: onPlay) {
                 if isLoading {
@@ -210,33 +184,5 @@ struct DiscoverEpisodeFeatureCard: View {
         case .editorial: Text("Editor’s pick")
         case .popular: Text("From the episode charts")
         }
-    }
-}
-
-private struct DiscoverActionCapsule: View {
-    let title: LocalizedStringKey
-    let symbol: String
-    let foreground: Color
-    let fill: Color
-    var expands: Bool
-
-    init(_ title: LocalizedStringKey, symbol: String, foreground: Color, fill: Color, expands: Bool = false) {
-        self.title = title
-        self.symbol = symbol
-        self.foreground = foreground
-        self.fill = fill
-        self.expands = expands
-    }
-
-    var body: some View {
-        Label(title, systemImage: symbol)
-            .font(.subheadline.weight(.semibold))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, JimmyDesign.Spacing.sm)
-            .padding(.vertical, JimmyDesign.Spacing.xs)
-            .frame(minWidth: JimmyDesign.minHit, maxWidth: expands ? .infinity : nil, minHeight: JimmyDesign.minHit)
-            .foregroundStyle(foreground)
-            .background(fill, in: Capsule())
-            .contentShape(Rectangle())
     }
 }

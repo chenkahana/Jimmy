@@ -9,62 +9,72 @@ nonisolated extension Store {
     public func observePodcasts() -> AsyncValueObservation<[Podcast]> {
         ValueObservation
             .tracking { db in try Self.fetchSortedPodcasts(db) }
+            .removeDuplicates()
             .values(in: pool)
     }
 
-    /// Subscribes to `feedURL`, inserting its podcast row and `parsed`'s episodes. Idempotent on
-    /// feed URL (the column is UNIQUE): if a podcast with this feed URL already exists, it's
-    /// returned unchanged rather than inserting a duplicate — callers that want to pull in
-    /// whatever is new should follow up with `apply(_:)` instead.
-    ///
-    /// The podcast id is `FeedIDs.generatePodcastID(from:)`, the same deterministic id today's
-    /// app already uses, so re-subscribing to a feed a user previously unsubscribed from lines
-    /// back up with any of that podcast's episodes left over from before (if any ever
-    /// survive a cascade delete — in practice they won't, since unsubscribing cascades).
+    /// Follows a feed or promotes its queue-only source in place. A known same-feed enclosure
+    /// keeps its local ID, so queue membership, downloads and listening state survive Follow.
     public func subscribe(feedURL: URL, parsed: ParsedFeed, etag: String? = nil) async throws -> Podcast {
         try await pool.write { db in
-            if let existing = try Podcast
-                .filter(Column("feedURL") == feedURL.absoluteString)
-                .fetchOne(db) {
-                return existing
-            }
+            let existing = try Self.podcastForFeed(feedURL, db: db)
+            if let existing, try !Self.isQueueOnlySource(existing.id, db: db) { return existing }
 
-            let title = parsed.podcast.title ?? feedURL.absoluteString
-            let podcast = Podcast(
-                id: FeedIDs.generatePodcastID(from: feedURL),
-                title: title,
-                cleanTitle: title,
-                author: parsed.podcast.author ?? "",
-                description: parsed.podcast.description ?? "",
-                feedURL: feedURL,
-                artworkURL: parsed.podcast.artworkURL,
-                lastEpisodeDate: parsed.episodes.compactMap(\.publishedDate).max(),
-                etag: etag,
-                lastFetched: Date()
+            let title = parsed.podcast.title ?? existing?.title ?? feedURL.absoluteString
+            var podcast = existing ?? Podcast(
+                id: FeedIDs.generatePodcastID(from: feedURL), title: title, cleanTitle: title,
+                author: "", feedURL: feedURL
             )
-            try podcast.insert(db)
+            podcast.title = title
+            podcast.cleanTitle = title
+            podcast.author = parsed.podcast.author ?? podcast.author
+            podcast.description = parsed.podcast.description ?? podcast.description
+            podcast.artworkURL = parsed.podcast.artworkURL ?? podcast.artworkURL
+            podcast.lastEpisodeDate = parsed.episodes.compactMap(\.publishedDate).max() ?? podcast.lastEpisodeDate
+            podcast.etag = etag
+            podcast.lastFetched = Date()
+            podcast.updatedAt = Date()
+            if existing == nil { try podcast.insert(db) } else { try podcast.update(db) }
 
-            // `FeedParser` already stamped every episode's id deterministically (see `FeedIDs`),
-            // so a brand-new subscribe can never collide with another podcast's episodes; `.ignore`
-            // only guards against the same feed being subscribed to concurrently from two places.
             for episode in parsed.episodes {
-                try episode.insert(db, onConflict: .ignore)
+                let resolved = try Self.resolveFeedEpisode(
+                    episode, podcastID: podcast.id, feedURL: feedURL, preferScopedID: false, db: db
+                )
+                if resolved.isNew { try resolved.episode.insert(db) }
             }
-
+            try db.execute(sql: "DELETE FROM queue_only_sources WHERE podcastID = ?",
+                           arguments: [podcast.id.uuidString])
             return podcast
         }
     }
 
-    /// Unsubscribes from `podcastID`, deleting its podcast row. Every table that references an
-    /// episode (`queue`, `progress`, `downloads`, `playback_state`, `episode_details`,
-    /// `bookmarks`, `episode_transcripts`) declares `ON DELETE CASCADE` back to `episodes`, which
-    /// itself cascades from `podcasts` (see `LegacyMigrations`) — so this one delete is enough;
-    /// nothing is left to clean up explicitly. Callers that need the queue's `1...n` positions
-    /// renumbered around the gap this can leave (e.g. `AppModel`) should dequeue this podcast's
-    /// episodes themselves first.
+    /// Delete subscription-only episodes and close their queue gaps. Explicitly retained episodes
+    /// stay playable; their source reverts to queue-only rather than counting as a Follow.
     public func unsubscribe(_ podcastID: UUID) async throws {
-        _ = try await pool.write { db in
-            try Podcast.deleteOne(db, key: podcastID.uuidString)
+        try await pool.write { db in
+            guard var podcast = try Podcast.fetchOne(db, key: podcastID.uuidString),
+                  try !Self.isQueueOnlySource(podcastID, db: db) else { return }
+            let ids = try String.fetchAll(db, sql: """
+                SELECT id FROM episodes WHERE podcastID = ?
+                AND NOT EXISTS (SELECT 1 FROM queue_retained_episodes WHERE episodeID = episodes.id)
+                """, arguments: [podcastID.uuidString])
+            for id in ids {
+                guard let uuid = UUID(uuidString: id) else { throw StoreError.badID(column: "episodes.id") }
+                try Self.removeFromQueue(uuid, db: db)
+                _ = try Episode.deleteOne(db, key: id)
+            }
+            if try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM episodes WHERE podcastID = ?)",
+                                 arguments: [podcastID.uuidString]) == true {
+                podcast.autoAddToQueue = false
+                podcast.notificationsEnabled = false
+                podcast.etag = nil
+                podcast.lastFetched = nil
+                try podcast.update(db)
+                try db.execute(sql: "INSERT INTO queue_only_sources (podcastID) VALUES (?)",
+                               arguments: [podcastID.uuidString])
+            } else {
+                _ = try Podcast.deleteOne(db, key: podcastID.uuidString)
+            }
         }
     }
 
@@ -81,23 +91,17 @@ nonisolated extension Store {
         guard case .success(.updated(let parsed, let etag, _)) = outcome.result else { return [] }
 
         return try await pool.write { db in
-            guard var podcast = try Podcast.fetchOne(db, key: outcome.podcastID.uuidString) else { return [] }
+            guard var podcast = try Podcast.fetchOne(db, key: outcome.podcastID.uuidString),
+                  try !Self.isQueueOnlySource(podcast.id, db: db) else { return [] }
 
             var insertedIDs: [UUID] = []
             for episode in parsed.episodes {
-                // Also match on audio URL within the podcast: episodes saved by older builds can
-                // carry random ids instead of the deterministic ones `FeedParser` stamps.
-                let alreadyExists = try Bool.fetchOne(
-                    db,
-                    sql: """
-                        SELECT EXISTS(SELECT 1 FROM episodes WHERE id = ?
-                            OR (podcastID = ? AND audioURL IS NOT NULL AND audioURL = ?))
-                        """,
-                    arguments: [episode.id.uuidString, outcome.podcastID.uuidString, episode.audioURL?.absoluteString]
-                ) ?? false
-                guard !alreadyExists else { continue }
-                try episode.insert(db)
-                insertedIDs.append(episode.id)
+                let resolved = try Self.resolveFeedEpisode(
+                    episode, podcastID: podcast.id, feedURL: podcast.feedURL, preferScopedID: false, db: db
+                )
+                guard resolved.isNew else { continue }
+                try resolved.episode.insert(db)
+                insertedIDs.append(resolved.episode.id)
             }
 
             let latestEpisodeDate = try Date.fetchOne(
@@ -125,7 +129,10 @@ nonisolated extension Store {
     public func setAutoAddToQueue(_ enabled: Bool, podcastID: UUID) async throws {
         try await pool.write { db in
             try db.execute(
-                sql: "UPDATE podcasts SET autoAddToQueue = ? WHERE id = ?",
+                sql: """
+                    UPDATE podcasts SET autoAddToQueue = ? WHERE id = ?
+                    AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id)
+                    """,
                 arguments: [enabled, podcastID.uuidString]
             )
         }
@@ -146,6 +153,7 @@ nonisolated extension Store {
     private static func fetchSortedPodcasts(_ db: Database) throws -> [Podcast] {
         try Podcast.fetchAll(db, sql: """
             SELECT * FROM podcasts
+            WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id)
             ORDER BY lastEpisodeDate IS NULL, lastEpisodeDate DESC, title COLLATE NOCASE ASC
             """)
     }

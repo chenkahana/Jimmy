@@ -611,6 +611,16 @@
         }
       }
     },
+    "Export Subscriptions (OPML)": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייצוא מינויים (OPML)"
+          }
+        }
+      }
+    },
     "Assistant": {
       "localizations": {
         "he": {
@@ -727,6 +737,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "התור ריק"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מקור"
+          }
+        }
+      }
+    },
+    "Episode source": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מקור הפרק"
+          }
+        }
+      }
+    },
+    "Editor’s Pick": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירת העורכים"
+          }
+        }
+      }
+    },
+    "Browse Topics": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עיון לפי נושא"
+          }
+        }
+      }
+    },
+    "Feature %lld of %lld": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירה %1$lld מתוך %2$lld"
           }
         }
       }

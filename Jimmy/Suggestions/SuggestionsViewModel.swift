@@ -15,6 +15,8 @@ struct SuggestionItem: Identifiable {
     let id: String
     let kind: Kind
     var reason: String
+    /// The listener's progress in a suggested episode, when they've started it.
+    var progress: JimmyKit.Progress?
 }
 
 /// Drives the Suggestions screen: ranks "up next" and "new shows like yours" from `actions`'
@@ -60,6 +62,10 @@ final class SuggestionsViewModel {
         let stats = await statsTask
 
         let podcastTitlesByID = Dictionary(uniqueKeysWithValues: podcasts.map { ($0.id, $0.cleanTitle) })
+        let progressByEpisodeID = Dictionary(
+            progress.map { ($0.episodeID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         let upNextCandidates = SuggestionsRanker.rankUpNext(
             episodes: episodes,
@@ -74,7 +80,8 @@ final class SuggestionsViewModel {
             return SuggestionItem(
                 id: "episode-\(candidate.episode.id.uuidString)",
                 kind: .episode(candidate.episode, showTitle: showTitle),
-                reason: Self.plainReason(for: candidate, showTitle: showTitle)
+                reason: Self.plainReason(for: candidate, showTitle: showTitle),
+                progress: progressByEpisodeID[candidate.episode.id]
             )
         }
 
@@ -104,8 +111,11 @@ final class SuggestionsViewModel {
 
         if let session {
             for index in upNextItems.indices.prefix(Self.reasonedItemCount) {
-                guard case .episode(let episode, let showTitle) = upNextItems[index].kind else { continue }
                 let candidate = upNextCandidates[index]
+                // With nothing finished or started there's no signal to explain; the plain
+                // "From <show>, in your library." reads better than a model-written stretch.
+                guard case .episode(let episode, let showTitle) = upNextItems[index].kind,
+                      candidate.finishedCountForShow > 0 || candidate.isInProgress else { continue }
                 let prompt = Self.prompt(forEpisode: episode, showTitle: showTitle, candidate: candidate)
                 if let reason = try? await session.reason(for: prompt) {
                     upNextItems[index].reason = reason
@@ -122,6 +132,19 @@ final class SuggestionsViewModel {
 
         upNext = upNextItems
         newShows = newShowItems
+    }
+
+    /// Re-reads progress for the suggested episodes without re-ranking, so a row shows an episode
+    /// played or marked played since the list loaded.
+    func refreshProgress() async {
+        let byID = Dictionary(
+            await actions.allProgress().map { ($0.episodeID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for index in upNext.indices {
+            guard case .episode(let episode, _) = upNext[index].kind else { continue }
+            upNext[index].progress = byID[episode.id]
+        }
     }
 
     // MARK: - Plain reasons (always computed; shown as-is when the model is unavailable)

@@ -85,6 +85,16 @@ nonisolated enum Migrations {
                 t.column("analyzedAt", .datetime).notNull()
             }
         }
+        migrator.registerMigration("v27_queue_retention") { db in
+            try db.execute(sql: """
+                CREATE TABLE queue_only_sources (
+                    podcastID TEXT NOT NULL PRIMARY KEY REFERENCES podcasts(id) ON DELETE CASCADE
+                );
+                CREATE TABLE queue_retained_episodes (
+                    episodeID TEXT NOT NULL PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE
+                );
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

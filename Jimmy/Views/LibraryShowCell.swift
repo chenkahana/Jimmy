@@ -17,19 +17,19 @@ struct LibraryShowCell: View {
                 .padding(.bottom, 6)
 
             Text(podcast.title)
-                .font(.subheadline.weight(.semibold))
+                .font(.jimmy(.subheadline).weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
 
             Text(podcast.author)
-                .font(.footnote)
+                .font(.jimmy(.footnote))
                 .foregroundStyle(.secondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
             if let updated = ShowUpdatedLabel.text(for: podcast.lastEpisodeDate) {
                 Text(updated)
-                    .font(.caption)
+                    .font(.jimmy(.caption))
                     .foregroundStyle(.secondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
@@ -64,7 +64,7 @@ struct LibraryShowCell: View {
     private var newBadge: some View {
         if let text = ShowUpdatedLabel.badgeText(count: newEpisodeCount) {
             Text(newEpisodeCount > 1 ? text : "")
-                .font(.caption2.weight(.bold).monospacedDigit())
+                .font(.jimmy(.caption2).weight(.bold).monospacedDigit())
                 .foregroundStyle(.white)
                 .padding(.horizontal, newEpisodeCount > 1 ? 6 : 0)
                 .frame(minWidth: 12, minHeight: 12)
@@ -76,7 +76,8 @@ struct LibraryShowCell: View {
     }
 
     /// Per show, the episodes published after it was followed, or in the last 7 days, whichever reaches further back, that haven't been started or
-    /// finished. A show's back catalog never counts, so a newly followed show starts at zero.
+    /// finished, or cleared in Settings (`Episode.isNew`). A show's back catalog never counts, so a newly followed
+    /// show starts at zero.
     nonisolated static func newEpisodeCounts(
         episodes: [JimmyKit.EpisodeListItem],
         podcasts: [JimmyKit.Podcast],
@@ -87,7 +88,8 @@ struct LibraryShowCell: View {
         let followedAt = Dictionary(podcasts.map { ($0.id, $0.createdAt) }, uniquingKeysWith: { first, _ in first })
         var counts: [UUID: Int] = [:]
         for item in episodes {
-            guard let podcastID = item.episode.podcastID,
+            guard item.episode.isNew,
+                  let podcastID = item.episode.podcastID,
                   let published = item.episode.publishedDate,
                   published > min(followedAt[podcastID] ?? recentCutoff, recentCutoff),
                   item.progress?.isFinished != true,

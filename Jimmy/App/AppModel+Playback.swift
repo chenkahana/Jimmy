@@ -14,17 +14,42 @@ extension AppModel {
     /// itself — see `playback.resolveAudioURL`), and moves it to queue position 1 — the same
     /// "resume/play now always goes to the front of the queue" behavior `AudioPlayerService
     /// .loadEpisode` applied.
-    func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async {
+    ///
+    /// Returns whether this call installed a media item for `episode` (`Playback.load`'s result).
+    /// `false`, changing nothing, when a later Play or load overtook this one while it waited.
+    @discardableResult
+    func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async -> Bool {
 #if JIMMY_PRIVATE_HPR_PREVIEW
         pendingPrivateHPRPlay = nil
 #endif
-        guard let playback else { return }
+        guard let playback else { return false }
+        playRequestCount += 1
+        let request = playRequestCount
         await ensureEpisodeIsSaved(episode)
-        await playback.load(episode: episode, startPlaying: startPlaying)
-        await enqueue(episode.id, at: 1)
+        guard request == playRequestCount else { return false }
+        let installed = await playback.load(episode: episode, startPlaying: startPlaying)
+        // A load another caller overtook leaves a different episode current; one with no playable
+        // URL still names this episode and goes to the front of the queue like any other.
+        guard request == playRequestCount, playback.currentEpisode?.id == episode.id else { return false }
+        await writeQueue(for: request) { await $0.enqueue(episode.id, at: 1) }
+        guard request == playRequestCount else { return false }
         if let fileURL = downloads?.fileURL(for: episode.id) {
             analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
         }
+        return installed
+    }
+
+    /// Runs Play's and Next's Queue writes one at a time, in the order they were requested, and
+    /// skips one whose Play a newer one overtook, so a slow write can't land after a newer one.
+    private func writeQueue(for request: Int, _ write: @escaping (AppModel) async -> Void) async {
+        let previous = playQueueWrite
+        let task = Task { [weak self] in
+            await previous?.value
+            guard let self, request == self.playRequestCount else { return }
+            await write(self)
+        }
+        playQueueWrite = task
+        await task.value
     }
 
     func analyzeInBackgroundIfNeeded(episodeID: UUID, fileURL: URL) {
@@ -89,6 +114,8 @@ extension AppModel {
 
     func openPrivateHPRPreview(_ card: DiscoverRecommendationAdapter.Card, startPlaying: Bool) async throws {
         guard let playback, card == PrivateHPRPreview.currentCard() else { return }
+        // The last Play wins: a library Play still waiting stands down for this one.
+        playRequestCount += 1
         if playback.isStandalone, playback.currentEpisode?.id == PrivateHPRPreview.playbackID {
             if startPlaying {
                 playback.play()
@@ -280,12 +307,18 @@ extension AppModel {
 extension AppModel {
     /// "Next track" in a queue: plays the episode after the current one, and sends the current one to the end of the
     /// queue with its position saved, so pressing Next again moves on through the queue instead of bouncing back.
-    func skipToNextInQueue() async {
-        guard let playback, !playback.isStandalone, let readyStore, let current = playback.currentEpisode else { return }
+    /// Returns whether it moved to the next episode; `false` when there was none, or a newer Play
+    /// overtook this one.
+    @discardableResult
+    func skipToNextInQueue() async -> Bool {
+        guard let playback, !playback.isStandalone, let readyStore, let current = playback.currentEpisode else { return false }
         let queue = (try? await readyStore.queue()) ?? []
-        guard !playback.isStandalone, let index = queue.firstIndex(where: { $0.id == current.id }), index + 1 < queue.count else { return }
+        guard !playback.isStandalone, let index = queue.firstIndex(where: { $0.id == current.id }),
+              index + 1 < queue.count else { return false }
         // `play` loads `next` (saving the current position first) and moves it to the front.
-        await play(queue[index + 1], startPlaying: playback.isPlaying)
-        await moveToBottom(current.id)
+        guard await play(queue[index + 1], startPlaying: playback.isPlaying) else { return false }
+        let request = playRequestCount
+        await writeQueue(for: request) { await $0.moveToBottom(current.id) }
+        return request == playRequestCount
     }
 }

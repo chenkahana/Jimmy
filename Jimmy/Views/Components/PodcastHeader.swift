@@ -26,12 +26,12 @@ struct PodcastHeader: View {
             VStack(spacing: JimmyDesign.Spacing.lg) {
                 VStack(spacing: JimmyDesign.Spacing.xs) {
                     Text(title)
-                        .font(.title.weight(.bold))
+                        .font(.jimmy(.title).weight(.bold))
                         .accessibilityAddTraits(.isHeader)
                         .onScrollVisibilityChange { isTitleVisible = $0 }
                     if !podcast.author.isEmpty {
                         Text(podcast.author)
-                            .font(.body)
+                            .font(.jimmy(.body))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -120,7 +120,7 @@ struct PodcastHeader: View {
                     .foregroundStyle(.primary)
             }
         }
-        .font(.subheadline)
+        .font(.jimmy(.subheadline))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

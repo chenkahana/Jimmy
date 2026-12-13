@@ -3,15 +3,17 @@ import JimmyKit
 import Observation
 import WatchConnectivity
 
-/// The watch's live connection to the phone: the latest `WatchSessionState` (`nil` until the
-/// phone has sent one, either via `updateApplicationContext` or in reply to `requestState()`),
-/// whether the phone is currently reachable, and the one place watch screens send `WatchCommand`s
-/// from. No polling — state only changes in response to a `WCSessionDelegate` callback.
+/// The watch's live connection to the phone: the latest `WatchSessionState` (`nil` until one
+/// arrives: the context the phone last published, a newer push, or the phone's reply to
+/// `requestState()`), whether the phone is currently reachable, and the one place watch screens
+/// send `WatchCommand`s from. No polling — `WatchSessionSync` decides, from `WCSessionDelegate`
+/// callbacks alone, what to show and when to ask the phone.
 @Observable
 @MainActor
 final class WatchSessionClient: NSObject {
-    private(set) var state: WatchSessionState?
-    private(set) var isReachable = false
+    private var sync = WatchSessionSync()
+    var state: WatchSessionState? { sync.state }
+    var isReachable: Bool { sync.isReachable }
 
     override init() {
         super.init()
@@ -34,19 +36,25 @@ final class WatchSessionClient: NSObject {
     }
 
     /// Asks the phone for its current state directly, instead of waiting for the next playback or
-    /// queue change — so a freshly-launched watch app shows something right away rather than
-    /// "Open Jimmy on your iPhone" until the phone next updates.
+    /// queue change. A failed request is retried the next time the phone becomes reachable.
     private func requestState() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         WCSession.default.sendMessage(["request": "state"], replyHandler: { @Sendable [weak self] reply in
-            guard let data = reply["state"] as? Data else { return }
-            Task { @MainActor in self?.applyEncodedState(data) }
+            guard let data = reply[WatchSessionState.contextKey] as? Data else { return }
+            Task { @MainActor in self?.sync.receive(stateData: data) }
         }, errorHandler: nil)
     }
 
-    private func applyEncodedState(_ data: Data) {
-        guard let decoded = try? JSONDecoder().decode(WatchSessionState.self, from: data) else { return }
-        state = decoded
+    private func activated(isReachable: Bool) {
+        if sync.activated(isReachable: isReachable, receivedContext: WCSession.default.receivedApplicationContext) {
+            requestState()
+        }
+    }
+
+    private func reachabilityChanged(to isReachable: Bool) {
+        if sync.reachabilityChanged(to: isReachable) {
+            requestState()
+        }
     }
 }
 
@@ -56,20 +64,18 @@ extension WatchSessionClient: WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
+        // Reachability is read here, not after the hop, so queued changes are applied in order.
         let reachable = session.isReachable
-        Task { @MainActor in
-            self.isReachable = reachable
-            self.requestState()
-        }
+        Task { @MainActor in self.activated(isReachable: reachable) }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         let reachable = session.isReachable
-        Task { @MainActor in self.isReachable = reachable }
+        Task { @MainActor in self.reachabilityChanged(to: reachable) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        guard let data = applicationContext["state"] as? Data else { return }
-        Task { @MainActor in self.applyEncodedState(data) }
+        guard let data = applicationContext[WatchSessionState.contextKey] as? Data else { return }
+        Task { @MainActor in self.sync.receive(stateData: data) }
     }
 }

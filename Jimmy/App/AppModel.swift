@@ -42,6 +42,9 @@ final class AppModel: Sendable {
     /// The subscribed podcasts, kept current by `store.observePodcasts()` — see
     /// `AppModel+Library.swift`. Empty (rather than stale) whenever `launchState` isn't `.ready`.
     private(set) var podcasts: [JimmyKit.Podcast] = []
+    /// False until `podcasts` holds the store's first snapshot, so an empty library can be told apart from
+    /// one that hasn't loaded yet.
+    private(set) var hasLoadedPodcasts = false
     private var podcastsObservationTask: Task<Void, Never>?
 
     /// The most recent `refreshAll()`/`refresh(_:)` failures, keyed by podcast id, for the
@@ -75,6 +78,10 @@ final class AppModel: Sendable {
     var listeningSessionPodcastID: UUID?
     var activeAnalysisIDs: Set<UUID> = []
     @ObservationIgnored var pendingPrivateHPRPlay: UUID?
+    /// Counts `play` calls, so only the latest of two quick Play taps loads and goes to the front.
+    var playRequestCount = 0
+    /// The last Queue write Play or Next started; the next one waits for it, so they land in order.
+    var playQueueWrite: Task<Void, Never>?
 
     /// Old singletons that can't read the environment (episode rows, `AppDataDocument`'s iCloud
     /// sync, ...) reach the queue and `playback` through this until
@@ -134,6 +141,7 @@ final class AppModel: Sendable {
         podcastsObservationTask?.cancel()
         podcastsObservationTask = nil
         podcasts = []
+        hasLoadedPodcasts = false
 
         guard case .ready(let ready) = launchState else { return }
         let store = ready.store
@@ -142,6 +150,7 @@ final class AppModel: Sendable {
                 for try await podcasts in store.observePodcasts() {
                     guard let self, !Task.isCancelled else { return }
                     self.podcasts = podcasts
+                    self.hasLoadedPodcasts = true
                 }
             } catch {
                 // The observation stopped (e.g. the store closed); podcasts just stop updating.

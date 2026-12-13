@@ -1,16 +1,16 @@
 import Foundation
 
-/// Writes feeds out as an OPML subscription export that `OPMLParser` can read back.
+/// Writes feeds out as an OPML 2.0 subscription list that `OPMLParser` can read back.
 public nonisolated enum OPMLWriter {
     public static func write(_ feeds: [ImportedFeed]) -> Data {
         var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        xml += "<opml version=\"1.0\">\n"
+        xml += "<opml version=\"2.0\">\n"
         xml += "  <head>\n    <title>Jimmy Subscriptions</title>\n  </head>\n"
         xml += "  <body>\n"
         for feed in feeds {
             let title = escape(feed.title ?? feed.feedURL.absoluteString)
             let url = escape(feed.feedURL.absoluteString)
-            xml += "    <outline text=\"\(title)\" xmlUrl=\"\(url)\" />\n"
+            xml += "    <outline type=\"rss\" text=\"\(title)\" xmlUrl=\"\(url)\" />\n"
         }
         xml += "  </body>\n"
         xml += "</opml>\n"
@@ -18,12 +18,21 @@ public nonisolated enum OPMLWriter {
     }
 
     private static func escape(_ value: String) -> String {
-        var escaped = value
-        escaped = escaped.replacingOccurrences(of: "&", with: "&amp;")
-        escaped = escaped.replacingOccurrences(of: "<", with: "&lt;")
-        escaped = escaped.replacingOccurrences(of: ">", with: "&gt;")
-        escaped = escaped.replacingOccurrences(of: "\"", with: "&quot;")
-        escaped = escaped.replacingOccurrences(of: "'", with: "&apos;")
+        var escaped = ""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "&": escaped += "&amp;"
+            case "<": escaped += "&lt;"
+            case ">": escaped += "&gt;"
+            case "\"": escaped += "&quot;"
+            case "'": escaped += "&apos;"
+            // A literal tab or line break in an attribute reads back as a space; a reference keeps it.
+            case "\t", "\n", "\r": escaped += "&#\(scalar.value);"
+            // XML 1.0 cannot hold the other control characters or U+FFFE/U+FFFF at all.
+            case "\u{0}"..."\u{1F}", "\u{FFFE}", "\u{FFFF}": continue
+            default: escaped.unicodeScalars.append(scalar)
+            }
+        }
         return escaped
     }
 }

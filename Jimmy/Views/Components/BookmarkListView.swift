@@ -12,7 +12,7 @@ struct BookmarkListView: View {
         Group {
             if viewModel.bookmarks.isEmpty {
                 Text("No bookmarks yet")
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
@@ -39,7 +39,7 @@ struct BookmarkRow: View {
             HStack(spacing: 12) {
                 Image(systemName: "bookmark.fill")
                     .foregroundColor(.accentColor)
-                    .font(.caption)
+                    .font(.jimmy(.caption))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(formatTimestamp(bookmark.timestamp))
@@ -48,7 +48,7 @@ struct BookmarkRow: View {
 
                     if !bookmark.note.isEmpty {
                         Text(bookmark.note)
-                            .font(.caption)
+                            .font(.jimmy(.caption))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -57,7 +57,7 @@ struct BookmarkRow: View {
                 Spacer()
 
                 Text(bookmark.createdAt, style: .relative)
-                    .font(.caption2)
+                    .font(.jimmy(.caption2))
                     .foregroundColor(.secondary.opacity(0.7))
             }
             .padding(.horizontal, 12)

@@ -20,11 +20,11 @@ struct NativeMiniPlayerView: View {
                         artwork(episode.artworkURL ?? showArtworkURL(for: episode), side: isExpanded ? 36 : 28)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(episode.title)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.jimmy(.subheadline).weight(.semibold))
                                 .lineLimit(1)
                             if isExpanded, let timeLeft = timeLeft(playback) {
                                 Text(timeLeft)
-                                    .font(.caption)
+                                    .font(.jimmy(.caption))
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
@@ -42,7 +42,7 @@ struct NativeMiniPlayerView: View {
                         Task { await playback.togglePlayPause() }
                     } label: {
                         Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.title3)
+                            .font(.jimmy(.title3))
                             .hitTarget()
                     }
                     .accessibilityLabel(playback.isPlaying ? "Pause" : "Play")
@@ -52,7 +52,7 @@ struct NativeMiniPlayerView: View {
                             Task { await playback.skipForward() }
                         } label: {
                             Image(systemName: "goforward.\(Int(playback.skipForwardInterval))")
-                                .font(.title3)
+                                .font(.jimmy(.title3))
                                 .hitTarget()
                         }
                         .accessibilityLabel("Skip Forward")

@@ -16,7 +16,7 @@ struct ChapterListView: View {
                     .padding()
             } else {
                 Text("This episode has no chapters.")
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
@@ -61,11 +61,11 @@ struct ChapterRow: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(chapter.title)
-                    .font(.subheadline.weight(isCurrent ? .semibold : .regular))
+                    .font(.jimmy(.subheadline).weight(isCurrent ? .semibold : .regular))
                     .lineLimit(2)
 
                 Text(detail)
-                    .font(.footnote)
+                    .font(.jimmy(.footnote))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
@@ -114,7 +114,7 @@ struct NowPlayingChaptersPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
             Text("Chapters")
-                .font(.headline)
+                .font(.jimmy(.headline))
                 .accessibilityAddTraits(.isHeader)
                 .padding([.horizontal, .top], JimmyDesign.Spacing.xl)
 

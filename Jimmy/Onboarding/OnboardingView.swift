@@ -186,7 +186,7 @@ private struct SourceRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(source.name)
                 Text(source.carries)
-                    .font(.footnote)
+                    .font(.jimmy(.footnote))
                     .foregroundStyle(.secondary)
             }
             .padding(.vertical, 2)

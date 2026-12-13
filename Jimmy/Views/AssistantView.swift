@@ -50,7 +50,7 @@ struct AssistantView: View {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         if viewModel.messages.isEmpty {
                             Text("Ask me to play, queue, search, subscribe, or set a sleep timer.")
-                                .font(.subheadline)
+                                .font(.jimmy(.subheadline))
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 24)
                         }
@@ -88,7 +88,7 @@ struct AssistantView: View {
                     HStack(spacing: JimmyDesign.Spacing.xs) {
                         ProgressView()
                         Text("Thinking…")
-                            .font(.footnote)
+                            .font(.jimmy(.footnote))
                             .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 32)
@@ -159,7 +159,7 @@ private struct AssistantConfirmationRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(action.confirmationPrompt)
-                .font(.subheadline.weight(.medium))
+                .font(.jimmy(.subheadline).weight(.medium))
             HStack {
                 Button("Confirm", role: .destructive, action: onConfirm)
                     .buttonStyle(.borderedProminent)

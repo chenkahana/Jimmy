@@ -31,6 +31,8 @@ struct EpisodeRowModel: Equatable {
     /// The episode loaded in the player, playing or paused.
     var isCurrent = false
     var isPlaying = false
+    /// Why the episode is suggested, shown under the metadata line (Suggestions only).
+    var reason: String?
 
     /// The listened fraction, only for a started, unfinished episode of known, finite length.
     var progress: Double? {
@@ -85,6 +87,7 @@ struct EpisodeRowModel: Equatable {
         } else if style.marksUnplayed, !isPlayed, progress == nil {
             parts.append("Unplayed")
         }
+        if let reason { parts.append(reason) }
         return parts.joined(separator: ", ")
     }
 }
@@ -244,7 +247,7 @@ struct EpisodeRow<Trailing: View>: View {
     private func textColumn(_ snippet: String?) -> some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
             Text(model.title)
-                .font(.headline)
+                .font(.jimmy(.headline))
                 .foregroundStyle(model.isPlayed ? .secondary : .primary)
                 .lineLimit(isStacked ? nil : style.titleLineLimit)
                 .multilineTextAlignment(.leading)
@@ -253,13 +256,26 @@ struct EpisodeRow<Trailing: View>: View {
 
             if let snippet {
                 Text(snippet)
-                    .font(.subheadline)
+                    .font(.jimmy(.subheadline))
                     .foregroundStyle(.secondary)
                     .lineLimit(isStacked ? 3 : 2)
                     .multilineTextAlignment(.leading)
             }
 
             metadataLine
+
+            if let reason = model.reason {
+                HStack(alignment: .firstTextBaseline, spacing: JimmyDesign.Spacing.xs) {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                    Text(reason)
+                        .foregroundStyle(JimmyDesign.Palette.mutedText)
+                        .lineLimit(isStacked ? nil : 2)
+                        .multilineTextAlignment(.leading)
+                }
+                .font(.jimmy(.footnote))
+            }
 
             if let progress = model.progress {
                 ProgressView(value: progress)
@@ -293,8 +309,8 @@ struct EpisodeRow<Trailing: View>: View {
                 }
             }
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.jimmy(.footnote))
+        .foregroundStyle(JimmyDesign.Palette.mutedText)
         .monospacedDigit()
     }
 
@@ -315,7 +331,7 @@ struct EpisodeRow<Trailing: View>: View {
         if model.isPlayed, let onPlayedTap {
             Button(action: onPlayedTap) {
                 Label("Played", systemImage: "checkmark")
-                    .font(.footnote.weight(.medium))
+                    .font(.jimmy(.footnote).weight(.medium))
                     .foregroundStyle(.secondary)
                     .hitTarget(alignment: .leading)
             }
@@ -334,7 +350,7 @@ struct EpisodeMoreMenu<Content: View>: View {
     var body: some View {
         Menu(content: content) {
             Image(systemName: "ellipsis")
-                .font(.body.weight(.semibold))
+                .font(.jimmy(.body).weight(.semibold))
                 .foregroundStyle(.secondary)
                 .hitTarget()
         }

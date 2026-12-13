@@ -154,6 +154,32 @@ final class AppModelLibraryTests: XCTestCase {
         await waitForQueueCount(model, toEqual: 1)
     }
 
+    // MARK: - Unfollowed preview Queue
+
+    func testAppendPreviewCommitsWithoutFetchingOrFollowing() async throws {
+        let requests = RequestCounter()
+        let model = makeModel { _ in
+            requests.record()
+            return .httpError(statusCode: 500)
+        }
+        let feed = URL(string: "https://example.invalid/ck248.xml")!
+        let show = JimmyKit.Podcast(id: FeedIDs.generatePodcastID(from: feed),
+                                    title: "C", cleanTitle: "C", author: "Fixture", feedURL: feed)
+        let preview = JimmyKit.Episode(podcastID: show.id, title: "C1", audioURL: URL(string: "https://example.invalid/c.wav"))
+        let first = try await model.appendPreviewEpisode(preview, from: show.asLegacyPodcast())
+        guard case .appended(let id) = first else { return XCTFail("Expected committed append") }
+        let repeated = try await model.appendPreviewEpisode(preview, from: show.asLegacyPodcast())
+        XCTAssertEqual(repeated, .alreadyQueued(id))
+        await waitForQueueCount(model, toEqual: 1)
+        XCTAssertEqual(model.queueEpisodeIDs, [id])
+        XCTAssertNil(model.playback?.currentEpisode)
+        XCTAssertTrue(model.podcasts.isEmpty)
+        await model.refreshAll()
+        XCTAssertEqual(requests.count, 0)
+        let downloads = try await model.readyStore?.downloads()
+        XCTAssertEqual(downloads?.count, 0)
+    }
+
     // MARK: - Fixtures
 
     private nonisolated static func feedXML(episodeCount: Int, titlePrefix: String = "Episode") -> Data {
@@ -176,6 +202,15 @@ final class AppModelLibraryTests: XCTestCase {
         """
         return Data(xml.utf8)
     }
+}
+
+/// Locked because the fake network delivers on URLSession's own queue.
+private nonisolated final class RequestCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    nonisolated func record() { lock.lock(); defer { lock.unlock() }; value += 1 }
+    nonisolated var count: Int { lock.lock(); defer { lock.unlock() }; return value }
 }
 
 /// Minimal `URLProtocol` stub: every request is answered by the current `handler` instead of

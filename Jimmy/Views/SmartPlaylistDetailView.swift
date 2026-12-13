@@ -19,9 +19,9 @@ struct SmartPlaylistDetailView: View {
                         .font(.system(size: 48))
                         .foregroundStyle(.tertiary)
                     Text("No episodes")
-                        .font(.headline)
+                        .font(.jimmy(.headline))
                     Text("Episodes matching this playlist's criteria will appear here")
-                        .font(.subheadline)
+                        .font(.jimmy(.subheadline))
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 32)
@@ -32,11 +32,11 @@ struct SmartPlaylistDetailView: View {
                     NavigationLink(destination: EpisodeDetailView(episodeWithState: ewps)) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(ewps.episode.title)
-                                .font(.subheadline)
+                                .font(.jimmy(.subheadline))
                                 .lineLimit(2)
                             if let date = ewps.episode.publishedDate {
                                 Text(date, style: .date)
-                                    .font(.caption)
+                                    .font(.jimmy(.caption))
                                     .foregroundColor(.secondary)
                             }
                         }
