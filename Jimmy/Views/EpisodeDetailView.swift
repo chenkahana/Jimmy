@@ -208,7 +208,8 @@ struct EpisodeDetailView: View {
     private func seek(to timestamp: TimeInterval) {
         Task {
             if appModel.playback?.currentEpisode?.id != episode.id {
-                await appModel.play(episode.asPlaybackEpisode())
+                // If a newer Play overtook this one, the timestamp isn't for what's playing.
+                guard await appModel.play(episode.asPlaybackEpisode()) else { return }
             }
             await appModel.playback?.seek(to: timestamp)
         }
