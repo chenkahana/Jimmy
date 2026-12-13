@@ -25,6 +25,14 @@ struct OPMLWriterTests {
         #expect(result.feeds[2].title == feeds[2].feedURL.absoluteString)
     }
 
+    @Test func dropsCharactersXMLCannotHold() throws {
+        let feeds = [ImportedFeed(feedURL: URL(string: "https://example.com/feed.xml")!, title: "Bad\u{1}\u{1F} Title")]
+
+        let result = try OPMLParser.parse(data: OPMLWriter.write(feeds))
+
+        #expect(result.feeds.map(\.title) == ["Bad Title"])
+    }
+
     @Test func writeProducesNoOutlinesForEmptyInput() throws {
         let data = OPMLWriter.write([])
         let result = try OPMLParser.parse(data: data)

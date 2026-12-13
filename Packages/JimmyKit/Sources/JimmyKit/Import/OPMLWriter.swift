@@ -18,7 +18,10 @@ public nonisolated enum OPMLWriter {
     }
 
     private static func escape(_ value: String) -> String {
-        var escaped = value
+        // XML 1.0 cannot hold most control characters, even as references, so drop them.
+        var escaped = String(String.UnicodeScalarView(value.unicodeScalars.filter { scalar in
+            scalar.value >= 0x20 || ["\t", "\n", "\r"].contains(scalar)
+        }))
         escaped = escaped.replacingOccurrences(of: "&", with: "&amp;")
         escaped = escaped.replacingOccurrences(of: "<", with: "&lt;")
         escaped = escaped.replacingOccurrences(of: ">", with: "&gt;")
