@@ -18,15 +18,21 @@ public nonisolated enum OPMLWriter {
     }
 
     private static func escape(_ value: String) -> String {
-        // XML 1.0 cannot hold most control characters, even as references, so drop them.
-        var escaped = String(String.UnicodeScalarView(value.unicodeScalars.filter { scalar in
-            scalar.value >= 0x20 || ["\t", "\n", "\r"].contains(scalar)
-        }))
-        escaped = escaped.replacingOccurrences(of: "&", with: "&amp;")
-        escaped = escaped.replacingOccurrences(of: "<", with: "&lt;")
-        escaped = escaped.replacingOccurrences(of: ">", with: "&gt;")
-        escaped = escaped.replacingOccurrences(of: "\"", with: "&quot;")
-        escaped = escaped.replacingOccurrences(of: "'", with: "&apos;")
+        var escaped = ""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "&": escaped += "&amp;"
+            case "<": escaped += "&lt;"
+            case ">": escaped += "&gt;"
+            case "\"": escaped += "&quot;"
+            case "'": escaped += "&apos;"
+            // A literal tab or line break in an attribute reads back as a space; a reference keeps it.
+            case "\t", "\n", "\r": escaped += "&#\(scalar.value);"
+            // XML 1.0 cannot hold the other control characters or U+FFFE/U+FFFF at all.
+            case "\u{0}"..."\u{1F}", "\u{FFFE}", "\u{FFFF}": continue
+            default: escaped.unicodeScalars.append(scalar)
+            }
+        }
         return escaped
     }
 }
