@@ -2,6 +2,8 @@ import Foundation
 import Combine
 import os
 import JimmyKit
+import Network
+import SwiftUI
 
 /// Thrown by `DiscoveryViewModel.withTimeout(seconds:operation:)` when `operation` doesn't finish
 /// in time. Previously defined on the now-deleted `BackgroundRefreshService` (an unrelated type
@@ -32,6 +34,8 @@ class DiscoveryViewModel: ObservableObject {
     @Published private(set) var chartRanks: [Int: Int] = [:]
     /// True while `charts` holds only the shows looked up so far, so its top shows aren't the chart's yet.
     @Published private(set) var isChartPartial = false
+    /// Artwork colors sampled by `prefetch()`, so the hero opens on its color instead of fading into it.
+    @Published private(set) var artworkColors: [URL: Color] = [:]
     /// Why the charts failed to load, if they did.
     @Published var errorMessage: String?
     /// Why the last subscribe failed; non-nil presents the failure alert.
@@ -49,6 +53,8 @@ class DiscoveryViewModel: ObservableObject {
     private let chartsCacheURL: URL?
     /// True once the chart has loaded this launch; a chart read from the cache still gets refreshed.
     private var hasLoadedCharts = false
+    /// The chart load under way, which a second caller waits on instead of fetching again.
+    private var chartsLoad: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     private var searchTask: Task<Void, Never>?
 
@@ -124,10 +130,52 @@ class DiscoveryViewModel: ObservableObject {
     }
 
     func loadDataIfNeeded() async {
-        // Once per launch; a failed load tries again next time Discover appears.
+        // Once per launch; a failed load tries again next time Discover appears. A load already under way,
+        // such as the launch prefetch, is joined rather than started again.
         guard !hasLoadedCharts else { return }
+        if let chartsLoad { return await chartsLoad.value }
 
-        await refreshData()
+        let load = Task { await refreshData() }
+        chartsLoad = load
+        await load.value
+        chartsLoad = nil
+    }
+
+    /// Loads Discover at launch, so the tab opens ready: the chart, then the artwork and colors of the
+    /// shows the hero is likely to open on. Skipped in Low Data Mode, and artwork waits for a network
+    /// that isn't metered; opening Discover still loads the chart either way.
+    func prefetch() async {
+        let path = await Self.currentPath()
+        guard !path.isConstrained else { return }
+        await loadDataIfNeeded()
+        guard !path.isExpensive else { return }
+
+        let urls = charts.prefix(DiscoverLanding.featureLimit * 2).compactMap(\.artworkURL)
+        await withTaskGroup(of: (URL, Color?).self) { group in
+            for url in urls {
+                group.addTask {
+                    _ = await BulletproofImageCache.shared.loadImage(from: url)
+                    return (url, await ArtworkColorExtractor.dominantColor(of: url))
+                }
+            }
+            for await (url, color) in group {
+                artworkColors[url] = color
+            }
+        }
+    }
+
+    /// The network path right now, from a one-off check.
+    private nonisolated static func currentPath() async -> (isConstrained: Bool, isExpensive: Bool) {
+        await withCheckedContinuation { continuation in
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in
+                // The handler runs on the monitor's serial queue; clearing it makes the first update the only one.
+                monitor.pathUpdateHandler = nil
+                monitor.cancel()
+                continuation.resume(returning: (path.isConstrained, path.isExpensive))
+            }
+            monitor.start(queue: DispatchQueue(label: "com.chenkahana.Jimmy.discover-prefetch"))
+        }
     }
 
     func searchPodcasts() async {

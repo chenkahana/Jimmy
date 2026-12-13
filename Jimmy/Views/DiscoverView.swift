@@ -170,7 +170,8 @@ struct DiscoverView: View {
                         isProcessing: viewModel.isProcessing(entry.show),
                         onOpen: { openPodcast(entry.show, sourceID: sourceID) },
                         onFollow: { Task { await viewModel.subscribe(to: entry.show) } },
-                        minHeight: minHeight
+                        minHeight: minHeight,
+                        artworkColor: entry.show.artworkURL.flatMap { viewModel.artworkColors[$0] }
                     )
                     .matchedTransitionSource(id: sourceID, in: discoverNamespace)
                 }

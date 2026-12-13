@@ -115,8 +115,10 @@ struct DiscoverFeatureCard: View {
     let onFollow: () -> Void
     /// The carousel's tallest page, so swiping between pages doesn't change the hero's height.
     var minHeight: CGFloat = 0
+    /// The artwork's dominant color if it was sampled ahead of time, so the page opens on it.
+    var artworkColor: Color?
 
-    /// The artwork's dominant color as sampled, before any legibility check.
+    /// The artwork's dominant color as sampled here, before any legibility check.
     @State private var sample: ArtworkContrast?
     /// Space added between the cover and the text to reach `minHeight`, so the text sits at the bottom.
     @State private var extraSpace: CGFloat = 0
@@ -130,7 +132,8 @@ struct DiscoverFeatureCard: View {
     /// In dark appearance a usable sample is taken halfway to black, so the hero sits in the dark page instead
     /// of glowing on it; the deeper color still has to pass `usable` or the sample is kept.
     private var shownBackdrop: ArtworkContrast? {
-        guard let usable = sample?.usable else { return nil }
+        let prefetched = artworkColor.map { ArtworkContrast($0.resolve(in: EnvironmentValues())) }
+        guard let usable = (sample ?? prefetched)?.usable else { return nil }
         guard colorScheme == .dark else { return usable }
         let deep = ArtworkContrast(red: usable.red * 0.5, green: usable.green * 0.5, blue: usable.blue * 0.5)
         return deep.usable ?? usable
@@ -195,6 +198,7 @@ struct DiscoverFeatureCard: View {
             in: .rect(cornerRadius: DiscoverLayout.heroRadius, style: .continuous)
         )
         .task(id: show.artworkURL) {
+            guard artworkColor == nil else { return }
             guard let url = show.artworkURL, let color = await ArtworkColorExtractor.dominantColor(of: url) else {
                 sample = nil
                 return

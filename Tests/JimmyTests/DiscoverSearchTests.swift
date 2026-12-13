@@ -82,3 +82,49 @@ final class DiscoverySearchStateTests: XCTestCase {
         XCTAssertEqual(viewModel.errorMessage, "Charts failed")
     }
 }
+
+/// The launch prefetch and the Discover tab share one chart load.
+@MainActor
+final class DiscoverChartLoadTests: XCTestCase {
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+        func increment() { lock.lock(); count += 1; lock.unlock() }
+    }
+
+    private nonisolated static let chart = #"""
+    {"feed":{"entry":[{"im:name":{"label":"Show"},"im:artist":{"label":"Author"},"im:image":[],
+    "id":{"attributes":{"im:id":"7"}}}]}}
+    """#
+    private nonisolated static let lookup = #"""
+    {"results":[{"collectionId":7,"artistName":"Author","collectionName":"Show",
+    "feedUrl":"https://example.com/7.xml","trackCount":1,"primaryGenreName":"News"}]}
+    """#
+
+    func testDiscoverJoinsTheLaunchLoadInsteadOfFetchingAgain() async {
+        let chartRequests = Counter()
+        LibraryStubURLProtocol.handler = { request in
+            guard request.url?.absoluteString.contains("toppodcasts") == true else {
+                return .ok(Data(Self.lookup.utf8))
+            }
+            chartRequests.increment()
+            return .ok(Data(Self.chart.utf8))
+        }
+        defer { LibraryStubURLProtocol.handler = nil }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LibraryStubURLProtocol.self]
+        let viewModel = DiscoveryViewModel(
+            directory: PodcastDirectory(session: URLSession(configuration: configuration)), chartsCacheURL: nil
+        )
+
+        async let launch: Void = viewModel.loadDataIfNeeded()
+        async let discover: Void = viewModel.loadDataIfNeeded()
+        _ = await (launch, discover)
+        await viewModel.loadDataIfNeeded()
+
+        XCTAssertEqual(chartRequests.value, 1)
+        XCTAssertEqual(viewModel.charts.map(\.id), [7])
+        XCTAssertEqual(viewModel.chartRanks, [7: 1])
+    }
+}

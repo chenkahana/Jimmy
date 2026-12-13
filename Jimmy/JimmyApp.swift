@@ -97,6 +97,9 @@ struct JimmyApp: App {
                 let podcastCount = (try? await model.readyStore?.podcasts().count) ?? 0
                 Onboarding.shared.presentIfNeeded(podcastCount: podcastCount)
             }
+
+            // Discover loads in the background, so the tab is ready by the time it's opened.
+            Task(priority: .utility) { await DiscoveryViewModel.shared.prefetch() }
         }
 
         if !isRunningUnitTests && !DemoLibrary.isRequested() {
