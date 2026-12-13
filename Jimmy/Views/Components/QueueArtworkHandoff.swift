@@ -48,6 +48,9 @@ final class QueueArtworkHandoff {
     func updateSource(episodeID: UUID, owner: UUID, image: UIImage?, frame: CGRect?) {
         if let image, let frame, Self.valid(frame) {
             sources[episodeID] = Source(owner: owner, image: image, frame: frame)
+            // The live artwork may have just resolved past what `landed` captured;
+            // re-check it on the next read instead of holding the captured bitmap forever.
+            if landed?.episodeID == episodeID { presentationRevision &+= 1 }
         } else if sources[episodeID]?.owner == owner {
             sources.removeValue(forKey: episodeID)
         }
@@ -76,8 +79,15 @@ final class QueueArtworkHandoff {
         if let active = flight ?? pending, active.episodeID == reference.episodeID {
             return active.outgoing
         }
-        let image = landed.flatMap { $0.episodeID == reference.episodeID ? $0.image : nil }
-        return AccessoryPresentation(reference: reference, image: image)
+        guard let landed, landed.episodeID == reference.episodeID else {
+            return AccessoryPresentation(reference: reference, image: nil)
+        }
+        // Keep the captured bitmap only until the live artwork URL has its own image
+        // ready, so the slot never falls back through a placeholder to get there.
+        if let url = reference.url, BulletproofImageCache.shared.memoryCachedImage(for: url) != nil {
+            return AccessoryPresentation(reference: reference, image: nil)
+        }
+        return AccessoryPresentation(reference: reference, image: landed.image)
     }
 
     /// Capture the tapped row's original position before playback promotes it in the list.
