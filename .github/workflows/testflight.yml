@@ -2,84 +2,229 @@ name: TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: 'Exact preflight branch commit (40 lowercase hex digits)'
+        required: true
+        type: string
+      app_profile_id:
+        description: 'Existing App Store profile ID for Jimmy'
+        required: true
+        type: string
+      widgets_profile_id:
+        description: 'Existing App Store profile ID for Jimmy Widgets'
+        required: true
+        type: string
+      watch_profile_id:
+        description: 'Existing App Store profile ID for Jimmy Watch'
+        required: true
+        type: string
+      build_number:
+        description: 'Exact proposed build number (12 digits, UTC format)'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  upload:
+  local-pilot-preflight:
+    if: github.repository == 'chenkahana/Jimmy' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/ck-245-private-hpr-preview'
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 45
+    env:
+      EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
-      - name: Select the newest Xcode 27
+      - name: Pin exact source and prepare local export settings
+        shell: bash
         run: |
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
-          xcodebuild -version
+          set -euo pipefail
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUILD_NUMBER" =~ ^[0-9]{12}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_COMMIT" && "$GITHUB_SHA" == "$EXPECTED_COMMIT" ]]
+          echo PIN_PASS
+          work=$(mktemp -d "$RUNNER_TEMP/jimmy-pilot-preflight.XXXXXXXX")
+          chmod 700 "$work"
+          printf 'PREFLIGHT_DIR=%s\n' "$work" >> "$GITHUB_ENV"
+          python3 - "$work/internal-local.plist" <<'PY'
+          import plistlib, sys
+          with open('Config/ExportOptions-AppStore.plist', 'rb') as handle:
+              opts = plistlib.load(handle)
+          assert opts['method'] == 'app-store-connect'
+          opts['destination'] = 'export'
+          opts['testFlightInternalTestingOnly'] = True
+          with open(sys.argv[1], 'wb') as handle:
+              plistlib.dump(opts, handle)
+          PY
+          plutil -lint -s "$work/internal-local.plist"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :destination' "$work/internal-local.plist")" == export ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$work/internal-local.plist")" == true ]]
+          echo INTERNAL_LOCAL_MODE_PASS
 
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
-
-      - name: Generate the project
-        run: make project
-
-      - name: Write the App Store Connect API key
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
-        run: |
-          mkdir -p build/private_keys "$HOME/private_keys"
-          printf '%s' "$ASC_API_KEY_P8" > "build/private_keys/AuthKey_${ASC_KEY_ID}.p8"
-          # Automatic signing during archive looks in ~/private_keys, not only at the
-          # -authenticationKeyPath flag, so install the key in both places.
-          cp "build/private_keys/AuthKey_${ASC_KEY_ID}.p8" "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
-
-      - name: Install the persistent signing certificate
-        env:
-          BUILD_CERT_P12_BASE64: ${{ secrets.BUILD_CERT_P12_BASE64 }}
-          BUILD_CERT_P12_PASSWORD: ${{ secrets.BUILD_CERT_P12_PASSWORD }}
-        run: |
-          # One persistent certificate pair (Apple Distribution + Apple Development, created
-          # 2026-12-10 from a single key, valid through 2027-12-10) imported from repo secrets.
-          # Without this, -allowProvisioningUpdates minted a new certificate on EVERY run, which
-          # filled the account's certificate cap (18 stale API-created certs revoked 2026-12-10)
-          # and blocked the lane with "maximum number of certificates".
-          test -n "$BUILD_CERT_P12_BASE64" || { echo "::error::Missing secret BUILD_CERT_P12_BASE64"; exit 1; }
-          KEYCHAIN=build-signing.keychain-db
-          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
-          # Secrets may carry a trailing newline; strip it or the p12 password won't match.
-          P12_PASSWORD=$(printf '%s' "$BUILD_CERT_P12_PASSWORD" | tr -d '\r\n')
-          printf '%s' "$BUILD_CERT_P12_BASE64" | tr -d '\r\n' | base64 -d > build/build-certs.p12
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import build/build-certs.p12 -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          security find-identity -v "$KEYCHAIN"
-
-      - name: Archive and upload to TestFlight
+      - name: Archive then locally export and verify
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_APP_PROFILE: ${{ inputs.app_profile_id }}
+          ASC_WIDGETS_PROFILE: ${{ inputs.widgets_profile_id }}
+          ASC_WATCH_PROFILE: ${{ inputs.watch_profile_id }}
+          BUILD_CERT_P12_BASE64: ${{ secrets.BUILD_CERT_P12_BASE64 }}
+          BUILD_CERT_P12_PASSWORD: ${{ secrets.BUILD_CERT_P12_PASSWORD }}
+        shell: bash
         run: |
-          KEY="$PWD/build/private_keys/AuthKey_${ASC_KEY_ID}.p8"
-          BUILD_NUMBER=$(date -u +%Y%m%d%H%M)
-          echo "Uploading build $BUILD_NUMBER"
-          xcodebuild archive -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/archives/Jimmy.xcarchive \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
-          xcodebuild -exportArchive -archivePath build/archives/Jimmy.xcarchive \
-            -exportOptionsPlist Config/ExportOptions-AppStore.plist -exportPath build/ipa \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          set -euo pipefail
+          umask 077
+          w="$PREFLIGHT_DIR"
+          keychain="$w/signing.keychain-db"
+          keypass=$(openssl rand -base64 24)
+          cleanup() {
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          fail() { printf '::error::%s\n' "$1"; exit 1; }
+          export XCODE_MAJOR=27
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          [[ -n "$xcode" ]] || fail 'Xcode 27 unavailable'
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -help > "$w/xcode-help" 2>&1 || true
+          grep -q testFlightInternalTestingOnly "$w/xcode-help" || fail 'Internal-only export key unsupported'
+          echo XCODE_INTERNAL_KEY_PASS
+          command -v xcodegen >/dev/null || brew install xcodegen > "$w/install.log" 2>&1 || fail 'XcodeGen install failed'
+          [[ -n "$BUILD_CERT_P12_BASE64" && -n "$BUILD_CERT_P12_PASSWORD" ]] || fail 'Existing signing material unavailable'
+          printf '%s' "$BUILD_CERT_P12_BASE64" | tr -d '\r\n' | base64 -d > "$w/build.p12"
+          p12pass=$(printf '%s' "$BUILD_CERT_P12_PASSWORD" | tr -d '\r\n')
+          security create-keychain -p "$keypass" "$keychain" > "$w/signing.log" 2>&1 || fail 'Ephemeral signing keychain setup failed'
+          security unlock-keychain -p "$keypass" "$keychain" >> "$w/signing.log" 2>&1 || fail 'Ephemeral signing keychain unlock failed'
+          security import "$w/build.p12" -k "$keychain" -P "$p12pass" -T /usr/bin/codesign -T /usr/bin/security >> "$w/signing.log" 2>&1 || fail 'Existing certificate import failed'
+          rm -f "$w/build.p12"
+          security list-keychains -d user -s "$keychain" >> "$w/signing.log" 2>&1 || fail 'Keychain registration failed'
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keypass" "$keychain" >> "$w/signing.log" 2>&1 || fail 'Signing key authorization failed'
+          security find-identity -v -p codesigning "$keychain" > "$w/identities.log" 2>&1 || fail 'Existing signing identities unavailable'
+          python3 - "$w" <<'PY' > "$w/profile.log" 2>&1 || fail 'Read-only profile validation or local manual signing setup failed'
+          import base64, datetime, hashlib, json, os, pathlib, plistlib, re, subprocess, sys, time, urllib.request
+          w = pathlib.Path(sys.argv[1])
+          team = 'DPF8459C2J'
+          entries = {
+              'Jimmy': ('com.chenkahana.Jimmy', 'ASC_APP_PROFILE'),
+              'JimmyWidgets': ('com.chenkahana.Jimmy.Widgets', 'ASC_WIDGETS_PROFILE'),
+              'JimmyWatch': ('com.chenkahana.Jimmy.watchkitapp', 'ASC_WATCH_PROFILE'),
+          }
+          identities = re.findall(r'([A-F0-9]{40}) "Apple Distribution:[^"\n]+"', (w/'identities.log').read_text())
+          assert len(identities) == 1
+          identity = identities[0]
+          def encode(value):
+              return base64.urlsafe_b64encode(value).decode().rstrip('=')
+          now = int(time.time())
+          claim = {'iss': os.environ['ASC_ISSUER_ID'], 'iat': now, 'exp': now+300, 'aud': 'appstoreconnect-v1',
+                   'scope': ['GET /v1/profiles/'+os.environ[var] for _,var in entries.values()]}
+          head = {'alg': 'ES256', 'kid': os.environ['ASC_KEY_ID'], 'typ': 'JWT'}
+          data = '.'.join(encode(json.dumps(x,separators=(',',':')).encode()) for x in (head,claim)).encode()
+          key = w/'read-only-jwt-key.p8'
+          key.write_text(os.environ['ASC_API_KEY_P8'])
+          try:
+              der = subprocess.run(['openssl','dgst','-sha256','-sign',str(key)],input=data,check=True,capture_output=True).stdout
+          finally:
+              key.unlink(missing_ok=True)
+          assert len(der) > 8 and der[0]==0x30 and der[1]==len(der)-2
+          vals=[]; pos=2
+          for _ in range(2):
+              assert der[pos]==2
+              span=der[pos+1]; pos+=2
+              vals.append(int.from_bytes(der[pos:pos+span],'big').to_bytes(32,'big')); pos+=span
+          assert pos==len(der)
+          token=data.decode()+'.'+encode(b''.join(vals))
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          directory=pathlib.Path.home()/'Library/Developer/Xcode/UserData/Provisioning Profiles'
+          directory.mkdir(parents=True,exist_ok=True)
+          uuids={}
+          for target,(bundle,var) in entries.items():
+              pid=os.environ[var]; assert re.fullmatch(r'[A-Za-z0-9-]{8,64}',pid)
+              request=urllib.request.Request('https://api.appstoreconnect.apple.com/v1/profiles/'+pid,
+                                             headers={'Authorization':'Bearer '+token},method='GET')
+              with opener.open(request,timeout=20) as response: result=json.load(response)['data']
+              attrs=result['attributes']
+              assert result['id']==pid and attrs['profileType']=='IOS_APP_STORE' and attrs['profileState']=='ACTIVE'
+              wrapper=w/(target+'.mobileprovision'); wrapper.write_bytes(base64.b64decode(attrs['profileContent'],validate=True))
+              proof=plistlib.loads(subprocess.run(['security','cms','-D','-i',str(wrapper)],check=True,capture_output=True).stdout)
+              u=proof['UUID']; assert re.fullmatch(r'[A-Fa-f0-9-]{36}',u)
+              assert attrs['uuid'].lower()==u.lower()
+              assert team in proof['TeamIdentifier']
+              assert proof['Entitlements']['application-identifier']==team+'.'+bundle
+              assert proof['ExpirationDate'] > datetime.datetime.utcnow()+datetime.timedelta(days=1)
+              assert not proof.get('ProvisionedDevices') and not proof.get('ProvisionsAllDevices')
+              assert proof['Entitlements'].get('get-task-allow') is False
+              assert identity in {hashlib.sha1(c).hexdigest().upper() for c in proof['DeveloperCertificates']}
+              destination=directory/(u+'.mobileprovision')
+              assert not destination.exists(), 'Do not overwrite runner signing state'
+              (w/'installed.txt').open('a').write(str(destination)+'\n')
+              destination.write_bytes(wrapper.read_bytes())
+              uuids[bundle]=u
+          original=pathlib.Path('project.yml')
+          source=original.read_text()
+          for target,(bundle,_) in entries.items():
+              product='$(JIMMY_BUNDLE_ID_PREFIX)'+bundle.removeprefix('com.chenkahana')
+              line='        PRODUCT_BUNDLE_IDENTIFIER: '+product+'\n'
+              assert source.count(line)==1
+              source=source.replace(line, line+'        CODE_SIGN_IDENTITY: '+identity+'\n        PROVISIONING_PROFILE_SPECIFIER: '+uuids[bundle]+'\n')
+          assert source.count('CODE_SIGN_STYLE: Automatic')==2
+          original.write_text(source.replace('CODE_SIGN_STYLE: Automatic','CODE_SIGN_STYLE: Manual'))
+          opts=w/'internal-local.plist'
+          parsed=plistlib.loads(opts.read_bytes())
+          parsed.update(signingStyle='manual',signingCertificate=identity,provisioningProfiles=uuids)
+          opts.write_bytes(plistlib.dumps(parsed))
+          PY
+          echo EXISTING_MANUAL_PROFILES_PASS
+          make project > "$w/project.log" 2>&1 || fail 'Project generation failed'
+          common=( -project Jimmy.xcodeproj -scheme Jimmy -configuration Release -destination generic/platform=iOS 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) JIMMY_PRIVATE_HPR_PREVIEW' "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" )
+          xcodebuild "${common[@]}" -showBuildSettings -json > "$w/settings.json" 2> "$w/settings.log" || fail 'Build settings unavailable'
+          python3 - "$w/settings.json" "$BUILD_NUMBER" <<'PY' || exit 1
+          import json, sys
+          with open(sys.argv[1]) as handle:
+              targets = json.load(handle)
+          jimmy = [r['buildSettings'] for r in targets if r.get('target') == 'Jimmy']
+          assert len(jimmy) == 1
+          assert 'JIMMY_PRIVATE_HPR_PREVIEW' in jimmy[0]['SWIFT_ACTIVE_COMPILATION_CONDITIONS'].split()
+          assert str(jimmy[0]['CURRENT_PROJECT_VERSION']) == sys.argv[2]
+          PY
+          echo FLAG_PASS
+          verify() {
+            local app="$1" phase="$2"
+            [[ -d "$app" && -f "$app/Info.plist" ]] || fail "$phase app missing"
+            [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist" 2>/dev/null)" == "$BUILD_NUMBER" ]] || fail "$phase bundle version mismatch"
+            codesign --verify --deep --strict "$app" > "$w/$phase-signature.log" 2>&1 || fail "$phase signature verification failed"
+            printf '%s_BUNDLE_VERSION_PASS\n%s_SIGN_PASS\n' "$phase" "$phase"
+          }
+          # Deliberately no provisioning updates, App Store Connect credentials, upload or artifact publication.
+          xcodebuild "${common[@]}" -archivePath "$w/Jimmy.xcarchive" archive > "$w/archive.log" 2>&1 || fail 'Local archive failed; existing profiles must already be available'
+          verify "$w/Jimmy.xcarchive/Products/Applications/Jimmy.app" ARCHIVE
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :destination' "$w/internal-local.plist")" == export ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$w/internal-local.plist")" == true ]]
+          xcodebuild -exportArchive -archivePath "$w/Jimmy.xcarchive" -exportOptionsPlist "$w/internal-local.plist" -exportPath "$w/export" > "$w/export.log" 2>&1 || fail 'Internal-only local export failed; existing distribution profile must already be available'
+          shopt -s nullglob
+          files=("$w/export/"*.ipa)
+          [[ "${#files[@]}" == 1 ]] || fail 'Expected exactly one local IPA'
+          unzip -q "${files[0]}" -d "$w/unpacked" > "$w/unpack.log" 2>&1 || fail 'Local IPA extraction failed'
+          verify "$w/unpacked/Payload/Jimmy.app" EXPORT
+          echo LOCAL_PREFLIGHT_PASS
 
-      - name: Remove the signing keychain
+      - name: Remove local signing and export data
         if: always()
+        shell: bash
         run: |
-          security delete-keychain build-signing.keychain-db || true
-          rm -f build/build-certs.p12
+          set -euo pipefail
+          if [[ "${PREFLIGHT_DIR:-}" == "$RUNNER_TEMP"/jimmy-pilot-preflight.* ]]; then
+            if [[ -f "$PREFLIGHT_DIR/installed.txt" ]]; then
+              while IFS= read -r profile; do
+                [[ "$profile" == "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobileprovision ]] && rm -f -- "$profile"
+              done < "$PREFLIGHT_DIR/installed.txt"
+            fi
+            security delete-keychain "$PREFLIGHT_DIR/signing.keychain-db" >/dev/null 2>&1 || true
+            rm -rf -- "$PREFLIGHT_DIR"
+          fi
