@@ -47,9 +47,9 @@ nonisolated enum PrivateHPRPreview {
                 language: locale.language.languageCode?.identifier ?? "", now: now)?.cards.first
     }
 
-    static func episode(for card: DiscoverRecommendationAdapter.Card) -> Episode {
+    static func episode(for card: DiscoverRecommendationAdapter.Card) -> JimmyKit.Episode {
         // This is player-only identity, not a Store ID or a substitute for the RSS GUID.
-        Episode(id: playbackID, title: card.title, publishedDate: publishedAt, isNew: false)
+        JimmyKit.Episode(id: playbackID, title: card.title, publishedDate: publishedAt, isNew: false)
     }
 
     enum RestoreTarget: Equatable {
