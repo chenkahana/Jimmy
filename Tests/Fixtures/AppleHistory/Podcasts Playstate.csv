@@ -1,0 +1,8 @@
+Feed URL,Episode ID,Visible?,Marked as played on,Manually set,Is New?,Last played on,Playback position,Play count,Has been played?
+http://adversariallearning.libsyn.com/rss,20fdfc9de1c5bb500ef66f5387efe658,,,Yes,No,,,,
+http://adversariallearning.libsyn.com/rss,47d0cf4b413af5ed37afcd188e5074e6,,2017-06-07T01:06:29.252Z,Yes,No,2017-06-06T15:30:56.652Z,0.0,1.0,Yes
+https://feeds.example.com/synapse.xml,synapse-0042,Yes,,No,No,2026-04-29T22:01:00.118Z,1296.5,1.0,Yes
+https://feeds.example.com/synapse.xml,synapse-0041,Yes,2026-04-20T08:00:00.000Z,Yes,No,,,,Yes
+"https://feeds.example.com/q.php?show=7,b",tag:example.com:7-12,Yes,,No,No,2026-03-01T10:00:00Z,0,2,
+https://feeds.example.com/synapse.xml,synapse-0040,Yes,,No,Yes,,,0,No
+not a url,orphan-1,,,,,2026-01-01T00:00:00.000Z,30,1,Yes
