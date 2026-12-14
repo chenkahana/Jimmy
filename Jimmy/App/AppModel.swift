@@ -358,6 +358,13 @@ extension AppModel {
         NotificationCenter.default.post(name: .queueOrderChanged, object: episodeID)
     }
 
+    /// Moves an already-queued `episodeID` to just after the nearest of `rowsAbove` still queued.
+    func moveInQueue(_ episodeID: UUID, after rowsAbove: [UUID]) async {
+        guard let readyStore else { return }
+        try? await readyStore.moveInQueue(episodeID, after: rowsAbove)
+        NotificationCenter.default.post(name: .queueOrderChanged, object: episodeID)
+    }
+
     /// Removes `episodeID` from the queue, if present.
     func dequeue(_ episodeID: UUID) async {
         guard let readyStore else { return }

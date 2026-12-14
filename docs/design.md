@@ -68,7 +68,9 @@ sizes the row stacks: artwork and the control on top, the text across the full w
 **Queue.** A plain `List` of episode rows. Title in two lines, then "Show · 42 min left · 3d", and Play/Pause at the
 end. When the episode loaded in the player is first, it sits under "Now Playing" (with a `waveform` in its row) and
 the next row starts "Up Next"; otherwise the queue stays one list in its own order and the loaded episode is marked
-in its row. Native reorder and swipe actions (Play Next and Played leading; Remove from Queue and Download trailing,
+in its row. Hold and drag reorders with the team board's motion (the row lifts and tilts under the finger, the rows
+around it make room, and it flies into its slot on release); Edit shows the native reorder handles. Swipe actions
+(Play Next and Played leading; Remove from Queue and Download trailing,
 Remove has to be tapped, not full-swiped), `contextMenu`, Undo after a removal. Footer: "4 episodes · 2 h 10 min
 left". Empty: "Queue Is Empty" / "Episodes you add appear here." / Browse Shows.
 
