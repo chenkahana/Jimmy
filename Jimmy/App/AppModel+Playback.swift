@@ -117,7 +117,8 @@ extension AppModel {
     }
 
     func openPrivateHPRPreview(_ card: DiscoverRecommendationAdapter.Card, startPlaying: Bool) async throws {
-        guard let playback, card == PrivateHPRPreview.currentCard() else { return }
+        // A Play whose card left the screen before this ran must not start audio.
+        guard let playback, !Task.isCancelled, card == PrivateHPRPreview.currentCard() else { return }
         // The last Play wins: a library Play still waiting stands down for this one.
         playRequestCount += 1
         if playback.isStandalone, playback.currentEpisode?.id == PrivateHPRPreview.playbackID {
@@ -257,6 +258,12 @@ extension AppModel {
                     playback.setChapters(chapters)
                 }
             }
+        }
+
+        // A preview resumed from any control (mini player, lock screen), including after it ended
+        // and cleared its marker, is what relaunch restores, as it is after a card Play.
+        if playback.isStandalone, playback.isPlaying {
+            UserDefaults.standard.set(PrivateHPRPreview.restoreMarker, forKey: PrivateHPRPreview.lastEpisodeKey)
         }
 
         syncNowPlaying(ready)
