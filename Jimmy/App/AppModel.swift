@@ -77,6 +77,7 @@ final class AppModel: Sendable {
     var listeningSessionStartedAt: Date?
     var listeningSessionPodcastID: UUID?
     var activeAnalysisIDs: Set<UUID> = []
+    @ObservationIgnored var pendingPrivateHPRPlay: UUID?
     /// Counts `play` calls, so only the latest of two quick Play taps loads and goes to the front.
     var playRequestCount = 0
     /// The last Queue write Play or Next started; the next one waits for it, so they land in order.

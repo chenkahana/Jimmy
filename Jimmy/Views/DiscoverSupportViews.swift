@@ -129,3 +129,60 @@ struct DiscoverSearchResultRow: View {
                         onOpen: onOpen, onSubscribe: onSubscribe)
     }
 }
+
+/// The private preview plays independently of the Store. No Queue or Follow action is offered.
+struct PrivateHPRPreviewCard: View {
+    let episode: DiscoverRecommendationAdapter.Card
+    let isLoading: Bool
+    let onPlay: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
+            Image(systemName: "waveform")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(episode.title)
+                .font(.jimmy(.title2).weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text("Hosted by \(episode.host)")
+                .foregroundStyle(.secondary)
+            Link(episode.show, destination: PrivateHPRPreview.publisherURL)
+                .font(.jimmy(.footnote))
+            Link("Episode source", destination: episode.sourceURL)
+                .font(.jimmy(.footnote))
+            Link(episode.licenseTitle, destination: episode.licenseURL)
+                .font(.jimmy(.footnote))
+            reason
+                .font(.jimmy(.footnote))
+                .foregroundStyle(.secondary)
+            Button(action: onPlay) {
+                if isLoading {
+                    ProgressView("Verifying publisher audio…")
+                } else {
+                    Label("Play", systemImage: "play.fill")
+                }
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(isLoading)
+            .accessibilityLabel(isLoading ? "Verifying publisher audio" : "Play \(episode.title)")
+        }
+        .padding(JimmyDesign.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(JimmyDesign.Palette.fieldFill.opacity(0.55), in: .rect(cornerRadius: JimmyDesign.Radius.md))
+    }
+
+    private var reason: Text {
+        switch episode.reason {
+        case .selectedTopic(let id):
+            if id == DiscoverRecommendationAdapter.pilotTopic {
+                Text("Matches your selected TTS and open-source licensing topic")
+            } else {
+                Text("Matches a topic you selected")
+            }
+        case .observedListeningTopic: Text("Matches a topic you listened to")
+        case .editorial: Text("Editor’s pick")
+        case .popular: Text("From the episode charts")
+        }
+    }
+}

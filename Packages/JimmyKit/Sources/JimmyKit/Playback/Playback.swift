@@ -26,6 +26,7 @@ public final class Playback {
     // MARK: - Observable state
 
     public private(set) var currentEpisode: Episode?
+    public var isStandalone: Bool { standalone != nil }
     public private(set) var isPlaying: Bool = false
     public private(set) var position: TimeInterval = 0
     public private(set) var duration: TimeInterval?
@@ -96,6 +97,13 @@ public final class Playback {
 
     // MARK: - Private state
 
+    private struct Standalone {
+        let file: URL
+        let startPosition: TimeInterval
+        let savePosition: (TimeInterval) -> Void
+    }
+
+    private var standalone: Standalone?
     private var lastSaveAt: Date?
     private var sleepTimerEndDate: Date?
     private var hasCompleteAnalysis = false
@@ -147,15 +155,45 @@ public final class Playback {
     /// one-time migration, keeps its saved position instead of restarting.)
     ///
     /// The last load called wins: one that a newer load or `stop()` overtook while it looked up
-    /// progress and analysis changes nothing and returns `false`.
+    /// progress and analysis, or whose `canCommit` turned false meanwhile, changes nothing and
+    /// returns `false`.
     /// Returns whether this call handed the engine a media item for `episode`: false also when the
-    /// episode has no playable URL (`currentEpisode` still names it). True says nothing about a
-    /// remote stream being buffered or ready.
+    /// episode has no playable URL (`currentEpisode` still names it, unless a standalone item is
+    /// installed: that stays current, paused). True says nothing about a remote stream being
+    /// buffered or ready.
     @discardableResult
     public func load(
         episode: Episode,
         chapters: [Chapter] = [],
-        startPlaying: Bool = false
+        startPlaying: Bool = false,
+        canCommit: () -> Bool = { true }
+    ) async -> Bool {
+        await loadConfigured(episode: episode, chapters: chapters, startPlaying: startPlaying, canCommit: canCommit)
+    }
+
+    /// Plays a verified local media copy without consulting or writing Store progress or Queue.
+    /// Its private position sink is independent of the user’s library and queue.
+    @discardableResult
+    public func loadStandalone(
+        episode: Episode,
+        file: URL,
+        position: TimeInterval,
+        startPlaying: Bool,
+        canCommit: () -> Bool = { true },
+        savePosition: @escaping (TimeInterval) -> Void
+    ) async -> Bool {
+        guard file.isFileURL, position.isFinite, position >= 0 else { return false }
+        return await loadConfigured(
+            episode: episode, chapters: [], startPlaying: startPlaying,
+            standalone: Standalone(file: file, startPosition: position, savePosition: savePosition),
+            canCommit: canCommit
+        )
+    }
+
+    @discardableResult
+    private func loadConfigured(
+        episode: Episode, chapters: [Chapter], startPlaying: Bool,
+        standalone newStandalone: Standalone? = nil, canCommit: () -> Bool = { true }
     ) async -> Bool {
         loadCount += 1
         let load = loadCount
@@ -164,28 +202,46 @@ public final class Playback {
         let seeksBefore = seekCount
         await flush()
 
-        let analysis = await audioAnalysisProvider(episode.id)
+        let analysis: AudioAnalysis?
         let ranges: [SilenceRange]
-        if let analysis {
-            ranges = analysis.silenceRanges
+        let progress: Progress?
+        if newStandalone == nil {
+            analysis = await audioAnalysisProvider(episode.id)
+            if let analysis {
+                ranges = analysis.silenceRanges
+            } else {
+                ranges = await silenceRangesProvider(episode.id)
+            }
+            // Progress last, so a seek made while the analysis lookups ran is what this resumes from.
+            progress = await progressStore.loadProgress(for: episode.id)
         } else {
-            ranges = await silenceRangesProvider(episode.id)
+            analysis = nil
+            ranges = []
+            progress = nil
         }
-        // Progress last, so a seek made while the analysis lookups ran is what this resumes from.
-        let progress = await progressStore.loadProgress(for: episode.id)
-        guard load == loadCount else { return false }
+        guard load == loadCount, canCommit() else { return false }
+        let url = newStandalone?.file ?? resolveAudioURL(episode)
+        // A library episode with nothing to play can't take over the standalone item the engine
+        // still holds: published over it, that item would play and finish as the library episode.
+        if url == nil, standalone != nil {
+            engine.pause()
+            isPlaying = false
+            return false
+        }
         // Reloading the episode that's playing keeps a seek made meanwhile, even if its save
         // hadn't landed when progress was read.
         // An end after that seek wins: the finished episode starts over at its saved 0.
-        let keepsSeek = currentEpisode?.id == episode.id && seekCount != seeksBefore
+        let keepsSeek = newStandalone == nil && standalone == nil
+            && currentEpisode?.id == episode.id && seekCount != seeksBefore
             && finished?.load != installedLoad
 
         // Nothing from here on awaits, so the episode Playback publishes, saves progress under
         // and finishes is always the one the engine holds.
+        standalone = newStandalone
         currentEpisode = episode
         installedLoad = load
         self.chapters = chapters
-        position = keepsSeek ? position : progress?.position ?? 0
+        position = newStandalone?.startPosition ?? (keepsSeek ? position : progress?.position ?? 0)
         duration = progress?.duration ?? episode.duration
         lastSaveAt = nil
         updateCurrentChapter()
@@ -196,7 +252,7 @@ public final class Playback {
         engine.measuredLUFS = analysis?.integratedLUFS
         engine.setSilenceRanges([], enabled: skipSilenceEnabled)
 
-        guard let url = resolveAudioURL(episode) else {
+        guard let url else {
             isPlaying = false
             return false
         }
@@ -258,6 +314,7 @@ public final class Playback {
         engine.pause()
         isPlaying = false
         currentEpisode = nil
+        standalone = nil
         position = 0
         duration = nil
         chapters = []
@@ -356,7 +413,7 @@ public final class Playback {
     /// Move to the next queued episode without marking the current one finished.
     /// Leaves the queue order alone; the app's "next track" uses `AppModel.skipToNextInQueue`, which also reorders it.
     public func advanceToNextEpisode() async {
-        guard let episode = currentEpisode, let next = await queueSource.episode(after: episode.id) else { return }
+        guard !isStandalone, let episode = currentEpisode, let next = await queueSource.episode(after: episode.id), !isStandalone else { return }
         await load(episode: next, startPlaying: isPlaying)
     }
 
@@ -481,6 +538,16 @@ public final class Playback {
         let seeksAtEnd = seekCount
         let endedDuration = duration
         clearPendingSkip()
+        if let standalone {
+            // Pause before rewinding so the finished preview doesn't start over on its own.
+            engine.pause()
+            isPlaying = false
+            position = 0
+            engine.seek(to: 0)
+            standalone.savePosition(0)
+            onEpisodeFinished(episode.id)
+            return
+        }
         await persistLearnedLoudnessIfNeeded(for: episode.id)
 
         // Matches the old service: a finished episode's saved position resets to 0, so it starts
@@ -556,7 +623,7 @@ public final class Playback {
     }
 
     private func persistLearnedLoudnessIfNeeded(for episodeID: UUID) async {
-        guard !hasCompleteAnalysis,
+        guard !isStandalone, !hasCompleteAnalysis,
               engine.measuredLUFS == nil,
               let learned = engine.learnedLUFS,
               learned.isFinite,
@@ -579,6 +646,10 @@ public final class Playback {
     }
 
     private func persist(episodeID: UUID, at date: Date) async {
+        if let standalone {
+            standalone.savePosition(position)
+            return
+        }
         let finished = Progress.isFinished(position: position, duration: duration)
         let progress = Progress(
             episodeID: episodeID,
