@@ -6,17 +6,20 @@
 import SwiftUI
 import JimmyKit
 
-/// Makes the artwork glow "speak": it grows and brightens with the episode's loudness while it plays, and
-/// rests at the static glow when paused. It meters only while the glow is on screen, the app is active and
-/// Reduce Motion is off: metering adds an audio tap, which comes off again when this ends (unless volume
-/// boost or voice clarity still use it).
-struct SpeakingGlow: ViewModifier {
+/// Makes the artwork "talk": while the episode plays, the light behind the cover brightens and grows with
+/// the voices, and the cover swells a little with it. Paused or silent, both rest at the static glow. It
+/// meters only while the artwork is on screen, the app is active and Reduce Motion is off: metering adds an
+/// audio tap, which comes off again when this ends (unless volume boost or voice clarity still use it).
+///
+/// The level is read and set once a frame, with no animation in between: `LevelEnvelope` already moves it
+/// smoothly, so the light follows the voice without stepping.
+struct SpeakingArtwork: ViewModifier {
     let playback: Playback?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var level = 0.0
 
-    private static let tick: TimeInterval = 1.0 / 30
+    private static let tick: TimeInterval = 1.0 / 60
     /// How often to look again while paused, to notice playback starting.
     private static let idleTick: TimeInterval = 0.25
 
@@ -24,8 +27,8 @@ struct SpeakingGlow: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(1 + JimmyDesign.ArtworkGlow.speakingScale * level)
-            .opacity(JimmyDesign.ArtworkGlow.opacity + JimmyDesign.ArtworkGlow.speakingOpacity * level)
+            .environment(\.speakingLevel, level)
+            .scaleEffect(1 + JimmyDesign.ArtworkGlow.speakingCoverScale * level)
             .task(id: meters) {
                 guard meters, let playback else {
                     level = 0
@@ -43,9 +46,24 @@ struct SpeakingGlow: ViewModifier {
                     let rms = playback.isPlaying ? playback.outputLevel : 0
                     let value = envelope.update(rms: rms, elapsed: now.timeIntervalSince(last))
                     last = now
-                    guard value != level else { continue }
-                    withAnimation(.linear(duration: Self.tick)) { level = value }
+                    if value != level { level = value }
                 }
             }
     }
+}
+
+/// The light behind the cover: it grows and brightens with the level `SpeakingArtwork` meters.
+struct SpeakingGlow: ViewModifier {
+    @Environment(\.speakingLevel) private var level
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(1 + JimmyDesign.ArtworkGlow.speakingScale * level)
+            .opacity(JimmyDesign.ArtworkGlow.opacity + JimmyDesign.ArtworkGlow.speakingOpacity * level)
+    }
+}
+
+extension EnvironmentValues {
+    /// How loud the playing episode is right now, 0...1, as `SpeakingArtwork` meters it. 0 outside it.
+    @Entry var speakingLevel: Double = 0
 }
