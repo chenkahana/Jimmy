@@ -27,7 +27,11 @@ extension AppModel {
         let request = playRequestCount
         await ensureEpisodeIsSaved(episode)
         guard request == playRequestCount else { return false }
-        let installed = await playback.load(episode: episode, startPlaying: startPlaying)
+        // A preview resume bumps `playRequestCount` without loading, so the request is checked
+        // here too, not only by a newer load.
+        let installed = await playback.load(
+            episode: episode, startPlaying: startPlaying, canCommit: { request == self.playRequestCount }
+        )
         // A load another caller overtook leaves a different episode current; one with no playable
         // URL still names this episode and goes to the front of the queue like any other.
         guard request == playRequestCount, playback.currentEpisode?.id == episode.id else { return false }
@@ -128,6 +132,8 @@ extension AppModel {
         pendingPrivateHPRPlay = request
         defer { if pendingPrivateHPRPlay == request { pendingPrivateHPRPlay = nil } }
         let file = try await PrivateHPRPreview.verifiedLocalMedia(allowDownload: startPlaying)
+        // A stale verification mustn't enter the loader: that alone overtakes a newer library load.
+        guard pendingPrivateHPRPlay == request, !Task.isCancelled, PrivateHPRPreview.currentCard() == card else { return }
         let defaults = UserDefaults.standard
         let loaded = await playback.loadStandalone(
             episode: PrivateHPRPreview.episode(for: card), file: file,

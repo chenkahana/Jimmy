@@ -155,17 +155,20 @@ public final class Playback {
     /// one-time migration, keeps its saved position instead of restarting.)
     ///
     /// The last load called wins: one that a newer load or `stop()` overtook while it looked up
-    /// progress and analysis changes nothing and returns `false`.
+    /// progress and analysis, or whose `canCommit` turned false meanwhile, changes nothing and
+    /// returns `false`.
     /// Returns whether this call handed the engine a media item for `episode`: false also when the
-    /// episode has no playable URL (`currentEpisode` still names it). True says nothing about a
-    /// remote stream being buffered or ready.
+    /// episode has no playable URL (`currentEpisode` still names it, unless a standalone item is
+    /// installed: that stays current, paused). True says nothing about a remote stream being
+    /// buffered or ready.
     @discardableResult
     public func load(
         episode: Episode,
         chapters: [Chapter] = [],
-        startPlaying: Bool = false
+        startPlaying: Bool = false,
+        canCommit: () -> Bool = { true }
     ) async -> Bool {
-        await loadConfigured(episode: episode, chapters: chapters, startPlaying: startPlaying)
+        await loadConfigured(episode: episode, chapters: chapters, startPlaying: startPlaying, canCommit: canCommit)
     }
 
     /// Plays a verified local media copy without consulting or writing Store progress or Queue.
@@ -217,6 +220,14 @@ public final class Playback {
             progress = nil
         }
         guard load == loadCount, canCommit() else { return false }
+        let url = newStandalone?.file ?? resolveAudioURL(episode)
+        // A library episode with nothing to play can't take over the standalone item the engine
+        // still holds: published over it, that item would play and finish as the library episode.
+        if url == nil, standalone != nil {
+            engine.pause()
+            isPlaying = false
+            return false
+        }
         // Reloading the episode that's playing keeps a seek made meanwhile, even if its save
         // hadn't landed when progress was read.
         // An end after that seek wins: the finished episode starts over at its saved 0.
@@ -241,7 +252,7 @@ public final class Playback {
         engine.measuredLUFS = analysis?.integratedLUFS
         engine.setSilenceRanges([], enabled: skipSilenceEnabled)
 
-        guard let url = newStandalone?.file ?? resolveAudioURL(episode) else {
+        guard let url else {
             isPlaying = false
             return false
         }

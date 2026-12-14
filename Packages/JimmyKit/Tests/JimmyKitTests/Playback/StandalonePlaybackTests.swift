@@ -80,4 +80,21 @@ struct StandalonePlaybackTests {
         #expect(!player.isStandalone)
         #expect(engine.playCallCount == 1)
     }
+
+    @Test func unplayableLibraryLoadLeavesThePreviewItsOwnPaused() async {
+        let engine = FakePlayerEngine()
+        let player = Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: FakeQueueSource())
+        let preview = Episode(title: "Preview")
+        await player.loadStandalone(
+            episode: preview, file: URL(fileURLWithPath: "/tmp/preview.mp3"), position: 0, startPlaying: true
+        ) { _ in }
+
+        let installed = await player.load(episode: Episode(title: "No audio", audioURL: nil), startPlaying: true)
+
+        #expect(!installed)
+        #expect(player.isStandalone)
+        #expect(player.currentEpisode == preview)
+        #expect(!player.isPlaying)
+        #expect(!engine.isPlaying)
+    }
 }

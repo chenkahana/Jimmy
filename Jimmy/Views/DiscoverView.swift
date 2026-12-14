@@ -14,6 +14,9 @@ struct DiscoverView: View {
     @State private var privatePreviewLoading = false
     @State private var privatePreviewMediaInvalid = false
     @State private var privatePreviewError: String?
+    /// Verifying or downloading the preview; cancelled on leaving Discover or opting out, so it
+    /// can't start audio later. Playback it already installed carries on.
+    @State private var privatePreviewTask: Task<Void, Never>?
     @Namespace private var discoverNamespace
     @State private var selectedDestination: DiscoverNavigationDestination?
     @State private var selectedCatalog: DiscoverCatalogDestination?
@@ -77,8 +80,10 @@ struct DiscoverView: View {
             .task(id: locale.identifier) {
                 await observePrivatePreviewConnectivity()
             }
+            .onDisappear { privatePreviewTask?.cancel() }
             .onChange(of: privatePreviewOptIn) { _, optedIn in
                 if !optedIn {
+                    privatePreviewTask?.cancel()
                     privatePreviewError = nil
                     Task { await appModel.closePrivateHPRPreview() }
                 }
@@ -143,7 +148,7 @@ struct DiscoverView: View {
                        online: privatePreviewOnline, language: languageCode, now: .now
                    )?.cards.first {
                     PrivateHPRPreviewCard(episode: card, isLoading: privatePreviewLoading) {
-                        Task { await startPrivatePreview(card) }
+                        startPrivatePreview(card)
                     }
                     .listRowSeparator(.hidden)
                 }
@@ -151,23 +156,26 @@ struct DiscoverView: View {
         }
     }
 
-    private func startPrivatePreview(_ card: DiscoverRecommendationAdapter.Card) async {
+    private func startPrivatePreview(_ card: DiscoverRecommendationAdapter.Card) {
         guard privatePreviewOptIn, !privatePreviewLoading else { return }
         privatePreviewLoading = true
         privatePreviewError = nil
-        defer { privatePreviewLoading = false }
-        do {
-            try await appModel.openPrivateHPRPreview(card, startPlaying: true)
-        } catch let error as PrivateHPRPreview.MediaError {
-            switch error {
-            case .changedMedia, .invalidResponse:
-                privatePreviewMediaInvalid = true
-                privatePreviewError = "This episode is hidden because the publisher’s audio could not be verified."
-            case .noVerifiedCopy:
+        privatePreviewTask = Task {
+            defer { privatePreviewLoading = false }
+            do {
+                try await appModel.openPrivateHPRPreview(card, startPlaying: true)
+            } catch where Task.isCancelled {
+            } catch let error as PrivateHPRPreview.MediaError {
+                switch error {
+                case .changedMedia, .invalidResponse:
+                    privatePreviewMediaInvalid = true
+                    privatePreviewError = "This episode is hidden because the publisher’s audio could not be verified."
+                case .noVerifiedCopy:
+                    privatePreviewError = "Couldn’t load this episode. Check your connection and try again."
+                }
+            } catch {
                 privatePreviewError = "Couldn’t load this episode. Check your connection and try again."
             }
-        } catch {
-            privatePreviewError = "Couldn’t load this episode. Check your connection and try again."
         }
     }
 
