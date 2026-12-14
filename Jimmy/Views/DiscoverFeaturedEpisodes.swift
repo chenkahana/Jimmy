@@ -3,22 +3,34 @@ import SwiftUI
 
 /// Presentation only. The existing reviewed catalog still decides what may appear.
 struct DiscoverFeaturedEpisodes: View {
+    struct Actions {
+        let open: () -> Void
+        let play: () -> Void
+        let follow: () -> Void
+        let isLoadingAudio: Bool
+        let isFollowing: Bool
+        let isUpdatingFollow: Bool
+    }
+
     let section: DiscoverRecommendationAdapter.Section
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var selectedID: DiscoverEpisodeRanker.EpisodeID?
 
     private let reduceMotionOverride: Bool?
+    private let actionsForEpisode: ((DiscoverEpisodeRanker.EpisodeID) -> Actions?)?
     private let verifiedArtwork: ((DiscoverEpisodeRanker.EpisodeID) -> Image?)?
 
     init(
         section: DiscoverRecommendationAdapter.Section,
         reduceMotionOverride: Bool? = nil,
-        verifiedArtwork: ((DiscoverEpisodeRanker.EpisodeID) -> Image?)? = nil
+        verifiedArtwork: ((DiscoverEpisodeRanker.EpisodeID) -> Image?)? = nil,
+        actionsForEpisode: ((DiscoverEpisodeRanker.EpisodeID) -> Actions?)? = nil
     ) {
         self.section = section
         self.reduceMotionOverride = reduceMotionOverride
         self.verifiedArtwork = verifiedArtwork
+        self.actionsForEpisode = actionsForEpisode
     }
 
     private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
@@ -33,7 +45,10 @@ struct DiscoverFeaturedEpisodes: View {
         Group {
             if let index = DiscoverFeaturePaging.selection(currentID: selectedID, in: ids) {
                 VStack(spacing: 0) {
-                    DiscoverEpisodeFeatureCard(episode: cards[index], shelf: section.shelf, artwork: verifiedArtwork?(cards[index].id))
+                    DiscoverEpisodeFeatureCard(
+                        episode: cards[index], shelf: section.shelf, artwork: verifiedArtwork?(cards[index].id),
+                        actions: actionsForEpisode?(cards[index].id)
+                    )
                         .id(cards[index].id)
                         .transition(reduceMotion ? .identity : .opacity)
                         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
@@ -83,19 +98,54 @@ private struct DiscoverEpisodeFeatureCard: View {
     let shelf: DiscoverRecommendationAdapter.Shelf
 
     let artwork: Image?
+    let actions: DiscoverFeaturedEpisodes.Actions?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let artwork, !typeSize.isAccessibilitySize {
-                // This slot takes only a reviewed landscape composition, not unknown square artwork.
+            if let actions {
+                Button(action: actions.open) { identity }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens episode details without playing")
+                    .accessibilityIdentifier("discover-feature-open")
+            } else {
+                identity
+            }
+            VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
+                if let actions {
+                    controls(actions)
+                }
+                attribution
+            }
+            .padding(.horizontal, JimmyDesign.Spacing.lg)
+            .padding(.bottom, JimmyDesign.Spacing.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading)
+        .background(JimmyDesign.Palette.canvasElevated)
+        .clipShape(.rect(cornerRadius: JimmyDesign.Radius.xl))
+    }
+
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !typeSize.isAccessibilitySize {
                 Color.clear
-                    .aspectRatio(2.15, contentMode: .fit)
+                    .aspectRatio(2.6, contentMode: .fit)
                     .overlay {
                         GeometryReader { area in
-                            artwork.resizable().scaledToFill()
-                                .frame(width: area.size.width, height: area.size.height)
-                                .clipped()
+                            if let artwork {
+                                artwork.resizable().scaledToFill()
+                                    .frame(width: area.size.width, height: area.size.height)
+                                    .clipped()
+                            } else {
+                                ZStack {
+                                    LinearGradient(colors: [Color.accentColor.opacity(0.24), JimmyDesign.Palette.canvasElevated],
+                                                   startPoint: .topTrailing, endPoint: .bottomLeading)
+                                    Image(systemName: "waveform")
+                                        .font(.system(size: 44, weight: .light))
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
                         }
                     }
                     .accessibilityHidden(true)
@@ -113,19 +163,50 @@ private struct DiscoverEpisodeFeatureCard: View {
                 Text(episode.host)
                     .font(.jimmy(.subheadline))
                     .foregroundStyle(JimmyDesign.Palette.mutedText)
+                if let duration = episode.duration {
+                    Text(QueueTimeFormat.duration(duration))
+                        .font(.jimmy(.footnote))
+                        .foregroundStyle(JimmyDesign.Palette.mutedText)
+                }
                 if episode.reason != .editorial {
                     reason
                         .font(.jimmy(.footnote))
                         .foregroundStyle(JimmyDesign.Palette.mutedText)
                 }
-                attribution
             }
-            .padding(JimmyDesign.Spacing.lg)
+            .padding(.horizontal, JimmyDesign.Spacing.lg)
+            .padding(.vertical, JimmyDesign.Spacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .multilineTextAlignment(.leading)
-        .background(JimmyDesign.Palette.canvasElevated)
-        .clipShape(.rect(cornerRadius: JimmyDesign.Radius.xl))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func controls(_ actions: DiscoverFeaturedEpisodes.Actions) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: JimmyDesign.Spacing.md) { actionButtons(actions) }
+                .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) { actionButtons(actions) }
+        }
+    }
+
+    @ViewBuilder
+    private func actionButtons(_ actions: DiscoverFeaturedEpisodes.Actions) -> some View {
+        Button(action: actions.play) {
+            Label(actions.isLoadingAudio ? "Loading Audio" : "Play Episode",
+                  systemImage: actions.isLoadingAudio ? "hourglass" : "play.fill").hitTarget()
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(actions.isLoadingAudio)
+        .accessibilityIdentifier("discover-feature-play")
+        Button(action: actions.follow) {
+            Label(actions.isUpdatingFollow ? "Following…" : (actions.isFollowing ? "Following" : "Follow Show"),
+                  systemImage: actions.isFollowing ? "checkmark" : "plus").hitTarget()
+        }
+        .buttonStyle(.bordered)
+        .disabled(actions.isFollowing || actions.isUpdatingFollow)
+        .accessibilityLabel(actions.isFollowing ? "Following \(episode.show)" : "Follow \(episode.show)")
+        .accessibilityIdentifier("discover-feature-follow")
     }
 
     private var attribution: some View {

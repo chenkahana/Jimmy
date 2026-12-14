@@ -36,19 +36,23 @@ nonisolated public struct ParsedFeed: Sendable {
     /// The item's `<guid>` (RSS) or `<id>` (Atom), keyed by that episode's id. Not stored: other
     /// apps' history names episodes by it, so an import reads it from a fresh fetch.
     public var guids: [UUID: String]
+    /// Publisher IDs in `episodes` order, before the enclosure-derived UUID map can alias items.
+    public var publisherItemGUIDs: [String?]
 
     public init(
         podcast: PodcastInfo,
         episodes: [Episode],
         transcripts: [UUID: Transcript] = [:],
         chaptersURLs: [UUID: URL] = [:],
-        guids: [UUID: String] = [:]
+        guids: [UUID: String] = [:],
+        publisherItemGUIDs: [String?] = []
     ) {
         self.podcast = podcast
         self.episodes = episodes
         self.transcripts = transcripts
         self.chaptersURLs = chaptersURLs
         self.guids = guids
+        self.publisherItemGUIDs = publisherItemGUIDs
     }
 }
 
@@ -146,6 +150,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private var transcripts: [UUID: Transcript] = [:]
     private var chaptersURLs: [UUID: URL] = [:]
     private var guids: [UUID: String] = [:]
+    private var publisherItemGUIDs: [String?] = []
 
     init(podcastID: UUID, feedURL: URL) {
         self.podcastID = podcastID
@@ -164,7 +169,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
             episodes: episodes,
             transcripts: transcripts,
             chaptersURLs: chaptersURLs,
-            guids: guids
+            guids: guids, publisherItemGUIDs: publisherItemGUIDs
         )
     }
 
@@ -371,6 +376,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
             description: description.isEmpty ? nil : description
         )
         episodes.append(episode)
+        publisherItemGUIDs.append(guid.isEmpty ? nil : guid)
 
         if let transcriptURLString, let transcriptURL = URL(string: transcriptURLString) {
             let format = FeedTranscriptFormat.format(forMIMEType: transcriptTypeString, url: transcriptURL)

@@ -32,16 +32,12 @@ class DiscoveryViewModel: ObservableObject {
     /// Each chart show's rank, from the chart list `charts` was looked up from. Empty for a chart read from
     /// the cache, whose order is its rank.
     @Published private(set) var chartRanks: [Int: Int] = [:]
-    /// True while `charts` holds only the shows looked up so far, so its top shows aren't the chart's yet.
-    @Published private(set) var isChartPartial = false
-    /// Artwork colors sampled by `prefetch()`, so the hero opens on its color instead of fading into it.
-    @Published private(set) var artworkColors: [URL: Color] = [:]
     /// Why the charts failed to load, if they did.
     @Published var errorMessage: String?
     /// Why the last subscribe failed; non-nil presents the failure alert.
     @Published var subscribeFailure: String?
-    /// Feed URLs with a subscribe in flight, for `isProcessing(_:)`.
-    @Published private(set) var processingFeedURLs: Set<URL> = []
+    /// Canonical feed keys with a subscribe in flight, shared by the hero, charts and search.
+    @Published private(set) var processingFeedKeys: Set<String> = []
 
     var hasAnyData: Bool { !charts.isEmpty }
 
@@ -106,7 +102,6 @@ class DiscoveryViewModel: ObservableObject {
                     // Paint early only when there is nothing from the cache on screen yet.
                     guard let self, self.charts.isEmpty else { return }
                     self.chartRanks = rank
-                    self.isChartPartial = true
                     self.charts = partial.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
                         .map(Self.podcastSearchResult(from:))
                 }
@@ -116,7 +111,6 @@ class DiscoveryViewModel: ObservableObject {
             let resultsByID = Dictionary(lookedUp.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             chartRanks = rank
             charts = entries.compactMap { resultsByID[$0.id] }.map(Self.podcastSearchResult(from:))
-            isChartPartial = false
             hasLoadedCharts = true
             if let chartsCacheURL, let data = try? JSONEncoder().encode(charts) {
                 try? data.write(to: chartsCacheURL, options: .atomic)
@@ -141,25 +135,18 @@ class DiscoveryViewModel: ObservableObject {
         chartsLoad = nil
     }
 
-    /// Loads Discover at launch, so the tab opens ready: the chart, then the artwork and colors of the
-    /// shows the hero is likely to open on. Skipped in Low Data Mode, and artwork waits for a network
-    /// that isn't metered; opening Discover still loads the chart either way.
+    /// Preload the existing chart and a bounded set of likely chart-row covers on an unmetered path.
+    /// No editorial feed, media or third-party editorial artwork is requested here.
     func prefetch() async {
         let path = await Self.currentPath()
         guard !path.isConstrained else { return }
         await loadDataIfNeeded()
         guard !path.isExpensive else { return }
 
-        let urls = charts.prefix(DiscoverLanding.featureLimit * 2).compactMap(\.artworkURL)
-        await withTaskGroup(of: (URL, Color?).self) { group in
+        let urls = Set(charts.prefix(6).compactMap(\.artworkURL))
+        await withTaskGroup(of: Void.self) { group in
             for url in urls {
-                group.addTask {
-                    _ = await BulletproofImageCache.shared.loadImage(from: url)
-                    return (url, await ArtworkColorExtractor.dominantColor(of: url))
-                }
-            }
-            for await (url, color) in group {
-                artworkColors[url] = color
+                group.addTask { _ = await BulletproofImageCache.shared.loadImage(from: url) }
             }
         }
     }
@@ -232,25 +219,28 @@ class DiscoveryViewModel: ObservableObject {
         Set(AppModel.current?.podcasts.map { FeedURLNormalizer.key(for: $0.feedURL) } ?? [])
     }
 
-    /// True once the library's first snapshot has arrived, so an empty `followedFeedKeys()` means no follows.
-    var hasLoadedFollows: Bool { AppModel.current?.hasLoadedPodcasts ?? false }
-
-    func isProcessing(_ result: PodcastSearchResult) -> Bool {
-        processingFeedURLs.contains(result.feedURL)
+    func isProcessing(feedURL: URL) -> Bool {
+        processingFeedKeys.contains(FeedURLNormalizer.key(for: feedURL))
     }
 
+    func isProcessing(_ result: PodcastSearchResult) -> Bool { isProcessing(feedURL: result.feedURL) }
+
     func subscribe(to result: PodcastSearchResult) async {
-        guard !processingFeedURLs.contains(result.feedURL) else { return }
-        processingFeedURLs.insert(result.feedURL)
-        defer { processingFeedURLs.remove(result.feedURL) }
+        await subscribe(feedURL: result.feedURL, title: result.title)
+    }
+
+    func subscribe(feedURL: URL, title: String) async {
+        let key = FeedURLNormalizer.key(for: feedURL)
+        guard !followedFeedKeys().contains(key), processingFeedKeys.insert(key).inserted else { return }
+        defer { processingFeedKeys.remove(key) }
         do {
-            guard try await AppModel.current?.subscribe(feedURL: result.feedURL) != nil else {
+            guard try await AppModel.current?.subscribe(feedURL: feedURL) != nil else {
                 throw AppModelError.storeNotReady
             }
-            Self.logger.info("DiscoveryViewModel: Successfully subscribed to \(result.title)")
+            Self.logger.info("DiscoveryViewModel: Successfully subscribed to \(title)")
         } catch {
             subscribeFailure = error.localizedDescription
-            Self.logger.error("DiscoveryViewModel: Unexpected error subscribing to \(result.title): \(error)")
+            Self.logger.error("DiscoveryViewModel: Unexpected error subscribing to \(title): \(error)")
         }
     }
 

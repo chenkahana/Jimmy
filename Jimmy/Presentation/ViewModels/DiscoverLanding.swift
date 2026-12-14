@@ -28,25 +28,21 @@ nonisolated struct DiscoverLanding {
         var id: ShelfKind { kind }
     }
 
-    static let featureLimit = 3
     static let shelfLimit = 10
     /// A shelf with fewer shows than this reads as a gap, not a collection.
     static let minimumShelfCount = 3
 
-    /// The top-ranked shows the listener doesn't follow yet, for the hero.
-    let featured: [RankedShow]
     let shelves: [Shelf]
     /// Topics present in the chart, ordered by their best-ranked show.
     let topics: [String]
     let ranked: [RankedShow]
 
-    /// `pinnedFeatureIDs` keeps the hero's shows for the visit: following one from the hero must not make
-    /// its page vanish under the listener's finger. They're used only while every one is still in the chart.
+    /// An editorial feed can be excluded from recommendation shelves without changing actual chart membership.
     /// `chartRanks` gives each show its rank in the chart it came from, so a partly loaded chart or a failed
     /// lookup never renumbers the rest; without it a show's position is its rank.
     init(
         charts: [PodcastSearchResult], chartRanks: [Int: Int] = [:], followedFeedKeys: Set<String>,
-        pinnedFeatureIDs: [Int]? = nil
+        excludedShelfFeedKeys: Set<String> = []
     ) {
         let ranked = charts.enumerated().map {
             RankedShow(rank: chartRanks[$0.element.id] ?? $0.offset + 1, show: $0.element)
@@ -54,23 +50,18 @@ nonisolated struct DiscoverLanding {
         let isFollowed = { (entry: RankedShow) in
             followedFeedKeys.contains(FeedURLNormalizer.key(for: entry.show.feedURL))
         }
-        let unfollowed = ranked.filter { !isFollowed($0) }
+        let unfollowed = ranked.filter {
+            !isFollowed($0) && !excludedShelfFeedKeys.contains(FeedURLNormalizer.key(for: $0.show.feedURL))
+        }
 
         self.ranked = ranked
-        let byID = Dictionary(ranked.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        if let pinned = pinnedFeatureIDs?.compactMap({ byID[$0] }), !pinned.isEmpty,
-           pinned.count == pinnedFeatureIDs?.count {
-            featured = pinned
-        } else {
-            featured = Array(unfollowed.prefix(Self.featureLimit))
-        }
         var topics: [String] = []
         for entry in ranked where !entry.show.genre.isEmpty && !topics.contains(entry.show.genre) {
             topics.append(entry.show.genre)
         }
         self.topics = topics
 
-        var used = Set(featured.map(\.id))
+        var used = Set<Int>()
         var shelves: [Shelf] = []
 
         // The best-ranked followed show whose topic still has enough unfollowed shows to fill a shelf.

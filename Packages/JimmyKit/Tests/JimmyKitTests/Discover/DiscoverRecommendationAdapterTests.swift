@@ -114,6 +114,63 @@ struct DiscoverRecommendationAdapterTests {
         #expect(tooMany == .hidden(.noEligibleEpisodes))
     }
 
+    @Test func editorialMediaGateRequiresPinnedUnalteredBytesBeforeRanking() throws {
+        var unknown = episode(guid: "unknown", editorialRank: 1)
+        unknown["mediaBytes"] = 10
+        unknown["mediaSHA256"] = "invalid"
+        var unsafeRedirect = episode(guid: "unsafe", editorialRank: 2)
+        unsafeRedirect["mediaBytes"] = 10
+        unsafeRedirect["mediaSHA256"] = String(repeating: "a", count: 64)
+        unsafeRedirect["mediaRedirectURL"] = "http://delivery.example.test/audio.mp3"
+        var verified = episode(guid: "verified", editorialRank: 3)
+        verified["mediaBytes"] = 20
+        verified["mediaSHA256"] = String(repeating: "b", count: 64)
+        verified["mediaRedirectURL"] = "https://delivery.example.test/exact.mp3"
+        verified["duration"] = 1e30  // Never send a near-infinite duration to the formatter.
+        let data = try snapshot(episodes: [unknown, unsafeRedirect, verified])
+        let section = try #require(Adapter.present(
+            approvedSnapshotData: data, isOnline: true, language: .english, now: now,
+            playbackVerified: true, requiredScope: .editorial, requirePinnedMedia: true
+        ).section)
+        #expect(section.cards.map(\.id.guid) == ["verified"])
+        let card = try #require(section.cards.first)
+        #expect(card.mediaReceipt?.byteCount == 20)
+        #expect(card.mediaReceipt?.expectedRedirect?.absoluteString == "https://delivery.example.test/exact.mp3")
+        #expect(card.duration == nil)
+        #expect(section.excludingCards(withIDs: [card.id]).cards.isEmpty)
+    }
+
+    @Test func exactPublisherIdentityDoesNotUseAliasedEnclosureIDs() throws {
+        let section = try #require(Adapter.present(
+            approvedSnapshotData: try snapshot(episodes: [episode()]), isOnline: true, language: .english,
+            now: now, playbackVerified: true, requiredScope: .editorial
+        ).section)
+        let card = try #require(section.cards.first)
+        let feed = card.canonicalFeed
+        func parse(_ rows: [(String?, String)]) throws -> ParsedFeed {
+            let items = rows.map { guid, enclosure in
+                let guidTag = guid.map { "<guid>\($0)</guid>" } ?? ""
+                return "<item><title>Same title</title>\(guidTag)<enclosure url=\"\(enclosure)\"/></item>"
+            }.joined()
+            let data = Data("<rss><channel><title>Publisher</title>\(items)</channel></rss>".utf8)
+            return try FeedParser.parse(data: data, podcastID: UUID(), feedURL: feed)
+        }
+        let expected = card.enclosure.absoluteString
+        let other = "https://audio.example.test/other.mp3"
+        let one = try parse([("GUID", expected)])
+        #expect(DiscoverEditorialIdentity.matches(card, source: feed, parsed: one))
+        let wrongOrigin = try #require(URL(string: "https://mirror.example.test/feed"))
+        #expect(!DiscoverEditorialIdentity.matches(card, source: wrongOrigin, parsed: one))
+        #expect(!DiscoverEditorialIdentity.matches(card, source: feed, parsed: try parse([("guid", expected)])))
+        #expect(!DiscoverEditorialIdentity.matches(card, source: feed, parsed: try parse([("GUID", other)])))
+        #expect(!DiscoverEditorialIdentity.matches(card, source: feed, parsed: try parse([("GUID", other), ("GUID", expected)])))
+        let aliased = try parse([("GUID", expected), ("OTHER", expected), (nil, other)])
+        #expect(aliased.episodes[0].id == aliased.episodes[1].id)
+        #expect(aliased.guids[aliased.episodes[0].id] == "OTHER")
+        #expect(aliased.publisherItemGUIDs == ["GUID", "OTHER", nil])
+        #expect(DiscoverEditorialIdentity.matches(card, source: feed, parsed: aliased))
+    }
+
     private func episode(
         guid: String = "GUID", feed: String = "https://PUBLISHER.example.test/feed/", editorialRank: Int = 1
     ) -> [String: Any] {
