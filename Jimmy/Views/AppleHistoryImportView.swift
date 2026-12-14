@@ -88,7 +88,13 @@ struct AppleHistoryImportView: View {
                     LabeledContent("Couldn't read from Jimmy", value: summary.unreadable, format: .number)
                 }
             } header: {
-                Text("Imported")
+                if summary.markedPlayed + summary.inProgress == 0 {
+                    Text("No listening history saved")
+                } else if summary.failed > 0 || summary.unreadable > 0 {
+                    Text("Partially imported")
+                } else {
+                    Text("Imported")
+                }
             } footer: {
                 if summary.skipped > 0 {
                     footer(skippedReason(summary))
