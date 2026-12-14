@@ -7,46 +7,85 @@ import JimmyKit
 ///
 /// The file is Apple's `Podcasts Playstate.csv` (privacy.apple.com) or Podcast Export's
 /// `Listening History.json`. Apple's file names episodes only by feed and GUID, and Jimmy doesn't
-/// store GUIDs, so each show's feed is fetched once to read them.
+/// store GUIDs, so each show's feed is fetched once to read them. Reading, matching and writing
+/// all run off the main actor.
 enum ListeningHistoryImporter {
     static func importHistory(from url: URL, model: AppModel) async throws -> HistoryOnlyImport.Summary {
         guard let store = model.readyStore else { throw AppModelError.storeNotReady }
-        let hasAccess = url.startAccessingSecurityScopedResource()
-        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
-        let history = try HistoryOnlyImport.history(from: Data(contentsOf: url))
+        return try await importHistory(from: url, podcasts: model.podcasts, store: store)
+    }
+
+    @concurrent
+    private nonisolated static func importHistory(
+        from url: URL,
+        podcasts: [JimmyKit.Podcast],
+        store: Store
+    ) async throws -> HistoryOnlyImport.Summary {
+        let data: Data
+        do {
+            let hasAccess = url.startAccessingSecurityScopedResource()
+            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+            data = try Data(contentsOf: url)
+        }
+        let history = try HistoryOnlyImport.history(from: data)
 
         var summary = HistoryOnlyImport.Summary()
         summary.entries = history.count
-        let grouped = HistoryOnlyImport.group(history, podcasts: model.podcasts)
+        let grouped = HistoryOnlyImport.group(history, podcasts: podcasts)
         summary.notFollowed = grouped.notFollowed
 
-        let needingGUIDs = model.podcasts.filter { podcast in
-            grouped.byPodcast[podcast.id]?.contains { $0.guid != nil } == true
-        }
-        let feeds = await withTaskGroup(of: (UUID, ParsedFeed?).self) { group in
-            for podcast in needingGUIDs {
-                group.addTask { (podcast.id, await feed(for: podcast)) }
-            }
-            var feeds: [UUID: ParsedFeed] = [:]
-            for await (id, feed) in group { feeds[id] = feed }
-            return feeds
-        }
-
-        for (podcastID, states) in grouped.byPodcast {
-            let resolved = feeds[podcastID].map { HistoryOnlyImport.resolvingGUIDs(states, in: $0) } ?? states
-            let episodes = (try? await store.episodes(podcastID: podcastID)) ?? []
-            let existing = await LibraryImportSession.progress(of: episodes, in: store)
-            let plan = HistoryPlan.make(states: resolved, episodes: episodes, existing: existing)
-            for action in plan.actions {
-                switch action {
-                case .markPlayed(let id): try? await store.markPlayed(id)
-                case .saveProgress(let progress): try? await store.saveProgress(progress)
+        let shows = podcasts.compactMap { podcast in grouped.byPodcast[podcast.id].map { (podcast, $0) } }
+        // What Jimmy knew when the import started; anything saved later wins over the import.
+        let snapshot = Date()
+        let existing = try await store.allProgress()
+            .reduce(into: [UUID: JimmyKit.Progress]()) { $0[$1.episodeID] = $1 }
+        return await withTaskGroup(of: HistoryOnlyImport.Summary.self) { group in
+            for (podcast, states) in shows {
+                group.addTask {
+                    await importShow(podcast, states: states, existing: existing, snapshot: snapshot, store: store)
                 }
             }
-            summary.matched += plan.matchedCount
-            summary.markedPlayed += plan.playedCount
-            summary.inProgress += plan.inProgressCount
-            summary.notFound += plan.unmatchedCount
+            for await show in group {
+                summary.matched += show.matched
+                summary.markedPlayed += show.markedPlayed
+                summary.inProgress += show.inProgress
+                summary.notFound += show.notFound
+                summary.failed += show.failed
+            }
+            return summary
+        }
+    }
+
+    /// One show's history: matched against its stored episodes, then written one action at a time,
+    /// each counted only once its write lands.
+    @concurrent
+    private nonisolated static func importShow(
+        _ podcast: JimmyKit.Podcast,
+        states: [ImportedEpisodeState],
+        existing: [UUID: JimmyKit.Progress],
+        snapshot: Date,
+        store: Store
+    ) async -> HistoryOnlyImport.Summary {
+        var resolved = states
+        if states.contains(where: { $0.guid != nil }), let feed = await feed(for: podcast) {
+            resolved = HistoryOnlyImport.resolvingGUIDs(states, in: feed)
+        }
+        let episodes = (try? await store.episodes(podcastID: podcast.id)) ?? []
+        let plan = HistoryPlan.make(states: resolved, episodes: episodes, existing: existing)
+
+        var summary = HistoryOnlyImport.Summary()
+        summary.matched = plan.matchedCount
+        summary.notFound = plan.unmatchedCount
+        for action in plan.actions {
+            do {
+                guard try await store.applyImportedHistory(action, unlessChangedSince: snapshot) else { continue }
+                switch action {
+                case .markPlayed: summary.markedPlayed += 1
+                case .saveProgress: summary.inProgress += 1
+                }
+            } catch {
+                summary.failed += 1
+            }
         }
         return summary
     }

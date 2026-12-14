@@ -16,6 +16,8 @@ public nonisolated enum HistoryOnlyImport {
         public var notFollowed = 0
         /// Entries for followed shows whose episode could not be found in the feed.
         public var notFound = 0
+        /// Matched episodes whose write failed.
+        public var failed = 0
 
         public init() {}
 

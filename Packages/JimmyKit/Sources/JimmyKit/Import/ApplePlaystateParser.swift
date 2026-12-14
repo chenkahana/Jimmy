@@ -52,7 +52,8 @@ public nonisolated enum ApplePlaystateParser {
             let guid = value(.episodeID)
             if feed.isEmpty && guid.isEmpty { continue }
 
-            let position = Double(value(.position)) ?? 0
+            // `1e309` reads as infinity; a position that isn't a finite number counts as none.
+            let position = Double(value(.position)).flatMap { $0.isFinite ? $0 : nil } ?? 0
             let playCount = Double(value(.playCount)) ?? 0
             let played = value(.hasBeenPlayed).lowercased() == "yes" || playCount > 0
             // Apple resets the position to 0 once an episode is finished, so a position means

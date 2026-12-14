@@ -48,6 +48,8 @@ struct AppleHistoryImportView: View {
 
                 result
             }
+            // The import keeps writing until it finishes, so the sheet stays until then.
+            .interactiveDismissDisabled(isImporting)
             .navigationTitle("Apple Podcasts History")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -79,6 +81,9 @@ struct AppleHistoryImportView: View {
                 LabeledContent("Marked played", value: summary.markedPlayed, format: .number)
                 LabeledContent("In progress", value: summary.inProgress, format: .number)
                 LabeledContent("Skipped", value: summary.skipped, format: .number)
+                if summary.failed > 0 {
+                    LabeledContent("Couldn't save", value: summary.failed, format: .number)
+                }
             } header: {
                 Text("Imported")
             } footer: {

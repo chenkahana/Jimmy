@@ -72,6 +72,16 @@ struct ApplePlaystateParserTests {
         #expect(history.first?.isPlayed == true)
     }
 
+    @Test func ignoresPositionsThatAreNotFiniteNumbers() throws {
+        let csv = "Feed URL,Episode ID,Playback position,Play count,Has been played?\n"
+            + "https://a.example.com/rss,inf,1e309,1,Yes\n"
+            + "https://a.example.com/rss,nan,nan,,\n"
+        let history = try ApplePlaystateParser.parse(data: Data(csv.utf8)).history
+        #expect(history.map(\.guid) == ["inf"])
+        #expect(history.first?.position == nil)
+        #expect(history.first?.isPlayed == true)
+    }
+
     @Test func rejectsAFileWithoutTheColumns() {
         #expect(throws: ImportError.malformed) {
             try ApplePlaystateParser.parse(data: Data("Name,Date\nA,B\n".utf8))

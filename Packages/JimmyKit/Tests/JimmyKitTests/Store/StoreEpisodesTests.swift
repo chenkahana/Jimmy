@@ -272,3 +272,60 @@ struct StoreEpisodesTests {
         #expect(chapters == [Chapter(start: 30, title: "Chapter 1", imageURL: URL(string: "https://example.com/a.png"))])
     }
 }
+
+/// `applyImportedHistory`: an import never overwrites progress Jimmy wrote after reading it.
+struct StoreImportedHistoryTests {
+    private func makeStore() throws -> Store {
+        try Store(path: FileManager.default.temporaryDirectory
+            .appendingPathComponent("jimmykit-imported-history-\(UUID().uuidString).sqlite").path)
+    }
+
+    private func subscribe(_ store: Store) async throws -> [UUID] {
+        let feedURL = URL(string: "https://libsyn-example.libsyn.com/feed.xml")!
+        let parsed = try FeedParser.parse(data: try FeedFixtures.data("04_libsyn_style_basic.xml"),
+                                          podcastID: FeedIDs.generatePodcastID(from: feedURL), feedURL: feedURL)
+        let podcast = try await store.subscribe(feedURL: feedURL, parsed: parsed)
+        return try await store.episodes(podcastID: podcast.id).map(\.id)
+    }
+
+    @Test func writesWhenNothingChangedSinceTheSnapshot() async throws {
+        let store = try makeStore()
+        let ids = try await subscribe(store)
+        let snapshot = Date()
+        let old = snapshot.addingTimeInterval(-86_400)
+
+        #expect(try await store.applyImportedHistory(.markPlayed(ids[0]), unlessChangedSince: snapshot))
+        #expect(try await store.applyImportedHistory(
+            .saveProgress(Progress(episodeID: ids[1], position: 300, updatedAt: old)), unlessChangedSince: snapshot))
+
+        #expect(try await store.progress(for: ids[0])?.isFinished == true)
+        #expect(try await store.progress(for: ids[1])?.position == 300)
+    }
+
+    /// Playback finished the episode while the import was planning: it stays finished.
+    @Test func keepsAnEpisodeFinishedAfterTheSnapshot() async throws {
+        let store = try makeStore()
+        let ids = try await subscribe(store)
+        let snapshot = Date()
+        try await store.markPlayed(ids[0])
+
+        let wrote = try await store.applyImportedHistory(
+            .saveProgress(Progress(episodeID: ids[0], position: 120, updatedAt: snapshot.addingTimeInterval(-60))),
+            unlessChangedSince: snapshot)
+        #expect(!wrote)
+        #expect(try await store.progress(for: ids[0])?.isFinished == true)
+    }
+
+    /// Playback moved the position after the snapshot: the import doesn't mark it played or move it.
+    @Test func keepsProgressSavedAfterTheSnapshot() async throws {
+        let store = try makeStore()
+        let ids = try await subscribe(store)
+        let snapshot = Date().addingTimeInterval(-1)
+        try await store.saveProgress(Progress(episodeID: ids[0], position: 900))
+
+        #expect(try await !store.applyImportedHistory(.markPlayed(ids[0]), unlessChangedSince: snapshot))
+        let progress = try await store.progress(for: ids[0])
+        #expect(progress?.isFinished == false)
+        #expect(progress?.position == 900)
+    }
+}

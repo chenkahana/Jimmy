@@ -4,6 +4,13 @@ import Foundation
 public nonisolated enum HistoryAction: Sendable, Hashable {
     case markPlayed(UUID)
     case saveProgress(Progress)
+
+    public var episodeID: UUID {
+        switch self {
+        case .markPlayed(let id): id
+        case .saveProgress(let progress): progress.episodeID
+        }
+    }
 }
 
 /// An episode the Queue should get, and when the listener last touched it.
