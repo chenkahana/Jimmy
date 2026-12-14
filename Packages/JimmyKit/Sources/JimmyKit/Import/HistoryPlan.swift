@@ -4,6 +4,13 @@ import Foundation
 public nonisolated enum HistoryAction: Sendable, Hashable {
     case markPlayed(UUID)
     case saveProgress(Progress)
+
+    public var episodeID: UUID {
+        switch self {
+        case .markPlayed(let id): id
+        case .saveProgress(let progress): progress.episodeID
+        }
+    }
 }
 
 /// An episode the Queue should get, and when the listener last touched it.
@@ -18,6 +25,8 @@ public nonisolated struct HistoryPlan: Sendable, Hashable {
     public var actions: [HistoryAction] = []
     /// Most recent first.
     public var queue: [QueueCandidate] = []
+    /// Feed episodes the history named, whether or not anything was written for them.
+    public var matchedCount = 0
     public var playedCount = 0
     public var inProgressCount = 0
     public var unmatchedCount = 0
@@ -53,6 +62,7 @@ public nonisolated struct HistoryPlan: Sendable, Hashable {
             }
         }
 
+        plan.matchedCount = order.count
         var queued: [QueueCandidate] = []
         for episode in order {
             guard let state = merged[episode.id] else { continue }
@@ -96,6 +106,7 @@ nonisolated extension ImportedEpisodeState {
         result.isQueued = isQueued || other.isQueued
         result.position = [position, other.position].compactMap(\.self).max()
         result.updatedAt = [updatedAt, other.updatedAt].compactMap(\.self).max()
+        result.guid = guid ?? other.guid
         result.enclosureURL = enclosureURL ?? other.enclosureURL
         result.publishedDate = publishedDate ?? other.publishedDate
         return result

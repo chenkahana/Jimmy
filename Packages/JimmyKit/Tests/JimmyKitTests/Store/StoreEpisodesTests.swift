@@ -272,3 +272,63 @@ struct StoreEpisodesTests {
         #expect(chapters == [Chapter(start: 30, title: "Chapter 1", imageURL: URL(string: "https://example.com/a.png"))])
     }
 }
+
+/// `applyImportedHistory`: an import never overwrites a progress row that changed after it read it.
+struct StoreImportedHistoryTests {
+    private func makeStore() throws -> Store {
+        try Store(path: FileManager.default.temporaryDirectory
+            .appendingPathComponent("jimmykit-imported-history-\(UUID().uuidString).sqlite").path)
+    }
+
+    private func subscribe(_ store: Store) async throws -> [UUID] {
+        let feedURL = URL(string: "https://libsyn-example.libsyn.com/feed.xml")!
+        let parsed = try FeedParser.parse(data: try FeedFixtures.data("04_libsyn_style_basic.xml"),
+                                          podcastID: FeedIDs.generatePodcastID(from: feedURL), feedURL: feedURL)
+        let podcast = try await store.subscribe(feedURL: feedURL, parsed: parsed)
+        return try await store.episodes(podcastID: podcast.id).map(\.id)
+    }
+
+    @Test func writesWhenTheRowIsStillTheOneObserved() async throws {
+        let store = try makeStore()
+        let ids = try await subscribe(store)
+        try await store.saveProgress(Progress(episodeID: ids[1], position: 30, updatedAt: Date(timeIntervalSince1970: 0)))
+        let observed = try await store.progress(for: ids[1])
+        let old = Date().addingTimeInterval(-86_400)
+
+        #expect(try await store.applyImportedHistory(.markPlayed(ids[0]), expecting: nil))
+        #expect(try await store.applyImportedHistory(
+            .saveProgress(Progress(episodeID: ids[1], position: 300, updatedAt: old)), expecting: observed))
+
+        #expect(try await store.progress(for: ids[0])?.isFinished == true)
+        #expect(try await store.progress(for: ids[1])?.position == 300)
+    }
+
+    /// Playback finished the episode after the import read it: it stays finished.
+    @Test func keepsAnEpisodeFinishedSinceTheRead() async throws {
+        let store = try makeStore()
+        let ids = try await subscribe(store)
+        try await store.markPlayed(ids[0])
+
+        let wrote = try await store.applyImportedHistory(
+            .saveProgress(Progress(episodeID: ids[0], position: 120, updatedAt: Date())), expecting: nil)
+        #expect(!wrote)
+        #expect(try await store.progress(for: ids[0])?.isFinished == true)
+    }
+
+    /// A playback save stamped before the import's read but committed after it still wins: the
+    /// guard compares rows, not times.
+    @Test func keepsASaveStampedEarlierButCommittedLater() async throws {
+        let store = try makeStore()
+        let ids = try await subscribe(store)
+        try await store.saveProgress(Progress(episodeID: ids[0], position: 100, updatedAt: Date(timeIntervalSince1970: 0)))
+        let observed = try await store.progress(for: ids[0])
+        try await store.saveProgress(Progress(episodeID: ids[0], position: 900, updatedAt: Date(timeIntervalSince1970: 1)))
+
+        let wrote = try await store.applyImportedHistory(
+            .saveProgress(Progress(episodeID: ids[0], position: 120, updatedAt: Date())), expecting: observed)
+        #expect(!wrote)
+        #expect(try await store.progress(for: ids[0])?.position == 900)
+        #expect(try await !store.applyImportedHistory(.markPlayed(ids[0]), expecting: observed))
+        #expect(try await store.progress(for: ids[0])?.isFinished == false)
+    }
+}

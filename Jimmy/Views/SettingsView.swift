@@ -20,6 +20,7 @@ struct SettingsView: View {
     @State private var sharedFile: SharedFile?
     @State private var showingAssistant = false
     @State private var confirmingClearNewBadges = false
+    @State private var showingAppleHistoryImport = false
 
     private static let playbackSpeeds: [Double] = [0.75, 1.0, 1.25, 1.5, 2.0]
     private static let skipBackIntervals: [Double] = [10, 15, 30, 45]
@@ -109,6 +110,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $viewModel.showingManualImport) {
             ManualImportView()
+        }
+        .sheet(isPresented: $showingAppleHistoryImport) {
+            AppleHistoryImportView()
         }
         .sheet(item: $sharedFile) { file in
             ShareSheet(items: [file.url])
@@ -242,6 +246,9 @@ struct SettingsView: View {
             Button("Import from Another App") {
                 ShellStore.shared.presentImport()
             }
+            Button("Import Apple Podcasts History") {
+                showingAppleHistoryImport = true
+            }
             progressButton("Import Show List (JSON)", isLoading: viewModel.isJSONImporting) {
                 viewModel.isJSONImporting = true
             }
@@ -253,6 +260,7 @@ struct SettingsView: View {
         } footer: {
             footer("A full backup holds your shows, playback state and bookmarks, "
                    + "and Restore from Backup brings them back. "
+                   + "Apple Podcasts History marks the episodes you played there as played here, for shows you follow. "
                    + "A JSON show list has title, publisher and url fields for each show. "
                    + "OPML lists your shows for other podcast apps.")
         }

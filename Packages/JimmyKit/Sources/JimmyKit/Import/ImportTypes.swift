@@ -42,6 +42,8 @@ public nonisolated struct ImportedEpisodeState: Sendable, Hashable {
     /// The show's name, when the source has no feed URL (Spotify).
     public var podcastTitle: String?
     public var title: String
+    /// The episode's RSS `<guid>`, when the source names episodes by it (Apple's privacy export).
+    public var guid: String?
     public var enclosureURL: URL?
     public var publishedDate: Date?
     /// Seconds in. `nil` when the source only says played or not.
@@ -56,6 +58,7 @@ public nonisolated struct ImportedEpisodeState: Sendable, Hashable {
         feedURL: URL? = nil,
         podcastTitle: String? = nil,
         title: String,
+        guid: String? = nil,
         enclosureURL: URL? = nil,
         publishedDate: Date? = nil,
         position: TimeInterval? = nil,
@@ -66,6 +69,7 @@ public nonisolated struct ImportedEpisodeState: Sendable, Hashable {
         self.feedURL = feedURL
         self.podcastTitle = podcastTitle
         self.title = title
+        self.guid = guid
         self.enclosureURL = enclosureURL
         self.publishedDate = publishedDate
         self.position = position

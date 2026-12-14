@@ -33,17 +33,22 @@ nonisolated public struct ParsedFeed: Sendable {
     /// `podcast:chapters` URL (a chapters-JSON file, fetched and parsed separately) for
     /// episodes that declared one, keyed by that episode's id.
     public var chaptersURLs: [UUID: URL]
+    /// The item's `<guid>` (RSS) or `<id>` (Atom), keyed by that episode's id. Not stored: other
+    /// apps' history names episodes by it, so an import reads it from a fresh fetch.
+    public var guids: [UUID: String]
 
     public init(
         podcast: PodcastInfo,
         episodes: [Episode],
         transcripts: [UUID: Transcript] = [:],
-        chaptersURLs: [UUID: URL] = [:]
+        chaptersURLs: [UUID: URL] = [:],
+        guids: [UUID: String] = [:]
     ) {
         self.podcast = podcast
         self.episodes = episodes
         self.transcripts = transcripts
         self.chaptersURLs = chaptersURLs
+        self.guids = guids
     }
 }
 
@@ -128,6 +133,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private var transcriptURLString: String?
     private var transcriptTypeString: String?
     private var chaptersURLString: String?
+    private var guid = ""
 
     // Channel/feed-level state.
     private var podcastTitle = ""
@@ -139,6 +145,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private var episodes: [Episode] = []
     private var transcripts: [UUID: Transcript] = [:]
     private var chaptersURLs: [UUID: URL] = [:]
+    private var guids: [UUID: String] = [:]
 
     init(podcastID: UUID, feedURL: URL) {
         self.podcastID = podcastID
@@ -156,7 +163,8 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
             ),
             episodes: episodes,
             transcripts: transcripts,
-            chaptersURLs: chaptersURLs
+            chaptersURLs: chaptersURLs,
+            guids: guids
         )
     }
 
@@ -278,6 +286,8 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
                 pubDateText = text
             case "itunes:duration":
                 durationText = text
+            case "guid", "id":
+                guid = text.trimmingCharacters(in: .whitespacesAndNewlines)
             default:
                 break
             }
@@ -328,6 +338,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
         transcriptURLString = nil
         transcriptTypeString = nil
         chaptersURLString = nil
+        guid = ""
     }
 
     private func finishEpisode() {
@@ -368,6 +379,10 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
 
         if let chaptersURLString, let chaptersURL = URL(string: chaptersURLString) {
             chaptersURLs[episodeID] = chaptersURL
+        }
+
+        if !guid.isEmpty {
+            guids[episodeID] = guid
         }
     }
 }
