@@ -9,6 +9,7 @@ struct AppShell: View {
     /// The last tab open, so a relaunch comes back to it even after the app was quit.
     @State private var queueArtworkHandoff = QueueArtworkHandoff()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("selectedTab") private var savedTab = ShellTab.queue.rawValue
 
     var body: some View {
@@ -53,6 +54,8 @@ struct AppShell: View {
                 .environment(ShellStore.shared)
                 .environment(InteractionLatencyTracker.shared)
                 .environment(appModel)
+                // UIKit hosts Now Playing, outside the scene's environment, so it needs the phase handed down.
+                .environment(\.scenePhase, scenePhase)
             }
         )
         .onAppear {
