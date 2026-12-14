@@ -109,9 +109,16 @@ public nonisolated final class Store: Sendable {
     }
 
     /// Moves an already-queued `episodeID` to `position`. Implemented as remove-then-insert, so
-    /// it shares `enqueue`'s clamping and renumbering.
+    /// it shares `enqueue`'s clamping and renumbering. A no-op if the episode isn't queued, checked in
+    /// the same write, so a move can't bring back an episode that just left the queue.
     public func moveInQueue(_ episodeID: UUID, to position: Int) async throws {
-        try await pool.write { db in try Self.insertIntoQueue(episodeID, at: position, db: db) }
+        try await pool.write { db in
+            let isQueued = try Bool.fetchOne(
+                db, sql: "SELECT EXISTS(SELECT 1 FROM queue WHERE episodeID = ?)", arguments: [episodeID.uuidString]
+            ) ?? false
+            guard isQueued else { return }
+            try Self.insertIntoQueue(episodeID, at: position, db: db)
+        }
     }
 
     /// An async sequence of the queue's episodes, re-emitted whenever the queue changes.

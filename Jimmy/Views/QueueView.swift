@@ -20,6 +20,8 @@ struct QueueView: View {
     @State private var lastRemoval: (episode: Episode, position: Int)?
     @State private var isConfirmingClearAll = false
     @State private var reorder = QueueReorder()
+    /// The store's latest queue, kept while a drag owns the order and applied when it lands.
+    @State private var heldQueue: [Episode]?
 
     var body: some View {
         queueContent
@@ -65,8 +67,11 @@ struct QueueView: View {
                 do {
                     // The observation already returns queue order, so it is the list's only source.
                     for try await items in stream {
-                        // A drag owns the order until it lands; the drop's own save brings the next update.
-                        guard !reorder.isActive else { continue }
+                        // A drag owns the order until it lands, which applies the latest queue.
+                        guard !reorder.isActive else {
+                            heldQueue = items.map { $0.asLegacyEpisode() }
+                            continue
+                        }
                         episodes = items.map { $0.asLegacyEpisode() }
                         hasLoaded = true
                     }
@@ -131,7 +136,7 @@ struct QueueView: View {
             reorder: reorder,
             rows: $episodes,
             isEnabled: !editMode.isEditing,
-            commit: commitDrop
+            onLand: dragLanded
         ))
         .onGeometryChange(for: CGRect.self) { proxy in
             // List rows do not reliably expose a SwiftUI .scrollView ancestor.
@@ -444,7 +449,25 @@ extension QueueView {
         { move(from: $0, to: $1) }
     }
 
-    /// Saves a drop that `episodes` already shows: the drag moved the row there while it was held.
+    /// A drag has landed. The queue may have changed while it was held, so the episode goes after the nearest row
+    /// above it that is still queued, in the latest queue; one that left the queue meanwhile stays gone.
+    private func dragLanded(_ episodeID: UUID, moved: Bool) {
+        let latest = heldQueue ?? episodes
+        heldQueue = nil
+        guard moved, let dragged = latest.first(where: { $0.id == episodeID }) else {
+            episodes = latest
+            return
+        }
+        var order = latest.filter { $0.id != episodeID }
+        let above = episodes.prefix { $0.id != episodeID }.reversed()
+            .lazy.compactMap { row in order.firstIndex { $0.id == row.id } }.first
+        let index = above.map { $0 + 1 } ?? 0
+        order.insert(dragged, at: index)
+        episodes = order
+        commitDrop(episodeID, at: index)
+    }
+
+    /// Saves a drop that `episodes` already shows.
     private func commitDrop(_ episodeID: UUID, at index: Int) {
         Motion.mediumHaptic()
         Task {

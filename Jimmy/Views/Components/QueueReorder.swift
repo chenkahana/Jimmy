@@ -32,7 +32,7 @@ final class QueueReorder {
     @ObservationIgnored weak var scrollView: UIScrollView?
     @ObservationIgnored private var isHeld = false
     @ObservationIgnored private var rows: Binding<[Episode]>?
-    @ObservationIgnored private var commit: ((UUID, Int) -> Void)?
+    @ObservationIgnored private var onLand: ((UUID, Bool) -> Void)?
     @ObservationIgnored private var startIndex = 0
     @ObservationIgnored private var grab: CGSize = .zero
     @ObservationIgnored private var finger: CGPoint?
@@ -43,7 +43,7 @@ final class QueueReorder {
     @ObservationIgnored private var reduceMotion = false
     @ObservationIgnored private var ticker: Task<Void, Never>?
 
-    /// True from the lift until the copy has landed; the queue holds store updates meanwhile.
+    /// True from the lift until the copy has landed; the queue holds back store updates meanwhile.
     var isActive: Bool { id != nil }
 
     /// The release that ends a drag is not a tap on the row.
@@ -53,7 +53,7 @@ final class QueueReorder {
 
     /// The finger has held the row under `start` and is at `location`; past a few points, that row lifts.
     func drag(
-        from start: CGPoint, to location: CGPoint, rows: Binding<[Episode]>, commit: @escaping (UUID, Int) -> Void
+        from start: CGPoint, to location: CGPoint, rows: Binding<[Episode]>, onLand: @escaping (UUID, Bool) -> Void
     ) {
         if id == nil {
             guard !landing, let held = frames.first(where: { $0.value.contains(start) })?.key else { return }
@@ -63,7 +63,7 @@ final class QueueReorder {
                 scrollView?.panGestureRecognizer.isEnabled = false
             }
             guard hypot(location.x - start.x, location.y - start.y) > 6 else { return }
-            lift(held, at: start, rows: rows, commit: commit)
+            lift(held, at: start, rows: rows, onLand: onLand)
         }
         guard id != nil, !landing else { return }
         let now = CACurrentMediaTime()
@@ -100,13 +100,13 @@ final class QueueReorder {
     }
 
     private func lift(
-        _ episodeID: UUID, at start: CGPoint, rows: Binding<[Episode]>, commit: @escaping (UUID, Int) -> Void
+        _ episodeID: UUID, at start: CGPoint, rows: Binding<[Episode]>, onLand: @escaping (UUID, Bool) -> Void
     ) {
         guard let frame = frames[episodeID],
               let index = rows.wrappedValue.firstIndex(where: { $0.id == episodeID }) else { return }
         reduceMotion = UIAccessibility.isReduceMotionEnabled
         self.rows = rows
-        self.commit = commit
+        self.onLand = onLand
         startIndex = index
         grab = CGSize(width: start.x - frame.minX, height: start.y - frame.minY)
         anchor = UnitPoint(x: grab.width / max(frame.width, 1), y: grab.height / max(frame.height, 1))
@@ -115,7 +115,7 @@ final class QueueReorder {
         velocityX = 0
         tilt = 0
         id = episodeID
-        withAnimation(Self.arrive) { lifted = true }
+        withAnimation(reduceMotion ? nil : Self.arrive) { lifted = true }
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(16))
@@ -177,17 +177,15 @@ final class QueueReorder {
 
     private func finish() {
         guard let id else { return }
-        let finalIndex = rows?.wrappedValue.firstIndex(where: { $0.id == id })
+        let moved = rows?.wrappedValue.firstIndex(where: { $0.id == id }) != startIndex
         self.id = nil
         lifted = false
         tilt = 0
         landing = false
         endedAt = CACurrentMediaTime()
-        if let finalIndex, finalIndex != startIndex {
-            commit?(id, finalIndex)
-        }
+        onLand?(id, moved)
         rows = nil
-        commit = nil
+        onLand = nil
     }
 }
 
@@ -198,7 +196,8 @@ struct QueueReorderPress: ViewModifier {
     let reorder: QueueReorder
     let rows: Binding<[Episode]>
     let isEnabled: Bool
-    let commit: (UUID, Int) -> Void
+    /// The lifted episode has landed, and whether it moved.
+    let onLand: (UUID, Bool) -> Void
     @GestureState private var isPressing = false
 
     func body(content: Content) -> some View {
@@ -219,7 +218,7 @@ struct QueueReorderPress: ViewModifier {
             }
             .onChanged { value in
                 guard case .second(true, let drag?) = value else { return }
-                reorder.drag(from: drag.startLocation, to: drag.location, rows: rows, commit: commit)
+                reorder.drag(from: drag.startLocation, to: drag.location, rows: rows, onLand: onLand)
             }
             .onEnded { _ in reorder.land() }
     }
