@@ -197,6 +197,7 @@ struct ExpandedNowPlayingView: View {
             }
             .clipShape(ArtworkShape())
             .background { artworkGlow(url: url) }
+            .modifier(SpeakingArtwork(playback: appModel.playback))
             .frame(maxWidth: 400)
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
@@ -208,7 +209,8 @@ struct ExpandedNowPlayingView: View {
 
     /// The glow is the cover itself, blurred, pushed in saturation and scaled a little past the edges, behind
     /// the cover. It follows any artwork with no color extraction (craft rule 23). It is one image, blurred once
-    /// when the artwork changes; while the episode plays it grows and brightens with the audio (`SpeakingGlow`).
+    /// when the artwork changes; while the episode plays it is a light that grows and brightens with the voices
+    /// (`SpeakingArtwork`).
     /// With Reduce Transparency it is the plain shadow instead.
     @ViewBuilder
     private func artworkGlow(url: URL?) -> some View {
@@ -229,7 +231,7 @@ struct ExpandedNowPlayingView: View {
             .saturation(JimmyDesign.ArtworkGlow.saturation)
             .blur(radius: JimmyDesign.ArtworkGlow.blur)
             .scaleEffect(JimmyDesign.ArtworkGlow.scale)
-            .modifier(SpeakingGlow(playback: appModel.playback))
+            .modifier(SpeakingGlow())
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
