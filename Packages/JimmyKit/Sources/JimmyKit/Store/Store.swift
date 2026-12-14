@@ -121,6 +121,30 @@ public nonisolated final class Store: Sendable {
         }
     }
 
+    /// Moves an already-queued `episodeID` to just after the first of `rowsAbove` (nearest first) that is
+    /// still queued, or to the front if none is. Looked up in the same write as the move, so the queue
+    /// changing under a drag can't put the episode anywhere but after the row it was dropped under. A no-op
+    /// if the episode isn't queued.
+    public func moveInQueue(_ episodeID: UUID, after rowsAbove: [UUID]) async throws {
+        try await pool.write { db in
+            let isQueued = try Bool.fetchOne(
+                db, sql: "SELECT EXISTS(SELECT 1 FROM queue WHERE episodeID = ?)", arguments: [episodeID.uuidString]
+            ) ?? false
+            guard isQueued else { return }
+            try Self.removeFromQueue(episodeID, db: db)
+            var position = 1
+            for rowID in rowsAbove {
+                if let found = try Int.fetchOne(
+                    db, sql: "SELECT position FROM queue WHERE episodeID = ?", arguments: [rowID.uuidString]
+                ) {
+                    position = found + 1
+                    break
+                }
+            }
+            try Self.insertIntoQueue(episodeID, at: position, db: db)
+        }
+    }
+
     /// An async sequence of the queue's episodes, re-emitted whenever the queue changes.
     public func observeQueue() -> AsyncValueObservation<[Episode]> {
         ValueObservation

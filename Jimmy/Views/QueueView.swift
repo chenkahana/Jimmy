@@ -431,6 +431,8 @@ extension QueueView {
         if let episode = episodes.first(where: { $0.id == id }) {
             let model = rowModel(for: episode)
             EpisodeRow(style: .queue, model: model, onOpen: {}, trailing: { playPauseButton(episode, model: model) })
+                // The copy isn't the row's artwork: registering it would take the play handoff's source away.
+                .environment(nil as QueueArtworkHandoff?)
         }
     }
 
@@ -442,7 +444,7 @@ extension QueueView {
         let newIndex = destination > fromIndex ? destination - 1 : destination
         guard newIndex != fromIndex else { return }
         episodes.move(fromOffsets: source, toOffset: destination)
-        commitDrop(movedEpisodeID, at: newIndex)
+        commitDrop(movedEpisodeID)
     }
 
     private var editMove: (IndexSet, Int) -> Void {
@@ -461,17 +463,18 @@ extension QueueView {
         var order = latest.filter { $0.id != episodeID }
         let above = episodes.prefix { $0.id != episodeID }.reversed()
             .lazy.compactMap { row in order.firstIndex { $0.id == row.id } }.first
-        let index = above.map { $0 + 1 } ?? 0
-        order.insert(dragged, at: index)
+        order.insert(dragged, at: above.map { $0 + 1 } ?? 0)
+        commitDrop(episodeID)
         episodes = order
-        commitDrop(episodeID, at: index)
     }
 
-    /// Saves a drop that `episodes` already shows.
-    private func commitDrop(_ episodeID: UUID, at index: Int) {
+    /// Saves a drop that `episodes` already shows. The store places the episode after the nearest row above it
+    /// that is still queued when the write runs, in case the queue changed since.
+    private func commitDrop(_ episodeID: UUID) {
+        let rowsAbove = episodes.prefix { $0.id != episodeID }.reversed().map(\.id)
         Motion.mediumHaptic()
         Task {
-            await appModel.moveInQueue(episodeID, to: index + 1)
+            await appModel.moveInQueue(episodeID, after: rowsAbove)
             await QueueReorderTip.reorderedQueue.donate()
         }
     }
