@@ -19,6 +19,7 @@ struct QueueView: View {
     /// The last removal, kept for a few seconds so it can be undone: the episode and its place (1 = first).
     @State private var lastRemoval: (episode: Episode, position: Int)?
     @State private var isConfirmingClearAll = false
+    @State private var reorder = QueueReorder()
 
     var body: some View {
         queueContent
@@ -64,6 +65,8 @@ struct QueueView: View {
                 do {
                     // The observation already returns queue order, so it is the list's only source.
                     for try await items in stream {
+                        // A drag owns the order until it lands; the drop's own save brings the next update.
+                        guard !reorder.isActive else { continue }
                         episodes = items.map { $0.asLegacyEpisode() }
                         hasLoaded = true
                     }
@@ -98,16 +101,17 @@ struct QueueView: View {
         }
     }
 
-    /// One plain list in play order. Long-press and drag (or Edit) reorders; swipes and the context
-    /// menu hold the per-episode actions. The summary is a row after the last episode rather than a
-    /// section footer, because plain-list footers stick to the bottom edge over a long queue.
+    /// One plain list in play order. Hold and drag reorders with the board's motion (`QueueReorder`), and Edit
+    /// reorders with the native handles; swipes and the context menu hold the per-episode actions. The summary is a
+    /// row after the last episode rather than a section footer, because plain-list footers stick to the bottom edge
+    /// over a long queue.
     private var queueList: some View {
         List {
             Section {
                 ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
                     row(for: episode, at: index)
                 }
-                .onMove(perform: move)
+                .onMove(perform: editMode.isEditing ? editMove : nil)
                 .onDelete { offsets in
                     for episodeID in offsets.map({ episodes[$0].id }) {
                         remove(episodeID)
@@ -123,6 +127,12 @@ struct QueueView: View {
             .listSectionSeparator(.hidden)
         }
         .listStyle(.plain)
+        .modifier(QueueReorderPress(
+            reorder: reorder,
+            rows: $episodes,
+            isEnabled: !editMode.isEditing,
+            commit: commitDrop
+        ))
         .onGeometryChange(for: CGRect.self) { proxy in
             // List rows do not reliably expose a SwiftUI .scrollView ancestor.
             // Measure the actual Queue clipping area in the same space as the art.
@@ -136,6 +146,9 @@ struct QueueView: View {
         .onDisappear { queueArtworkHandoff?.updateQueueViewport(nil) }
         .onScrollPhaseChange { _, phase in
             if phase != .idle { queueArtworkHandoff?.invalidate() }
+        }
+        .overlay {
+            QueueReorderGhost(reorder: reorder, row: ghostRow)
         }
         .safeAreaInset(edge: .bottom) { undoBar }
         .motionGated(.snappy, value: lastRemoval?.episode.id)
@@ -190,15 +203,10 @@ struct QueueView: View {
     }
 
     private func row(for episode: Episode, at index: Int) -> some View {
-        let podcast = episode.podcastID.flatMap { podcastsByID[$0] }
-        let model = EpisodeRowModel(
-            episode: episode,
-            showTitle: podcast?.title,
-            showArtworkURL: podcast?.artworkURL,
-            playback: appModel.playback
-        )
+        let model = rowModel(for: episode)
         let sourceID = "queue-episode-\(episode.id.uuidString)"
         let open = { showDetail(for: episode, sourceID: sourceID) }
+        let isSlot = reorder.id == episode.id
 
         return VStack(alignment: .leading, spacing: 0) {
             if let heading = boundaryHeading(at: index) {
@@ -206,9 +214,21 @@ struct QueueView: View {
                     .font(.jimmy(.footnote).weight(.semibold))
                     .foregroundStyle(JimmyDesign.Palette.mutedText)
                     .padding(.top, JimmyDesign.Spacing.sm)
+                    // Its place is kept while a row is dragged, so nothing jumps, but it may not be true then.
+                    .opacity(reorder.id == nil ? 1 : 0)
                     .accessibilityAddTraits(.isHeader)
             }
             EpisodeRow(style: .queue, model: model, onOpen: open, trailing: { playPauseButton(episode, model: model) })
+            // While lifted, the row is the slot its copy will land in.
+            .opacity(isSlot ? 0 : 1)
+            .background {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.accentColor.opacity(isSlot ? 0.08 : 0))
+                    .padding(-12)
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { reorder.frames[episode.id] = $0 }
+            .onDisappear { reorder.frames[episode.id] = nil }
+            .background { QueueScrollViewProbe(reorder: reorder) }
             // On the row itself, so the long-press preview is the episode alone, not its heading.
             .contextMenu { contextActions(episode, model: model) }
             .matchedTransitionSource(id: sourceID, in: queueNamespace)
@@ -297,7 +317,7 @@ struct QueueView: View {
     }
 
     private func showDetail(for episode: Episode, sourceID: String) {
-        guard !editMode.isEditing else { return }
+        guard !editMode.isEditing, reorder.allowsTap else { return }
         queueArtworkHandoff?.invalidate()
         selectedEpisodeDestination = QueueNavigationDestination(
             episode: EpisodeWithPlaybackState(
@@ -315,7 +335,7 @@ struct QueueView: View {
 
     /// Plays the episode, or pauses and resumes it when it's the one already in the player.
     private func play(_ episode: Episode, isCurrent: Bool, fromExplicitButton: Bool = false) {
-        guard !editMode.isEditing else { return }
+        guard !editMode.isEditing, reorder.allowsTap else { return }
         // Preserve gesture timing for burst detection, but don't notify artwork
         // observers before submitting the existing playback task.
         let tappedAt = ContinuousClock.now
@@ -363,21 +383,6 @@ struct QueueView: View {
         Task { await appModel.enqueue(removal.episode.id, at: removal.position) }
     }
 
-    /// Applies a drop locally right away, then persists it with the same `moveInQueue` call the old
-    /// drag and drop used. The haptic fires on the drop, not during the drag.
-    private func move(from source: IndexSet, to destination: Int) {
-        guard let fromIndex = source.first, episodes.indices.contains(fromIndex) else { return }
-        let movedEpisodeID = episodes[fromIndex].id
-        let newIndex = destination > fromIndex ? destination - 1 : destination
-        guard newIndex != fromIndex else { return }
-        episodes.move(fromOffsets: source, toOffset: destination)
-        Motion.mediumHaptic()
-        Task {
-            await appModel.moveInQueue(movedEpisodeID, to: newIndex + 1)
-            await QueueReorderTip.reorderedQueue.donate()
-        }
-    }
-
     // MARK: - Data
 
     private var podcastsByID: [UUID: JimmyKit.Podcast] {
@@ -398,6 +403,53 @@ struct QueueView: View {
         let playedEpisodeIDs = episodes.filter { $0.status.contains(.played) }.map(\.id)
         for episodeID in playedEpisodeIDs {
             await appModel.dequeue(episodeID)
+        }
+    }
+}
+
+// MARK: - Rows and reordering
+
+extension QueueView {
+    private func rowModel(for episode: Episode) -> EpisodeRowModel {
+        let podcast = episode.podcastID.flatMap { podcastsByID[$0] }
+        return EpisodeRowModel(
+            episode: episode,
+            showTitle: podcast?.title,
+            showArtworkURL: podcast?.artworkURL,
+            playback: appModel.playback
+        )
+    }
+
+    /// The lifted copy: the same row, without its actions.
+    @ViewBuilder
+    private func ghostRow(_ id: UUID) -> some View {
+        if let episode = episodes.first(where: { $0.id == id }) {
+            let model = rowModel(for: episode)
+            EpisodeRow(style: .queue, model: model, onOpen: {}, trailing: { playPauseButton(episode, model: model) })
+        }
+    }
+
+    /// Applies a drop locally right away, then persists it with the same `moveInQueue` call the old
+    /// drag and drop used. The haptic fires on the drop, not during the drag.
+    private func move(from source: IndexSet, to destination: Int) {
+        guard let fromIndex = source.first, episodes.indices.contains(fromIndex) else { return }
+        let movedEpisodeID = episodes[fromIndex].id
+        let newIndex = destination > fromIndex ? destination - 1 : destination
+        guard newIndex != fromIndex else { return }
+        episodes.move(fromOffsets: source, toOffset: destination)
+        commitDrop(movedEpisodeID, at: newIndex)
+    }
+
+    private var editMove: (IndexSet, Int) -> Void {
+        { move(from: $0, to: $1) }
+    }
+
+    /// Saves a drop that `episodes` already shows: the drag moved the row there while it was held.
+    private func commitDrop(_ episodeID: UUID, at index: Int) {
+        Motion.mediumHaptic()
+        Task {
+            await appModel.moveInQueue(episodeID, to: index + 1)
+            await QueueReorderTip.reorderedQueue.donate()
         }
     }
 }

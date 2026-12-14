@@ -14,6 +14,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Changed
 
+- Dragging an episode in the Queue lifts it under your finger, tilts it with your hand, makes room for it as you move, and settles it into place when you let go. Holding near the top or bottom scrolls the queue. A hold that doesn't move still opens the menu.
 - Episode rows look the same on a show page, in the Queue and in Library's Episodes: each shows its own cover (or the show's), and titles wrap instead of cutting off. On a show page a row adds a short description and a More menu with Play, Play Next, Add to Queue, Played, Download and Share. The Queue marks the episode in the player under Now Playing, with the rest under Up Next, and Remove from Queue now has to be tapped rather than full-swiped.
 - A show opened from Search or Discover that you don't follow offers Play on its episodes, not Add to Queue: those episodes aren't saved until you follow the show, so queueing one didn't stick.
 

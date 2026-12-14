@@ -1,0 +1,285 @@
+import SwiftUI
+import QuartzCore
+
+/// Drag-to-reorder for the queue, with the team board's motion.
+///
+/// Hold a row for 250ms and move: a copy of the row lifts, a little larger and with a deeper shadow, rides the
+/// finger exactly and tilts toward the hand's sideways speed. The row itself stays behind as a tinted slot that moves
+/// to where the episode will land, and the rows around it make room. Near the top or bottom edge the list scrolls.
+/// On release the copy flies into the slot and settles flat during the last third of its flight, then the real row
+/// takes its place. A hold that doesn't move is left to the context menu. With Reduce Motion on, nothing tilts or
+/// flies.
+@MainActor
+@Observable
+final class QueueReorder {
+    // The board's curves: rows make room on `slot`, the copy flies on `travel`, and lifts on `arrive`.
+    static let slot = Animation.timingCurve(0.45, 0, 0.2, 1, duration: 0.3)
+    static let travel = Animation.timingCurve(0.45, 0, 0.1, 1, duration: 0.32)
+    static let arrive = Animation.timingCurve(0.25, 0.8, 0.25, 1, duration: 0.16)
+
+    /// The lifted episode, whose row shows as the slot.
+    private(set) var id: UUID?
+    /// Where the copy is drawn, in global coordinates.
+    private(set) var ghostFrame: CGRect = .zero
+    /// The point of the row the finger holds, which the copy scales and tilts around.
+    private(set) var anchor: UnitPoint = .center
+    private(set) var lifted = false
+    private(set) var tilt: Double = 0
+
+    /// Each visible row's frame in global coordinates, kept current by the rows.
+    @ObservationIgnored var frames: [UUID: CGRect] = [:]
+    /// The list's scroll view, found by its rows, which scrolls near an edge and holds still while a row is held.
+    @ObservationIgnored weak var scrollView: UIScrollView?
+    @ObservationIgnored private var isHeld = false
+    @ObservationIgnored private var rows: Binding<[Episode]>?
+    @ObservationIgnored private var commit: ((UUID, Int) -> Void)?
+    @ObservationIgnored private var startIndex = 0
+    @ObservationIgnored private var grab: CGSize = .zero
+    @ObservationIgnored private var finger: CGPoint?
+    @ObservationIgnored private var lastMove: CFTimeInterval = 0
+    @ObservationIgnored private var velocityX: CGFloat = 0
+    @ObservationIgnored private var landing = false
+    @ObservationIgnored private var endedAt: CFTimeInterval = 0
+    @ObservationIgnored private var reduceMotion = false
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+
+    /// True from the lift until the copy has landed; the queue holds store updates meanwhile.
+    var isActive: Bool { id != nil }
+
+    /// The release that ends a drag is not a tap on the row.
+    var allowsTap: Bool {
+        !isActive && CACurrentMediaTime() - endedAt > 0.3
+    }
+
+    /// The finger has held the row under `start` and is at `location`; past a few points, that row lifts.
+    func drag(
+        from start: CGPoint, to location: CGPoint, rows: Binding<[Episode]>, commit: @escaping (UUID, Int) -> Void
+    ) {
+        if id == nil {
+            guard !landing, let held = frames.first(where: { $0.value.contains(start) })?.key else { return }
+            if !isHeld {
+                isHeld = true
+                // Turning the list's pan off cancels any scroll the finger's next move would start.
+                scrollView?.panGestureRecognizer.isEnabled = false
+            }
+            guard hypot(location.x - start.x, location.y - start.y) > 6 else { return }
+            lift(held, at: start, rows: rows, commit: commit)
+        }
+        guard id != nil, !landing else { return }
+        let now = CACurrentMediaTime()
+        if let finger {
+            let perFrame = (location.x - finger.x) / max(now - lastMove, 0.008) * 0.016
+            velocityX = velocityX * 0.6 + perFrame * 0.4
+        }
+        finger = location
+        lastMove = now
+        ghostFrame.origin = CGPoint(x: location.x - grab.width, y: location.y - grab.height)
+        retarget()
+    }
+
+    /// The flight's end is the slot as laid out now, so the copy lands exactly where the real row appears.
+    func land() {
+        if isHeld {
+            isHeld = false
+            scrollView?.panGestureRecognizer.isEnabled = true
+        }
+        guard let id, !landing else { return }
+        endedAt = CACurrentMediaTime()
+        landing = true
+        ticker?.cancel()
+        guard let slot = frames[id], !reduceMotion else { return finish() }
+        withAnimation(Self.travel) {
+            ghostFrame = slot
+        } completion: { [weak self] in
+            self?.finish()
+        }
+        withAnimation(.easeOut(duration: 0.14).delay(0.18)) {
+            lifted = false
+            tilt = 0
+        }
+    }
+
+    private func lift(
+        _ episodeID: UUID, at start: CGPoint, rows: Binding<[Episode]>, commit: @escaping (UUID, Int) -> Void
+    ) {
+        guard let frame = frames[episodeID],
+              let index = rows.wrappedValue.firstIndex(where: { $0.id == episodeID }) else { return }
+        reduceMotion = UIAccessibility.isReduceMotionEnabled
+        self.rows = rows
+        self.commit = commit
+        startIndex = index
+        grab = CGSize(width: start.x - frame.minX, height: start.y - frame.minY)
+        anchor = UnitPoint(x: grab.width / max(frame.width, 1), y: grab.height / max(frame.height, 1))
+        ghostFrame = frame
+        finger = nil
+        velocityX = 0
+        tilt = 0
+        id = episodeID
+        withAnimation(Self.arrive) { lifted = true }
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(16))
+                self?.step()
+            }
+        }
+    }
+
+    // Each frame: ease the tilt toward the hand's sideways speed, scroll near an edge, and follow the slot.
+    private func step() {
+        guard id != nil, !landing else { return }
+        velocityX *= 0.85
+        let want = reduceMotion ? 0 : min(3, max(-3, 1.2 + Double(velocityX) * 0.35))
+        let next = tilt + (want - tilt) * 0.25
+        if abs(next - tilt) > 0.01 { tilt = next }
+        autoScroll()
+        retarget()
+    }
+
+    private func autoScroll() {
+        guard let finger, let scrollView else { return }
+        let edge: CGFloat = 60
+        let insets = scrollView.adjustedContentInset
+        let visible = scrollView.convert(scrollView.bounds, to: nil)
+        let top = visible.minY + insets.top
+        let bottom = visible.maxY - insets.bottom
+        let speed = { (depth: CGFloat) in (1 - max(0, depth) / edge) * 14 }
+        var delta: CGFloat = 0
+        if finger.y < top + edge {
+            delta = -speed(finger.y - top)
+        } else if finger.y > bottom - edge {
+            delta = speed(bottom - finger.y)
+        }
+        guard delta != 0 else { return }
+        let minY = -insets.top
+        let maxY = max(minY, scrollView.contentSize.height + insets.bottom - scrollView.bounds.height)
+        let target = min(maxY, max(minY, scrollView.contentOffset.y + delta))
+        guard abs(target - scrollView.contentOffset.y) > 0.5 else { return }
+        scrollView.contentOffset.y = target
+    }
+
+    // The slot moves one row at a time, once the copy's middle passes the middle of the row next to it.
+    private func retarget() {
+        guard let id, !landing, let rows,
+              let index = rows.wrappedValue.firstIndex(where: { $0.id == id }) else { return }
+        let episodes = rows.wrappedValue
+        let middle = ghostFrame.midY
+        var destination: Int?
+        if index + 1 < episodes.count, let next = frames[episodes[index + 1].id], middle > next.midY {
+            destination = index + 2
+        } else if index > 0, let previous = frames[episodes[index - 1].id], middle < previous.midY {
+            destination = index - 1
+        }
+        guard let destination else { return }
+        withAnimation(reduceMotion ? nil : Self.slot) {
+            rows.wrappedValue.move(fromOffsets: IndexSet(integer: index), toOffset: destination)
+        }
+    }
+
+    private func finish() {
+        guard let id else { return }
+        let finalIndex = rows?.wrappedValue.firstIndex(where: { $0.id == id })
+        self.id = nil
+        lifted = false
+        tilt = 0
+        landing = false
+        endedAt = CACurrentMediaTime()
+        if let finalIndex, finalIndex != startIndex {
+            commit?(id, finalIndex)
+        }
+        rows = nil
+        commit = nil
+    }
+}
+
+/// Hold a row for about 250ms, then drag it. On the list rather than its rows, because moving a row rebuilds it and
+/// would end a gesture of its own. Alongside the rows' buttons and context menus: a hold that stays still still opens
+/// the menu, which ends the hold.
+struct QueueReorderPress: ViewModifier {
+    let reorder: QueueReorder
+    let rows: Binding<[Episode]>
+    let isEnabled: Bool
+    let commit: (UUID, Int) -> Void
+    @GestureState private var isPressing = false
+
+    func body(content: Content) -> some View {
+        content
+            .simultaneousGesture(press, isEnabled: isEnabled)
+            // A gesture the system cancels (the context menu, a call) never ends; its state resets instead.
+            .onChange(of: isPressing) { _, pressing in
+                if !pressing { reorder.land() }
+            }
+    }
+
+    private var press: some Gesture {
+        // The list holds a touch about 150ms before its rows see it, so this makes the board's 250ms hold.
+        LongPressGesture(minimumDuration: 0.1)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($isPressing) { value, state, _ in
+                if case .second(true, _) = value { state = true }
+            }
+            .onChanged { value in
+                guard case .second(true, let drag?) = value else { return }
+                reorder.drag(from: drag.startLocation, to: drag.location, rows: rows, commit: commit)
+            }
+            .onEnded { _ in reorder.land() }
+    }
+}
+
+/// Finds the list's scroll view for `QueueReorder`, from inside a row: SwiftUI gives a list no way to scroll by an
+/// amount, or to stop its pan at once.
+struct QueueScrollViewProbe: UIViewRepresentable {
+    let reorder: QueueReorder
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.found = { [weak reorder] in reorder?.scrollView = $0 }
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {}
+
+    final class ProbeView: UIView {
+        var found: ((UIScrollView) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            if let scrollView = ancestor as? UIScrollView { found?(scrollView) }
+        }
+    }
+}
+
+/// The lifted copy of the held row, drawn over the queue.
+struct QueueReorderGhost<Row: View>: View {
+    let reorder: QueueReorder
+    @ViewBuilder let row: (UUID) -> Row
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let id = reorder.id {
+                let origin = proxy.frame(in: .global).origin
+                let frame = reorder.ghostFrame
+                row(id)
+                    .frame(width: frame.width, height: frame.height)
+                    .background {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(Color(uiColor: .systemBackground))
+                            .padding(-12)
+                    }
+                    .scaleEffect(reorder.lifted ? 1.03 : 1, anchor: reorder.anchor)
+                    .rotationEffect(.degrees(reorder.tilt), anchor: reorder.anchor)
+                    .shadow(
+                        color: .black.opacity(reorder.lifted ? 0.22 : 0),
+                        radius: reorder.lifted ? 22 : 0,
+                        x: 0,
+                        y: reorder.lifted ? 14 : 0
+                    )
+                    .offset(x: frame.minX - origin.x, y: frame.minY - origin.y)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
