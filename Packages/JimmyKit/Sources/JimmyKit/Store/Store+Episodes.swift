@@ -110,15 +110,16 @@ nonisolated extension Store {
         try await setFinished(episodeID, isFinished: false)
     }
 
-    /// Writes one action of an imported history unless Jimmy's own progress for that episode is
-    /// finished or changed after `snapshot`, when the import read it. The check and the write share
-    /// one transaction, so a playback save made while the import ran always wins.
+    /// Writes one action of an imported history only if the episode's progress row is still
+    /// `observed`, the row the import planned from (nil for none), and isn't finished. The check
+    /// and the write share one transaction, so any playback save that landed since the import read
+    /// the row wins, whenever that save was made.
     /// - Returns: whether it wrote.
     @discardableResult
-    public func applyImportedHistory(_ action: HistoryAction, unlessChangedSince snapshot: Date) async throws -> Bool {
+    public func applyImportedHistory(_ action: HistoryAction, expecting observed: Progress?) async throws -> Bool {
         try await pool.write { db in
             let current = try Progress.fetchOne(db, key: action.episodeID.uuidString)
-            if let current, current.isFinished || current.updatedAt > snapshot { return false }
+            guard current == observed, current?.isFinished != true else { return false }
             switch action {
             case .markPlayed(let episodeID):
                 var progress = current ?? Progress(episodeID: episodeID, position: 0)

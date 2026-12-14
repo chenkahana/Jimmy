@@ -22,6 +22,9 @@ public nonisolated enum ApplePlaystateParser {
         case hasBeenPlayed = "hasbeenplayed"
     }
 
+    /// The longest position taken as real: a week, far past any episode.
+    static let maximumPosition: TimeInterval = 7 * 86_400
+
     /// The header row names both a feed URL and an episode id.
     public static func recognizes(_ data: Data) -> Bool {
         guard let header = CSV.rows(String(decoding: data.prefix(1024), as: UTF8.self)).first else { return false }
@@ -52,8 +55,9 @@ public nonisolated enum ApplePlaystateParser {
             let guid = value(.episodeID)
             if feed.isEmpty && guid.isEmpty { continue }
 
-            // `1e309` reads as infinity; a position that isn't a finite number counts as none.
-            let position = Double(value(.position)).flatMap { $0.isFinite ? $0 : nil } ?? 0
+            // `1e309` reads as infinity and `1e100` as no real position; anything outside a week
+            // counts as none.
+            let position = Double(value(.position)).flatMap { (0...maximumPosition).contains($0) ? $0 : nil } ?? 0
             let playCount = Double(value(.playCount)) ?? 0
             let played = value(.hasBeenPlayed).lowercased() == "yes" || playCount > 0
             // Apple resets the position to 0 once an episode is finished, so a position means

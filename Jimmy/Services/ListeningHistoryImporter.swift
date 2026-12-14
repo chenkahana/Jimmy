@@ -35,14 +35,13 @@ enum ListeningHistoryImporter {
         summary.notFollowed = grouped.notFollowed
 
         let shows = podcasts.compactMap { podcast in grouped.byPodcast[podcast.id].map { (podcast, $0) } }
-        // What Jimmy knew when the import started; anything saved later wins over the import.
-        let snapshot = Date()
+        // What Jimmy knew when the import started; a row that changes after this wins over the import.
         let existing = try await store.allProgress()
             .reduce(into: [UUID: JimmyKit.Progress]()) { $0[$1.episodeID] = $1 }
         return await withTaskGroup(of: HistoryOnlyImport.Summary.self) { group in
             for (podcast, states) in shows {
                 group.addTask {
-                    await importShow(podcast, states: states, existing: existing, snapshot: snapshot, store: store)
+                    await importShow(podcast, states: states, existing: existing, store: store)
                 }
             }
             for await show in group {
@@ -51,6 +50,7 @@ enum ListeningHistoryImporter {
                 summary.inProgress += show.inProgress
                 summary.notFound += show.notFound
                 summary.failed += show.failed
+                summary.unreadable += show.unreadable
             }
             return summary
         }
@@ -63,22 +63,28 @@ enum ListeningHistoryImporter {
         _ podcast: JimmyKit.Podcast,
         states: [ImportedEpisodeState],
         existing: [UUID: JimmyKit.Progress],
-        snapshot: Date,
         store: Store
     ) async -> HistoryOnlyImport.Summary {
         var resolved = states
         if states.contains(where: { $0.guid != nil }), let feed = await feed(for: podcast) {
             resolved = HistoryOnlyImport.resolvingGUIDs(states, in: feed)
         }
-        let episodes = (try? await store.episodes(podcastID: podcast.id)) ?? []
+        var summary = HistoryOnlyImport.Summary()
+        let episodes: [JimmyKit.Episode]
+        do {
+            episodes = try await store.episodes(podcastID: podcast.id)
+        } catch {
+            summary.unreadable = states.count
+            return summary
+        }
         let plan = HistoryPlan.make(states: resolved, episodes: episodes, existing: existing)
 
-        var summary = HistoryOnlyImport.Summary()
         summary.matched = plan.matchedCount
         summary.notFound = plan.unmatchedCount
         for action in plan.actions {
             do {
-                guard try await store.applyImportedHistory(action, unlessChangedSince: snapshot) else { continue }
+                let observed = existing[action.episodeID]
+                guard try await store.applyImportedHistory(action, expecting: observed) else { continue }
                 switch action {
                 case .markPlayed: summary.markedPlayed += 1
                 case .saveProgress: summary.inProgress += 1

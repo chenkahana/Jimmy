@@ -28,6 +28,9 @@ public nonisolated enum TitleNormalizer {
 public nonisolated enum EpisodeMatcher {
     public static func match(_ state: ImportedEpisodeState, in episodes: [Episode]) -> Episode? {
         if let enclosureURL = state.enclosureURL {
+            // The same file first: the key below drops the query, which some feeds need.
+            let exact = episodes.filter { $0.audioURL == enclosureURL }
+            if exact.count == 1 { return exact[0] }
             let key = enclosureKey(enclosureURL)
             let byURL = episodes.filter { $0.audioURL.map(enclosureKey) == key }
             // A feed that tells episodes apart only by query string (`download.php?id=…`) gives

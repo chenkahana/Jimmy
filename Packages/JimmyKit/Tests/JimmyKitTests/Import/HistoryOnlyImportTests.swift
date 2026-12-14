@@ -56,6 +56,20 @@ struct HistoryOnlyImportTests {
         })
     }
 
+    /// `download.php?id=1` and `?id=2` share a key once the query is dropped, and the episodes share a
+    /// title a day apart: the GUID's exact enclosure picks the right one.
+    @Test func exactEnclosureWinsOverTitleAndDate() {
+        let day = Date(timeIntervalSince1970: 1_776_765_600)
+        let stored = [
+            Episode(title: "Weekly", audioURL: URL(string: "https://a.example.com/download.php?id=2"),
+                    publishedDate: day.addingTimeInterval(86_400)),
+            Episode(title: "Weekly", audioURL: URL(string: "https://a.example.com/download.php?id=1"), publishedDate: day),
+        ]
+        let state = ImportedEpisodeState(title: "Weekly", enclosureURL: URL(string: "https://a.example.com/download.php?id=1"),
+                                         publishedDate: day, isPlayed: true)
+        #expect(EpisodeMatcher.match(state, in: stored)?.id == stored[1].id)
+    }
+
     /// Without a GUID (Podcast Export's file), the title and date find the episode.
     @Test func titleAndDateMatchWithoutAGUID() throws {
         let published = Date(timeIntervalSince1970: 1_776_765_600)

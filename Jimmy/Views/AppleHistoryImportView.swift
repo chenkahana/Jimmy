@@ -84,6 +84,9 @@ struct AppleHistoryImportView: View {
                 if summary.failed > 0 {
                     LabeledContent("Couldn't save", value: summary.failed, format: .number)
                 }
+                if summary.unreadable > 0 {
+                    LabeledContent("Couldn't read from Jimmy", value: summary.unreadable, format: .number)
+                }
             } header: {
                 Text("Imported")
             } footer: {

@@ -18,6 +18,8 @@ public nonisolated enum HistoryOnlyImport {
         public var notFound = 0
         /// Matched episodes whose write failed.
         public var failed = 0
+        /// Entries for followed shows whose stored episodes couldn't be read.
+        public var unreadable = 0
 
         public init() {}
 
