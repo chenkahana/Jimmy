@@ -76,7 +76,7 @@ struct EpisodeDetailView: View {
                         .foregroundStyle(JimmyDesign.Palette.mutedText)
                 }
                 Text(title)
-                    .font(.jimmy(.title2).weight(.bold))
+                    .font(.jimmy(.title2, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                     .onScrollVisibilityChange { isTitleVisible = $0 }
                 if !details.isEmpty {
@@ -182,7 +182,7 @@ struct EpisodeDetailView: View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
             HStack {
                 Text(title)
-                    .font(.jimmy(.title3).weight(.semibold))
+                    .font(.jimmy(.title3, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 trailing

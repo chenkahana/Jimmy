@@ -43,7 +43,7 @@ struct BookmarkRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(formatTimestamp(bookmark.timestamp))
-                        .font(.system(.subheadline, design: .monospaced, weight: .medium))
+                        .font(.jimmy(.subheadline, weight: .medium).monospacedDigit())
                         .foregroundColor(.primary)
 
                     if !bookmark.note.isEmpty {

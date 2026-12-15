@@ -13,6 +13,7 @@ struct TranscriptView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.secondary)
                 TextField("Search transcript", text: $viewModel.searchText)
+                    .font(.jimmy(.body))
                     .textFieldStyle(.plain)
                 if !viewModel.searchText.isEmpty {
                     Button(action: { viewModel.searchText = "" }) {
@@ -74,14 +75,13 @@ struct TranscriptSegmentRow: View {
         Button(action: onTap) {
             HStack(alignment: .top, spacing: 8) {
                 Text(formatTimestamp(segment.startTime))
-                    .font(.system(.caption2, design: .monospaced))
+                    .font(.jimmy(.caption2).monospacedDigit())
                     .foregroundColor(isCurrent ? .accentColor : .secondary)
                     .frame(width: 50, alignment: .trailing)
 
                 Text(segment.text)
-                    .font(.jimmy(.subheadline))
+                    .font(.jimmy(.subheadline, weight: isCurrent ? .medium : .regular))
                     .foregroundColor(isCurrent ? .primary : .secondary)
-                    .fontWeight(isCurrent ? .medium : .regular)
                     .multilineTextAlignment(.leading)
             }
             .padding(.vertical, 4)

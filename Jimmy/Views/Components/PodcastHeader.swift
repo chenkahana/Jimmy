@@ -26,7 +26,7 @@ struct PodcastHeader: View {
             VStack(spacing: JimmyDesign.Spacing.lg) {
                 VStack(spacing: JimmyDesign.Spacing.xs) {
                     Text(title)
-                        .font(.jimmy(.title).weight(.bold))
+                        .font(.jimmy(.title, weight: .bold))
                         .accessibilityAddTraits(.isHeader)
                         .onScrollVisibilityChange { isTitleVisible = $0 }
                     if !podcast.author.isEmpty {
@@ -116,7 +116,7 @@ struct PodcastHeader: View {
             if isDescriptionExpanded || fullDescriptionHeight > shownDescriptionHeight + 1 {
                 Button(isDescriptionExpanded ? "Less" : "More") { isDescriptionExpanded.toggle() }
                     .buttonStyle(.borderless)
-                    .fontWeight(.semibold)
+                    .font(.jimmy(.subheadline, weight: .semibold))
                     .foregroundStyle(.primary)
             }
         }

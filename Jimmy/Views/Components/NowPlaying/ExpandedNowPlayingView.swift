@@ -109,7 +109,7 @@ struct ExpandedNowPlayingView: View {
 
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                 Text(episode.title)
-                    .font(.jimmy(.title3).weight(.semibold))
+                    .font(.jimmy(.title3, weight: .semibold))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
                 if let show = viewModel.getPodcast(for: episode)?.title {
@@ -269,7 +269,7 @@ struct ExpandedNowPlayingView: View {
                 Spacer()
                 Text("\u{2212}\(formatTime(duration - position))")
             }
-            .font(scrubPosition == nil ? .jimmy(.caption) : .jimmy(.subheadline).weight(.semibold))
+            .font(scrubPosition == nil ? .jimmy(.caption) : .jimmy(.subheadline, weight: .semibold))
             .monospacedDigit()
             .foregroundStyle(scrubPosition == nil ? AnyShapeStyle(secondaryText) : AnyShapeStyle(.primary))
             .accessibilityHidden(true)
@@ -341,7 +341,7 @@ struct ExpandedNowPlayingView: View {
                 .frame(width: 44, height: 44)
                 .accessibilityLabel("AirPlay")
         }
-        .font(.jimmy(.subheadline).weight(.medium))
+        .font(.jimmy(.subheadline, weight: .medium))
         .buttonStyle(.plain)
         .frame(minHeight: 44)
     }
@@ -359,7 +359,7 @@ struct ExpandedNowPlayingView: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Text(speedText(settings.playbackSpeed))
-                        .font(.jimmy(.title2).weight(.semibold))
+                        .font(.jimmy(.title2, weight: .semibold))
                         .monospacedDigit()
                         .accessibilityHidden(true)
                 }

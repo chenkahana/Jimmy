@@ -60,17 +60,14 @@ enum JimmyDesign {
     }
 
     enum Typography {
-        /// Titles: Nunito (SIL OFL 1.1, Jimmy/Resources/Fonts), Bold for title sizes and SemiBold
-        /// for headlines. Everything else: Geist Serif (same license and folder), which ships one
-        /// weight, so `.weight(_:)` and `.bold()` leave it at Regular.
-        static let family = "Geist Serif"
-        static let titleBold = "Nunito-Bold"
-        static let titleSemiBold = "Nunito-SemiBold"
+        static let family = JimmyFontWeight.regular.rawValue
+        static let titleBold = JimmyFontWeight.bold.rawValue
+        static let titleSemiBold = JimmyFontWeight.semibold.rawValue
 
-        static let largeTitle = Font.jimmy(.title2).weight(.semibold)
+        static let largeTitle = Font.jimmy(.title2, weight: .semibold)
         static let title = Font.jimmy(.headline)
         static let body = Font.jimmy(.subheadline)
-        static let caption = Font.jimmy(.caption).weight(.medium)
+        static let caption = Font.jimmy(.caption, weight: .medium)
         static let detail = Font.jimmy(.caption2)
     }
 
@@ -96,42 +93,9 @@ enum JimmyDesign {
     }
 }
 
-extension Font {
-    /// Jimmy's face for a text style at its default size, scaling with Dynamic Type like that style:
-    /// Nunito for the title styles and headline, Geist Serif for the rest.
-    static func jimmy(_ style: TextStyle) -> Font {
-        let name = switch style {
-        case .largeTitle, .title, .title2, .title3: JimmyDesign.Typography.titleBold
-        case .headline: JimmyDesign.Typography.titleSemiBold
-        default: JimmyDesign.Typography.family
-        }
-        return .custom(name, size: style.defaultPointSize, relativeTo: style)
-    }
-}
-
-private extension Font.TextStyle {
-    /// The system size at the default (Large) text size.
-    var defaultPointSize: CGFloat {
-        switch self {
-        case .largeTitle: 34
-        case .title: 28
-        case .title2: 22
-        case .title3: 20
-        case .headline, .body: 17
-        case .callout: 16
-        case .subheadline: 15
-        case .footnote: 13
-        case .caption: 12
-        case .caption2: 11
-        @unknown default: 17
-        }
-    }
-}
-
 extension JimmyDesign.Typography {
-    /// Sets Jimmy's faces on the UIKit chrome SwiftUI draws with: Nunito on navigation titles,
-    /// Geist Serif on segmented pickers. The tab bar keeps the system font; it ignores
-    /// `UITabBarItem` appearance.
+    /// Apply Nunito to the navigation titles and segmented pickers Jimmy controls.
+    /// The system owns some chrome, including native tab labels.
     @MainActor static func applyToSystemBars() {
         func scaled(_ name: String, _ style: UIFont.TextStyle, size: CGFloat) -> UIFont {
             guard let font = UIFont(name: name, size: size) else {
@@ -143,8 +107,11 @@ extension JimmyDesign.Typography {
         navigationBar.titleTextAttributes = [.font: scaled(titleSemiBold, .headline, size: 17)]
         navigationBar.largeTitleTextAttributes = [.font: scaled(titleBold, .largeTitle, size: 34)]
         // Fixed, like the system's segment labels: the control's height doesn't grow with its text.
-        if let segmentFont = UIFont(name: "GeistSerif-Regular", size: 13) {
-            UISegmentedControl.appearance().setTitleTextAttributes([.font: segmentFont], for: .normal)
+        let segments = UISegmentedControl.appearance()
+        if let normal = UIFont(name: JimmyFontWeight.regular.rawValue, size: 13),
+           let selected = UIFont(name: titleSemiBold, size: 13) {
+            segments.setTitleTextAttributes([.font: normal], for: .normal)
+            segments.setTitleTextAttributes([.font: selected], for: .selected)
         }
     }
 }
@@ -221,7 +188,7 @@ struct JimmySectionHeader<Trailing: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: JimmyDesign.Spacing.md) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.jimmy(.title3).weight(.semibold))
+                    .font(.jimmy(.title3, weight: .semibold))
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
 
@@ -293,13 +260,15 @@ struct JimmySearchField: View {
     @ViewBuilder
     private var searchInput: some View {
         if let focus {
-            TextField(prompt, text: $text, prompt: Text(placeholder).foregroundStyle(.secondary))
+            TextField(prompt, text: $text, prompt: Text(placeholder).font(.jimmy(.body)).foregroundStyle(.secondary))
+                .font(.jimmy(.body))
                 .focused(focus)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 .accessibilityLabel(accessibilityLabel ?? placeholder)
         } else {
-            TextField(prompt, text: $text, prompt: Text(placeholder).foregroundStyle(.secondary))
+            TextField(prompt, text: $text, prompt: Text(placeholder).font(.jimmy(.body)).foregroundStyle(.secondary))
+                .font(.jimmy(.body))
                 .focused($isFocused)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()

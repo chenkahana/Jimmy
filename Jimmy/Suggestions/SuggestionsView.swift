@@ -132,7 +132,7 @@ struct SuggestionsView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.jimmy(.title3).weight(.semibold))
+            .font(.jimmy(.title3, weight: .semibold))
             // `Color.primary`, not `.primary`: a list header dims the hierarchical style.
             .foregroundStyle(Color.primary)
             .textCase(nil)
@@ -294,7 +294,7 @@ extension SuggestionsView {
     private func followButton(_ show: SuggestedShowResult) -> some View {
         if subscribedFeedURLs.contains(show.feedURL) {
             Label("Following", systemImage: "checkmark")
-                .font(.jimmy(.subheadline).weight(.semibold))
+                .font(.jimmy(.subheadline, weight: .semibold))
                 .foregroundStyle(.tint)
                 .padding(.horizontal, JimmyDesign.Spacing.md)
                 .frame(minHeight: JimmyDesign.minHit)
@@ -308,7 +308,7 @@ extension SuggestionsView {
                         .controlSize(.small)
                 } else {
                     Text("Follow")
-                        .font(.jimmy(.subheadline).weight(.semibold))
+                        .font(.jimmy(.subheadline, weight: .semibold))
                 }
             }
             .buttonStyle(.borderedProminent)

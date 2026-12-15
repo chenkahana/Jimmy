@@ -17,7 +17,7 @@ struct LibraryShowCell: View {
                 .padding(.bottom, 6)
 
             Text(podcast.title)
-                .font(.custom(JimmyDesign.Typography.titleSemiBold, size: 15, relativeTo: .subheadline))
+                .font(.jimmy(.subheadline, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
@@ -64,7 +64,7 @@ struct LibraryShowCell: View {
     private var newBadge: some View {
         if let text = ShowUpdatedLabel.badgeText(count: newEpisodeCount) {
             Text(newEpisodeCount > 1 ? text : "")
-                .font(.jimmy(.caption2).weight(.bold).monospacedDigit())
+                .font(.jimmy(.caption2, weight: .bold).monospacedDigit())
                 .foregroundStyle(.white)
                 .padding(.horizontal, newEpisodeCount > 1 ? 6 : 0)
                 .frame(minWidth: 12, minHeight: 12)

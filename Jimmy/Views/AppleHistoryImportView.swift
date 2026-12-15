@@ -141,7 +141,7 @@ struct AppleHistoryImportView: View {
     private func step(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("\(number)")
-                .font(.jimmy(.subheadline).weight(.semibold))
+                .font(.jimmy(.subheadline, weight: .semibold))
                 .foregroundStyle(JimmyDesign.Palette.mutedText)
                 .monospacedDigit()
             Text(LocalizedStringKey(text))

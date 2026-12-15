@@ -38,7 +38,7 @@ struct LibraryView: View {
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: searchPrompt
+                prompt: Text(searchPrompt).font(.jimmy(.body))
             )
             .toolbar {
                 if isLoadingEpisodes {
