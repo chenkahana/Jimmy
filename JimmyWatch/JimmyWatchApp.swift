@@ -7,6 +7,7 @@ struct JimmyWatchApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .font(.jimmy(.body))
                 .environment(client)
         }
     }

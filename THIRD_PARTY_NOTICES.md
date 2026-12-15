@@ -25,21 +25,11 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER I
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## Geist Serif
-
-- Use: the app's typeface
-- Source: https://github.com/vercel/geist-font (v1.10.0)
-- License: SIL Open Font License 1.1, in [`Jimmy/Resources/Fonts/GeistSerif-OFL.txt`](Jimmy/Resources/Fonts/GeistSerif-OFL.txt)
-
-```
-Copyright 2026 The Geist Project Authors (https://github.com/vercel/geist-font)
-```
-
 ## Nunito
 
-- Use: titles
-- Source: https://github.com/google/fonts/tree/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/nunito; the Bold and SemiBold files are static instances of `Nunito[wght].ttf`, made with fontTools
-- License: SIL Open Font License 1.1, in [`Jimmy/Resources/Fonts/Nunito-OFL.txt`](Jimmy/Resources/Fonts/Nunito-OFL.txt)
+- Use: app text on iPhone, Apple Watch, and widgets
+- Source: https://github.com/google/fonts/tree/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/nunito; the Regular, Medium, SemiBold, and Bold files are static instances of `Nunito[wght].ttf`, made with fontTools
+- License: SIL Open Font License 1.1, in [`Shared/Typography/Fonts/Nunito-OFL.txt`](Shared/Typography/Fonts/Nunito-OFL.txt)
 
 ```
 Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)

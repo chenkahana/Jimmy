@@ -99,15 +99,16 @@ struct PreviewPodcastDetailView: View {
             EpisodePlaceholderRows()
         } else if loadFailed {
             ContentUnavailableView {
-                Label("Couldn't Load Episodes", systemImage: "exclamationmark.triangle")
+                JimmyEmptyStateLabel(title: Text("Couldn't Load Episodes"), systemImage: "exclamationmark.triangle")
             } description: {
                 Text("Check your connection and try again.")
+                    .font(.jimmy(.subheadline))
             } actions: {
                 Button("Try Again", action: onRetry)
             }
             .listRowSeparator(.hidden)
         } else if filteredAndSortedEpisodes.isEmpty {
-            ContentUnavailableView(
+            JimmyUnavailableView(
                 episodes.isEmpty ? "No Episodes" : "No \(filterOption.rawValue) Episodes",
                 systemImage: "list.bullet",
                 description: episodes.isEmpty ? Text("Episodes appear here when the show publishes them.") : nil

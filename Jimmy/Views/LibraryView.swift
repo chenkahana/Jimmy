@@ -38,7 +38,7 @@ struct LibraryView: View {
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: searchPrompt
+                prompt: Text(searchPrompt).font(.jimmy(.body))
             )
             .toolbar {
                 if isLoadingEpisodes {
@@ -305,7 +305,7 @@ struct LibraryView: View {
         case .downloads:
             if !isLoadingEpisodes && !searchedEpisodeItems.contains(where: { appModel.downloadState(for: $0.id) != nil }) {
                 if searchText.isEmpty {
-                    ContentUnavailableView(
+                    JimmyUnavailableView(
                         "No Downloads",
                         systemImage: "arrow.down.circle",
                         description: Text("Episodes you download play without a connection and stay on this iPhone.")
@@ -317,7 +317,7 @@ struct LibraryView: View {
         case .episodes:
             if !isLoadingEpisodes && !hasRecentEpisodes {
                 if searchText.isEmpty {
-                    ContentUnavailableView(
+                    JimmyUnavailableView(
                         "No Episodes",
                         systemImage: "waveform",
                         description: Text("Episodes from the shows you follow appear here.")

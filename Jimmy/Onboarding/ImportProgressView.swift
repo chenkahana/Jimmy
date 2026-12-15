@@ -15,7 +15,7 @@ struct ImportProgressView: View {
         List {
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
                 Text(headline)
-                    .font(.jimmy(.title2).weight(.semibold))
+                    .font(.jimmy(.title2, weight: .semibold))
                 ForEach(details, id: \.self) { line in
                     Text(line)
                         .foregroundStyle(.secondary)

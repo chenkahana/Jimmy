@@ -8,11 +8,11 @@ struct EpisodeRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(episode.title)
-                .font(.body)
+                .font(.jimmy(.body))
                 .lineLimit(2)
             if let showTitle = episode.showTitle {
                 Text(showTitle)
-                    .font(.caption2)
+                    .font(.jimmy(.caption2))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

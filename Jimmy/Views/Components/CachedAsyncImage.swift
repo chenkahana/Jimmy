@@ -491,8 +491,7 @@ struct UnifiedEmptyStateView: View {
                 // Text content
                 VStack(spacing: 8) {
                     Text(title)
-                        .font(.jimmy(.title2))
-                        .fontWeight(.semibold)
+                        .font(.jimmy(.title2, weight: .semibold))
                         .foregroundColor(.primary)
                     
                     Text(subtitle)

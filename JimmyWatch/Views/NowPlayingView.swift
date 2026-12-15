@@ -10,12 +10,12 @@ struct NowPlayingView: View {
             VStack(spacing: 8) {
                 if let showTitle = nowPlaying.showTitle {
                     Text(showTitle)
-                        .font(.caption2)
+                        .font(.jimmy(.caption2))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Text(nowPlaying.title)
-                    .font(.headline)
+                    .font(.jimmy(.headline))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
 
@@ -47,7 +47,7 @@ struct NowPlayingView: View {
             }
             .padding()
         } else {
-            ContentUnavailableView("Nothing Is Playing", systemImage: "play.slash")
+            JimmyUnavailableView("Nothing Is Playing", systemImage: "play.slash")
         }
     }
 }

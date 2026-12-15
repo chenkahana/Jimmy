@@ -74,12 +74,12 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
         let coordinator = context.coordinator
         coordinator.onDismissed = onDismiss
         coordinator.makeController = { [content] in Self.makeController(content: content) }
-        coordinator.presented?.rootView = AnyView(content())
+        coordinator.presented?.rootView = AnyView(content().font(.jimmy(.body)))
         coordinator.update(isPresented: isPresented, from: presenter)
     }
 
     private static func makeController(content: () -> Content) -> HostingController {
-        let controller = HostingController(rootView: AnyView(content()))
+        let controller = HostingController(rootView: AnyView(content().font(.jimmy(.body))))
         // Jimmy runs on iPad as an iPhone app (idiom .phone), where full screen puts the close button under the
         // window controls, so iPad keeps the sheet.
         if UIAccessibility.isReduceMotionEnabled || UIDevice.current.model.hasPrefix("iPad") {
