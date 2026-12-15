@@ -85,6 +85,14 @@ nonisolated extension Store {
 
     // MARK: - New
 
+    /// Clears the badge flag for one visible episode, without touching progress or the queue.
+    public func markEpisodeSeen(_ episodeID: UUID) async throws {
+        try await pool.write { db in
+            try db.execute(sql: "UPDATE episodes SET isNew = 0 WHERE id = ? AND isNew IS NOT 0",
+                           arguments: [episodeID.uuidString])
+        }
+    }
+
     /// Clears every episode's `isNew` flag, which removes Library's new-episode badges. Progress and
     /// played state stay as they are, and episodes inserted later arrive new again.
     ///

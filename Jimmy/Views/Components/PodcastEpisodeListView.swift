@@ -56,6 +56,7 @@ struct PodcastEpisodeListView: View {
                 playback: appModel.playback
             ),
             onPlayedTap: isFinished ? toggleFinished : nil,
+            marksSeenWhenVisible: true,
             onOpen: {
                 onEpisodeTap(EpisodeWithPlaybackState(
                     episode: legacyEpisode,

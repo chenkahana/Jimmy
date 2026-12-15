@@ -79,6 +79,7 @@ struct EpisodeDetailView: View {
                     .font(.jimmy(.title2, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                     .onScrollVisibilityChange { isTitleVisible = $0 }
+                    .modifier(EpisodeSeenVisibility(episodeID: episode.id, enabled: episode.isNew))
                 if !details.isEmpty {
                     Text(details)
                         .font(.jimmy(.footnote))

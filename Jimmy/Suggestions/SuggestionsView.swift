@@ -188,7 +188,7 @@ struct SuggestionsView: View {
         let isQueued = isQueued(episode.id)
         let open = { openedEpisode = OpenedEpisode(id: episode.id) }
 
-        return EpisodeRow(style: .library, model: model, onOpen: open) {
+        return EpisodeRow(style: .library, model: model, marksSeenWhenVisible: true, onOpen: open) {
             queueButton(episode, isQueued: isQueued)
         }
         .matchedTransitionSource(id: OpenedEpisode(id: episode.id).sourceID, in: namespace)

@@ -34,6 +34,9 @@ struct SmartPlaylistDetailView: View {
                             Text(ewps.episode.title)
                                 .font(.jimmy(.subheadline))
                                 .lineLimit(2)
+                                .modifier(EpisodeSeenVisibility(
+                                    episodeID: ewps.episode.id, enabled: ewps.episode.isNew
+                                ))
                             if let date = ewps.episode.publishedDate {
                                 Text(date, style: .date)
                                     .font(.jimmy(.caption))

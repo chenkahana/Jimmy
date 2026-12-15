@@ -223,7 +223,7 @@ struct QueueView: View {
                     .opacity(reorder.id == nil ? 1 : 0)
                     .accessibilityAddTraits(.isHeader)
             }
-            EpisodeRow(style: .queue, model: model, onOpen: open, trailing: { playPauseButton(episode, model: model) })
+            EpisodeRow(style: .queue, model: model, marksSeenWhenVisible: !isSlot, onOpen: open, trailing: { playPauseButton(episode, model: model) })
             // While lifted, the row is the slot its copy will land in.
             .opacity(isSlot ? 0 : 1)
             .background {

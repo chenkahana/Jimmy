@@ -95,6 +95,15 @@ nonisolated enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("v28_preserve_cleared_badges") { db in
+            // Before visibility was persisted, progress hid these badges. Preserve that state once
+            // during the update instead of showing old badges again. Future progress is unrelated.
+            try db.execute(sql: """
+                UPDATE episodes SET isNew = 0 WHERE isNew IS NOT 0 AND id IN (
+                    SELECT episodeID FROM progress WHERE position <> 0 OR isFinished = 1
+                )
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

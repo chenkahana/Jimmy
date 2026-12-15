@@ -392,6 +392,7 @@ extension LibraryView {
                         playback: appModel.playback
                     ),
                     showsBottomDivider: item.id != items.last?.id,
+                    marksSeenWhenVisible: true,
                     onOpen: { openEpisode(item, sourceID: sourceID) },
                     trailing: { EmptyView() }
                 )
