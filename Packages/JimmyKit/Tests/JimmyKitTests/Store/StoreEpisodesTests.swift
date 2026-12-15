@@ -132,6 +132,29 @@ struct StoreEpisodesTests {
         #expect(try await reopened.queue().map(\.id) == [seen])
     }
 
+    @Test func refreshingAFeedKeepsSeenEpisodesSeenAndBadgesOnlyNewArrivals() async throws {
+        let (store, _) = try makeStore()
+        let (podcastID, episodeIDs) = try await subscribeFixture(store)
+        let seen = episodeIDs[0]
+        let unseen = episodeIDs[1]
+        try await store.markEpisodeSeen(seen)
+
+        let feedURL = URL(string: "https://libsyn-example.libsyn.com/feed.xml")!
+        var refreshed = try parseFixture("04_libsyn_style_basic.xml", feedURL: feedURL)
+        let later = Episode(
+            podcastID: podcastID, title: "Later", audioURL: URL(string: "https://example.com/new.mp3"),
+            publishedDate: Date()
+        )
+        refreshed.episodes.append(later)
+        let added = try await store.apply(FeedRefreshOutcome(
+            podcastID: podcastID, result: .success(.updated(refreshed, etag: nil, lastModified: nil))
+        ))
+        #expect(added == [later.id])
+        #expect(try await store.episode(id: seen)?.isNew == false)
+        #expect(try await store.episode(id: unseen)?.isNew == true)
+        #expect(try await store.episode(id: later.id)?.isNew == true)
+    }
+
     @Test func badgeMigrationPreservesPreviouslyHiddenBadgesOnce() async throws {
         let (store, path) = try makeStore()
         let (podcastID, episodeIDs) = try await subscribeFixture(store)
