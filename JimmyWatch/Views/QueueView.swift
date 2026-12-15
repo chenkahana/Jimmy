@@ -7,7 +7,7 @@ struct QueueView: View {
     var body: some View {
         let queue = client.state?.queue ?? []
         if queue.isEmpty {
-            ContentUnavailableView("Queue Is Empty", systemImage: "list.bullet")
+            JimmyUnavailableView("Queue Is Empty", systemImage: "list.bullet")
         } else {
             List {
                 ForEach(queue) { episode in

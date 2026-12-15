@@ -38,6 +38,7 @@ targets:
           - Info.plist
           - "*.entitlements"
       - path: Shared/Typography/JimmyTypography.swift
+      - path: Shared/Typography/JimmyUnavailableView.swift
       - path: Shared/Typography/Fonts
         buildPhase: resources
     dependencies:
@@ -80,6 +81,7 @@ targets:
       - path: JimmyWidgets
         excludes: [Info.plist]
       - path: Shared/Typography/JimmyTypography.swift
+      - path: Shared/Typography/JimmyUnavailableView.swift
       - path: Shared/Typography/Fonts
         buildPhase: resources
       # Shared with the app: the intents controls and widgets run, and the data the app writes for them.
@@ -134,6 +136,7 @@ targets:
       - path: JimmyWatch
         excludes: [Info.plist]
       - path: Shared/Typography/JimmyTypography.swift
+      - path: Shared/Typography/JimmyUnavailableView.swift
       - path: Shared/Typography/Fonts
         buildPhase: resources
     info:

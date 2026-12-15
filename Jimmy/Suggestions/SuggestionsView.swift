@@ -112,9 +112,10 @@ struct SuggestionsView: View {
                     .padding()
             }
             ContentUnavailableView {
-                Label("Nothing to Suggest Yet", systemImage: "sparkles")
+                JimmyEmptyStateLabel(title: Text("Nothing to Suggest Yet"), systemImage: "sparkles")
             } description: {
                 Text("Follow a few shows and start listening — suggestions build up from there.")
+                    .font(.jimmy(.subheadline))
             }
         }
     }

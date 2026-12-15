@@ -47,7 +47,7 @@ struct NowPlayingView: View {
             }
             .padding()
         } else {
-            ContentUnavailableView("Nothing Is Playing", systemImage: "play.slash")
+            JimmyUnavailableView("Nothing Is Playing", systemImage: "play.slash")
         }
     }
 }

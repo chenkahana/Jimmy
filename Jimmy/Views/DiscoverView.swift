@@ -336,9 +336,10 @@ struct DiscoverView: View {
         let subscribedFeedURLs = viewModel.subscribedFeedURLs()
         if hasFinished, viewModel.searchErrorMessage != nil {
             ContentUnavailableView {
-                Label("Couldn’t Search", systemImage: "wifi.exclamationmark")
+                JimmyEmptyStateLabel(title: Text("Couldn’t Search"), systemImage: "wifi.exclamationmark")
             } description: {
                 Text("Check your connection and try again.")
+                    .font(.jimmy(.subheadline))
             } actions: {
                 Button("Try Again") {
                     Task { await viewModel.searchPodcasts() }

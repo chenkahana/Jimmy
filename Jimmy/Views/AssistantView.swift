@@ -37,9 +37,10 @@ struct AssistantView: View {
 
     private func unavailableView(reason: String) -> some View {
         ContentUnavailableView {
-            Label("Assistant Unavailable", systemImage: "sparkles")
+            JimmyEmptyStateLabel(title: Text("Assistant Unavailable"), systemImage: "sparkles")
         } description: {
             Text(reason)
+                .font(.jimmy(.subheadline))
         }
     }
 

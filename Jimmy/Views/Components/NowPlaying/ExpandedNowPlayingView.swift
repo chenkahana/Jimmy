@@ -64,9 +64,10 @@ struct ExpandedNowPlayingView: View {
                     }
             } else {
                 ContentUnavailableView {
-                    Label("Nothing Is Playing", systemImage: "play.circle")
+                    JimmyEmptyStateLabel(title: Text("Nothing Is Playing"), systemImage: "play.circle")
                 } description: {
                     Text("Episodes you play appear here.")
+                        .font(.jimmy(.subheadline))
                 } actions: {
                     Button("Close", action: closePlayer)
                         .buttonStyle(.borderedProminent)
