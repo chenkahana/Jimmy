@@ -45,7 +45,7 @@ Reviews are screenshot reviews, not code-value reviews: numerically equal but op
 | Accent (Signal) | `#3139FB`, dark `#5563FF` (`AccentColor` asset). Boaz's light value; the dark value is lighter than `#3139FB` but keeps white text on filled buttons at 4.5:1 |
 | Neutrals | `systemBackground`, `label`, `secondaryLabel`, `tertiaryLabel`, `separator`, grouped backgrounds in `Form` |
 | Artwork color | `ArtworkColorExtractor`, made legible before use |
-| Type | `Font.jimmy(_:)` at the system text styles' sizes, scaling with Dynamic Type: Nunito Bold for title styles and navigation titles, Nunito SemiBold for headlines (row titles), Geist Serif for everything else; show notes and transcripts at line spacing 6. `monospacedDigit()` for times. No `design: .rounded`, no fixed point sizes except capped transport glyphs |
+| Type | `Font.jimmy(_:)` at the system text styles' sizes, scaling with Dynamic Type: Nunito for app-owned text on iPhone, Watch and widgets. Regular for body and metadata, SemiBold for headlines and Bold for title styles; Medium and SemiBold for emphasis. System-owned chrome and glyphs outside Nunito’s character set can use system fonts; show notes and transcripts at line spacing 6. `monospacedDigit()` for times. No `design: .rounded`, no fixed point sizes except capped transport glyphs |
 | Spacing | 4, 8, 12, 16, 24, 32; system list margins |
 | Radius | artwork 0.18 × side (continuous), nested shapes concentric, sheets and panels use the system radius |
 | Motion | panels `.snappy(duration: 0.3)`, paging `.spring(response: 0.38, dampingFraction: 0.82)`, press scale 0.95; Reduce Motion `.easeOut(duration: 0.2)` |

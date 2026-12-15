@@ -120,7 +120,7 @@ private struct DownloadRow: View {
                 )
                 VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
                     Text(item.episode.title)
-                        .font(.jimmy(.body).weight(.semibold))
+                        .font(.jimmy(.body, weight: .semibold))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Text(details)

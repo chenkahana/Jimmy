@@ -7,7 +7,7 @@ struct RecentView: View {
     var body: some View {
         let recent = client.state?.recent ?? []
         if recent.isEmpty {
-            ContentUnavailableView("No Recent Episodes", systemImage: "clock")
+            JimmyUnavailableView("No Recent Episodes", systemImage: "clock")
         } else {
             List {
                 ForEach(recent) { episode in

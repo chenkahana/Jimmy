@@ -190,7 +190,7 @@ struct QueueView: View {
                     .lineLimit(1)
                 Spacer(minLength: JimmyDesign.Spacing.sm)
                 Button("Undo", action: undoRemoval)
-                    .fontWeight(.semibold)
+                    .font(.jimmy(.subheadline, weight: .semibold))
             }
             .font(.jimmy(.subheadline))
             .padding(.horizontal, JimmyDesign.Spacing.lg)
@@ -216,7 +216,7 @@ struct QueueView: View {
         return VStack(alignment: .leading, spacing: 0) {
             if let heading = boundaryHeading(at: index) {
                 Text(heading)
-                    .font(.jimmy(.footnote).weight(.semibold))
+                    .font(.jimmy(.footnote, weight: .semibold))
                     .foregroundStyle(JimmyDesign.Palette.mutedText)
                     .padding(.top, JimmyDesign.Spacing.sm)
                     // Its place is kept while a row is dragged, so nothing jumps, but it may not be true then.

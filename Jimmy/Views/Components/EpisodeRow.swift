@@ -332,7 +332,7 @@ struct EpisodeRow<Trailing: View>: View {
         if model.isPlayed, let onPlayedTap {
             Button(action: onPlayedTap) {
                 Label("Played", systemImage: "checkmark")
-                    .font(.jimmy(.footnote).weight(.medium))
+                    .font(.jimmy(.footnote, weight: .medium))
                     .foregroundStyle(.secondary)
                     .hitTarget(alignment: .leading)
             }
@@ -351,7 +351,7 @@ struct EpisodeMoreMenu<Content: View>: View {
     var body: some View {
         Menu(content: content) {
             Image(systemName: "ellipsis")
-                .font(.jimmy(.body).weight(.semibold))
+                .font(.jimmy(.body, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .hitTarget()
         }

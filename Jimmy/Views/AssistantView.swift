@@ -37,9 +37,10 @@ struct AssistantView: View {
 
     private func unavailableView(reason: String) -> some View {
         ContentUnavailableView {
-            Label("Assistant Unavailable", systemImage: "sparkles")
+            JimmyEmptyStateLabel(title: Text("Assistant Unavailable"), systemImage: "sparkles")
         } description: {
             Text(reason)
+                .font(.jimmy(.subheadline))
         }
     }
 
@@ -159,7 +160,7 @@ private struct AssistantConfirmationRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(action.confirmationPrompt)
-                .font(.jimmy(.subheadline).weight(.medium))
+                .font(.jimmy(.subheadline, weight: .medium))
             HStack {
                 Button("Confirm", role: .destructive, action: onConfirm)
                     .buttonStyle(.borderedProminent)

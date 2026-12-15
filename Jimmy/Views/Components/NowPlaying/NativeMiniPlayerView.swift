@@ -34,7 +34,7 @@ struct NativeMiniPlayerView: View {
                             .onDisappear { queueArtworkHandoff?.updateDestination(nil) }
                         VStack(alignment: .leading, spacing: 0) {
                             Text(presentation.reference.title)
-                                .font(.jimmy(.subheadline).weight(.semibold))
+                                .font(.jimmy(.subheadline, weight: .semibold))
                                 .lineLimit(1)
                             if isExpanded, let timeLeft = timeLeft(playback) {
                                 Text(timeLeft)
