@@ -17,7 +17,7 @@ struct LibraryShowCell: View {
                 .padding(.bottom, 6)
 
             Text(podcast.title)
-                .font(.jimmy(.subheadline).weight(.semibold))
+                .font(.custom(JimmyDesign.Typography.titleSemiBold, size: 15, relativeTo: .subheadline))
                 .foregroundStyle(.primary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
