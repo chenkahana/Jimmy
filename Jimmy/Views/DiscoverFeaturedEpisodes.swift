@@ -15,6 +15,7 @@ struct DiscoverFeaturedEpisodes: View {
     let section: DiscoverRecommendationAdapter.Section
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedID: DiscoverEpisodeRanker.EpisodeID?
 
     private let reduceMotionOverride: Bool?
@@ -45,8 +46,12 @@ struct DiscoverFeaturedEpisodes: View {
         Group {
             if let index = DiscoverFeaturePaging.selection(currentID: selectedID, in: ids) {
                 VStack(spacing: 0) {
+                    if cards.count > 1 {
+                        featureHeader(in: cards, selection: index)
+                    }
                     DiscoverEpisodeFeatureCard(
-                        episode: cards[index], shelf: section.shelf, artwork: verifiedArtwork?(cards[index].id),
+                        episode: cards[index], inlineShelf: cards.count == 1 ? section.shelf : nil,
+                        artwork: verifiedArtwork?(cards[index].id),
                         actions: actionsForEpisode?(cards[index].id)
                     )
                         .id(cards[index].id)
@@ -58,23 +63,6 @@ struct DiscoverFeaturedEpisodes: View {
                             ) else { return }
                             select(DiscoverFeaturePaging.moved(index: index, by: delta, count: cards.count), in: cards)
                         })
-                    if cards.count > 1 {
-                        HStack(spacing: 0) {
-                            ForEach(cards.indices, id: \.self) { page in
-                                Button {
-                                    select(page, in: cards)
-                                } label: {
-                                    Capsule()
-                                        .fill(page == index ? Color.accentColor : Color.secondary)
-                                        .frame(width: page == index ? 24 : 7, height: 7)
-                                        .hitTarget()
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Feature \(page + 1) of \(cards.count)")
-                                .accessibilityAddTraits(page == index ? .isSelected : [])
-                            }
-                        }
-                    }
                 }
                 .padding(.vertical, JimmyDesign.Spacing.sm)
             }
@@ -86,6 +74,55 @@ struct DiscoverFeaturedEpisodes: View {
         }
     }
 
+    /// Keep page controls above the artwork and actions, out of both the detail button and its swipe target.
+    private func featureHeader(in cards: [DiscoverRecommendationAdapter.Card], selection: Int) -> some View {
+        let label = DiscoverFeatureShelfLabel(shelf: section.shelf)
+        let pager = pageButtons(in: cards, selection: selection)
+        return Group {
+            if typeSize.isAccessibilitySize {
+                stackedHeader(label, pager: pager)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: JimmyDesign.Spacing.sm) {
+                        label.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 0)
+                        pager
+                    }
+                    stackedHeader(label, pager: pager)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, JimmyDesign.Spacing.lg)
+        .padding(.bottom, JimmyDesign.Spacing.xs)
+    }
+
+    private func stackedHeader<Pager: View>(_ label: DiscoverFeatureShelfLabel, pager: Pager) -> some View {
+        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
+            label.fixedSize(horizontal: false, vertical: true)
+            pager
+        }
+    }
+
+    private func pageButtons(in cards: [DiscoverRecommendationAdapter.Card], selection: Int) -> some View {
+        HStack(spacing: 0) {
+            ForEach(cards.indices, id: \.self) { page in
+                Button {
+                    select(page, in: cards)
+                } label: {
+                    Capsule()
+                        .fill(page == selection ? Color.accentColor : Color.secondary)
+                        .frame(width: page == selection ? 24 : 7, height: 7)
+                        .hitTarget()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Feature \(page + 1) of \(cards.count)")
+                .accessibilityAddTraits(page == selection ? .isSelected : [])
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     private func select(_ index: Int, in cards: [DiscoverRecommendationAdapter.Card]) {
         let id = cards[index].id
         guard id != selectedID else { return }
@@ -95,7 +132,7 @@ struct DiscoverFeaturedEpisodes: View {
 
 private struct DiscoverEpisodeFeatureCard: View {
     let episode: DiscoverRecommendationAdapter.Card
-    let shelf: DiscoverRecommendationAdapter.Shelf
+    let inlineShelf: DiscoverRecommendationAdapter.Shelf?
 
     let artwork: Image?
     let actions: DiscoverFeaturedEpisodes.Actions?
@@ -151,9 +188,9 @@ private struct DiscoverEpisodeFeatureCard: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
-                shelfLabel
-                    .font(.jimmy(.caption).weight(.semibold))
-                    .foregroundStyle(JimmyDesign.Palette.mutedText)
+                if let inlineShelf {
+                    DiscoverFeatureShelfLabel(shelf: inlineShelf)
+                }
                 Text(episode.title)
                     .font(.jimmy(.title).bold())
                     .fixedSize(horizontal: false, vertical: true)
@@ -239,14 +276,6 @@ private struct DiscoverEpisodeFeatureCard: View {
         }
     }
 
-    private var shelfLabel: Text {
-        switch shelf {
-        case .forYou: Text("For You")
-        case .editorial: Text("Editor’s Pick")
-        case .topicPilot: Text("TTS and open-source licensing")
-        }
-    }
-
     private var reason: Text {
         switch episode.reason {
         case .selectedTopic(let id):
@@ -258,6 +287,24 @@ private struct DiscoverEpisodeFeatureCard: View {
         case .observedListeningTopic: Text("Matches a topic you listened to")
         case .editorial: Text("Editor’s Pick")
         case .popular: Text("From the episode charts")
+        }
+    }
+}
+
+private struct DiscoverFeatureShelfLabel: View {
+    let shelf: DiscoverRecommendationAdapter.Shelf
+
+    var body: some View {
+        shelfLabel
+            .font(.jimmy(.caption).weight(.semibold))
+            .foregroundStyle(JimmyDesign.Palette.mutedText)
+    }
+
+    private var shelfLabel: Text {
+        switch shelf {
+        case .forYou: Text("For You")
+        case .editorial: Text("Editor’s Pick")
+        case .topicPilot: Text("TTS and open-source licensing")
         }
     }
 }
