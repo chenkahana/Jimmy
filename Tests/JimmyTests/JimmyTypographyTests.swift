@@ -12,4 +12,13 @@ final class JimmyTypographyTests: XCTestCase {
             XCTAssertEqual(UIFont(name: name, size: 17)?.fontName, name)
         }
     }
+
+    @MainActor func testEmbeddedWatchKeepsAppVersion() throws {
+        let app = Bundle(for: AppModel.self)
+        let watch = try XCTUnwrap(Bundle(url: app.bundleURL.appendingPathComponent("Watch/JimmyWatch.app")))
+        for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
+            let expected = try XCTUnwrap(app.object(forInfoDictionaryKey: key) as? String)
+            XCTAssertEqual(watch.object(forInfoDictionaryKey: key) as? String, expected, key)
+        }
+    }
 }

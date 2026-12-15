@@ -142,6 +142,8 @@ targets:
     info:
       path: JimmyWatch/Info.plist
       properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UIAppFonts:
           - Nunito-Regular.ttf
           - Nunito-Medium.ttf
