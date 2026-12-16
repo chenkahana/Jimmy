@@ -39,9 +39,106 @@ jobs:
       - name: Build
         run: make build
 
-      - name: Test
+      - name: Select the bundled iPhone 17 for the active simulator SDK
+        id: simulator
+        timeout-minutes: 3
         run: |
-          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
-          echo "Using simulator: $SIM"
-          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make test SIM="$SIM"
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          def xcrun(label, *arguments):
+              try:
+                  return subprocess.run(['xcrun', *arguments], check=True, text=True,
+                                        capture_output=True, timeout=30).stdout
+              except (OSError, subprocess.SubprocessError):
+                  sys.exit(f'::error::Simulator inventory unavailable: {label}')
+
+          def read(label, *args, key):
+              try:
+                  return json.loads(xcrun(label, *args))[key]
+              except (ValueError, KeyError, TypeError):
+                  sys.exit(f'::error::Invalid simulator inventory: {label}')
+
+          sdk = xcrun('sdk', '--sdk', 'iphonesimulator', '--show-sdk-version').strip()
+          if not re.fullmatch(r'27\.[0-9]+(?:\.[0-9]+)?', sdk):
+              sys.exit('::error::Expected the active Xcode 27 simulator SDK')
+          runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-' + sdk.replace('.', '-')
+          runtimes = read('runtimes', 'simctl', 'list', 'runtimes', '--json', key='runtimes')
+          if not isinstance(runtimes, list):
+              sys.exit('::error::Invalid simulator inventory: runtimes')
+          matching = [r for r in runtimes if isinstance(r, dict) and r.get('identifier') == runtime
+                      and r.get('version') == sdk and r.get('isAvailable') is True]
+          if len(matching) != 1:
+              sys.exit(f'::error::Expected one available canonical runtime for simulator SDK {sdk}')
+          devices = read('devices', 'simctl', 'list', 'devices', 'available', '--json', key='devices')
+          if not isinstance(devices, dict) or not isinstance(devices.get(runtime, []), list):
+              sys.exit('::error::Invalid simulator inventory: devices')
+          bundled = [d for d in devices.get(runtime, []) if isinstance(d, dict)
+                     and d.get('deviceTypeIdentifier') == 'com.apple.CoreSimulator.SimDeviceType.iPhone-17'
+                     and d.get('name') == 'iPhone 17' and d.get('isAvailable') is True]
+          if len(bundled) != 1:
+              sys.exit(f'::error::Expected one bundled iPhone 17 on simulator SDK {sdk}')
+          device = bundled[0]
+          udid = device.get('udid')
+          if not isinstance(udid, str) or not re.fullmatch(r'[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}', udid):
+              sys.exit('::error::Bundled iPhone 17 has an invalid UDID')
+          state = device.get('state')
+          if state not in ('Shutdown', 'Booted'):
+              sys.exit('::error::Bundled iPhone 17 is neither shut down nor booted')
+          print(f'JIMMY_SIM_DESTINATION runtime={runtime} udid={udid} state={state}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print(f'runtime={runtime}\nudid={udid}', file=output)
+          PY
+
+      - name: Test
+        id: app-tests
+        timeout-minutes: 24
+        env:
+          SIM_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          [[ "$SIM_UDID" =~ ^[A-Fa-f0-9]{8}(-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$ ]] || {
+            echo '::error::No verified bundled simulator UUID for XCTest'
+            exit 1
+          }
+          # Let Xcode launch the preinstalled device. No create, preboot, runtime changes or retries.
+          make test SIM_UDID="$SIM_UDID"
+
+      - name: Record bounded simulator state after a failed app Test
+        if: always() && steps.app-tests.outcome == 'failure'
+        timeout-minutes: 2
+        env:
+          SIM_UDID: ${{ steps.simulator.outputs.udid }}
+          SIM_RUNTIME: ${{ steps.simulator.outputs.runtime }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          udid = os.environ['SIM_UDID']
+          runtime = os.environ['SIM_RUNTIME']
+
+          def inventory(category):
+              try:
+                  result = subprocess.run(['xcrun', 'simctl', 'list', category, '--json'],
+                                          check=True, text=True, capture_output=True, timeout=20)
+                  return json.loads(result.stdout)[category]
+              except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+                  return None
+
+          runtimes = inventory('runtimes')
+          available = 'unknown'
+          if isinstance(runtimes, list):
+              exact = [r for r in runtimes if isinstance(r, dict) and r.get('identifier') == runtime]
+              available = 'missing' if not exact else 'unknown' if len(exact) != 1 else (
+                  'yes' if exact[0].get('isAvailable') is True else 'no')
+          devices = inventory('devices')
+          state = 'unknown'
+          if isinstance(devices, dict) and isinstance(devices.get(runtime, []), list):
+              exact = [d for d in devices.get(runtime, []) if isinstance(d, dict) and d.get('udid') == udid]
+              value = exact[0].get('state') if len(exact) == 1 else None
+              if not exact:
+                  state = 'missing'
+              elif value in ('Shutdown', 'Booting', 'Booted', 'Shutting Down'):
+                  state = value.replace(' ', '-')
+          print(f'JIMMY_SIM_AFTER_FAILED_TEST runtime_available={available} device_state={state}')
+          PY

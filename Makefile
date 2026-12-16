@@ -5,6 +5,7 @@ SCHEME   := Jimmy
 ARCHIVES := build/archives
 DERIVED  := build/DerivedData
 SIM      ?= iPhone 17 Pro
+SIM_DEST := platform=iOS Simulator,$(if $(SIM_UDID),id=$(SIM_UDID),name=$(SIM))
 # CI and local builds skip signing; archives are signed with the team in Config/Signing.xcconfig.
 UNSIGNED := CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 XCB      := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -quiet
@@ -34,7 +35,7 @@ watch: project ## Build the watch app alone for the simulator (unsigned)
 		-destination 'generic/platform=watchOS Simulator' $(UNSIGNED) build
 
 test: project ## Run the unit tests on $(SIM) (override with SIM="...")
-	$(XCB) -destination 'platform=iOS Simulator,name=$(SIM)' $(UNSIGNED) test
+	$(XCB) -destination '$(SIM_DEST)'$(if $(SIM_UDID), -parallel-testing-enabled NO) $(UNSIGNED) test
 
 run: ## Build, install, launch, and screenshot Jimmy in the simulator
 	./scripts/run_in_simulator.sh
