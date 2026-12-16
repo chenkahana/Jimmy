@@ -29,6 +29,7 @@ struct EpisodeRowModel: Equatable {
     var position: TimeInterval = 0
     var isPlayed = false
     var isNew = false
+    var podcastID: UUID?
     /// The episode loaded in the player, playing or paused.
     var isCurrent = false
     var isPlaying = false
@@ -109,6 +110,7 @@ extension EpisodeRowModel {
             position: item.progress?.position ?? 0,
             isPlayed: item.progress?.isFinished ?? false,
             isNew: item.episode.isNew,
+            podcastID: item.episode.podcastID,
             isCurrent: isCurrent,
             isPlaying: isCurrent && (playback?.isPlaying ?? false)
         )
@@ -129,6 +131,7 @@ extension EpisodeRowModel {
             position: episode.playbackPosition,
             isPlayed: episode.played || episode.status.contains(.played),
             isNew: episode.isNew,
+            podcastID: episode.podcastID,
             isCurrent: isCurrent,
             isPlaying: isCurrent && (playback?.isPlaying ?? false)
         )
@@ -258,7 +261,9 @@ struct EpisodeRow<Trailing: View>: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
-                .modifier(EpisodeSeenVisibility(episodeID: model.id, enabled: marksSeenWhenVisible && model.isNew))
+                .modifier(EpisodeSeenVisibility(
+                    episodeID: model.id, podcastID: model.podcastID, enabled: marksSeenWhenVisible && model.isNew
+                ))
 
             if let snippet {
                 Text(snippet)

@@ -3,6 +3,7 @@ import JimmyKit
 
 struct EpisodeDetailView: View {
     let episodeWithState: EpisodeWithPlaybackState
+    private let marksEpisodeSeen: Bool
     @StateObject private var viewModel: EpisodeDetailViewModel
     @StateObject private var chapterViewModel: ChapterViewModel
     @StateObject private var transcriptViewModel: TranscriptViewModel
@@ -15,8 +16,9 @@ struct EpisodeDetailView: View {
     private let readableWidth: CGFloat = 640
     static let seekScheme = "jimmy-seek"
 
-    init(episodeWithState: EpisodeWithPlaybackState) {
+    init(episodeWithState: EpisodeWithPlaybackState, marksEpisodeSeen: Bool = false) {
         self.episodeWithState = episodeWithState
+        self.marksEpisodeSeen = marksEpisodeSeen
         self.showNotes = Self.showNotes(from: episodeWithState.episode.description)
         _viewModel = StateObject(wrappedValue: EpisodeDetailViewModel(
             episode: episodeWithState.episode
@@ -79,7 +81,9 @@ struct EpisodeDetailView: View {
                     .font(.jimmy(.title2, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                     .onScrollVisibilityChange { isTitleVisible = $0 }
-                    .modifier(EpisodeSeenVisibility(episodeID: episode.id, enabled: episode.isNew))
+                    .modifier(EpisodeSeenVisibility(
+                        episodeID: episode.id, podcastID: episode.podcastID, enabled: marksEpisodeSeen && episode.isNew
+                    ))
                 if !details.isEmpty {
                     Text(details)
                         .font(.jimmy(.footnote))

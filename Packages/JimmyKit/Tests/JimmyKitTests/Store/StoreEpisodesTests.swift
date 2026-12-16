@@ -115,12 +115,12 @@ struct StoreEpisodesTests {
         let initial = try #require(try await iterator.next())
         #expect(initial.allSatisfy { $0.episode.isNew })
 
-        try await store.markEpisodeSeen(seen)
+        try await store.markEpisodeSeen(seen, podcastID: podcastID)
         let updated = try #require(try await iterator.next())
         #expect(updated.first { $0.id == seen }?.episode.isNew == false)
         #expect(updated.first { $0.id == unseen }?.episode.isNew == true)
-        try await store.markEpisodeSeen(seen) // Idempotent.
-        try await store.markEpisodeSeen(UUID()) // Deletion while a row is visible is safe.
+        try await store.markEpisodeSeen(seen, podcastID: podcastID) // Idempotent.
+        try await store.markEpisodeSeen(UUID(), podcastID: podcastID) // Deletion while a row is visible is safe.
         try await store.markUnplayed(unseen)
 
         let reopened = try Store(path: path)
@@ -137,7 +137,7 @@ struct StoreEpisodesTests {
         let (podcastID, episodeIDs) = try await subscribeFixture(store)
         let seen = episodeIDs[0]
         let unseen = episodeIDs[1]
-        try await store.markEpisodeSeen(seen)
+        try await store.markEpisodeSeen(seen, podcastID: podcastID)
 
         let feedURL = URL(string: "https://libsyn-example.libsyn.com/feed.xml")!
         var refreshed = try parseFixture("04_libsyn_style_basic.xml", feedURL: feedURL)
@@ -153,6 +153,28 @@ struct StoreEpisodesTests {
         #expect(try await store.episode(id: seen)?.isNew == false)
         #expect(try await store.episode(id: unseen)?.isNew == true)
         #expect(try await store.episode(id: later.id)?.isNew == true)
+    }
+
+    @Test func seenWriteRejectsAFeedCollisionAndAStaleOwnerAfterRestore() async throws {
+        let (store, _) = try makeStore()
+        let (originalPodcastID, episodeIDs) = try await subscribeFixture(store)
+        let episodeID = episodeIDs[0]
+        var replacement = try #require(try await store.episode(id: episodeID))
+        let other = Podcast(title: "Different feed", cleanTitle: "Different feed", author: "",
+                            feedURL: URL(string: "https://example.com/other-feed.xml")!)
+
+        // A preview of another feed can carry the same legacy enclosure UUID.
+        try await store.markEpisodeSeen(episodeID, podcastID: other.id)
+        #expect(try await store.episode(id: episodeID)?.isNew == true)
+
+        replacement.podcastID = other.id
+        try await store.restore(podcasts: [other], episodes: [replacement], progress: [], bookmarks: [])
+        #expect(try await store.episode(id: episodeID)?.podcastID == other.id)
+        // A delayed title visibility callback for the old detail must not write to the new row.
+        try await store.markEpisodeSeen(episodeID, podcastID: originalPodcastID)
+        #expect(try await store.episode(id: episodeID)?.isNew == true)
+        try await store.markEpisodeSeen(episodeID, podcastID: other.id)
+        #expect(try await store.episode(id: episodeID)?.isNew == false)
     }
 
     @Test func badgeMigrationPreservesPreviouslyHiddenBadgesOnce() async throws {

@@ -79,6 +79,7 @@ struct PreviewPodcastDetailView: View {
             filterOption: $filterOption,
             sortOrder: $sortOrder,
             selectedEpisode: $selectedEpisode,
+            marksEpisodeSeen: false,
             rows: { episodeRows }
         )
         .subscriptionErrorAlert(
@@ -241,6 +242,7 @@ struct PodcastDetailView: View {
             filterOption: $filterOption,
             sortOrder: $sortOrder,
             selectedEpisode: $selectedEpisode,
+            marksEpisodeSeen: true,
             rows: {
                 PodcastEpisodeListView(
                     items: items,
@@ -310,6 +312,7 @@ private struct PodcastPage<Rows: View>: View {
     @Binding var filterOption: PodcastDetailViewModel.EpisodeFilter
     @Binding var sortOrder: PodcastDetailViewModel.EpisodeSortOrder
     @Binding var selectedEpisode: EpisodeWithPlaybackState?
+    let marksEpisodeSeen: Bool
     @ViewBuilder let rows: Rows
 
     @State private var isTitleVisible = true
@@ -366,7 +369,7 @@ private struct PodcastPage<Rows: View>: View {
             set: { if !$0 { selectedEpisode = nil } }
         )) {
             if let selectedEpisode {
-                EpisodeDetailView(episodeWithState: selectedEpisode)
+                EpisodeDetailView(episodeWithState: selectedEpisode, marksEpisodeSeen: marksEpisodeSeen)
             }
         }
     }

@@ -80,7 +80,7 @@ struct QueueView: View {
                 }
             }
             .navigationDestination(item: $selectedEpisodeDestination) { destination in
-                EpisodeDetailView(episodeWithState: destination.episode)
+                EpisodeDetailView(episodeWithState: destination.episode, marksEpisodeSeen: true)
                     .navigationTransition(.zoom(sourceID: destination.sourceID, in: queueNamespace))
             }
             .environment(\.editMode, $editMode)
