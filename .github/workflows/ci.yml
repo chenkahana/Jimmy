@@ -51,11 +51,14 @@ jobs:
             exit 1
           fi
           type=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
-          runtime=$(xcrun simctl list runtimes --json | jq -er --arg sdk "$sdk" '
-            [.runtimes[] | select(.isAvailable and .version == $sdk
-              and (.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS-"))) | .identifier]
+          # An image can also have device-specific runtimes with the same version.
+          canonical_runtime="com.apple.CoreSimulator.SimRuntime.iOS-${sdk//./-}"
+          runtime=$(xcrun simctl list runtimes --json | jq -er \
+            --arg sdk "$sdk" --arg canonical "$canonical_runtime" '
+            [.runtimes[] | select(.isAvailable == true and .version == $sdk
+              and .identifier == $canonical) | .identifier]
             | if length == 1 then .[0] else empty end') || {
-            echo "::error::Expected one available iOS simulator runtime matching SDK $sdk"
+            echo "::error::Expected one available canonical iOS simulator runtime $canonical_runtime matching SDK $sdk"
             xcrun simctl list runtimes
             exit 1
           }
