@@ -149,7 +149,9 @@ extension AppModel {
 
     func closePrivateHPRPreview() async {
         pendingPrivateHPRPlay = nil
-        if let playback, playback.isStandalone { await playback.stop() }
+        if let playback, playback.isStandalone, playback.currentEpisode?.id == PrivateHPRPreview.playbackID {
+            await playback.stop()
+        }
         let defaults = UserDefaults.standard
         if defaults.string(forKey: PrivateHPRPreview.lastEpisodeKey) == PrivateHPRPreview.restoreMarker {
             defaults.removeObject(forKey: PrivateHPRPreview.lastEpisodeKey)
@@ -201,8 +203,10 @@ extension AppModel {
                 self.lastObservedEpisodeID = nil
             }
             let defaults = UserDefaults.standard
-            let finished = (episodeID == PrivateHPRPreview.playbackID && self.playback?.isStandalone == true)
-                ? PrivateHPRPreview.restoreMarker : episodeID.uuidString
+            let standalone = self.playback?.isStandalone == true
+            // Editorial-only items do not own the restore pointer, including on finish.
+            if standalone, episodeID != PrivateHPRPreview.playbackID { return }
+            let finished = standalone ? PrivateHPRPreview.restoreMarker : episodeID.uuidString
             if defaults.string(forKey: PrivateHPRPreview.lastEpisodeKey) == finished {
                 defaults.removeObject(forKey: PrivateHPRPreview.lastEpisodeKey)
             }
@@ -262,7 +266,7 @@ extension AppModel {
 
         // A preview resumed from any control (mini player, lock screen), including after it ended
         // and cleared its marker, is what relaunch restores, as it is after a card Play.
-        if playback.isStandalone, playback.isPlaying {
+        if playback.isStandalone, playback.currentEpisode?.id == PrivateHPRPreview.playbackID, playback.isPlaying {
             UserDefaults.standard.set(PrivateHPRPreview.restoreMarker, forKey: PrivateHPRPreview.lastEpisodeKey)
         }
 
@@ -286,7 +290,8 @@ extension AppModel {
         }
         ready.nowPlaying.update(
             title: episode.title,
-            podcastTitle: playback.isStandalone ? PrivateHPRPreview.publisher : podcast?.title,
+            podcastTitle: playback.standalonePublisher
+                ?? (playback.isStandalone && episode.id == PrivateHPRPreview.playbackID ? PrivateHPRPreview.publisher : podcast?.title),
             duration: playback.duration,
             elapsed: playback.position,
             rate: playback.isPlaying ? playback.rate : 0,

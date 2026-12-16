@@ -23,15 +23,32 @@ public nonisolated enum DiscoverRecommendationAdapter {
         public let title: String
         public let show: String
         public let host: String
+        public let canonicalFeed: URL
+        public let enclosure: URL
+        public let publishedAt: Date
+        public let duration: TimeInterval?
+        public let mediaReceipt: MediaReceipt?
         public let sourceURL: URL
         public let licenseTitle: String
         public let licenseURL: URL
         public let reason: Ranker.Reason
     }
 
+    public struct MediaReceipt: Equatable, Sendable {
+        public let byteCount: Int
+        public let sha256: String
+        public let expectedRedirect: URL?
+    }
+
     public struct Section: Equatable, Sendable {
         public let shelf: Shelf
         public let cards: [Card]
+        public let validUntil: Date
+
+        public func excludingCards(withIDs rejected: Set<Ranker.EpisodeID>) -> Self {
+            guard !rejected.isEmpty else { return self }
+            return .init(shelf: shelf, cards: cards.filter { !rejected.contains($0.id) }, validUntil: validUntil)
+        }
     }
 
     public enum Presentation: Equatable, Sendable {
@@ -56,6 +73,7 @@ public nonisolated enum DiscoverRecommendationAdapter {
         playbackVerified: Bool,
         requiredScope: Scope? = nil,
         pilotOptIn: Bool = false,
+        requirePinnedMedia: Bool = false,
         taste: Ranker.Taste = .init(),
         excluding: Ranker.Exclusions = .init()
     ) -> Presentation {
@@ -84,7 +102,9 @@ public nonisolated enum DiscoverRecommendationAdapter {
                       row.mediaUnaltered
                 else { return nil }
             }
-            return row.adapted(asOf: now, latestVerification: snapshot.approvedAt)
+            guard let adapted = row.adapted(asOf: now, latestVerification: snapshot.approvedAt),
+                  !requirePinnedMedia || adapted.mediaReceipt != nil else { return nil }
+            return adapted
         }
         let byID = Dictionary(grouping: entries, by: { $0.candidate.id })
         // A conflicting duplicate can't supply a trustworthy title, enclosure or reason.
@@ -99,10 +119,12 @@ public nonisolated enum DiscoverRecommendationAdapter {
             let cards = picks.compactMap { pick -> Card? in
                 guard let entry = unique[pick.candidate.id] else { return nil }
                 return Card(id: pick.candidate.id, title: entry.title, show: entry.show,
-                            host: entry.host, sourceURL: entry.sourceURL, licenseTitle: entry.licenseTitle,
-                            licenseURL: entry.licenseURL, reason: pick.reason)
+                            host: entry.host, canonicalFeed: entry.canonicalFeed, enclosure: pick.candidate.enclosure,
+                            publishedAt: pick.candidate.publishedAt, duration: pick.candidate.duration,
+                            mediaReceipt: entry.mediaReceipt, sourceURL: entry.sourceURL,
+                            licenseTitle: entry.licenseTitle, licenseURL: entry.licenseURL, reason: pick.reason)
             }
-            if !cards.isEmpty { return .visible(Section(shelf: displayShelf, cards: cards)) }
+            if !cards.isEmpty { return .visible(Section(shelf: displayShelf, cards: cards, validUntil: snapshot.validUntil)) }
         }
         return .hidden(.noEligibleEpisodes)
     }
@@ -142,6 +164,9 @@ private nonisolated struct ApprovedSnapshotEpisode: Decodable {
     let mediaStatus: String
     let mediaVerifiedAt: Date
     let mediaVerificationReference: String
+    let mediaBytes: Int?
+    let mediaSHA256: String?
+    let mediaRedirectURL: URL?
     let rightsReference: String
     let topicEvidence: [String: Int]?
     let editorialRank: Int?
@@ -151,6 +176,8 @@ private nonisolated struct ApprovedSnapshotEpisode: Decodable {
         let title: String
         let show: String
         let host: String
+        let canonicalFeed: URL
+        let mediaReceipt: DiscoverRecommendationAdapter.MediaReceipt?
         let sourceURL: URL
         let licenseTitle: String
         let licenseURL: URL
@@ -176,9 +203,20 @@ private nonisolated struct ApprovedSnapshotEpisode: Decodable {
         let topics = (topicEvidence ?? [:]).compactMapValues(Ranker.TopicEvidence.init(rawValue:))
         return Adapted(candidate: Ranker.Candidate(
             id: .init(feed: feedKey, guid: publisherGUID), enclosure: enclosure,
-            language: language, kind: .full, publishedAt: publishedAt, duration: duration,
+            language: language, kind: .full, publishedAt: publishedAt, duration: duration.flatMap { $0.isFinite && $0 > 0 && $0 <= 7 * 86_400 ? $0 : nil },
             mediaVerified: true, topics: topics, editorialRank: editorialRank
-        ), title: title, show: show, host: host, sourceURL: sourceURL, licenseTitle: licenseTitle, licenseURL: licenseURL)
+        ), title: title, show: show, host: host, canonicalFeed: canonicalFeed, mediaReceipt: mediaReceipt, sourceURL: sourceURL, licenseTitle: licenseTitle, licenseURL: licenseURL)
+    }
+
+    private var mediaReceipt: DiscoverRecommendationAdapter.MediaReceipt? {
+        guard mediaUnaltered, let count = mediaBytes, (1...100_000_000).contains(count),
+              let digest = mediaSHA256, digest.utf8.count == 64,
+              digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
+        if let mediaRedirectURL {
+            guard let parts = strictHTTPS(mediaRedirectURL), parts.fragment == nil,
+                  mediaRedirectURL.absoluteString != enclosure.absoluteString else { return nil }
+        }
+        return .init(byteCount: count, sha256: digest, expectedRedirect: mediaRedirectURL)
     }
 
     private func strictHTTPS(_ url: URL) -> URLComponents? {

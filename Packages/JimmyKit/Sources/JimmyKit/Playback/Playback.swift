@@ -27,6 +27,7 @@ public final class Playback {
 
     public private(set) var currentEpisode: Episode?
     public var isStandalone: Bool { standalone != nil }
+    public var standalonePublisher: String? { standalone?.publisher }
     public private(set) var isPlaying: Bool = false
     public private(set) var position: TimeInterval = 0
     public private(set) var duration: TimeInterval?
@@ -99,6 +100,7 @@ public final class Playback {
 
     private struct Standalone {
         let file: URL
+        let publisher: String?
         let startPosition: TimeInterval
         let savePosition: (TimeInterval) -> Void
     }
@@ -179,13 +181,14 @@ public final class Playback {
         file: URL,
         position: TimeInterval,
         startPlaying: Bool,
+        publisher: String? = nil,
         canCommit: () -> Bool = { true },
         savePosition: @escaping (TimeInterval) -> Void
     ) async -> Bool {
         guard file.isFileURL, position.isFinite, position >= 0 else { return false }
         return await loadConfigured(
             episode: episode, chapters: [], startPlaying: startPlaying,
-            standalone: Standalone(file: file, startPosition: position, savePosition: savePosition),
+            standalone: Standalone(file: file, publisher: publisher, startPosition: position, savePosition: savePosition),
             canCommit: canCommit
         )
     }
