@@ -1,5 +1,6 @@
 import JimmyKit
 import SwiftUI
+import UIKit
 
 /// Presentation only. The existing reviewed catalog still decides what may appear.
 struct DiscoverFeaturedEpisodes: View {
@@ -52,17 +53,13 @@ struct DiscoverFeaturedEpisodes: View {
                     DiscoverEpisodeFeatureCard(
                         episode: cards[index], inlineShelf: cards.count == 1 ? section.shelf : nil,
                         artwork: verifiedArtwork?(cards[index].id),
-                        actions: actionsForEpisode?(cards[index].id)
+                        actions: actionsForEpisode?(cards[index].id),
+                        onPageDrag: cards.count > 1 ? { translation in
+                            page(after: translation, from: index, in: cards)
+                        } : nil
                     )
                         .id(cards[index].id)
                         .transition(reduceMotion ? .identity : .opacity)
-                        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
-                            guard let delta = DiscoverFeaturePaging.swipeDelta(
-                                horizontal: Double(drag.translation.width), vertical: Double(drag.translation.height),
-                                rightToLeft: layoutDirection == .rightToLeft
-                            ) else { return }
-                            select(DiscoverFeaturePaging.moved(index: index, by: delta, count: cards.count), in: cards)
-                        })
                 }
                 .padding(.vertical, JimmyDesign.Spacing.sm)
             }
@@ -123,6 +120,16 @@ struct DiscoverFeaturedEpisodes: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
+    private func page(
+        after translation: CGPoint, from index: Int, in cards: [DiscoverRecommendationAdapter.Card]
+    ) {
+        guard let delta = DiscoverFeaturePaging.swipeDelta(
+            horizontal: Double(translation.x), vertical: Double(translation.y),
+            rightToLeft: layoutDirection == .rightToLeft
+        ) else { return }
+        select(DiscoverFeaturePaging.moved(index: index, by: delta, count: cards.count), in: cards)
+    }
+
     private func select(_ index: Int, in cards: [DiscoverRecommendationAdapter.Card]) {
         let id = cards[index].id
         guard id != selectedID else { return }
@@ -136,17 +143,15 @@ private struct DiscoverEpisodeFeatureCard: View {
 
     let artwork: Image?
     let actions: DiscoverFeaturedEpisodes.Actions?
+    let onPageDrag: ((CGPoint) -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let actions {
-                Button(action: actions.open) { identity }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens episode details without playing")
-                    .accessibilityIdentifier("discover-feature-open")
+            if let onPageDrag {
+                openSurface.gesture(DiscoverFeatureHorizontalPan(onEnded: onPageDrag))
             } else {
-                identity
+                openSurface
             }
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
                 if let actions {
@@ -161,6 +166,18 @@ private struct DiscoverEpisodeFeatureCard: View {
         .multilineTextAlignment(.leading)
         .background(JimmyDesign.Palette.canvasElevated)
         .clipShape(.rect(cornerRadius: JimmyDesign.Radius.xl))
+    }
+
+    @ViewBuilder
+    private var openSurface: some View {
+        if let actions {
+            Button(action: actions.open) { identity }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens episode details without playing")
+                .accessibilityIdentifier("discover-feature-open")
+        } else {
+            identity
+        }
     }
 
     private var identity: some View {
@@ -287,6 +304,46 @@ private struct DiscoverEpisodeFeatureCard: View {
         case .observedListeningTopic: Text("Matches a topic you listened to")
         case .editorial: Text("Editor’s Pick")
         case .popular: Text("From the episode charts")
+        }
+    }
+}
+
+/// A local pan competes with Open only on the hero itself. Recognizing before finger-up
+/// cancels that touch on the Button, even if the final movement does not change pages.
+private struct DiscoverFeatureHorizontalPan: UIGestureRecognizerRepresentable {
+    let onEnded: (CGPoint) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = true
+        pan.delaysTouchesEnded = true
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        guard pan.state == .ended else { return }
+        onEnded(pan.translation(in: pan.view))
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        // Leave system edge gestures alone in either layout direction.
+        private let edgeMargin: CGFloat = 24
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let window = touch.window else { return false }
+            let start = touch.location(in: window)
+            return start.x > window.bounds.minX + edgeMargin && start.x < window.bounds.maxX - edgeMargin
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let translation = pan.translation(in: pan.view)
+            // Fail early for vertical or diagonal intent so the enclosing List can scroll.
+            return abs(translation.x) > abs(translation.y) * 1.4
         }
     }
 }
