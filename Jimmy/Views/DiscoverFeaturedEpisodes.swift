@@ -238,29 +238,47 @@ private struct DiscoverEpisodeFeatureCard: View {
 
     private func controls(_ actions: DiscoverFeaturedEpisodes.Actions) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: JimmyDesign.Spacing.md) { actionButtons(actions) }
+            HStack(spacing: JimmyDesign.Spacing.md) { actionButtons(actions, intrinsic: true) }
                 .fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) { actionButtons(actions) }
+            VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
+                actionButtons(actions, intrinsic: false)
+            }
         }
     }
 
     @ViewBuilder
-    private func actionButtons(_ actions: DiscoverFeaturedEpisodes.Actions) -> some View {
+    private func actionButtons(
+        _ actions: DiscoverFeaturedEpisodes.Actions, intrinsic: Bool
+    ) -> some View {
         Button(action: actions.play) {
-            Label(actions.isLoadingAudio ? "Loading Audio" : "Play Episode",
-                  systemImage: actions.isLoadingAudio ? "hourglass" : "play.fill").hitTarget()
+            actionLabel(actions.isLoadingAudio ? "Loading Audio" : "Play Episode",
+                        systemImage: actions.isLoadingAudio ? "hourglass" : "play.fill", intrinsic: intrinsic)
         }
         .buttonStyle(.borderedProminent)
         .disabled(actions.isLoadingAudio)
         .accessibilityIdentifier("discover-feature-play")
         Button(action: actions.follow) {
-            Label(actions.isUpdatingFollow ? "Following…" : (actions.isFollowing ? "Following" : "Follow Show"),
-                  systemImage: actions.isFollowing ? "checkmark" : "plus").hitTarget()
+            actionLabel(actions.isUpdatingFollow ? "Following…" : (actions.isFollowing ? "Following" : "Follow Show"),
+                        systemImage: actions.isFollowing ? "checkmark" : "plus", intrinsic: intrinsic)
         }
         .buttonStyle(.bordered)
         .disabled(actions.isFollowing || actions.isUpdatingFollow)
         .accessibilityLabel(actions.isFollowing ? "Following \(episode.show)" : "Follow \(episode.show)")
         .accessibilityIdentifier("discover-feature-follow")
+    }
+
+    private func actionLabel(_ title: LocalizedStringKey, systemImage: String, intrinsic: Bool) -> some View {
+        HStack(spacing: JimmyDesign.Spacing.xs) {
+            Image(systemName: systemImage)
+                .fixedSize()
+                .accessibilityHidden(true)
+            // Measure the unwrapped title for the horizontal candidate. Let the stacked candidate
+            // use the available width and grow vertically for large type and longer translations.
+            Text(title)
+                .fixedSize(horizontal: intrinsic, vertical: true)
+        }
+        .frame(maxWidth: intrinsic ? nil : .infinity, alignment: .leading)
+        .hitTarget(alignment: intrinsic ? .center : .leading)
     }
 
     private var attribution: some View {
