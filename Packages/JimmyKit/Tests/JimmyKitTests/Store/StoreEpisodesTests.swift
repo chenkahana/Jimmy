@@ -100,6 +100,112 @@ struct StoreEpisodesTests {
         #expect(allIDs == Set(episodeIDs + secondEpisodeIDs))
     }
 
+    // MARK: - Seen badges
+
+    @Test func markingAnEpisodeSeenPersistsWithoutChangingPlaybackQueueOrOtherBadges() async throws {
+        let (store, path) = try makeStore()
+        let (podcastID, episodeIDs) = try await subscribeFixture(store)
+        let seen = episodeIDs[0]
+        let unseen = episodeIDs[1]
+        try await store.enqueue(seen, at: 1)
+        try await store.saveProgress(Progress(episodeID: unseen, position: 30, duration: 300, isFinished: false))
+        let unseenProgress = try await store.progress(for: unseen)
+
+        var iterator = store.observeEpisodes(podcastID: podcastID).makeAsyncIterator()
+        let initial = try #require(try await iterator.next())
+        #expect(initial.allSatisfy { $0.episode.isNew })
+
+        try await store.markEpisodeSeen(seen, podcastID: podcastID)
+        let updated = try #require(try await iterator.next())
+        #expect(updated.first { $0.id == seen }?.episode.isNew == false)
+        #expect(updated.first { $0.id == unseen }?.episode.isNew == true)
+        try await store.markEpisodeSeen(seen, podcastID: podcastID) // Idempotent.
+        try await store.markEpisodeSeen(UUID(), podcastID: podcastID) // Deletion while a row is visible is safe.
+        try await store.markUnplayed(unseen)
+
+        let reopened = try Store(path: path)
+        #expect(try await reopened.episode(id: seen)?.isNew == false)
+        #expect(try await reopened.episode(id: unseen)?.isNew == true)
+        #expect(try await reopened.progress(for: seen) == nil)
+        #expect(try await reopened.progress(for: unseen)?.position == unseenProgress?.position)
+        #expect(try await reopened.progress(for: unseen)?.isFinished == false)
+        #expect(try await reopened.queue().map(\.id) == [seen])
+    }
+
+    @Test func refreshingAFeedKeepsSeenEpisodesSeenAndBadgesOnlyNewArrivals() async throws {
+        let (store, _) = try makeStore()
+        let (podcastID, episodeIDs) = try await subscribeFixture(store)
+        let seen = episodeIDs[0]
+        let unseen = episodeIDs[1]
+        try await store.markEpisodeSeen(seen, podcastID: podcastID)
+
+        let feedURL = URL(string: "https://libsyn-example.libsyn.com/feed.xml")!
+        var refreshed = try parseFixture("04_libsyn_style_basic.xml", feedURL: feedURL)
+        let later = Episode(
+            podcastID: podcastID, title: "Later", audioURL: URL(string: "https://example.com/new.mp3"),
+            publishedDate: Date()
+        )
+        refreshed.episodes.append(later)
+        let added = try await store.apply(FeedRefreshOutcome(
+            podcastID: podcastID, result: .success(.updated(refreshed, etag: nil, lastModified: nil))
+        ))
+        #expect(added == [later.id])
+        #expect(try await store.episode(id: seen)?.isNew == false)
+        #expect(try await store.episode(id: unseen)?.isNew == true)
+        #expect(try await store.episode(id: later.id)?.isNew == true)
+    }
+
+    @Test func seenWriteRejectsAFeedCollisionAndAStaleOwnerAfterRestore() async throws {
+        let (store, _) = try makeStore()
+        let (originalPodcastID, episodeIDs) = try await subscribeFixture(store)
+        let episodeID = episodeIDs[0]
+        var replacement = try #require(try await store.episode(id: episodeID))
+        let other = Podcast(title: "Different feed", cleanTitle: "Different feed", author: "",
+                            feedURL: URL(string: "https://example.com/other-feed.xml")!)
+
+        // A preview of another feed can carry the same legacy enclosure UUID.
+        try await store.markEpisodeSeen(episodeID, podcastID: other.id)
+        #expect(try await store.episode(id: episodeID)?.isNew == true)
+
+        replacement.podcastID = other.id
+        try await store.restore(podcasts: [other], episodes: [replacement], progress: [], bookmarks: [])
+        #expect(try await store.episode(id: episodeID)?.podcastID == other.id)
+        // A delayed title visibility callback for the old detail must not write to the new row.
+        try await store.markEpisodeSeen(episodeID, podcastID: originalPodcastID)
+        #expect(try await store.episode(id: episodeID)?.isNew == true)
+        try await store.markEpisodeSeen(episodeID, podcastID: other.id)
+        #expect(try await store.episode(id: episodeID)?.isNew == false)
+    }
+
+    @Test func badgeMigrationPreservesPreviouslyHiddenBadgesOnce() async throws {
+        let (store, path) = try makeStore()
+        let (podcastID, episodeIDs) = try await subscribeFixture(store)
+        let started = episodeIDs[0], finished = episodeIDs[1]
+        let fresh = Episode(podcastID: podcastID, title: "Untouched", publishedDate: Date())
+        let untouched = fresh.id
+        let parsed = ParsedFeed(podcast: .init(title: "Show"), episodes: [fresh])
+        try await store.apply(FeedRefreshOutcome(
+            podcastID: podcastID, result: .success(.updated(parsed, etag: nil, lastModified: nil))
+        ))
+        try await store.saveProgress(Progress(episodeID: started, position: 30, duration: 300, isFinished: false))
+        try await store.markPlayed(finished)
+
+        // Seed the pre-upgrade data, then make the new migration pending.
+        let db = try DatabaseQueue(path: path)
+        try await db.write {
+            try $0.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v28_preserve_cleared_badges'")
+        }
+        let migrated = try Store(path: path)
+        #expect(try await migrated.episode(id: started)?.isNew == false)
+        #expect(try await migrated.episode(id: finished)?.isNew == false)
+        #expect(try await migrated.episode(id: untouched)?.isNew == true)
+        #expect(try await migrated.progress(for: finished)?.isFinished == true)
+
+        try await migrated.markPlayed(untouched)
+        let reopened = try Store(path: path)
+        #expect(try await reopened.episode(id: untouched)?.isNew == true)
+    }
+
     // MARK: - markAllEpisodesSeen
 
     @Test func markAllEpisodesSeenClearsNewWithoutTouchingProgressAndLaterEpisodesArriveNew() async throws {

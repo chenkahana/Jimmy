@@ -29,11 +29,14 @@ struct SmartPlaylistDetailView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(viewModel.episodes, id: \.episode.id) { ewps in
-                    NavigationLink(destination: EpisodeDetailView(episodeWithState: ewps)) {
+                    NavigationLink(destination: EpisodeDetailView(episodeWithState: ewps, marksEpisodeSeen: true)) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(ewps.episode.title)
                                 .font(.jimmy(.subheadline))
                                 .lineLimit(2)
+                                .modifier(EpisodeSeenVisibility(
+                                    episodeID: ewps.episode.id, podcastID: ewps.episode.podcastID, enabled: ewps.episode.isNew
+                                ))
                             if let date = ewps.episode.publishedDate {
                                 Text(date, style: .date)
                                     .font(.jimmy(.caption))

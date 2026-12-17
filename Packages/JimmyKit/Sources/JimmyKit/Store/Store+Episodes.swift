@@ -85,6 +85,15 @@ nonisolated extension Store {
 
     // MARK: - New
 
+    /// Clears a visible episode only if the stored row still belongs to the viewed show.
+    /// Legacy enclosure IDs can collide across feeds; a restore can also replace the row.
+    public func markEpisodeSeen(_ episodeID: UUID, podcastID: UUID) async throws {
+        try await pool.write { db in
+            try db.execute(sql: "UPDATE episodes SET isNew = 0 WHERE id = ? AND podcastID = ? AND isNew IS NOT 0",
+                           arguments: [episodeID.uuidString, podcastID.uuidString])
+        }
+    }
+
     /// Clears every episode's `isNew` flag, which removes Library's new-episode badges. Progress and
     /// played state stay as they are, and episodes inserted later arrive new again.
     ///

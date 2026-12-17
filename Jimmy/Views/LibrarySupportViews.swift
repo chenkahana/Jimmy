@@ -117,7 +117,7 @@ struct ResolvedEpisodeDetailView: View {
     var body: some View {
         Group {
             if let episode = resolvedEpisode {
-                EpisodeDetailView(episodeWithState: episode)
+                EpisodeDetailView(episodeWithState: episode, marksEpisodeSeen: true)
                     .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
             } else if isLoading {
                 LibraryRouteLoadingView(

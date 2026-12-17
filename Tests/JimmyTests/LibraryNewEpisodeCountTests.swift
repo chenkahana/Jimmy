@@ -34,19 +34,20 @@ final class LibraryNewEpisodeCountTests: XCTestCase {
         return JimmyKit.EpisodeListItem(episode: episode, progress: progress)
     }
 
-    func testCountsOnlyUntouchedEpisodesPublishedAfterFollowing() {
+    func testCountsUnseenEpisodesRegardlessOfPlayback() {
         let show = podcast()
         let items = [
             item(show, publishedOffset: -60),                    // back catalog
             item(show, publishedOffset: 60),                     // new
             item(show, publishedOffset: 120),                    // new
             item(show, publishedOffset: 180, position: 30),      // started
-            item(show, publishedOffset: 240, position: 0, finished: true) // marked played
+            item(show, publishedOffset: 240, position: 0, finished: true), // marked played without seeing it
+            item(show, publishedOffset: 300, isNew: false)        // seen, never played
         ]
 
         let counts = LibraryShowCell.newEpisodeCounts(episodes: items, podcasts: [show])
 
-        XCTAssertEqual(counts[show.id], 2)
+        XCTAssertEqual(counts[show.id], 4)
     }
 
     func testEpisodesClearedInSettingsDoNotCount() {
