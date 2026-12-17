@@ -17,7 +17,8 @@ struct NativeMiniPlayerView: View {
         if let playback = appModel.playback, let episode = playback.currentEpisode {
             let isExpanded = placement == .expanded
             let reference = QueueArtworkHandoff.AccessoryReference(
-                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showArtworkURL(for: episode)
+                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showArtworkURL(for: episode),
+                showURL: showArtworkURL(for: episode)
             )
             let presentation = queueArtworkHandoff?.accessoryPresentation(for: reference)
                 ?? QueueArtworkHandoff.AccessoryPresentation(reference: reference, image: nil)
@@ -116,23 +117,12 @@ struct NativeMiniPlayerView: View {
                 .accessibilityHidden(true)
         } else {
             // Keep the already-rendered loader and URL while holding the outgoing
-            // cover. A skipped or cancelled handoff uses the new URL's own loader.
-            artwork(presentation.reference.url, side: side)
+            // cover. A skipped or cancelled handoff uses the new URL's own loader, which falls back to the
+            // show's cover when the episode's fails.
+            EpisodeArtwork(episodeArtworkURL: presentation.reference.url,
+                           podcastArtworkURL: presentation.reference.showURL, size: side)
+                .id(presentation.reference.url)
         }
-    }
-
-    private func artwork(_ url: URL?, side: CGFloat) -> some View {
-        BulletproofAsyncImage(url: url) { image in
-            image
-                .resizable()
-                .scaledToFill()
-        } placeholder: {
-            Color(.secondarySystemFill)
-        }
-        .id(url)
-        .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
-        .accessibilityHidden(true)
     }
 
     private func showArtworkURL(for episode: JimmyKit.Episode) -> URL? {

@@ -316,9 +316,16 @@ private struct PodcastPage<Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     @State private var isTitleVisible = true
-    @State private var pageSize: CGSize = .zero
+    @State private var pageWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var title: String { podcast.cleanTitle.isEmpty ? podcast.title : podcast.cleanTitle }
+
+    /// The cover beside the text: 30% of the page within 160–220 pt, if the text keeps 280 pt; else the hero stacks.
+    private var wideArtworkSide: CGFloat? {
+        let width = pageWidth - 2 * JimmyDesign.Spacing.xl, side = min(max(width * 0.3, 160), 220)
+        return !dynamicTypeSize.isAccessibilitySize && width - side - JimmyDesign.Spacing.xl >= 280 ? side : nil
+    }
 
     var body: some View {
         List {
@@ -330,8 +337,7 @@ private struct PodcastPage<Rows: View>: View {
                 onFollow: onFollow,
                 onUnfollow: onUnfollow,
                 isTitleVisible: $isTitleVisible,
-                // On a clearly wide page (the open iPhone Duo) the hero leaves room for the first episodes.
-                maxHeroHeight: pageSize.width > pageSize.height * 1.2 ? min(480, pageSize.height * 0.55) : 480
+                wideArtworkSide: wideArtworkSide
             )
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
@@ -345,9 +351,9 @@ private struct PodcastPage<Rows: View>: View {
             .headerProminence(.increased)
         }
         .listStyle(.plain)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
-        // The hero starts at the top of the screen, behind the status bar and the navigation bar.
-        .ignoresSafeArea(.container, edges: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+        // The hero starts behind the status and navigation bars; the cover beside the text starts below them.
+        .ignoresSafeArea(.container, edges: wideArtworkSide == nil ? .top : [])
         .navigationTitle(isTitleVisible ? "" : title)
         .navigationBarTitleDisplayMode(.inline)
         // No bar background over the hero; once the title scrolls away the bar takes over.
