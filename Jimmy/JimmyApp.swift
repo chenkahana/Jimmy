@@ -219,7 +219,6 @@ struct JimmyApp: App {
             }
         case .background:
             appModel.flushPlaybackForBackground()
-            AppDataDocument.saveSyncPayload()
             // Hand fresh-episode fetching to the system: a frequent app-refresh task plus a
             // deeper processing pass. Scheduled only here (and re-scheduled by the handlers)
             // so foregrounding never pushes the pending dates out.

@@ -46,47 +46,6 @@ extension AppDataDocument {
         NSUbiquitousKeyValueStore.default.synchronize()
     }
 
-    /// Saves this device's SyncPayload to iCloud KVS, for the other devices to merge. Called when the app
-    /// goes to the background.
-    static func saveSyncPayload() {
-        guard UserDefaults.standard.bool(forKey: "iCloudSyncEnabled") else { return }
-        guard iCloudKeyValueStoreAvailable() else { return }
-
-        Task(priority: .utility) {
-            // The background flush runs in its own task; save the playing position first so the payload has it.
-            await AppModel.current?.playback?.flush()
-            let podcasts = await AppModel.current?.podcasts ?? []
-            let feedURLs = podcasts.map { $0.feedURL.absoluteString }
-
-            let queueEpisodes = await AppModel.current?.resolveQueueEpisodes() ?? []
-            let queueIDs = queueEpisodes.map { $0.id.uuidString }
-
-            // Collect playback positions from queue episodes
-            var positions: [String: Double] = [:]
-            for ep in queueEpisodes where ep.playbackPosition > 0 {
-                positions[ep.id.uuidString] = ep.playbackPosition
-            }
-
-            // Collect played episode IDs
-            let playedIDs = queueEpisodes.filter { $0.played }.map { $0.id.uuidString }
-
-            let payload = SyncPayload(
-                modifiedAt: Date(),
-                feedURLs: feedURLs,
-                queueEpisodeIDs: queueIDs,
-                playbackPositions: positions,
-                playedEpisodeIDs: playedIDs
-            )
-
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            if let data = try? encoder.encode(payload) {
-                let kvStore = NSUbiquitousKeyValueStore.default
-                kvStore.set(data, forKey: syncPayloadKey)
-            }
-        }
-    }
-
     /// Merge a remote SyncPayload with local data using conflict resolution rules:
     /// - Subscriptions: union merge
     /// - Playback position: higher wins

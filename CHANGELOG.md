@@ -30,7 +30,6 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
-- iCloud Sync now sends this device's shows, queue and positions when Jimmy goes to the background. Before, the switch only received changes, and nothing ever sent them. It saves the playing position first, so the latest one goes out.
 - Now Playing and the mini player show the show's cover when an episode's own cover doesn't load, instead of an empty square.
 - Now Playing's Close button is no longer covered by the artwork's glow.
 
