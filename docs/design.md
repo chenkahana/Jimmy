@@ -77,15 +77,18 @@ around it make room, and it flies into its slot on release); Edit shows the nati
 Remove has to be tapped, not full-swiped), `contextMenu`, Undo after a removal. Footer: "4 episodes · 2 h 10 min
 left". Empty: "Queue Is Empty" / "Episodes you add appear here." / Browse Shows.
 
-**Now Playing.** Large artwork with a soft shadow on a flat backdrop sampled from it; in dark mode that color is
-dimmed to luminance 0.05 so the screen stays dark and white text keeps more than 10:1, and a color too bright or too
-dark to carry text leaves the system background. The artwork is the episode's cover, else the show's. Title (title3 semibold, two
-lines), show (secondary), scrubber with elapsed and remaining time. Transport (15 back, play, 30 forward) in one glass
-capsule. Speed, Sleep and Chapters open one shared bottom panel; chapters show their lengths. When the player is
-has room (the open iPhone Duo), a square artwork sits beside a 300–480 pt column of the same controls, the pair
-centered: its side is the smallest of 520 pt, the height under the top bar and the width left after the narrowest
-column, and the player stacks when that is under 240 pt or at accessibility text sizes. One `AnyLayout` changes axis,
-so the artwork keeps its identity when the Duo folds.
+**Now Playing.** Large artwork, the episode's cover else the show's, with its own blurred glow behind it. In dark
+appearance the cover supplies the light: a black base with one soft wash of the cover's color centered a little above
+the artwork, faded out before the timeline, so the controls always sit on black. In light appearance, and with Reduce
+Transparency, a flat backdrop sampled from the cover (dimmed to luminance 0.05 in dark); a color too bright or too dark
+to carry text leaves the system background. Title (title2 bold, two lines), then the show (body, secondary) with a
+chevron that opens it, scrubber with elapsed and remaining time (they grow while dragging, in reserved space). Transport
+(back, play, forward at the configured intervals) is flat glyphs with no capsule: Play is the largest, 72 pt targets
+for Play and 56 pt for the skips. Stacked, it sits midway between the timeline and the utility row. Speed, Sleep and
+Chapters open one shared bottom panel; chapters show their lengths. When the player has room (the open iPhone Duo), a
+square artwork sits beside a 300–480 pt column of the same controls, the pair centered: the column gets 360 pt before
+the cover grows to at most 520 pt or the height under the top bar, and the player stacks when the cover would drop under
+240 pt or at accessibility text sizes. One `AnyLayout` changes axis, so the artwork keeps its identity when the Duo folds.
 
 **Library.** Artwork grid, adaptive columns, title under each, small accent unplayed count. Segmented Shows / Episodes
 / Downloads. `.searchable`. Episodes uses the episode row with the show name and no description; its actions are in

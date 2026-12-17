@@ -2,8 +2,8 @@
 //  ExpandedNowPlayingView.swift
 //  Jimmy
 //
-//  The full-screen player: artwork on a flat backdrop sampled from it, the scrubber, transport in one glass
-//  capsule, and speed, sleep and chapters in one bottom panel.
+//  The full-screen player: artwork lit by its own color, the scrubber, flat transport glyphs with Play the
+//  largest, and speed, sleep and chapters in one bottom panel.
 //
 
 import SwiftUI
@@ -21,7 +21,7 @@ struct ExpandedNowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ScaledMetric(relativeTo: .title) private var skipGlyph: CGFloat = 28
-    @ScaledMetric(relativeTo: .title) private var playGlyph: CGFloat = 30
+    @ScaledMetric(relativeTo: .title) private var playGlyph: CGFloat = 44
 
     /// The artwork's color when it is legible; `nil` falls back to the system background.
     @State private var sample: ArtworkContrast?
@@ -39,6 +39,8 @@ struct ExpandedNowPlayingView: View {
     @State private var skipsForward = 0
     /// The space the player is given, measured on its root so a change of layout never feeds back into it.
     @State private var playerSize: CGSize = .zero
+    /// The cover's frame in the player, which the dark backdrop's wash is centered on.
+    @State private var artworkFrame: CGRect = .zero
     private let onClose: (() -> Void)?
 
     private enum Panel { case speed, sleep, chapters }
@@ -50,6 +52,9 @@ struct ExpandedNowPlayingView: View {
     // Chapters and a running sleep timer.
     private static let wideArtwork: ClosedRange<CGFloat> = 240...520
     private static let wideControlsWidth: ClosedRange<CGFloat> = 300...480
+    /// The column gets this much before the cover grows, so a two-line title, Chapters and a running timer
+    /// aren't cramped beside a larger square.
+    private static let preferredControlsWidth: CGFloat = 360
     private static let columnGap = JimmyDesign.Spacing.xxl + JimmyDesign.Spacing.lg
     private static let topBarHeight: CGFloat = 44
 
@@ -59,7 +64,7 @@ struct ExpandedNowPlayingView: View {
 
     var body: some View {
         ZStack {
-            (backdrop?.color ?? Color(.systemBackground)).ignoresSafeArea()
+            background
 
             if let episode = viewModel.currentPlayingEpisode {
                 playerLayout(for: episode)
@@ -72,6 +77,8 @@ struct ExpandedNowPlayingView: View {
                     .task(id: cover(for: episode).map(ObjectIdentifier.init)) {
                         guard let image = cover(for: episode) else { return }
                         let color = await ArtworkColorExtractor.dominantColor(of: image)
+                        // A result for a cover that is no longer current never lands.
+                        guard !Task.isCancelled else { return }
                         sample = color.flatMap { ArtworkContrast($0.resolve(in: EnvironmentValues())).usable }
                     }
                     .task(id: episode.id) {
@@ -87,6 +94,7 @@ struct ExpandedNowPlayingView: View {
                     Button("Close", action: closePlayer)
                         .buttonStyle(.borderedProminent)
                 }
+                .onAppear { sample = nil }
             }
 
             if let panel {
@@ -98,6 +106,44 @@ struct ExpandedNowPlayingView: View {
         }
         .environment(\.colorScheme, backdrop?.colorScheme ?? colorScheme)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { playerSize = $0 }
+        .coordinateSpace(.named(Self.space))
+    }
+
+    private static let space = "player"
+
+    /// In dark appearance the cover supplies the light: a near-black base with one soft wash of the cover's
+    /// color, centered a little above the artwork and gone before the timeline. Otherwise, and with Reduce
+    /// Transparency, a flat backdrop.
+    private var washTint: Color? {
+        colorScheme == .dark && !reduceTransparency ? sample?.color : nil
+    }
+
+    private var baseColor: Color {
+        washTint != nil ? Color(.systemBackground) : backdrop?.color ?? Color(.systemBackground)
+    }
+
+    private var background: some View {
+        GeometryReader { proxy in
+            let origin = proxy.frame(in: .named(Self.space)).origin
+            // The measured box can be wider than the drawn square when the cover is height-limited.
+            let side = min(artworkFrame.width, artworkFrame.height)
+            ZStack {
+                baseColor
+                if let washTint, side > 0 {
+                    RadialGradient(
+                        colors: [washTint.opacity(0.35), washTint.opacity(0)],
+                        center: UnitPoint(x: (artworkFrame.midX - origin.x) / max(proxy.size.width, 1),
+                                          y: (artworkFrame.midY - side * 0.1 - origin.y) / max(proxy.size.height, 1)),
+                        startRadius: 0,
+                        endRadius: side * 0.75
+                    )
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.4), value: sample)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// The color behind the player. In dark appearance it is the cover's color dimmed (`subdued`), so a bright
@@ -107,15 +153,18 @@ struct ExpandedNowPlayingView: View {
         colorScheme == .dark ? sample?.subdued : sample
     }
 
-    /// The cover's side and the controls' width when both fit side by side, `nil` when the player stacks.
+    /// The cover's side and the controls' width when both fit side by side, `nil` when the player stacks. The
+    /// column gets its preferred width first; past that the cover grows, and short of it the column gives way
+    /// down to its minimum before the cover drops below 240 pt.
     private var wideLayout: (side: CGFloat, controlsWidth: CGFloat)? {
         guard !dynamicTypeSize.isAccessibilitySize else { return nil }
-        let width = playerSize.width - 2 * JimmyDesign.Spacing.xl
+        let width = playerSize.width - 2 * JimmyDesign.Spacing.xl - Self.columnGap
         let height = playerSize.height - Self.topBarHeight - JimmyDesign.Spacing.lg - JimmyDesign.Spacing.sm
         let side = min(Self.wideArtwork.upperBound, height,
-                       width - Self.columnGap - Self.wideControlsWidth.lowerBound)
-        guard side >= Self.wideArtwork.lowerBound else { return nil }
-        return (side, min(Self.wideControlsWidth.upperBound, width - Self.columnGap - side))
+                       max(Self.wideArtwork.lowerBound, width - Self.preferredControlsWidth))
+        let controls = min(Self.wideControlsWidth.upperBound, width - side)
+        guard side >= Self.wideArtwork.lowerBound, controls >= Self.wideControlsWidth.lowerBound else { return nil }
+        return (side, controls)
     }
 
     // MARK: - Player
@@ -126,11 +175,11 @@ struct ExpandedNowPlayingView: View {
             ScrollView {
                 player(for: episode, includesTopBar: false)
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
+            // A system bar: content scrolling under it fades behind a scroll edge effect, not a flat fill.
+            .safeAreaBar(edge: .top, spacing: 0) {
                 topBar(for: episode)
                     .padding(.horizontal, JimmyDesign.Spacing.xl)
                     .padding(.vertical, JimmyDesign.Spacing.xs)
-                    .background(backdrop?.color ?? Color(.systemBackground))
             }
         } else {
             player(for: episode)
@@ -152,14 +201,15 @@ struct ExpandedNowPlayingView: View {
                 VStack(spacing: JimmyDesign.Spacing.lg) {
                     titleBlock(for: episode)
                     scrubber
+                    // Stacked, the transport sits midway between the timeline and the utility row.
+                    if wide == nil { Spacer(minLength: 0) }
                     transport
+                    if wide == nil { Spacer(minLength: 0) }
                     secondaryControls
                 }
                 .frame(width: wide?.controlsWidth)
             }
-            .frame(maxWidth: .infinity, maxHeight: wide != nil ? .infinity : nil)
-            .layoutPriority(1)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.horizontal, JimmyDesign.Spacing.xl)
         .padding(.bottom, JimmyDesign.Spacing.sm)
@@ -169,16 +219,43 @@ struct ExpandedNowPlayingView: View {
     private func titleBlock(for episode: Episode) -> some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
             Text(episode.title)
-                .font(.jimmy(.title3, weight: .semibold))
+                .font(.jimmy(.title2, weight: .bold))
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
             if let show = viewModel.getPodcast(for: episode)?.title {
-                Text(show)
-                    .foregroundStyle(secondaryText)
-                    .lineLimit(1)
+                showLabel(show, podcastID: episode.podcastID)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The show, quieter than the title; with a chevron it opens the show, like More's Go to Show.
+    @ViewBuilder
+    private func showLabel(_ show: String, podcastID: UUID?) -> some View {
+        let label = Text(show)
+            .font(.jimmy(.body))
+            .foregroundStyle(secondaryText)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+        if appModel.playback?.isStandalone != true, let podcastID {
+            Button { go(to: .podcast(podcastID)) } label: {
+                HStack(spacing: JimmyDesign.Spacing.xs) {
+                    label
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(secondaryText)
+                }
+                // A 44 pt tall target that doesn't push the title and the timeline apart, or reach into the title.
+                .padding(.top, 4)
+                .padding(.bottom, 20)
+                .contentShape(.rect)
+                .padding(.top, -4)
+                .padding(.bottom, -20)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Go to \(show)")
+        } else {
+            label
+        }
     }
 
     private func topBar(for episode: Episode) -> some View {
@@ -251,6 +328,8 @@ struct ExpandedNowPlayingView: View {
             .background { artworkGlow(image) }
             .modifier(SpeakingArtwork(playback: appModel.playback))
             .frame(maxWidth: maxSide)
+            // Outside the speaking pulse, so it changes with the layout, not with the voices.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { artworkFrame = $0 }
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(podcastName.isEmpty
@@ -290,7 +369,7 @@ struct ExpandedNowPlayingView: View {
     private var scrubber: some View {
         let duration = appModel.playback?.duration ?? 0
         let position = scrubPosition ?? appModel.playback?.position ?? 0
-        return VStack(spacing: JimmyDesign.Spacing.xs) {
+        return VStack(spacing: 0) {
             PlaybackSeekSlider(
                 position: position,
                 duration: max(duration, 1),
@@ -305,18 +384,23 @@ struct ExpandedNowPlayingView: View {
                 onIncrement: { viewModel.skipForward() },
                 onDecrement: { viewModel.skipBackward() }
             )
-            .frame(height: 32)
+            // A 44 pt touch target; a hosted UIKit view only gets touches inside its laid-out frame.
+            .frame(height: JimmyDesign.minHit)
             .sensoryFeedback(.selection, trigger: scrubsEnded)
 
-            // While scrubbing, the times grow and go full strength so the target reads under the finger.
-            HStack {
-                Text(formatTime(position))
-                Spacer()
-                Text("\u{2212}\(formatTime(duration - position))")
+            // While scrubbing, the times grow and go full strength so the target reads under the finger. Their
+            // larger height is always reserved, so the transport below never jumps.
+            ZStack {
+                Text(verbatim: "0").font(.jimmy(.subheadline, weight: .semibold)).hidden()
+                HStack {
+                    Text(formatTime(position))
+                    Spacer()
+                    Text("\u{2212}\(formatTime(duration - position))")
+                }
+                .font(scrubPosition == nil ? .jimmy(.caption) : .jimmy(.subheadline, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(scrubPosition == nil ? AnyShapeStyle(secondaryText) : AnyShapeStyle(.primary))
             }
-            .font(scrubPosition == nil ? .jimmy(.caption) : .jimmy(.subheadline, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(scrubPosition == nil ? AnyShapeStyle(secondaryText) : AnyShapeStyle(.primary))
             .accessibilityHidden(true)
         }
     }
@@ -325,7 +409,8 @@ struct ExpandedNowPlayingView: View {
         let back = Int(settings.skipBackwardDuration)
         let forward = Int(settings.skipForwardDuration)
         let isPlaying = appModel.playback?.isPlaying ?? false
-        return HStack(spacing: JimmyDesign.Spacing.xl) {
+        // Flat glyphs, no capsule: Play wins by size, and the cover stays the only bold shape on screen.
+        return HStack(spacing: JimmyDesign.Spacing.xxl) {
             Button {
                 viewModel.skipBackward()
                 skipsBack += 1
@@ -338,11 +423,9 @@ struct ExpandedNowPlayingView: View {
 
             Button(action: viewModel.playPauseCurrentEpisode) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: min(playGlyph, 44), weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: min(playGlyph, 56), weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 72, height: 72)
-                    .background(Color.accentColor, in: .circle)
             }
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
 
@@ -359,8 +442,7 @@ struct ExpandedNowPlayingView: View {
         .buttonStyle(BounceButtonStyle())
         .sensoryFeedback(.impact(weight: .light, intensity: 0.5), trigger: skipsBack)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.5), trigger: skipsForward)
-        .padding(JimmyDesign.Spacing.sm)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .foregroundStyle(.primary)
     }
 
     private var secondaryControls: some View {
@@ -387,6 +469,7 @@ struct ExpandedNowPlayingView: View {
                 .accessibilityLabel("AirPlay")
         }
         .font(.jimmy(.subheadline, weight: .medium))
+        .monospacedDigit()
         .buttonStyle(.plain)
         .frame(minHeight: 44)
     }
@@ -484,9 +567,10 @@ struct ExpandedNowPlayingView: View {
 
     // MARK: - Helpers
 
-    /// Secondary text stays full strength on artwork color, where a translucent label could miss 4.5:1.
+    /// Secondary text stays full strength on a flat artwork color, where a translucent label could miss 4.5:1.
+    /// Over the dark base the wash has faded where text sits, so it can be secondary.
     private var secondaryText: HierarchicalShapeStyle {
-        backdrop == nil ? .secondary : .primary
+        backdrop == nil || washTint != nil ? .secondary : .primary
     }
 
     private func coverCandidates(for episode: Episode) -> [URL] {
@@ -552,6 +636,12 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         return slider
     }
 
+    /// Fills the offered height rather than UISlider's intrinsic 31 pt, so the whole frame takes touches.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? uiView.intrinsicContentSize.width,
+               height: proposal.height ?? uiView.intrinsicContentSize.height)
+    }
+
     func updateUIView(_ slider: Control, context: Context) {
         slider.maximumValue = Float(duration)
         if !slider.hasFingerPreview { slider.setValue(Float(position), animated: false) }
@@ -570,7 +660,18 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         var onCancel: (() -> Void)?
         var onIncrement: (() -> Void)?
         var onDecrement: (() -> Void)?
-        private(set) var hasFingerPreview = false
+        private(set) var hasFingerPreview = false {
+            didSet {
+                guard hasFingerPreview != oldValue else { return }
+                // The track thickens under the finger; Reduce Motion swaps it without the animation.
+                let relayout = { self.setNeedsLayout(); self.layoutIfNeeded() }
+                if UIAccessibility.isReduceMotionEnabled {
+                    relayout()
+                } else {
+                    UIView.animate(withDuration: 0.2, animations: relayout)
+                }
+            }
+        }
         // UIControl can end a tracking sequence with no UITouch. Preserve the last actual
         // touch coordinate, not the UISlider value which UIKit may update internally.
         private var lastFingerX: CGFloat?
@@ -651,6 +752,13 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
             return TimeInterval(minimumValue) + TimeInterval(fraction) * TimeInterval(maximumValue - minimumValue)
         }
 
+        /// A thin track at rest, thicker while it is dragged.
+        override func trackRect(forBounds bounds: CGRect) -> CGRect {
+            let track = super.trackRect(forBounds: bounds)
+            let height: CGFloat = hasFingerPreview ? 8 : 4
+            return CGRect(x: track.minX, y: bounds.midY - height / 2, width: track.width, height: height)
+        }
+
         override func accessibilityIncrement() { onIncrement?() }
         override func accessibilityDecrement() { onDecrement?() }
     }
@@ -658,8 +766,7 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
 
 /// Artwork corners at 0.18 of the side, continuous.
 private extension ArtworkContrast {
-    /// Above this luminance a dark-appearance backdrop is dimmed: white text then reads at 10:1 and the accent
-    /// Play button keeps 3:1 against it.
+    /// Above this luminance a dark-appearance backdrop is dimmed, so white text and glyphs read at 10:1 on it.
     static let darkBackdropLuminance = 0.05
 
     /// This color scaled toward black, keeping its hue, until its luminance is at most `darkBackdropLuminance`.

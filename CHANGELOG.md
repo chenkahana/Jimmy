@@ -17,6 +17,7 @@ All notable changes to Jimmy are recorded here. The format follows
 - On the open iPhone Duo, Now Playing sizes the artwork to the screen and centers it beside a full-width column of controls, and a show page shows its whole cover beside the title, Follow and description, with the first episodes on screen. Both follow the screen live as the Duo folds.
 - In dark mode, Now Playing dims the color it takes from the artwork so the screen stays dark.
 - Jimmy stays in portrait on the folded iPhone Duo and on other iPhones; the open Duo still rotates.
+- Now Playing is quieter around the cover: in dark mode the cover's color lights the area around it and fades to black behind the controls, the title is bolder than the show, the show name opens the show, and Play, Pause and the skips are plain glyphs instead of a blue circle in a gray capsule. On the open iPhone Duo the controls get more room beside the cover.
 - The launch screen's status bar follows the system appearance instead of always using dark text.
 - Show artwork in Discover and on an episode page is plain artwork, like Library's: no painted glass edge, and no drop shadow, which was invisible in dark mode anyway.
 - The local audio import sheet uses the sheet's own background instead of drawing a second card inside it.
