@@ -53,6 +53,8 @@ extension AppDataDocument {
         guard iCloudKeyValueStoreAvailable() else { return }
 
         Task(priority: .utility) {
+            // The background flush runs in its own task; save the playing position first so the payload has it.
+            await AppModel.current?.playback?.flush()
             let podcasts = await AppModel.current?.podcasts ?? []
             let feedURLs = podcasts.map { $0.feedURL.absoluteString }
 

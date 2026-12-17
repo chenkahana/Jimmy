@@ -8,6 +8,8 @@ final class QueueArtworkHandoff {
         let episodeID: UUID
         let title: String
         let url: URL?
+        /// The show's cover, shown when the episode's own doesn't load.
+        var showURL: URL?
     }
 
     struct AccessoryPresentation {

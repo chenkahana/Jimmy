@@ -14,7 +14,9 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Changed
 
-- On the open iPhone Duo, Now Playing puts the artwork beside the controls, and a show page crops its artwork so the first episodes are on screen. Both follow the screen live as the Duo folds.
+- On the open iPhone Duo, Now Playing sizes the artwork to the screen and centers it beside a full-width column of controls, and a show page shows its whole cover beside the title, Follow and description, with the first episodes on screen. Both follow the screen live as the Duo folds.
+- In dark mode, Now Playing dims the color it takes from the artwork so the screen stays dark.
+- Jimmy stays in portrait on the folded iPhone Duo and on other iPhones; the open Duo still rotates.
 - The launch screen's status bar follows the system appearance instead of always using dark text.
 - Show artwork in Discover and on an episode page is plain artwork, like Library's: no painted glass edge, and no drop shadow, which was invisible in dark mode anyway.
 - The local audio import sheet uses the sheet's own background instead of drawing a second card inside it.
@@ -28,7 +30,9 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
-- iCloud Sync now sends this device's shows, queue and positions when Jimmy goes to the background. Before, the switch only received changes, and nothing ever sent them.
+- iCloud Sync now sends this device's shows, queue and positions when Jimmy goes to the background. Before, the switch only received changes, and nothing ever sent them. It saves the playing position first, so the latest one goes out.
+- Now Playing and the mini player show the show's cover when an episode's own cover doesn't load, instead of an empty square.
+- Now Playing's Close button is no longer covered by the artwork's glow.
 
 - Image fades run at their intended 0.2 s on 120 Hz screens; they ran at half length there.
 - CarPlay: Jimmy now registers its CarPlay scene the way an audio app must, which was the likely cause of the crash on launch, and Now Playing is no longer a tab. CarPlay shows two tabs, Queue and Library (tap a show for its episodes); tapping an episode plays it and opens the system Now Playing screen. Lists stay within what the car can show, and a quick double tap, a tab switch or a disconnect while a list loads no longer pushes a stray screen. Connecting doesn't start playback on its own. Not yet checked on a CarPlay screen.

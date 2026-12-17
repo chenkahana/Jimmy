@@ -18,6 +18,16 @@ final class JimmyAppDelegate: NSObject, UIApplicationDelegate {
         }
         downloads.handleBackgroundEvents(identifier: identifier, completion: completionHandler)
     }
+
+    /// A phone-size screen, the folded iPhone Duo's included, stays in portrait; the open Duo rotates.
+    /// Measured in the screen's fixed (upright) space, so the answer doesn't change as it turns.
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        guard let screen = window?.windowScene?.screen else { return .portrait }
+        return screen.fixedCoordinateSpace.bounds.width < 600 ? .portrait : .all
+    }
 }
 
 /// Main app entry point with optimized initialization

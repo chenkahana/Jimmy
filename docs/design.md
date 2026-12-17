@@ -77,19 +77,25 @@ around it make room, and it flies into its slot on release); Edit shows the nati
 Remove has to be tapped, not full-swiped), `contextMenu`, Undo after a removal. Footer: "4 episodes · 2 h 10 min
 left". Empty: "Queue Is Empty" / "Episodes you add appear here." / Browse Shows.
 
-**Now Playing.** Large artwork with a soft shadow on a flat backdrop sampled from it. Title (title3 semibold, two
+**Now Playing.** Large artwork with a soft shadow on a flat backdrop sampled from it; in dark mode that color is
+dimmed to luminance 0.05 so the screen stays dark and white text keeps more than 10:1, and a color too bright or too
+dark to carry text leaves the system background. The artwork is the episode's cover, else the show's. Title (title3 semibold, two
 lines), show (secondary), scrubber with elapsed and remaining time. Transport (15 back, play, 30 forward) in one glass
 capsule. Speed, Sleep and Chapters open one shared bottom panel; chapters show their lengths. When the player is
-clearly wider than tall (the open iPhone Duo), the artwork (up to 520 pt) sits beside a column of the same controls;
-one `AnyLayout` changes axis, so the artwork keeps its identity when the Duo folds.
+has room (the open iPhone Duo), a square artwork sits beside a 300–480 pt column of the same controls, the pair
+centered: its side is the smallest of 520 pt, the height under the top bar and the width left after the narrowest
+column, and the player stacks when that is under 240 pt or at accessibility text sizes. One `AnyLayout` changes axis,
+so the artwork keeps its identity when the Duo folds.
 
 **Library.** Artwork grid, adaptive columns, title under each, small accent unplayed count. Segmented Shows / Episodes
 / Downloads. `.searchable`. Episodes uses the episode row with the show name and no description; its actions are in
 the context menu.
 
-**Podcast.** The artwork as a full-width hero behind the bars, faded into the page top and bottom (square, at most 480 pt;
-on a page clearly wider than tall it is cropped to 55% of the page height so the first episodes show), then title, author, Follow (`.glassProminent`), description in three lines
-with More. Then an "Episodes" heading and episode rows: title in up to three lines, a two-line plain-text description,
+**Podcast.** The artwork as a full-width hero behind the bars, faded into the page top and bottom (square, at most
+480 pt), then title, author, Follow (`.glassProminent`), description in three lines with More. On a wide page (the open
+iPhone Duo) the whole cover, 30% of the width within 160–220 pt and never cropped, sits beside a leading column of the
+same title, author, Follow and description, when that leaves the column at least 280 pt; otherwise, and at
+accessibility text sizes, the page stacks. Then an "Episodes" heading and episode rows: title in up to three lines, a two-line plain-text description,
 then "3d · 22 min" (no show name), an accent dot while unplayed, and a More menu with the row's commands. A played
 episode shows a tappable Played that marks it unplayed. A show seen from Search before it is followed offers Play
 only, since its episodes aren't saved yet. Episode show notes in New York, tint only on links.
@@ -108,7 +114,8 @@ destructive actions last. Explanations go in section footers. The version appear
 ## iPhone Duo
 
 The scene resizes while Jimmy runs: closed, the outer screen is tall; open or half-open, the inner screen is wider than
-tall. In every posture iOS 27 puts the tab bar in a vertical rail on the trailing edge. Layouts follow the size they
+tall. Folded (and on any screen under 600 pt across, upright), Jimmy stays in portrait; open, it rotates. In every
+posture iOS 27 puts the tab bar in a vertical rail on the trailing edge. Layouts follow the size they
 are given (`onGeometryChange`, size classes, adaptive grids), never the screen (`UIScreen.main`) or the device idiom,
 and change axis through one view tree so state survives a fold. Animation durations are seconds, not frames: never
 scale them by the display's refresh rate.

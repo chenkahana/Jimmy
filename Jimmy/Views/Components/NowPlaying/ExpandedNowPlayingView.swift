@@ -24,7 +24,10 @@ struct ExpandedNowPlayingView: View {
     @ScaledMetric(relativeTo: .title) private var playGlyph: CGFloat = 30
 
     /// The artwork's color when it is legible; `nil` falls back to the system background.
-    @State private var backdrop: ArtworkContrast?
+    @State private var sample: ArtworkContrast?
+    /// The episode's cover, else the show's when the episode's fails: one image for the cover, its glow and
+    /// the backdrop sample.
+    @State private var coverLoader = EpisodeArtworkLoader()
     @State private var panel: Panel?
     /// Whether the episode has chapters; the Chapters button only shows when it does.
     @State private var hasChapters = false
@@ -34,13 +37,21 @@ struct ExpandedNowPlayingView: View {
     /// Counts skips, so each one bounces its glyph and ticks once.
     @State private var skipsBack = 0
     @State private var skipsForward = 0
-    /// Whether the player is wider than tall (the open iPhone Duo): artwork beside the controls.
-    @State private var isWide = false
+    /// The space the player is given, measured on its root so a change of layout never feeds back into it.
+    @State private var playerSize: CGSize = .zero
     private let onClose: (() -> Void)?
 
     private enum Panel { case speed, sleep, chapters }
     private static let speeds: [Double] = [0.75, 1.0, 1.25, 1.5, 2.0]
     private static let speedRange: ClosedRange<Double> = 0.5...3.0
+
+    // Side by side (the open iPhone Duo): the cover is square, at most 520 pt and at least 240 pt, and the
+    // column keeps room for the transport capsule (56 + 72 + 56 pt and its spacing) and the utility row with
+    // Chapters and a running sleep timer.
+    private static let wideArtwork: ClosedRange<CGFloat> = 240...520
+    private static let wideControlsWidth: ClosedRange<CGFloat> = 300...480
+    private static let columnGap = JimmyDesign.Spacing.xxl + JimmyDesign.Spacing.lg
+    private static let topBarHeight: CGFloat = 44
 
     init(onClose: (() -> Void)? = nil) {
         self.onClose = onClose
@@ -53,13 +64,15 @@ struct ExpandedNowPlayingView: View {
             if let episode = viewModel.currentPlayingEpisode {
                 playerLayout(for: episode)
                     .accessibilityHidden(panel != nil)
-                    .task(id: artworkURL(for: episode)) {
-                        guard let url = artworkURL(for: episode),
-                              let color = await ArtworkColorExtractor.dominantColor(of: url) else {
-                            backdrop = nil
-                            return
-                        }
-                        backdrop = ArtworkContrast(color.resolve(in: EnvironmentValues())).usable
+                    .task(id: coverCandidates(for: episode)) {
+                        await coverLoader.resolve(coverCandidates(for: episode))
+                        // No cover at all: drop the last episode's color. While one loads, that color stays.
+                        if cover(for: episode) == nil { sample = nil }
+                    }
+                    .task(id: cover(for: episode).map(ObjectIdentifier.init)) {
+                        guard let image = cover(for: episode) else { return }
+                        let color = await ArtworkColorExtractor.dominantColor(of: image)
+                        sample = color.flatMap { ArtworkContrast($0.resolve(in: EnvironmentValues())).usable }
                     }
                     .task(id: episode.id) {
                         hasChapters = !(await appModel.chapters(for: episode.id)).isEmpty
@@ -84,7 +97,25 @@ struct ExpandedNowPlayingView: View {
             }
         }
         .environment(\.colorScheme, backdrop?.colorScheme ?? colorScheme)
-        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height * 1.2 } action: { isWide = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { playerSize = $0 }
+    }
+
+    /// The color behind the player. In dark appearance it is the cover's color dimmed (`subdued`), so a bright
+    /// cover doesn't turn the player light; in light appearance it is the cover's color as sampled.
+    /// `colorScheme` here is the incoming appearance, read outside the player's own override.
+    private var backdrop: ArtworkContrast? {
+        colorScheme == .dark ? sample?.subdued : sample
+    }
+
+    /// The cover's side and the controls' width when both fit side by side, `nil` when the player stacks.
+    private var wideLayout: (side: CGFloat, controlsWidth: CGFloat)? {
+        guard !dynamicTypeSize.isAccessibilitySize else { return nil }
+        let width = playerSize.width - 2 * JimmyDesign.Spacing.xl
+        let height = playerSize.height - Self.topBarHeight - JimmyDesign.Spacing.lg - JimmyDesign.Spacing.sm
+        let side = min(Self.wideArtwork.upperBound, height,
+                       width - Self.columnGap - Self.wideControlsWidth.lowerBound)
+        guard side >= Self.wideArtwork.lowerBound else { return nil }
+        return (side, min(Self.wideControlsWidth.upperBound, width - Self.columnGap - side))
     }
 
     // MARK: - Player
@@ -107,24 +138,26 @@ struct ExpandedNowPlayingView: View {
     }
 
     private func player(for episode: Episode, includesTopBar: Bool = true) -> some View {
-        // One layout that changes axis, so the artwork and its glow keep their identity across a fold.
-        let sideBySide = isWide && !dynamicTypeSize.isAccessibilitySize
-        let layout = sideBySide
-            ? AnyLayout(HStackLayout(spacing: JimmyDesign.Spacing.xxl * 2))
+        // One layout that changes axis, so the artwork and its glow keep their identity across a fold. Side by
+        // side, the cover and the column are centered as a pair, their centers level.
+        let wide = wideLayout
+        let layout = wide != nil
+            ? AnyLayout(HStackLayout(spacing: Self.columnGap))
             : AnyLayout(VStackLayout(spacing: JimmyDesign.Spacing.lg))
         return VStack(spacing: JimmyDesign.Spacing.lg) {
-            if includesTopBar { topBar(for: episode) }
+            // Above the cover, whose glow spreads past its edges and would otherwise wash over Close.
+            if includesTopBar { topBar(for: episode).zIndex(1) }
             layout {
-                artwork(for: episode, maxSide: sideBySide ? 520 : 400)
+                artwork(for: episode, maxSide: wide?.side ?? 400)
                 VStack(spacing: JimmyDesign.Spacing.lg) {
                     titleBlock(for: episode)
                     scrubber
                     transport
                     secondaryControls
                 }
-                .frame(maxWidth: sideBySide ? 480 : nil)
+                .frame(width: wide?.controlsWidth)
             }
-            .frame(maxHeight: sideBySide ? .infinity : nil)
+            .frame(maxWidth: .infinity, maxHeight: wide != nil ? .infinity : nil)
             .layoutPriority(1)
             Spacer(minLength: 0)
         }
@@ -204,20 +237,18 @@ struct ExpandedNowPlayingView: View {
 
     private func artwork(for episode: Episode, maxSide: CGFloat) -> some View {
         let podcastName = viewModel.getPodcast(for: episode)?.title ?? ""
-        let url = artworkURL(for: episode)
-        return Color.clear
+        let image = cover(for: episode)
+        return Color(.systemGray5)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                BulletproofAsyncImage(url: url) { image in
-                    image
+                if let image {
+                    Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                } placeholder: {
-                    Color(.systemGray5)
                 }
             }
             .clipShape(ArtworkShape())
-            .background { artworkGlow(url: url) }
+            .background { artworkGlow(image) }
             .modifier(SpeakingArtwork(playback: appModel.playback))
             .frame(maxWidth: maxSide)
             .layoutPriority(1)
@@ -234,27 +265,23 @@ struct ExpandedNowPlayingView: View {
     /// (`SpeakingArtwork`).
     /// With Reduce Transparency it is the plain shadow instead.
     @ViewBuilder
-    private func artworkGlow(url: URL?) -> some View {
+    private func artworkGlow(_ image: UIImage?) -> some View {
         if reduceTransparency {
             ArtworkShape()
                 .fill(Color.black)
                 .shadow(color: JimmyDesign.Shadow.artworkColor, radius: JimmyDesign.Shadow.artworkRadius,
                         x: 0, y: JimmyDesign.Shadow.artworkY)
-        } else {
-            BulletproofAsyncImage(url: url) { image in
-                image
-                    .resizable()
-                    .scaledToFill()
-            } placeholder: {
-                Color.clear
-            }
-            .clipShape(ArtworkShape())
-            .saturation(JimmyDesign.ArtworkGlow.saturation)
-            .blur(radius: JimmyDesign.ArtworkGlow.blur)
-            .scaleEffect(JimmyDesign.ArtworkGlow.scale)
-            .modifier(SpeakingGlow())
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        } else if let image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .clipShape(ArtworkShape())
+                .saturation(JimmyDesign.ArtworkGlow.saturation)
+                .blur(radius: JimmyDesign.ArtworkGlow.blur)
+                .scaleEffect(JimmyDesign.ArtworkGlow.scale)
+                .modifier(SpeakingGlow())
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -462,8 +489,13 @@ struct ExpandedNowPlayingView: View {
         backdrop == nil ? .secondary : .primary
     }
 
-    private func artworkURL(for episode: Episode) -> URL? {
-        episode.artworkURL ?? viewModel.getPodcast(for: episode)?.artworkURL
+    private func coverCandidates(for episode: Episode) -> [URL] {
+        EpisodeArtworkLoader.candidates(episode: episode.artworkURL,
+                                        show: viewModel.getPodcast(for: episode)?.artworkURL)
+    }
+
+    private func cover(for episode: Episode) -> UIImage? {
+        coverLoader.displayImage(for: coverCandidates(for: episode))
     }
 
     private func speedText(_ speed: Double) -> String {
@@ -625,6 +657,27 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
 }
 
 /// Artwork corners at 0.18 of the side, continuous.
+private extension ArtworkContrast {
+    /// Above this luminance a dark-appearance backdrop is dimmed: white text then reads at 10:1 and the accent
+    /// Play button keeps 3:1 against it.
+    static let darkBackdropLuminance = 0.05
+
+    /// This color scaled toward black, keeping its hue, until its luminance is at most `darkBackdropLuminance`.
+    var subdued: ArtworkContrast {
+        guard luminance > Self.darkBackdropLuminance else { return self }
+        func scaled(_ factor: Double) -> ArtworkContrast {
+            ArtworkContrast(red: red * factor, green: green * factor, blue: blue * factor)
+        }
+        // Luminance only falls as the factor does, so halving the interval converges on the brightest match.
+        var low = 0.0, high = 1.0
+        for _ in 0..<12 {
+            let mid = (low + high) / 2
+            if scaled(mid).luminance > Self.darkBackdropLuminance { high = mid } else { low = mid }
+        }
+        return scaled(low)
+    }
+}
+
 private nonisolated struct ArtworkShape: Shape {
     func path(in rect: CGRect) -> Path {
         RoundedRectangle(cornerRadius: min(rect.width, rect.height) * 0.18, style: .continuous).path(in: rect)
