@@ -22,12 +22,12 @@ struct LocalAudioImportView: View {
     }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 Section("Audio File") {
                     HStack {
                         Image(systemName: "waveform")
-                            .foregroundColor(.blue)
+                            .foregroundStyle(.secondary)
                         Text(audioURL.lastPathComponent)
                             .font(.jimmy(.headline))
                     }
@@ -35,7 +35,7 @@ struct LocalAudioImportView: View {
                     if let fileSize = getFileSize() {
                         Text("Size: \(ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))")
                             .font(.jimmy(.caption))
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
 
                     TextField("Episode name", text: $title)
@@ -47,7 +47,7 @@ struct LocalAudioImportView: View {
                         Text("Show")
                         Spacer()
                         Text("Imported audio")
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -76,8 +76,6 @@ struct LocalAudioImportView: View {
                 Text("Couldn't import this audio file. Please try again.")
             }
         }
-        .background(.thickMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24))
     }
 
     private func startImport() {

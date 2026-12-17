@@ -64,11 +64,6 @@ struct EpisodeDetailView: View {
             }
             .frame(width: 120, height: 120)
             .clipShape(RoundedRectangle(cornerRadius: 120 * 0.18, style: .continuous))
-            .shadow(
-                color: JimmyDesign.Shadow.artworkColor,
-                radius: JimmyDesign.Shadow.artworkRadius,
-                y: JimmyDesign.Shadow.artworkY
-            )
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {

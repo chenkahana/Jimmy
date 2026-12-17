@@ -98,16 +98,6 @@ class BackgroundTaskManager: ObservableObject {
         }
     }
 
-    /// Cancel scheduled background refresh
-    func cancelBackgroundRefresh() {
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Config.backgroundRefreshIdentifier)
-    }
-
-    /// Cancel library processing refresh
-    func cancelLibraryProcessingRefresh() {
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Config.libraryIncrementalRefreshIdentifier)
-    }
-
     /// Force immediate background refresh (for testing)
     func performImmediateRefresh() {
         Task {
@@ -252,11 +242,6 @@ nonisolated final class BackgroundBudgetTracker: Sendable {
         isExpired.withLock { $0 = true }
         let elapsedFormatted = String(format: "%.1f", elapsedTime)
         Self.logger.warning("Background budget expired by iOS after \(elapsedFormatted)s")
-    }
-
-    /// Check if there's enough time for an operation with estimated duration
-    func canPerformOperation(estimatedDuration: TimeInterval) -> Bool {
-        remainingTime >= estimatedDuration
     }
 
     /// Get a description of current budget status

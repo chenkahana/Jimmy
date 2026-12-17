@@ -32,34 +32,6 @@ final class TaskCancellationManager: ObservableObject {
         }
     }
     
-    /// Cancel a specific task
-    /// - Parameter id: Task identifier
-    func cancelTask(id: String) {
-        guard let task = activeTasks[id] else {
-            return
-        }
-        
-        task.cancel()
-        unregisterTask(id: id)
-    }
-    
-    /// Cancel all tasks in a group
-    /// - Parameter group: Group name
-    func cancelGroup(_ group: String) {
-        guard let taskIds = taskGroups[group] else {
-            return
-        }
-        
-        for taskId in taskIds {
-            if let task = activeTasks[taskId] {
-                task.cancel()
-                unregisterTask(id: taskId)
-            }
-        }
-        
-        taskGroups.removeValue(forKey: group)
-    }
-    
     /// Cancel all active tasks
     func cancelAllTasks() {
         let taskCount = activeTasks.count
@@ -128,52 +100,5 @@ extension Task where Success == Void, Failure == Never {
         
         manager.registerTask(task, id: id, group: group)
         return task
-    }
-}
-
-// MARK: - ViewModel Protocol
-
-/// Protocol for ViewModels that need task cancellation management
-protocol TaskManagedViewModel: AnyObject {
-    var taskManager: TaskCancellationManager { get }
-    
-    /// Called when view appears - override to start tasks
-    func onViewAppear() async
-    
-    /// Called when view disappears - automatically cancels all tasks
-    func onViewDisappear() async
-}
-
-extension TaskManagedViewModel {
-    @MainActor
-    func onViewDisappear() async {
-        taskManager.cancelAllTasks()
-    }
-}
-
-// MARK: - View Modifier
-
-struct TaskLifecycleModifier: ViewModifier {
-    let viewModel: any TaskManagedViewModel
-    
-    func body(content: Content) -> some View {
-        content
-            .task {
-                await viewModel.onViewAppear()
-            }
-            .onDisappear {
-                Task {
-                    await viewModel.onViewDisappear()
-                }
-            }
-    }
-}
-
-extension View {
-    /// Add automatic task lifecycle management to a view
-    /// - Parameter viewModel: ViewModel conforming to TaskManagedViewModel
-    /// - Returns: Modified view with task lifecycle management
-    func taskLifecycle<VM: TaskManagedViewModel>(_ viewModel: VM) -> some View {
-        modifier(TaskLifecycleModifier(viewModel: viewModel))
     }
 }

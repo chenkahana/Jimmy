@@ -73,31 +73,4 @@ nonisolated struct EpisodeWithStatus: Equatable, Identifiable {
         }
     }
     
-    /// Convert EpisodeWithStatus back to Episode for operations that require full Episode object
-    func toEpisode() -> Episode {
-        // Convert EpisodeCardStatus back to EpisodeStatus
-        var episodeStatus: EpisodeStatus = []
-        switch status {
-        case .played:
-            episodeStatus.insert(.played)
-        case .queued:
-            episodeStatus.insert(.queued)
-        case .playing:
-            episodeStatus.insert(.playing)
-        case .none:
-            break // Leave empty
-        }
-        
-        return Episode(
-            id: id,
-            title: title,
-            publishedDate: publishedDate,
-            duration: duration,
-            artworkURL: artworkURL,
-            description: description,
-            played: status == .played,
-            playbackPosition: duration * playProgress,
-            status: episodeStatus
-        )
-    }
 } 

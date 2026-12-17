@@ -316,7 +316,7 @@ private struct PodcastPage<Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     @State private var isTitleVisible = true
-    @State private var pageHeight: CGFloat = 0
+    @State private var pageSize: CGSize = .zero
 
     private var title: String { podcast.cleanTitle.isEmpty ? podcast.title : podcast.cleanTitle }
 
@@ -330,8 +330,8 @@ private struct PodcastPage<Rows: View>: View {
                 onFollow: onFollow,
                 onUnfollow: onUnfollow,
                 isTitleVisible: $isTitleVisible,
-                // Leaves room for the first episodes on a short screen, such as the open iPhone Duo.
-                maxHeroHeight: pageHeight > 0 ? min(480, pageHeight * 0.55) : 480
+                // On a clearly wide page (the open iPhone Duo) the hero leaves room for the first episodes.
+                maxHeroHeight: pageSize.width > pageSize.height * 1.2 ? min(480, pageSize.height * 0.55) : 480
             )
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
@@ -345,7 +345,7 @@ private struct PodcastPage<Rows: View>: View {
             .headerProminence(.increased)
         }
         .listStyle(.plain)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         // The hero starts at the top of the screen, behind the status bar and the navigation bar.
         .ignoresSafeArea(.container, edges: .top)
         .navigationTitle(isTitleVisible ? "" : title)

@@ -3,15 +3,6 @@ import os.log
 import UIKit
 import TipKit
 
-/// Timeout error for service initialization
-struct ServiceTimeoutError: Error {
-    let message: String
-
-    init(_ message: String = "Operation timed out") {
-        self.message = message
-    }
-}
-
 /// Forwards the background `URLSession` continuation UIKit hands the app (e.g. after it was
 /// killed while a background download was still running) to `Downloads`, so its queued
 /// `URLSessionDownloadDelegate` callbacks get delivered and the finished download gets saved.
@@ -32,7 +23,6 @@ final class JimmyAppDelegate: NSObject, UIApplicationDelegate {
 /// Main app entry point with optimized initialization
 @main
 struct JimmyApp: App {
-    // MARK: - App State
     // MARK: - App State
     @UIApplicationDelegateAdaptor(JimmyAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
@@ -219,6 +209,7 @@ struct JimmyApp: App {
             }
         case .background:
             appModel.flushPlaybackForBackground()
+            AppDataDocument.saveSyncPayload()
             // Hand fresh-episode fetching to the system: a frequent app-refresh task plus a
             // deeper processing pass. Scheduled only here (and re-scheduled by the handlers)
             // so foregrounding never pushes the pending dates out.

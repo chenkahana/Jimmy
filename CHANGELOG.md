@@ -16,6 +16,9 @@ All notable changes to Jimmy are recorded here. The format follows
 
 - On the open iPhone Duo, Now Playing puts the artwork beside the controls, and a show page crops its artwork so the first episodes are on screen. Both follow the screen live as the Duo folds.
 - The launch screen's status bar follows the system appearance instead of always using dark text.
+- Show artwork in Discover and on an episode page is plain artwork, like Library's: no painted glass edge, and no drop shadow, which was invisible in dark mode anyway.
+- The local audio import sheet uses the sheet's own background instead of drawing a second card inside it.
+- Library no longer adds a fixed tab-bar-height gap under its content; the system already keeps it clear of the tab bar and mini player.
 - Dragging an episode in the Queue lifts it under your finger, tilts it with your hand, makes room for it as you move, and settles it into place when you let go. Holding near the top or bottom scrolls the queue. A hold that doesn't move still opens the menu.
 - Episode rows look the same on a show page, in the Queue and in Library's Episodes: each shows its own cover (or the show's), and titles wrap instead of cutting off. On a show page a row adds a short description and a More menu with Play, Play Next, Add to Queue, Played, Download and Share. The Queue marks the episode in the player under Now Playing, with the rest under Up Next, and Remove from Queue now has to be tapped rather than full-swiped.
 - A show opened from Search or Discover that you don't follow offers Play on its episodes, not Add to Queue: those episodes aren't saved until you follow the show, so queueing one didn't stick.
@@ -24,6 +27,8 @@ All notable changes to Jimmy are recorded here. The format follows
 - Sped-up speech sounds cleaner: above 1x, playback uses Apple's higher-quality pitch correction. The Watch and Low Power Mode keep the lighter one to save battery.
 
 ### Fixed
+
+- iCloud Sync now sends this device's shows, queue and positions when Jimmy goes to the background. Before, the switch only received changes, and nothing ever sent them.
 
 - Image fades run at their intended 0.2 s on 120 Hz screens; they ran at half length there.
 - CarPlay: Jimmy now registers its CarPlay scene the way an audio app must, which was the likely cause of the crash on launch, and Now Playing is no longer a tab. CarPlay shows two tabs, Queue and Library (tap a show for its episodes); tapping an episode plays it and opens the system Now Playing screen. Lists stay within what the car can show, and a quick double tap, a tab switch or a disconnect while a list loads no longer pushes a stray screen. Connecting doesn't start playback on its own. Not yet checked on a CarPlay screen.
@@ -51,6 +56,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Removed
 
+- About 4,000 lines of code nothing used: unused views (status badges, error banners, skeleton loaders, cards and buttons), services, view models, protocols and helpers.
 - Firebase analytics and crash reporting SDK.
 - Four legacy CI workflows and their supporting scripts; replaced with one minimal workflow.
 

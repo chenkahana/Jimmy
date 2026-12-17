@@ -1,66 +1,21 @@
 import SwiftUI
 import UIKit
 
-@MainActor
-final class ArtworkColorExtractor: ObservableObject {
-    static let shared = ArtworkColorExtractor()
-
-    @Published var dominantColor: Color = .accentColor
-    @Published var vibrantColor: Color = .accentColor
-    @Published var mutedColor: Color = .gray
-
-    private var cache: [String: CachedColors] = [:]
-    private let maxCacheSize = 30
-
-    private nonisolated struct CachedColors: Sendable {
+enum ArtworkColorExtractor {
+    private struct CachedColors: Sendable {
         let dominant: Color
         let vibrant: Color
         let muted: Color
     }
 
-    private init() {}
-
-    func extractColors(from url: URL?) {
-        guard let url = url else { return }
-
-        let key = url.absoluteString
-
-        if let cached = cache[key] {
-            Motion.animate(.easeInOut(duration: 0.6)) {
-                dominantColor = cached.dominant
-                vibrantColor = cached.vibrant
-                mutedColor = cached.muted
-            }
-            return
-        }
-
-        Task(priority: .userInitiated) { [weak self] in
-            guard let colors = await Self.extractColorsFromImage(url: url) else { return }
-            self?.applyColors(colors, forKey: key)
-        }
-    }
-
-    /// The artwork's most common color, without changing the shared colors Now Playing shows.
+    /// The artwork's most common color.
     static func dominantColor(of url: URL) async -> Color? {
         await extractColorsFromImage(url: url)?.dominant
     }
 
-    private func applyColors(_ colors: CachedColors, forKey key: String) {
-        if cache.count >= maxCacheSize {
-            cache.removeValue(forKey: cache.keys.first ?? "")
-        }
-        cache[key] = colors
-
-        Motion.animate(.easeInOut(duration: 0.6)) {
-            dominantColor = colors.dominant
-            vibrantColor = colors.vibrant
-            mutedColor = colors.muted
-        }
-    }
-
     /// Downloads and samples the artwork off the main actor.
     @concurrent
-    private nonisolated static func extractColorsFromImage(url: URL) async -> CachedColors? {
+    private static func extractColorsFromImage(url: URL) async -> CachedColors? {
         do {
             let (data, _) = try await URLSession.shared.data(from: url)
             guard let image = UIImage(data: data),

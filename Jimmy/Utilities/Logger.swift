@@ -25,6 +25,4 @@ final class ErrorLogger {
         }
     }
 
-    /// URL of the exported log file.
-    func exportLogFile() -> URL { fileURL }
 }
