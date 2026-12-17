@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The show's artwork as a full-width hero that fades into the page at the top and bottom, then the
-/// title, author and Follow, then the description in three lines with More.
+/// title, author and Follow, then the description in three lines with More. On a wide page (the open iPhone
+/// Duo) the whole square cover sits beside a column of the same title, author, Follow and description.
 struct PodcastHeader: View {
     let podcast: Podcast
     let title: String
@@ -10,8 +11,8 @@ struct PodcastHeader: View {
     let onFollow: () -> Void
     let onUnfollow: (() -> Void)?
     @Binding var isTitleVisible: Bool
-    /// Square on a phone; on wider or shorter layouts the art is cropped to this height instead of growing.
-    var maxHeroHeight: CGFloat = 480
+    /// The cover's side when it sits beside the text; `nil` stacks the full-width hero above it.
+    var wideArtworkSide: CGFloat?
 
     @State private var isDescriptionExpanded = false
     @State private var fullDescriptionHeight: CGFloat = 0
@@ -20,34 +21,66 @@ struct PodcastHeader: View {
     private var description: String { podcast.description.cleanedDescription }
 
     var body: some View {
-        VStack(spacing: 0) {
-            hero
-
-            VStack(spacing: JimmyDesign.Spacing.lg) {
-                VStack(spacing: JimmyDesign.Spacing.xs) {
-                    Text(title)
-                        .font(.jimmy(.title, weight: .bold))
-                        .accessibilityAddTraits(.isHeader)
-                        .onScrollVisibilityChange { isTitleVisible = $0 }
-                    if !podcast.author.isEmpty {
-                        Text(podcast.author)
-                            .font(.jimmy(.body))
-                            .foregroundStyle(.secondary)
+        if let wideArtworkSide {
+            HStack(spacing: JimmyDesign.Spacing.xl) {
+                cover(side: wideArtworkSide)
+                VStack(alignment: .leading, spacing: JimmyDesign.Spacing.lg) {
+                    titleAndAuthor(alignment: .leading)
+                    followButton
+                    if !description.isEmpty {
+                        descriptionView
                     }
                 }
-                .multilineTextAlignment(.center)
-
-                followButton
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, JimmyDesign.Spacing.xl)
-            // The title sits on the last, faded stretch of the artwork.
-            .padding(.top, -JimmyDesign.Spacing.xxl)
+            .padding(.top, JimmyDesign.Spacing.lg)
+        } else {
+            VStack(spacing: 0) {
+                hero
 
-            if !description.isEmpty {
-                descriptionView
-                    .padding(JimmyDesign.Spacing.lg)
+                VStack(spacing: JimmyDesign.Spacing.lg) {
+                    titleAndAuthor(alignment: .center)
+                    followButton
+                }
+                .padding(.horizontal, JimmyDesign.Spacing.xl)
+                // The title sits on the last, faded stretch of the artwork.
+                .padding(.top, -JimmyDesign.Spacing.xxl)
+
+                if !description.isEmpty {
+                    descriptionView
+                        .padding(JimmyDesign.Spacing.lg)
+                }
             }
         }
+    }
+
+    private func titleAndAuthor(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: JimmyDesign.Spacing.xs) {
+            Text(title)
+                .font(.jimmy(.title, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+                .onScrollVisibilityChange { isTitleVisible = $0 }
+            if !podcast.author.isEmpty {
+                Text(podcast.author)
+                    .font(.jimmy(.body))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(alignment == .leading ? .leading : .center)
+    }
+
+    /// The whole cover, fitted into a square on a neutral backing so a non-square image is never cropped.
+    private func cover(side: CGFloat) -> some View {
+        BulletproofAsyncImage(url: podcast.artworkURL) { image in
+            image.resizable().scaledToFit()
+        } placeholder: {
+            Color.clear
+        }
+        .frame(width: side, height: side)
+        .background(JimmyDesign.Palette.fieldFill)
+        .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
+        .accessibilityHidden(true)
     }
 
     /// The artwork reaches behind the status bar and navigation bar, fading in from the page at the top
@@ -55,7 +88,7 @@ struct PodcastHeader: View {
     private var hero: some View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
-            .frame(maxWidth: .infinity, maxHeight: maxHeroHeight)
+            .frame(maxWidth: .infinity, maxHeight: 480)
             .overlay {
                 BulletproofAsyncImage(url: podcast.artworkURL) { image in
                     image.resizable().scaledToFill()

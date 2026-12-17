@@ -198,13 +198,21 @@ struct FeedParserFixtureTests {
     @Test func largeFeedParsesWellUnderTwoSeconds() throws {
         let data = try FeedFixtures.data("25_large_feed_2000_items.xml")
 
-        let start = ContinuousClock.now
+        let start = threadCPUTime()
         let parsed = try FeedParser.parse(data: data, podcastID: FeedFixtures.samplePodcastID, feedURL: FeedFixtures.sampleFeedURL)
-        let elapsed = ContinuousClock.now - start
+        let elapsed = threadCPUTime() - start
 
         #expect(parsed.episodes.count == 2000)
         #expect(elapsed < .seconds(2))
     }
+}
+
+/// CPU time spent on this thread. Wall-clock time also counts the tests running in parallel with this one,
+/// which on a small CI runner made a 0.4 s parse read as 12 s.
+private func threadCPUTime() -> Duration {
+    var time = timespec()
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+    return .seconds(time.tv_sec) + .nanoseconds(time.tv_nsec)
 }
 
 private func utcDate(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int, _ second: Int) -> Date {

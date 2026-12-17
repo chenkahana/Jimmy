@@ -230,36 +230,25 @@ struct DownloadsTests {
 
     // MARK: - Background events
 
-    @Test func backgroundEventsCompletionIsCalledExactlyOnce() async {
+    // The completion runs synchronously on the main actor, so the calls are counted as they happen.
+    @Test func backgroundEventsCompletionIsCalledExactlyOnce() {
         let (downloads, _, _) = makeSUT()
-        let counter = CallCounter()
+        var calls = 0
 
-        downloads.handleBackgroundEvents(identifier: Downloads.sessionIdentifier) {
-            Task { await counter.increment() }
-        }
+        downloads.handleBackgroundEvents(identifier: Downloads.sessionIdentifier) { calls += 1 }
         downloads.completeBackgroundEvents()
         downloads.completeBackgroundEvents()
 
-        try? await Task.sleep(nanoseconds: 100_000_000) // let the above Tasks get a chance to run
-
-        #expect(await counter.count == 1)
+        #expect(calls == 1)
     }
 
-    @Test func backgroundEventsWithAnUnrecognizedIdentifierIsIgnored() async {
+    @Test func backgroundEventsWithAnUnrecognizedIdentifierIsIgnored() {
         let (downloads, _, _) = makeSUT()
-        let counter = CallCounter()
+        var calls = 0
 
-        downloads.handleBackgroundEvents(identifier: "some.other.session") {
-            Task { await counter.increment() }
-        }
+        downloads.handleBackgroundEvents(identifier: "some.other.session") { calls += 1 }
         downloads.completeBackgroundEvents()
-        try? await Task.sleep(nanoseconds: 100_000_000)
 
-        #expect(await counter.count == 0)
+        #expect(calls == 0)
     }
-}
-
-private actor CallCounter {
-    private(set) var count = 0
-    func increment() { count += 1 }
 }
