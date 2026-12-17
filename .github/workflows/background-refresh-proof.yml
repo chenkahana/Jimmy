@@ -92,7 +92,7 @@ jobs:
 
       - name: Upload proof log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: background-refresh-proof
           path: proof.log
