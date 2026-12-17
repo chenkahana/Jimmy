@@ -22,10 +22,15 @@ struct QueueView: View {
     @State private var reorder = QueueReorder()
     /// The store's latest queue, kept while a drag owns the order and applied when it lands.
     @State private var heldQueue: [Episode]?
+    /// Haptic triggers: one tick per removal, a firmer one per reorder drop.
+    @State private var removals = 0
+    @State private var drops = 0
 
     var body: some View {
         queueContent
             .navigationTitle("Queue")
+            .sensoryFeedback(.impact(weight: .light), trigger: removals)
+            .sensoryFeedback(.impact(weight: .medium), trigger: drops)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -373,7 +378,7 @@ struct QueueView: View {
     }
 
     private func remove(_ episodeID: UUID) {
-        Motion.lightHaptic()
+        removals += 1
         if let index = episodes.firstIndex(where: { $0.id == episodeID }) {
             lastRemoval = (episodes[index], index + 1)
         }
@@ -472,7 +477,7 @@ extension QueueView {
     /// that is still queued when the write runs, in case the queue changed since.
     private func commitDrop(_ episodeID: UUID) {
         let rowsAbove = episodes.prefix { $0.id != episodeID }.reversed().map(\.id)
-        Motion.mediumHaptic()
+        drops += 1
         Task {
             await appModel.moveInQueue(episodeID, after: rowsAbove)
             await QueueReorderTip.reorderedQueue.donate()

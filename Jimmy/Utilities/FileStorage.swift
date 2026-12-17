@@ -135,35 +135,6 @@ class FileStorage {
         }
     }
 
-    /// Migrate data from UserDefaults to file storage
-    func migrateFromUserDefaults<T: Codable>(_ type: T.Type, userDefaultsKey: String, filename: String) -> T? {
-        guard isValidFilename(filename) else {
-            Self.logger.error("Invalid filename: \(filename)")
-            return nil
-        }
-
-        // Check if file already exists
-        if exists(filename) {
-            return load(type, from: filename)
-        }
-
-        // Try to load from UserDefaults
-        guard let data = UserDefaults.standard.data(forKey: userDefaultsKey),
-              let object = try? JSONDecoder().decode(type, from: data) else {
-            return nil
-        }
-
-        // Save to file
-        if save(object, to: filename) {
-            // Clear from UserDefaults to free up space
-            UserDefaults.standard.removeObject(forKey: userDefaultsKey)
-            Self.logger.info("Migrated \(userDefaultsKey) from UserDefaults to file storage")
-            return object
-        }
-
-        return nil
-    }
-
     // MARK: - Private Methods
 
     private func getFileURL(for filename: String) -> URL {
@@ -188,38 +159,5 @@ class FileStorage {
         let available = getAvailableDiskSpace()
         let minimumFree: Int64 = 5 * 1024 * 1024
         return available - Int64(dataLength) > minimumFree
-    }
-
-    // MARK: - Storage Statistics
-
-    /// Get total storage used by file storage in bytes
-    func getTotalStorageUsed() -> Int64 {
-        let storageDirectory = documentsDirectory.appendingPathComponent("AppData")
-
-        guard let enumerator = fileManager.enumerator(at: storageDirectory, includingPropertiesForKeys: [.fileSizeKey]) else {
-            return 0
-        }
-
-        var totalSize: Int64 = 0
-
-        for case let fileURL as URL in enumerator {
-            do {
-                let resourceValues = try fileURL.resourceValues(forKeys: [.fileSizeKey])
-                totalSize += Int64(resourceValues.fileSize ?? 0)
-            } catch {
-                continue
-            }
-        }
-
-        return totalSize
-    }
-
-    /// Get formatted storage size string
-    func getFormattedStorageSize() -> String {
-        let bytes = getTotalStorageUsed()
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useAll]
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: bytes)
     }
 }

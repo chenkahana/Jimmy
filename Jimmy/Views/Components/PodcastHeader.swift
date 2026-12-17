@@ -10,13 +10,13 @@ struct PodcastHeader: View {
     let onFollow: () -> Void
     let onUnfollow: (() -> Void)?
     @Binding var isTitleVisible: Bool
+    /// Square on a phone; on wider or shorter layouts the art is cropped to this height instead of growing.
+    var maxHeroHeight: CGFloat = 480
 
     @State private var isDescriptionExpanded = false
     @State private var fullDescriptionHeight: CGFloat = 0
     @State private var shownDescriptionHeight: CGFloat = 0
 
-    /// Square on a phone; on wider layouts the art is cropped to this height instead of growing.
-    private let maxHeroHeight: CGFloat = 480
     private var description: String { podcast.description.cleanedDescription }
 
     var body: some View {

@@ -133,30 +133,4 @@ actor HostCircuitBreaker {
         }
     }
 
-    /// Get statistics about host circuit breakers
-    func getStatistics() -> (totalHosts: Int, openCircuits: Int, halfOpenCircuits: Int) {
-        let openCount = hostStates.values.filter {
-            if case .open = $0.state { return true }
-            return false
-        }.count
-
-        let halfOpenCount = hostStates.values.filter {
-            if case .halfOpen = $0.state { return true }
-            return false
-        }.count
-
-        return (hostStates.count, openCount, halfOpenCount)
-    }
-
-    /// Reset circuit for a specific host
-    func resetHost(_ host: String) {
-        hostStates[host] = HostState()
-        logger.info("Reset host circuit: \(host)")
-    }
-
-    /// Reset all host circuits
-    func resetAll() {
-        hostStates.removeAll()
-        logger.info("Reset all host circuits")
-    }
 }

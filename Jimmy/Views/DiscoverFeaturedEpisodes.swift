@@ -196,7 +196,8 @@ private struct DiscoverEpisodeFeatureCard: View {
                                     LinearGradient(colors: [Color.accentColor.opacity(0.24), JimmyDesign.Palette.canvasElevated],
                                                    startPoint: .topTrailing, endPoint: .bottomLeading)
                                     Image(systemName: "waveform")
-                                        .font(.system(size: 44, weight: .light))
+                                        .font(.largeTitle.weight(.light))
+                                        .imageScale(.large)
                                         .foregroundStyle(Color.accentColor)
                                 }
                             }

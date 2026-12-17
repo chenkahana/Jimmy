@@ -26,7 +26,7 @@ struct FeedbackFormView: View {
                     Section {
                         Text(statusMessage)
                             .font(.jimmy(.caption))
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
 

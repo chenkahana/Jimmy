@@ -32,45 +32,7 @@ final class UnifiedNetworkService: ObservableObject {
         Self.logger.info("UnifiedNetworkService initialized")
     }
     
-    // MARK: - NetworkRepositoryProtocol Implementation
-    
-    func fetchRSSFeed(from url: URL, etag: String?, lastModified: Date?) async throws -> (Data, etag: String?, lastModified: String?) {
-        let (data, response) = try await requestManager.performRequestWithHeaders(url: url, etag: etag, lastModified: lastModified)
-        
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        
-        let newEtag = httpResponse.value(forHTTPHeaderField: "ETag")
-        let newLastModified = httpResponse.value(forHTTPHeaderField: "Last-Modified")
-        
-        return (data, newEtag, newLastModified)
-    }
-    
-    func fetchRSSFeedConditional(from url: URL, etag: String?, lastModified: String?) async throws -> (Data?, etag: String?, lastModified: String?) {
-        do {
-            let (data, response) = try await requestManager.performRequestWithHeaders(url: url, etag: etag, lastModified: lastModified)
-            
-            guard let httpResponse = response as? HTTPURLResponse else {
-                throw URLError(.badServerResponse)
-            }
-            
-            let newEtag = httpResponse.value(forHTTPHeaderField: "ETag")
-            let newLastModified = httpResponse.value(forHTTPHeaderField: "Last-Modified")
-            
-            return (data, newEtag, newLastModified)
-        } catch let error as URLError where error.code == .cancelled {
-             // 304 Not Modified is often handled as a specific error or status code check
-             // But RequestManager needs to handle it.
-             // For now, let's assume RequestManager throws a specific error for 304 or returns nil data if we modify it.
-             // Let's stick to the protocol.
-             return (nil, etag, lastModified)
-        } catch {
-             // If it's a 304, we need to handle it.
-             // Let's update RequestManager to handle 304s properly.
-             throw error
-        }
-    }
+    // MARK: - Data
     
     func fetchData(from url: URL, timeout: TimeInterval) async throws -> Data {
         return try await deduplicator.deduplicate(url: url) { [requestManager] in
@@ -107,11 +69,6 @@ final class UnifiedNetworkService: ObservableObject {
             throw URLError(.badServerResponse)
         }
         return httpResponse
-    }
-    
-    /// Perform request with conditional GET headers (ETag, If-Modified-Since)
-    func performRequestWithHeaders(url: URL, etag: String?, lastModified: String?) async throws -> (Data, URLResponse) {
-        return try await requestManager.performRequestWithHeaders(url: url, etag: etag, lastModified: lastModified)
     }
     
     /// Validate a feed URL with a quick HEAD request
@@ -229,36 +186,6 @@ final class RequestManager {
         }
         
         throw URLError(.unknown)
-    }
-    
-    func performRequestWithHeaders(url: URL, etag: String?, lastModified: Any?) async throws -> (Data, URLResponse) {
-        var request = URLRequest(url: url)
-        
-        if let etag = etag {
-            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-        }
-        
-        if let lastModifiedDate = lastModified as? Date {
-             let formatter = DateFormatter()
-             formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-             formatter.locale = Locale(identifier: "en_US_POSIX")
-             formatter.timeZone = TimeZone(abbreviation: "GMT")
-             request.setValue(formatter.string(from: lastModifiedDate), forHTTPHeaderField: "If-Modified-Since")
-        } else if let lastModifiedString = lastModified as? String {
-             request.setValue(lastModifiedString, forHTTPHeaderField: "If-Modified-Since")
-        }
-        
-        let (data, response) = try await session.data(for: request)
-        
-        if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 304 {
-             // Throw specific error for 304 or handle it
-             // For now, let's return empty data and let the caller handle it via status code check if needed,
-             // but the protocol expects Data? for conditional.
-             // Actually, let's throw a custom error for 304 internally
-             throw URLError(.cancelled) // Using cancelled as a proxy for 304 for now, or define a custom error
-        }
-        
-        return (data, response)
     }
     
     func performHeadRequest(url: URL) async throws -> URLResponse {
@@ -409,47 +336,6 @@ final class DiagnosticManager {
     }
 }
 
-// MARK: - Fetch Error Types
-
-/// Network fetch error types used throughout the app
-enum FetchError: Error, LocalizedError {
-    case invalidURL
-    case requestFailed(Error)
-    case invalidResponse(statusCode: Int)
-    case emptyData
-    case decodingFailed(Error)
-    case timeout
-    case allRetriesFailed
-    case nonRetryableError(statusCode: Int)
-    case notModified
-    case httpError(Int)
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidURL: 
-            return "The provided URL is invalid."
-        case .requestFailed(let error): 
-            return "Network request failed: \(error.localizedDescription)"
-        case .invalidResponse(let statusCode): 
-            return "Received an invalid server response: \(statusCode)"
-        case .emptyData: 
-            return "The server returned no data."
-        case .decodingFailed(let error): 
-            return "Failed to decode the response: \(error.localizedDescription)"
-        case .timeout: 
-            return "The request timed out."
-        case .allRetriesFailed: 
-            return "All retry attempts for the network request have failed."
-        case .nonRetryableError(let statusCode): 
-            return "Non-retryable error with status code: \(statusCode)"
-        case .notModified: 
-            return "Content has not been modified (304)."
-        case .httpError(let statusCode): 
-            return "HTTP error with status code: \(statusCode)"
-        }
-    }
-}
-
 // MARK: - Request Deduplicator
 
 /// Actor that prevents duplicate concurrent network requests to the same URL.
@@ -507,9 +393,4 @@ actor RequestDeduplicator {
         logger.info("Cancelled \(cancelledCount) in-flight requests")
     }
     
-    /// Get deduplication statistics
-    func getStats() -> (hits: Int, total: Int, ratio: Double) {
-        let ratio = totalRequests > 0 ? Double(deduplicationHits) / Double(totalRequests) : 0.0
-        return (deduplicationHits, totalRequests, ratio)
-    }
 }

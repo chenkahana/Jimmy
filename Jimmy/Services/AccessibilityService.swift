@@ -32,48 +32,12 @@ final class AccessibilityService: ObservableObject {
         UIAccessibility.post(notification: .announcement, argument: message)
     }
     
-    /// Post a layout change notification
-    func announceLayoutChange(focusElement: Any? = nil) {
-        UIAccessibility.post(notification: .layoutChanged, argument: focusElement)
-    }
-    
-    /// Post a screen change notification
-    func announceScreenChange(focusElement: Any? = nil) {
-        UIAccessibility.post(notification: .screenChanged, argument: focusElement)
-    }
-    
-    /// Check if accessibility features require special handling
-    func shouldUseReducedAnimations() -> Bool {
-        return isReduceMotionEnabled
-    }
-    
     /// Get appropriate font size for current accessibility settings
     func scaledFont(for textStyle: Font.TextStyle, size: CGFloat? = nil) -> Font {
         if let size = size {
             return Font.system(size: size).weight(.regular)
         }
         return Font.system(textStyle)
-    }
-    
-    /// Get minimum touch target size for accessibility
-    func minimumTouchTargetSize() -> CGSize {
-        return CGSize(width: 44, height: 44)
-    }
-    
-    /// Create accessibility-friendly button with proper sizing
-    func accessibleButton<Content: View>(
-        action: @escaping () -> Void,
-        label: String,
-        hint: String? = nil,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        Button(action: action) {
-            content()
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .accessibilityLabel(label)
-        .accessibilityHint(hint ?? "")
-        .accessibilityAddTraits(.isButton)
     }
     
     // MARK: - Private Methods
@@ -153,61 +117,5 @@ extension ContentSizeCategory {
         case .accessibilityExtraExtraExtraLarge: self = .accessibilityExtraExtraExtraLarge
         default: self = .medium
         }
-    }
-}
-
-// MARK: - View Extensions for Accessibility
-extension View {
-    /// Apply accessibility enhancements with proper labels and hints
-    func accessibilityEnhanced(
-        label: String,
-        hint: String? = nil,
-        traits: AccessibilityTraits = [],
-        identifier: String? = nil
-    ) -> some View {
-        self
-            .accessibilityLabel(label)
-            .accessibilityHint(hint ?? "")
-            .accessibilityAddTraits(traits)
-            .accessibilityIdentifier(identifier ?? "")
-    }
-    
-    /// Make view accessible for navigation
-    func accessibleNavigation(
-        label: String,
-        hint: String = "Navigate to this section"
-    ) -> some View {
-        self.accessibilityEnhanced(
-            label: label,
-            hint: hint,
-            traits: [.isButton, .isHeader]
-        )
-    }
-    
-    /// Make view accessible for actions
-    func accessibleAction(
-        label: String,
-        hint: String? = nil
-    ) -> some View {
-        self.accessibilityEnhanced(
-            label: label,
-            hint: hint,
-            traits: .isButton
-        )
-    }
-    
-    /// Apply minimum touch target size
-    func minimumTouchTarget() -> some View {
-        self.frame(minWidth: 44, minHeight: 44)
-    }
-    
-    /// Apply accessibility-friendly animations
-    func accessibleAnimation<V: Equatable>(
-        _ animation: Animation?,
-        value: V
-    ) -> some View {
-        let accessibilityService = AccessibilityService.shared
-        let finalAnimation = accessibilityService.shouldUseReducedAnimations() ? nil : animation
-        return self.animation(finalAnimation, value: value)
     }
 }

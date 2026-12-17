@@ -166,8 +166,3 @@ public nonisolated struct Podcast: Identifiable, Codable, Equatable, Sendable, F
         return cleanedTitle
     }
 }
-
-extension Podcast {
-    /// Returns the canonical DB key string for a podcast UUID.
-    static func dbKey(for id: UUID) -> String { id.uuidString.uppercased() }
-} 

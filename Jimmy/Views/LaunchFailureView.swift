@@ -12,7 +12,8 @@ struct LaunchFailureView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 40))
+                .font(.largeTitle)
+                .imageScale(.large)
                 .foregroundStyle(.secondary)
 
             Text("Jimmy couldn't open your library")

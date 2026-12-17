@@ -18,20 +18,7 @@ nonisolated struct SyncPayload: Codable {
 }
 
 extension AppDataDocument {
-    static let iCloudKey = "AppDataDocument.iCloudBackup"
     static let syncPayloadKey = "jimmy.syncPayload"
-
-    static func saveToICloudIfEnabled() {
-        guard UserDefaults.standard.bool(forKey: "iCloudSyncEnabled") else { return }
-        guard iCloudKeyValueStoreAvailable() else { return }
-        saveToiCloudKeyValueStore()
-    }
-
-    static func loadFromICloudIfEnabled() {
-        guard UserDefaults.standard.bool(forKey: "iCloudSyncEnabled") else { return }
-        guard iCloudKeyValueStoreAvailable() else { return }
-        loadFromiCloudKeyValueStore()
-    }
 
     /// Start listening for remote iCloud KVS changes
     static func startObservingICloudChanges() {
@@ -59,7 +46,8 @@ extension AppDataDocument {
         NSUbiquitousKeyValueStore.default.synchronize()
     }
 
-    /// Build and save a lightweight SyncPayload to iCloud KVS
+    /// Saves this device's SyncPayload to iCloud KVS, for the other devices to merge. Called when the app
+    /// goes to the background.
     static func saveSyncPayload() {
         guard UserDefaults.standard.bool(forKey: "iCloudSyncEnabled") else { return }
         guard iCloudKeyValueStoreAvailable() else { return }
@@ -164,19 +152,4 @@ extension AppDataDocument {
         #endif
     }
 
-    // MARK: - Legacy iCloud Implementation (kept for backward compatibility)
-    private static func saveToiCloudKeyValueStore() {
-        guard FileManager.default.ubiquityIdentityToken != nil else { return }
-
-        // Use new lightweight SyncPayload instead of full AppData
-        saveSyncPayload()
-    }
-
-    private static func loadFromiCloudKeyValueStore() {
-        guard FileManager.default.ubiquityIdentityToken != nil else { return }
-
-        Task {
-            await mergeRemoteSyncPayload()
-        }
-    }
 } 

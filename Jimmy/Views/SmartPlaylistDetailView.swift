@@ -16,13 +16,14 @@ struct SmartPlaylistDetailView: View {
             } else if viewModel.episodes.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: viewModel.playlistType.icon)
-                        .font(.system(size: 48))
+                        .font(.largeTitle)
+                        .imageScale(.large)
                         .foregroundStyle(.tertiary)
                     Text("No episodes")
                         .font(.jimmy(.headline))
                     Text("Episodes matching this playlist's criteria will appear here")
                         .font(.jimmy(.subheadline))
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 32)
                 }
@@ -40,7 +41,7 @@ struct SmartPlaylistDetailView: View {
                             if let date = ewps.episode.publishedDate {
                                 Text(date, style: .date)
                                     .font(.jimmy(.caption))
-                                    .foregroundColor(.secondary)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }

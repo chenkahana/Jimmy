@@ -262,11 +262,6 @@ class SettingsViewModel: ObservableObject {
         showingAlert = true
     }
     
-    private func showError(_ error: Error) {
-        errorMessage = error.localizedDescription
-        showAlert(title: "Error", message: error.localizedDescription)
-    }
-    
     private func showSuccess(_ message: String) {
         successMessage = message
         showAlert(title: "Success", message: message)
@@ -425,12 +420,6 @@ class SettingsViewModel: ObservableObject {
         info["Subscribed Podcasts"] = "\(podcasts.count)"
         
         return info
-    }
-    
-    func copyDebugInfo() {
-        let debugText = debugInfo.map { "\($0.key): \($0.value)" }.joined(separator: "\n")
-        UIPasteboard.general.string = debugText
-        showSuccess("Debug information copied to clipboard")
     }
     
     // MARK: - Feedback

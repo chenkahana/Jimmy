@@ -30,12 +30,13 @@ Reviews are screenshot reviews, not code-value reviews: numerically equal but op
 4. **Native first.** `TabView`, `List`, `Form`, `.searchable`, `.swipeActions`, `contextMenu`,
    `ContentUnavailableView`, sheets with detents, `.glass` / `.glassProminent`, zoom transitions, SF Symbols. Custom
    code only for the Now Playing hero and the artwork-color pipeline.
-5. **Lists, not cards.** Group with sections, whitespace and weight. Shadows only on floating artwork. Until a
-   screen moves to `List` or `Form`, `JimmyCard` draws a flat grouped surface: no border, no shadow.
+5. **Lists, not cards.** Group with sections, whitespace and weight. Shadows only on the Now Playing artwork and a lifted
+   Queue row: in dark mode a shadow is invisible, so depth comes from the system's elevated backgrounds and glass.
 6. **Liquid Glass on controls only.** Never on content, never glass on glass. Inside glass, use flat fills.
 7. **Precise copy.** "38 min left", "Played", "Couldn't refresh 3 shows. Try again." Title-case labels, never all
    caps. An empty state says what will appear and offers one action. No emoji.
-8. **Motion answers a touch.** Nothing animates on appear. Haptics only when something is committed.
+8. **Motion answers a touch.** Nothing animates on appear. Haptics only when something is committed, through
+   `.sensoryFeedback(_:trigger:)`. No `asyncAfter` to time UI.
 9. **Bold in one place: Now Playing.** Everything else is quiet.
 
 ## Tokens (`Jimmy/Views/Components/DesignSystem.swift`)
@@ -43,7 +44,9 @@ Reviews are screenshot reviews, not code-value reviews: numerically equal but op
 | | Value |
 |---|---|
 | Accent (Signal) | `#3139FB`, dark `#5563FF` (`AccentColor` asset). Boaz's light value; the dark value is lighter than `#3139FB` but keeps white text on filled buttons at 4.5:1 |
-| Neutrals | `systemBackground`, `label`, `secondaryLabel`, `tertiaryLabel`, `separator`, grouped backgrounds in `Form` |
+| Neutrals | `systemBackground`, `label`, `secondaryLabel`, `tertiaryLabel`, `separator`, grouped backgrounds in `Form`. No `Color.white`/`.black` for text or surfaces, except white on a filled accent |
+| New colors | An asset with light, dark and both Increase Contrast variants, checked at 4.5:1 (text) and 3:1 (icons) on the surfaces they sit on |
+| Appearance | Every screen follows the system or the in-app setting. Only Now Playing forces its scheme, from its artwork backdrop. Never `.drawingGroup()` over materials or vibrancy: the material renders black |
 | Artwork color | `ArtworkColorExtractor`, made legible before use |
 | Type | `Font.jimmy(_:)` at the system text styles' sizes, scaling with Dynamic Type: Nunito for app-owned text on iPhone, Watch and widgets. Regular for body and metadata, SemiBold for headlines and Bold for title styles; Medium and SemiBold for emphasis. System-owned chrome and glyphs outside Nunito’s character set can use system fonts; show notes and transcripts at line spacing 6. `monospacedDigit()` for times. No `design: .rounded`, no fixed point sizes except capped transport glyphs |
 | Spacing | 4, 8, 12, 16, 24, 32; system list margins |
@@ -76,13 +79,16 @@ left". Empty: "Queue Is Empty" / "Episodes you add appear here." / Browse Shows.
 
 **Now Playing.** Large artwork with a soft shadow on a flat backdrop sampled from it. Title (title3 semibold, two
 lines), show (secondary), scrubber with elapsed and remaining time. Transport (15 back, play, 30 forward) in one glass
-capsule. Speed, Sleep and Chapters open one shared bottom panel; chapters show their lengths.
+capsule. Speed, Sleep and Chapters open one shared bottom panel; chapters show their lengths. When the player is
+clearly wider than tall (the open iPhone Duo), the artwork (up to 520 pt) sits beside a column of the same controls;
+one `AnyLayout` changes axis, so the artwork keeps its identity when the Duo folds.
 
 **Library.** Artwork grid, adaptive columns, title under each, small accent unplayed count. Segmented Shows / Episodes
 / Downloads. `.searchable`. Episodes uses the episode row with the show name and no description; its actions are in
 the context menu.
 
-**Podcast.** The artwork as a full-width hero behind the bars, faded into the page top and bottom, then title, author, Follow (`.glassProminent`), description in three lines
+**Podcast.** The artwork as a full-width hero behind the bars, faded into the page top and bottom (square, at most 480 pt;
+on a page clearly wider than tall it is cropped to 55% of the page height so the first episodes show), then title, author, Follow (`.glassProminent`), description in three lines
 with More. Then an "Episodes" heading and episode rows: title in up to three lines, a two-line plain-text description,
 then "3d · 22 min" (no show name), an accent dot while unplayed, and a More menu with the row's commands. A played
 episode shows a tappable Played that marks it unplayed. A show seen from Search before it is followed offers Play
@@ -99,8 +105,17 @@ each is added, under "Found 42 shows" and a progress bar. It ends with what came
 **Settings.** `Form` with sections Playback, Appearance, Sync & Backup, Import & Export, Assistant, About, and the
 destructive actions last. Explanations go in section footers. The version appears once, in About.
 
+## iPhone Duo
+
+The scene resizes while Jimmy runs: closed, the outer screen is tall; open or half-open, the inner screen is wider than
+tall. In every posture iOS 27 puts the tab bar in a vertical rail on the trailing edge. Layouts follow the size they
+are given (`onGeometryChange`, size classes, adaptive grids), never the screen (`UIScreen.main`) or the device idiom,
+and change axis through one view tree so state survives a fold. Animation durations are seconds, not frames: never
+scale them by the display's refresh rate.
+
 ## Checks for every UI change
 
 - Screenshots in light and dark, at AX5 text size, with Increase Contrast, Reduce Motion and Reduce Transparency.
+- On an iPhone Duo simulator: closed, open and half-open, folding with the screen open.
 - `rg -n 'tracking\(|uppercased\(\)|LinearGradient|\.shadow\(|design: \.rounded|font\(\.system\(size|sparkles|ultraThinMaterial'`
   over the touched views returns nothing, except the Now Playing artwork shadow, the capped transport glyphs and the podcast hero's fade mask.

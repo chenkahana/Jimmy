@@ -93,22 +93,4 @@ struct SubscriptionErrorHandler {
         }
     }
 
-    static func handleUnsubscribe(_ error: SubscriptionError, for podcastTitle: String) -> String {
-        switch error {
-        case .networkError:
-            return "Network error while unsubscribing from \(podcastTitle). Please check your connection and try again."
-        case .databaseError:
-            return "Unable to remove subscription to \(podcastTitle). Please try again."
-        case .alreadySubscribed:
-            return "You're still subscribed to \(podcastTitle)."
-        case .notSubscribed:
-            return "You're not subscribed to \(podcastTitle)."
-        case .notFound:
-            return "\(podcastTitle) not found in your subscriptions."
-        case .timeout:
-            return "Unsubscribe from \(podcastTitle) timed out. Please try again."
-        case .unknownError(let message):
-            return "Failed to unsubscribe from \(podcastTitle): \(message)"
-        }
-    }
 }

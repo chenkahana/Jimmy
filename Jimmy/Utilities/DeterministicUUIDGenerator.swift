@@ -97,38 +97,3 @@ public struct DeterministicUUIDGenerator {
         ))
     }
 }
-
-// MARK: - Migration Helpers
-
-extension DeterministicUUIDGenerator {
-    
-    /// Generate a deterministic UUID for an existing episode during migration
-    /// This method handles episodes that may not have all the required data
-    /// 
-    /// - Parameters:
-    ///   - episode: The existing episode
-    ///   - feedURL: The podcast's feed URL
-    /// - Returns: A deterministic UUID for the episode
-    public static func generateMigrationID(for episode: Episode, feedURL: URL) -> UUID {
-        // Try to use audio URL first (most reliable)
-        if let audioURL = episode.audioURL {
-            return generateEpisodeID(from: audioURL)
-        }
-        
-        // Fallback to combined data approach
-        let episodeData = "\(episode.title)|\(episode.publishedDate?.timeIntervalSince1970.description ?? "unknown")"
-        return generateEpisodeID(feedURL: feedURL, episodeData: episodeData)
-    }
-    
-    /// Check if an episode ID is deterministic (not a random UUID)
-    /// This is used during migration to identify episodes that need ID updates
-    /// 
-    /// - Parameters:
-    ///   - episode: The episode to check
-    ///   - feedURL: The podcast's feed URL
-    /// - Returns: True if the episode ID is already deterministic
-    public static func isEpisodeIDDeterministic(episode: Episode, feedURL: URL) -> Bool {
-        let expectedID = generateMigrationID(for: episode, feedURL: feedURL)
-        return episode.id == expectedID
-    }
-} 

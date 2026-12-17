@@ -1,32 +1,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Motion Compatibility Layer
-// Provides Motion-like APIs using native SwiftUI and UIKit
-
-/// Motion haptic feedback utilities
-enum Motion {
-    static func lightHaptic() {
-        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-        impactFeedback.impactOccurred()
-    }
-    
-    static func mediumHaptic() {
-        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-        impactFeedback.impactOccurred()
-    }
-    
-    static func rigidHaptic() {
-        let impactFeedback = UIImpactFeedbackGenerator(style: .rigid)
-        impactFeedback.impactOccurred()
-    }
-    
-    static func selectionHaptic() {
-        let selectionFeedback = UISelectionFeedbackGenerator()
-        selectionFeedback.selectionChanged()
-    }
-}
-
 // MARK: - Animation Extensions
 // One motion vocabulary (docs/design.md): snappy for panels and state changes, a soft spring for paging.
 extension Animation {
@@ -40,7 +14,7 @@ extension Animation {
 
 // MARK: - Reduce Motion gate
 // One gate for every non-system animation. System transitions (navigationTransition(.zoom)) already honor Reduce Motion.
-extension Motion {
+enum Motion {
     /// `withAnimation` that does nothing visible when Reduce Motion is on.
     @MainActor
     static func animate<R>(_ animation: Animation? = .motion, _ body: () throws -> R) rethrows -> R {

@@ -100,7 +100,7 @@ struct AssistantView: View {
                         send(using: viewModel)
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 28))
+                            .font(.title)
                     }
                     .disabled(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }

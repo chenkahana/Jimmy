@@ -288,7 +288,7 @@ struct LibraryView: View {
                 }
                 .padding(.horizontal, JimmyDesign.Spacing.lg)
                 .padding(.top, JimmyDesign.Spacing.sm)
-                .tabBarBottomPadding()
+                .padding(.bottom, JimmyDesign.Spacing.lg)
             }
             .refreshable { await refreshLibrary() }
             .overlay { contentUnavailableOverlay }
@@ -527,14 +527,5 @@ extension LibraryView {
         }
         // `episodesObservationTask` (started in `.onAppear`) picks up the newly-subscribed
         // podcasts' episodes on its own — no separate reload needed.
-    }
-}
-
-// MARK: - Preview
-
-struct LibraryView_Previews: PreviewProvider {
-    static var previews: some View {
-        LibraryView()
-            .environment(ShellStore.shared)
     }
 }

@@ -400,19 +400,6 @@ extension AppModel {
         }
     }
 
-    /// Replaces the whole queue with `episodeIDs`, in order (e.g. importing a backup or merging
-    /// an iCloud sync payload). Unknown or already-deleted episode ids are silently skipped.
-    func replaceQueue(withEpisodeIDs episodeIDs: [UUID]) async {
-        guard let readyStore else { return }
-        let currentQueue = (try? await readyStore.queue()) ?? []
-        for episode in currentQueue {
-            try? await readyStore.dequeue(episode.id)
-        }
-        for (index, episodeID) in episodeIDs.enumerated() {
-            try? await readyStore.enqueue(episodeID, at: index + 1)
-        }
-    }
-
     /// Resolves the queue's episode ids into the old app's richer `Episode` model (progress,
     /// played state, title, artwork — fields `JimmyKit.Episode` doesn't carry yet), for old
     /// singletons (e.g. `SharedDataStore`'s widget payload) that still render or export them.
