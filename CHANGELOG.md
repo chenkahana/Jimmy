@@ -32,7 +32,6 @@ All notable changes to Jimmy are recorded here. The format follows
 
 - Now Playing and the mini player show the show's cover when an episode's own cover doesn't load, instead of an empty square.
 - Now Playing's Close button is no longer covered by the artwork's glow.
-
 - Image fades run at their intended 0.2 s on 120 Hz screens; they ran at half length there.
 - CarPlay: Jimmy now registers its CarPlay scene the way an audio app must, which was the likely cause of the crash on launch, and Now Playing is no longer a tab. CarPlay shows two tabs, Queue and Library (tap a show for its episodes); tapping an episode plays it and opens the system Now Playing screen. Lists stay within what the car can show, and a quick double tap, a tab switch or a disconnect while a list loads no longer pushes a stray screen. Connecting doesn't start playback on its own. Not yet checked on a CarPlay screen.
 - New episodes now arrive without opening Jimmy: background refresh actually runs again. Jimmy registers its background refresh and processing tasks with the Background fetch mode iOS requires, schedules them when you leave the app instead of cancelling them, and asks for the most frequent cadence iOS allows, reusing the same refresh as a pull to refresh.
