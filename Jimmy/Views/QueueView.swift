@@ -10,7 +10,11 @@ struct QueueView: View {
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editMode: EditMode = .inactive
-    @State private var episodes: [Episode] = []
+    @State private var artworkPresentation = QueueArtworkPresentation()
+    private var episodes: [Episode] {
+        get { artworkPresentation.shown.episodes }
+        nonmutating set { artworkPresentation.shown.episodes = newValue }
+    }
     /// False until the store's first answer, so launch never flashes "Queue Is Empty" over a full queue.
     @State private var hasLoaded = false
     @Namespace private var queueNamespace
@@ -20,8 +24,6 @@ struct QueueView: View {
     @State private var lastRemoval: (episode: Episode, position: Int)?
     @State private var isConfirmingClearAll = false
     @State private var reorder = QueueReorder()
-    /// The store's latest queue, kept while a drag owns the order and applied when it lands.
-    @State private var heldQueue: [Episode]?
     /// Haptic triggers: one tick per removal, a firmer one per reorder drop.
     @State private var removals = 0
     @State private var drops = 0
@@ -72,17 +74,16 @@ struct QueueView: View {
                 do {
                     // The observation already returns queue order, so it is the list's only source.
                     for try await items in stream {
-                        // A drag owns the order until it lands, which applies the latest queue.
-                        guard !reorder.isActive else {
-                            heldQueue = items.map { $0.asLegacyEpisode() }
-                            continue
-                        }
-                        episodes = items.map { $0.asLegacyEpisode() }
-                        hasLoaded = true
+                        let dragging = reorder.isActive
+                        artworkPresentation.receive(QueueArtworkSnapshot(items), whileDragging: dragging)
+                        if !dragging { hasLoaded = true }
                     }
                 } catch {
                     // The observation stopped (e.g. the store closed); the queue just stops updating.
                 }
+            }
+            .onChange(of: reorder.isActive) { _, dragging in
+                if !dragging { artworkPresentation.releaseHeldWithoutDrop() }
             }
             .navigationDestination(item: $selectedEpisodeDestination) { destination in
                 EpisodeDetailView(episodeWithState: destination.episode, marksEpisodeSeen: true)
@@ -139,7 +140,7 @@ struct QueueView: View {
         .listStyle(.plain)
         .modifier(QueueReorderPress(
             reorder: reorder,
-            rows: $episodes,
+            rows: $artworkPresentation.shown.episodes,
             isEnabled: !editMode.isEditing,
             onLand: dragLanded
         ))
@@ -425,7 +426,7 @@ extension QueueView {
         return EpisodeRowModel(
             episode: episode,
             showTitle: podcast?.title,
-            showArtworkURL: podcast?.artworkURL,
+            showArtworkURL: artworkPresentation.shown.artwork(for: episode),
             playback: appModel.playback
         )
     }
@@ -433,7 +434,7 @@ extension QueueView {
     /// The lifted copy: the same row, without its actions.
     @ViewBuilder
     private func ghostRow(_ id: UUID) -> some View {
-        if let episode = episodes.first(where: { $0.id == id }) {
+        if let episode = artworkPresentation.shown.ghost(id) {
             let model = rowModel(for: episode)
             EpisodeRow(style: .queue, model: model, onOpen: {}, trailing: { playPauseButton(episode, model: model) })
                 // The copy isn't the row's artwork: registering it would take the play handoff's source away.
@@ -459,24 +460,14 @@ extension QueueView {
     /// A drag has landed. The queue may have changed while it was held, so the episode goes after the nearest row
     /// above it that is still queued, in the latest queue; one that left the queue meanwhile stays gone.
     private func dragLanded(_ episodeID: UUID, moved: Bool) {
-        let latest = heldQueue ?? episodes
-        heldQueue = nil
-        guard moved, let dragged = latest.first(where: { $0.id == episodeID }) else {
-            episodes = latest
-            return
+        if let rowsAbove = artworkPresentation.land(episodeID, moved: moved) {
+            commitDrop(episodeID, rowsAbove: rowsAbove)
         }
-        var order = latest.filter { $0.id != episodeID }
-        let above = episodes.prefix { $0.id != episodeID }.reversed()
-            .lazy.compactMap { row in order.firstIndex { $0.id == row.id } }.first
-        order.insert(dragged, at: above.map { $0 + 1 } ?? 0)
-        commitDrop(episodeID)
-        episodes = order
     }
 
-    /// Saves a drop that `episodes` already shows. The store places the episode after the nearest row above it
-    /// that is still queued when the write runs, in case the queue changed since.
-    private func commitDrop(_ episodeID: UUID) {
-        let rowsAbove = episodes.prefix { $0.id != episodeID }.reversed().map(\.id)
+    /// The store places the episode after the nearest surviving row above the user's drop.
+    private func commitDrop(_ episodeID: UUID, rowsAbove: [UUID]? = nil) {
+        let rowsAbove = rowsAbove ?? episodes.prefix { $0.id != episodeID }.reversed().map(\.id)
         drops += 1
         Task {
             await appModel.moveInQueue(episodeID, after: rowsAbove)

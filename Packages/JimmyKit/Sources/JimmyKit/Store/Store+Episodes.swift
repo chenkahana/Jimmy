@@ -22,12 +22,30 @@ nonisolated extension Store {
             .values(in: pool)
     }
 
-    /// The queued episodes, in queue order, with their progress and download state. Cheaper than
-    /// `observeEpisodes(podcastID: nil)` for the Queue screen, which re-reads on every progress save.
+    /// The queued episodes in play order, with progress, downloads, and their owners' artwork.
     public func observeQueueItems() -> AsyncValueObservation<[EpisodeListItem]> {
-        ValueObservation
-            .tracking { db in try Self.wrapAsListItems(Self.fetchQueueEpisodes(db), db: db) }
-            .values(in: pool)
+        ValueObservation.tracking { db in
+            let items = try Self.wrapAsListItems(Self.fetchQueueEpisodes(db), db: db)
+            guard !items.isEmpty else { return items }
+            // This is a Queue-only read. Library excludes retained, unfollowed owners by design.
+            let owners = try Row.fetchAll(db, sql: """
+                SELECT DISTINCT p.id, p.artworkURL
+                FROM podcasts p JOIN episodes e ON p.id = e.podcastID
+                JOIN queue q ON q.episodeID = e.id
+                WHERE p.artworkURL IS NOT NULL
+                """)
+            let artwork = Dictionary(uniqueKeysWithValues: owners.compactMap { row -> (UUID, URL)? in
+                guard let id = UUID(uuidString: row["id"]),
+                      let url = URL(string: row["artworkURL"]) else { return nil }
+                return (id, url)
+            })
+            return items.map { item in
+                var item = item
+                item.queueOwnerArtworkURL = item.episode.podcastID.flatMap { artwork[$0] }
+                return item
+            }
+        }
+        .values(in: pool)
     }
 
     private static func fetchEpisodeListItems(podcastID: UUID?, db: Database) throws -> [EpisodeListItem] {

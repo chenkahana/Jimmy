@@ -1,5 +1,6 @@
 import os
 import Foundation
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -25,31 +26,28 @@ final class BulletproofImageCache: ObservableObject {
     
     private let memoryCache = NSCache<NSString, UIImage>()
     private let diskCache: URLCache
-    private let downloadQueue = DispatchQueue(label: "bulletproof-image-downloads", qos: .userInitiated, attributes: .concurrent)
-    private let fileManager = FileManager.default
-    private let cacheDirectory: URL
+    private let primarySession: URLSession
+    private let fallbackConfiguration: @Sendable () -> URLSessionConfiguration
     
     // Track ongoing downloads to prevent duplicates
     private var activeDownloads: [URL: Task<UIImage?, Never>] = [:]
     
     // MARK: - Initialization
     
-    private init() {
+    init(diskCache: URLCache? = nil, primarySession: URLSession = .shared,
+         fallbackConfiguration: @escaping @Sendable () -> URLSessionConfiguration = { .ephemeral }) {
+        self.primarySession = primarySession
+        self.fallbackConfiguration = fallbackConfiguration
         // Setup memory cache
         memoryCache.totalCostLimit = Config.memoryCapacity
         memoryCache.countLimit = 200 // Reasonable number of images
         
         // Setup disk cache using URLCache (proven reliable)
-        diskCache = URLCache(
+        self.diskCache = diskCache ?? URLCache(
             memoryCapacity: 0, // We handle memory caching separately
             diskCapacity: Config.diskCapacity,
             diskPath: "BulletproofImageCache"
         )
-        
-        // Create cache directory
-        let cacheDir = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first!
-        cacheDirectory = cacheDir.appendingPathComponent("BulletproofImages")
-        try? fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         
         // Handle memory warnings
         NotificationCenter.default.addObserver(
@@ -84,8 +82,13 @@ final class BulletproofImageCache: ObservableObject {
         }
         
         // 3. Start new download task
+        let request = Self.artworkRequest(for: url)
         let downloadTask = Task<UIImage?, Never> {
-            await self.downloadImageWithRetries(from: url)
+            if let image = await self.readDiskImage(for: request) {
+                self.cacheImage(image, for: url)
+                return image
+            }
+            return await self.downloadImageWithRetries(for: request)
         }
         activeDownloads[url] = downloadTask
         
@@ -117,8 +120,7 @@ final class BulletproofImageCache: ObservableObject {
         }
         
         // Check disk cache
-        let request = URLRequest(url: url)
-        return diskCache.cachedResponse(for: request) != nil
+        return Self.retainedResponse(in: diskCache, for: Self.artworkRequest(for: url)) != nil
     }
     
     /// Clear all caches (memory and disk)
@@ -151,18 +153,19 @@ final class BulletproofImageCache: ObservableObject {
     /// `URLCache` read per artwork URL adds up on a large library.
     @concurrent
     private nonisolated static func urlsMissing(from diskCache: URLCache, among urls: Set<URL>) async -> [URL] {
-        urls.filter { diskCache.cachedResponse(for: URLRequest(url: $0)) == nil }
+        urls.filter { retainedResponse(in: diskCache, for: artworkRequest(for: $0)) == nil }
     }
 
     // MARK: - Private Implementation
     
-    private func downloadImageWithRetries(from url: URL) async -> UIImage? {
+    private func downloadImageWithRetries(for request: URLRequest) async -> UIImage? {
+        guard let url = request.url else { return nil }
         var lastError: Error?
         
         for attempt in 0..<Config.maxRetries {
             do {
                 // Use the bulletproof approach: Multiple fallback strategies
-                let image = try await downloadImageWithFallbacks(from: url)
+                let image = try await downloadImageWithFallbacks(for: request)
                 
                 // Cache successful download
                 if let image = image {
@@ -185,70 +188,188 @@ final class BulletproofImageCache: ObservableObject {
         return nil
     }
     
-    /// Downloads and decodes off the main actor.
+    private nonisolated static func artworkRequest(for url: URL) -> URLRequest {
+        // Keep the original GET identity, including the query, even if the server redirects.
+        URLRequest(url: url)
+    }
+
     @concurrent
-    private nonisolated func downloadImageWithFallbacks(from url: URL) async throws -> UIImage? {
-        // Strategy 1: Use URLSession.shared (the original working approach)
+    private nonisolated func readDiskImage(for request: URLRequest) async -> UIImage? {
+        guard let entry = Self.retainedResponse(in: diskCache, for: request) else { return nil }
+        guard let image = try? Self.validatedImage(data: entry.data, response: entry.response) else {
+            diskCache.removeCachedResponse(for: request)
+            return nil
+        }
+        return image
+    }
+
+    @concurrent
+    private nonisolated func downloadImageWithFallbacks(for request: URLRequest) async throws -> UIImage? {
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            
-            // Validate response
-            if let httpResponse = response as? HTTPURLResponse {
-                guard 200...299 ~= httpResponse.statusCode else {
-                    throw URLError(.badServerResponse)
-                }
-            }
-            
-            // Create image
-            guard let image = UIImage(data: data) else {
-                throw URLError(.cannotDecodeContentData)
-            }
-            
-            // Cache response in URLCache for future use
-            let request = URLRequest(url: url)
-            let cachedResponse = CachedURLResponse(response: response, data: data)
-            diskCache.storeCachedResponse(cachedResponse, for: request)
-            
-            return image
-            
+            return try await fetchImage(for: request, with: primarySession)
         } catch {
-            Self.logger.warning("BulletproofImageCache: URLSession.shared failed for \(url.absoluteString), trying custom session")
-            
-            // Strategy 2: Use custom session with conservative settings
-            let config = URLSessionConfiguration.ephemeral
+            Self.logger.warning("BulletproofImageCache: Primary request failed, trying ephemeral session")
+            let config = fallbackConfiguration()
             config.timeoutIntervalForRequest = Config.requestTimeout
             config.timeoutIntervalForResource = Config.requestTimeout * 2
             config.httpMaximumConnectionsPerHost = 2
             config.waitsForConnectivity = false
-            
-            // Force HTTP/1.1 for problematic URLs (like imgix in simulator)
-            if url.absoluteString.contains("imgix") {
-                config.httpAdditionalHeaders = [
-                    "Connection": "close",
-                    "HTTP-Version": "1.1"
-                ]
+            if request.url?.absoluteString.contains("imgix") == true {
+                config.httpAdditionalHeaders = ["Connection": "close", "HTTP-Version": "1.1"]
             }
-            
-            let customSession = URLSession(configuration: config)
-            
-            let (data, response) = try await customSession.data(from: url)
-            
-            // Validate response
-            if let httpResponse = response as? HTTPURLResponse {
-                guard 200...299 ~= httpResponse.statusCode else {
-                    throw URLError(.badServerResponse)
-                }
-            }
-            
-            // Create image
-            guard let image = UIImage(data: data) else {
-                throw URLError(.cannotDecodeContentData)
-            }
-            
-            return image
+            let session = URLSession(configuration: config)
+            defer { session.finishTasksAndInvalidate() }
+            return try await fetchImage(for: request, with: session)
         }
     }
-    
+
+    private nonisolated func fetchImage(for request: URLRequest, with session: URLSession) async throws -> UIImage {
+        let redirects = ArtworkRedirectTrace()
+        let requestTime = ContinuousClock.now
+        let (data, response) = try await session.data(for: request, delegate: redirects)
+        let elapsed = requestTime.duration(to: ContinuousClock.now).components
+        let responseTime = Date.now
+        let responseDelay = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        let image = try Self.validatedImage(data: data, response: response)
+        // A destination's headers do not authorize a disk alias for the original URL.
+        if !redirects.didRedirect, let http = response as? HTTPURLResponse,
+           Self.hasMatchingURL(http, request),
+           let freshness = Self.diskFreshness(for: http, receivedAt: responseTime) {
+            let apparentAge = responseTime.timeIntervalSince(freshness.origin)
+            let initialAge = max(apparentAge, freshness.age + responseDelay)
+            let expiry = min(freshness.origin.addingTimeInterval(freshness.lifetime),
+                             responseTime.addingTimeInterval(freshness.lifetime - initialAge))
+            if expiry > .now {
+                diskCache.storeCachedResponse(
+                    CachedURLResponse(response: response, data: data,
+                                      userInfo: ["artworkOriginExpiry": expiry, "artworkDirectResponse": true],
+                                      storagePolicy: .allowed),
+                    for: request
+                )
+            }
+        }
+        return image
+    }
+
+    private nonisolated static func validatedImage(data: Data, response: URLResponse) throws -> UIImage {
+        if let http = response as? HTTPURLResponse {
+            guard http.statusCode == 200, http.value(forHTTPHeaderField: "Content-Range") == nil else {
+                throw URLError(.badServerResponse)
+            }
+            if let type = http.mimeType?.lowercased(),
+               !type.hasPrefix("image/"), type != "application/octet-stream" {
+                throw URLError(.cannotDecodeContentData)
+            }
+            let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased()
+            let length = http.expectedContentLength
+            if (encoding == nil || encoding == "identity"), length >= 0, length != data.count {
+                throw URLError(.cannotDecodeContentData)
+            }
+        }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+              let image = UIImage(data: data) else {
+            throw URLError(.cannotDecodeContentData)
+        }
+        // ImageIO can decode a partial PNG and even report it complete. Require IEND.
+        if CGImageSourceGetType(source) as String? == "public.png",
+           !data.suffix(12).elementsEqual([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]) {
+            throw URLError(.cannotDecodeContentData)
+        }
+        return image
+    }
+
+    private nonisolated static func hasMatchingURL(_ response: HTTPURLResponse, _ request: URLRequest) -> Bool {
+        guard let original = request.url?.absoluteString else { return false }
+        return response.url?.absoluteString == original
+    }
+
+    private nonisolated static func retainedResponse(in cache: URLCache, for request: URLRequest) -> CachedURLResponse? {
+        let now = Date.now
+        guard let entry = cache.cachedResponse(for: request), let http = entry.response as? HTTPURLResponse,
+              http.statusCode == 200, http.value(forHTTPHeaderField: "Content-Range") == nil,
+              hasMatchingURL(http, request),
+              // An older entry doesn't establish whether the request redirected.
+              entry.userInfo?["artworkDirectResponse"] as? Bool == true,
+              let freshness = diskFreshness(for: http, receivedAt: now),
+              let expiry = entry.userInfo?["artworkOriginExpiry"] as? Date,
+              expiry <= freshness.origin.addingTimeInterval(freshness.lifetime),
+              expiry > now else { return nil }
+        return entry
+    }
+
+    private nonisolated static func diskFreshness(
+        for response: HTTPURLResponse, receivedAt: Date
+    ) -> (origin: Date, lifetime: TimeInterval, age: TimeInterval)? {
+        // The on-disk key is only the original GET URL. It does not bind request-header variants.
+        guard response.value(forHTTPHeaderField: "Vary") == nil,
+              response.value(forHTTPHeaderField: "Pragma") == nil,
+              let origin = httpDate(response.value(forHTTPHeaderField: "Date")), origin <= receivedAt else {
+            return nil
+        }
+        let controls = response.value(forHTTPHeaderField: "Cache-Control") ?? ""
+        let directives = controls.lowercased().split(separator: ",").map {
+            $0.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        guard !directives.contains(where: {
+            ["no-store", "no-cache", "must-revalidate"].contains($0.first ?? "")
+                || ($0.first != "max-age" && $0.contains { $0.contains("\"") })
+        }) else { return nil }
+        let age: TimeInterval
+        if let value = response.value(forHTTPHeaderField: "Age") {
+            guard let seconds = deltaSeconds(value) else { return nil }
+            age = seconds
+        } else {
+            age = 0
+        }
+
+        let expires: Date?
+        if let value = response.value(forHTTPHeaderField: "Expires") {
+            guard let date = httpDate(value) else { return nil }
+            expires = date
+        } else {
+            expires = nil
+        }
+        let maxAges = directives.filter { $0.first == "max-age" }
+        let lifetime: TimeInterval
+        if let maxAge = maxAges.first {
+            guard maxAges.count == 1, maxAge.count == 2,
+                  let seconds = deltaSeconds(maxAge[1], allowQuotes: true) else { return nil }
+            lifetime = seconds
+        } else if let expires {
+            lifetime = expires.timeIntervalSince(origin)
+        } else {
+            // No explicit publisher freshness: display a valid image but don't persist it.
+            return nil
+        }
+        let cappedLifetime = min(24 * 60 * 60, lifetime)
+        guard cappedLifetime > 0 else { return nil }
+        return (origin, cappedLifetime, age)
+    }
+
+    private nonisolated static func deltaSeconds(_ input: String, allowQuotes: Bool = false) -> TimeInterval? {
+        var value = input.trimmingCharacters(in: .whitespaces)
+        if allowQuotes && value.first == "\"" && value.last == "\"" && value.count >= 2 {
+            value = String(value.dropFirst().dropLast())
+        }
+        guard !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }),
+              let seconds = UInt64(value) else { return nil }
+        return TimeInterval(seconds)
+    }
+
+    private nonisolated static func httpDate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(secondsFromGMT: 0)
+        parser.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        parser.isLenient = false
+        guard let date = parser.date(from: value), parser.string(from: date) == value else { return nil }
+        return date
+    }
+
     private func cacheImage(_ image: UIImage, for url: URL) {
         let cacheKey = cacheKeyForURL(url)
         
@@ -264,6 +385,18 @@ final class BulletproofImageCache: ObservableObject {
     
     deinit {
         NotificationCenter.default.removeObserver(self)
+    }
+}
+
+private nonisolated final class ArtworkRedirectTrace: NSObject, URLSessionTaskDelegate {
+    private let redirected = OSAllocatedUnfairLock(initialState: false)
+
+    var didRedirect: Bool { redirected.withLock { $0 } }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        redirected.withLock { $0 = true }
+        completionHandler(request)
     }
 }
 

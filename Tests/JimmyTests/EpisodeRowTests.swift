@@ -84,7 +84,7 @@ final class EpisodeArtworkLoaderTests: XCTestCase {
         XCTAssertTrue(loader.image === showImage)
     }
 
-    func testFailedCandidateIsNotRetriedWhenTheRowReappears() async {
+    func testFailedCandidateIsNotRetriedOnImmediateReentry() async {
         let fake = FakeImageSource([showURL: showImage])
         let loader = fake.makeLoader()
         await loader.resolve([episodeURL, showURL])
