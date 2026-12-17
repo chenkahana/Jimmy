@@ -7,4 +7,4 @@ jobs:
     if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/automation/jimmy-release-oidc-smoke' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
     permissions:
       id-token: write
-    uses: chenkahana/Jimmy/.github/workflows/jimmy-oidc-smoke-job.yml@75d14ddae7f3f8ebcb51189504d06862415da135
+    uses: chenkahana/Jimmy/.github/workflows/jimmy-oidc-smoke-job.yml@5157b06656df3e32d821d36889e35dc568ecd3b5
