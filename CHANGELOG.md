@@ -14,6 +14,8 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Changed
 
+- On the open iPhone Duo, Now Playing puts the artwork beside the controls, and a show page crops its artwork so the first episodes are on screen. Both follow the screen live as the Duo folds.
+- The launch screen's status bar follows the system appearance instead of always using dark text.
 - Dragging an episode in the Queue lifts it under your finger, tilts it with your hand, makes room for it as you move, and settles it into place when you let go. Holding near the top or bottom scrolls the queue. A hold that doesn't move still opens the menu.
 - Episode rows look the same on a show page, in the Queue and in Library's Episodes: each shows its own cover (or the show's), and titles wrap instead of cutting off. On a show page a row adds a short description and a More menu with Play, Play Next, Add to Queue, Played, Download and Share. The Queue marks the episode in the player under Now Playing, with the rest under Up Next, and Remove from Queue now has to be tapped rather than full-swiped.
 - A show opened from Search or Discover that you don't follow offers Play on its episodes, not Add to Queue: those episodes aren't saved until you follow the show, so queueing one didn't stick.
@@ -23,6 +25,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
+- Image fades run at their intended 0.2 s on 120 Hz screens; they ran at half length there.
 - CarPlay: Jimmy now registers its CarPlay scene the way an audio app must, which was the likely cause of the crash on launch, and Now Playing is no longer a tab. CarPlay shows two tabs, Queue and Library (tap a show for its episodes); tapping an episode plays it and opens the system Now Playing screen. Lists stay within what the car can show, and a quick double tap, a tab switch or a disconnect while a list loads no longer pushes a stray screen. Connecting doesn't start playback on its own. Not yet checked on a CarPlay screen.
 - New episodes now arrive without opening Jimmy: background refresh actually runs again. Jimmy registers its background refresh and processing tasks with the Background fetch mode iOS requires, schedules them when you leave the app instead of cancelling them, and asks for the most frequent cadence iOS allows, reusing the same refresh as a pull to refresh.
 - Now Playing's speed, sleep and chapters panel follows your finger from the first point, closes on a quick flick even when short, and keeps sliding away from where you let go instead of jumping back first.

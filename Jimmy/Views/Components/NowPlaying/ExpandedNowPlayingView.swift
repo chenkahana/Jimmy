@@ -34,6 +34,8 @@ struct ExpandedNowPlayingView: View {
     /// Counts skips, so each one bounces its glyph and ticks once.
     @State private var skipsBack = 0
     @State private var skipsForward = 0
+    /// Whether the player is wider than tall (the open iPhone Duo): artwork beside the controls.
+    @State private var isWide = false
     private let onClose: (() -> Void)?
 
     private enum Panel { case speed, sleep, chapters }
@@ -82,6 +84,7 @@ struct ExpandedNowPlayingView: View {
             }
         }
         .environment(\.colorScheme, backdrop?.colorScheme ?? colorScheme)
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height * 1.2 } action: { isWide = $0 }
     }
 
     // MARK: - Player
@@ -104,31 +107,45 @@ struct ExpandedNowPlayingView: View {
     }
 
     private func player(for episode: Episode, includesTopBar: Bool = true) -> some View {
-        VStack(spacing: JimmyDesign.Spacing.lg) {
+        // One layout that changes axis, so the artwork and its glow keep their identity across a fold.
+        let sideBySide = isWide && !dynamicTypeSize.isAccessibilitySize
+        let layout = sideBySide
+            ? AnyLayout(HStackLayout(spacing: JimmyDesign.Spacing.xxl * 2))
+            : AnyLayout(VStackLayout(spacing: JimmyDesign.Spacing.lg))
+        return VStack(spacing: JimmyDesign.Spacing.lg) {
             if includesTopBar { topBar(for: episode) }
-            artwork(for: episode)
-
-            VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
-                Text(episode.title)
-                    .font(.jimmy(.title3, weight: .semibold))
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
-                if let show = viewModel.getPodcast(for: episode)?.title {
-                    Text(show)
-                        .foregroundStyle(secondaryText)
-                        .lineLimit(1)
+            layout {
+                artwork(for: episode, maxSide: sideBySide ? 520 : 400)
+                VStack(spacing: JimmyDesign.Spacing.lg) {
+                    titleBlock(for: episode)
+                    scrubber
+                    transport
+                    secondaryControls
                 }
+                .frame(maxWidth: sideBySide ? 480 : nil)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            scrubber
-            transport
-            secondaryControls
+            .frame(maxHeight: sideBySide ? .infinity : nil)
+            .layoutPriority(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, JimmyDesign.Spacing.xl)
         .padding(.bottom, JimmyDesign.Spacing.sm)
         .foregroundStyle(.primary)
+    }
+
+    private func titleBlock(for episode: Episode) -> some View {
+        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
+            Text(episode.title)
+                .font(.jimmy(.title3, weight: .semibold))
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+            if let show = viewModel.getPodcast(for: episode)?.title {
+                Text(show)
+                    .foregroundStyle(secondaryText)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func topBar(for episode: Episode) -> some View {
@@ -185,7 +202,7 @@ struct ExpandedNowPlayingView: View {
         }
     }
 
-    private func artwork(for episode: Episode) -> some View {
+    private func artwork(for episode: Episode, maxSide: CGFloat) -> some View {
         let podcastName = viewModel.getPodcast(for: episode)?.title ?? ""
         let url = artworkURL(for: episode)
         return Color.clear
@@ -202,7 +219,7 @@ struct ExpandedNowPlayingView: View {
             .clipShape(ArtworkShape())
             .background { artworkGlow(url: url) }
             .modifier(SpeakingArtwork(playback: appModel.playback))
-            .frame(maxWidth: 400)
+            .frame(maxWidth: maxSide)
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(podcastName.isEmpty
