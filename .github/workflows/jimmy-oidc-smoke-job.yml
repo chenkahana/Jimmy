@@ -1,0 +1,53 @@
+name: Jimmy inert OIDC smoke job
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  claims-only:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/automation/jimmy-release-oidc-smoke' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: jimmy-release-smoke
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify test OIDC signature and report allowlisted claims only
+        shell: bash
+        run: |
+          set -eu
+          node --input-type=module <<'JS'
+          import {createPublicKey, verify} from 'node:crypto';
+          const must=(b)=>{if(!b)throw Error('invalid');};
+          try {
+            const request=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            must(request.protocol==='https:' && !request.username && !request.password && !request.port && !request.hash && /(?:^|\.)actions\.githubusercontent\.com$/.test(request.hostname));
+            request.searchParams.set('audience','urn:factory-floor:jimmy-release-journal:smoke:v1');
+            const response=await fetch(request,{redirect:'error',signal:AbortSignal.timeout(8000),headers:{authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}});
+            must(response.ok);
+            const {value}=await response.json();
+            must(typeof value==='string' && value.length<12000);
+            const parts=value.split('.');
+            must(parts.length===3 && parts.every(p=>/^[A-Za-z0-9_-]+$/.test(p)));
+            const read=(p)=>JSON.parse(Buffer.from(p,'base64url').toString('utf8'));
+            const h=read(parts[0]), c=read(parts[1]);
+            must(h.alg==='RS256' && typeof h.kid==='string' && /^[A-Za-z0-9_-]{6,120}$/.test(h.kid) && !h.jwk && !h.jku && !h.x5u && !h.crit);
+            const keys=await fetch('https://token.actions.githubusercontent.com/.well-known/jwks',{redirect:'error',signal:AbortSignal.timeout(8000)});
+            must(keys.ok);
+            const matches=(await keys.json()).keys.filter(k=>k.kid===h.kid&&k.kty==='RSA');
+            must(matches.length===1 && verify('RSA-SHA256',Buffer.from(parts[0]+'.'+parts[1]),createPublicKey({key:matches[0],format:'jwk'}),Buffer.from(parts[2],'base64url')));
+            const now=Math.floor(Date.now()/1000);
+            must(c.iss==='https://token.actions.githubusercontent.com'&&c.aud==='urn:factory-floor:jimmy-release-journal:smoke:v1');
+            must(Number.isSafeInteger(c.iat)&&Number.isSafeInteger(c.nbf)&&Number.isSafeInteger(c.exp)&&c.iat<=now+5&&c.nbf<=now+5&&c.exp>now&&c.exp-c.iat<=600);
+            must(c.repository==='chenkahana/Jimmy'&&c.repository_id==='1453805154'&&c.repository_owner_id==='38426108'&&c.ref==='refs/heads/automation/jimmy-release-oidc-smoke'&&c.ref_type==='branch'&&c.event_name==='workflow_dispatch');
+            must(c.ref_protected===true||c.ref_protected==='true');
+            must(c.environment==='jimmy-release-smoke'&&c.sub==='repo:chenkahana/Jimmy:environment:jimmy-release-smoke');
+            must((c.run_attempt===1||c.run_attempt==='1')&&/^[1-9][0-9]{0,19}$/.test(c.run_id)&&/^[a-f0-9]{40}$/.test(c.sha));
+            must(typeof c.jti==='string'&&/^[a-f0-9-]{36}$/.test(c.jti)&&typeof c.environment_node_id==='string'&&/^[A-Za-z0-9_-]{8,150}={0,2}$/.test(c.environment_node_id));
+            must(c.workflow_ref==='chenkahana/Jimmy/.github/workflows/testflight.yml@refs/heads/automation/jimmy-release-oidc-smoke'&&/^[a-f0-9]{40}$/.test(c.workflow_sha));
+            must(typeof c.job_workflow_sha==='string'&&/^[a-f0-9]{40}$/.test(c.job_workflow_sha)&&c.job_workflow_ref===`chenkahana/Jimmy/.github/workflows/jimmy-oidc-smoke-job.yml@${c.job_workflow_sha}`);
+            console.log(JSON.stringify({signature:'verified',ref_protected_type:typeof c.ref_protected,run_attempt_type:typeof c.run_attempt,repository_id_type:typeof c.repository_id,owner_id_type:typeof c.repository_owner_id,jti_shape:'uuid',caller:c.workflow_ref,caller_sha:c.workflow_sha,callee:c.job_workflow_ref,callee_sha:c.job_workflow_sha,environment:c.environment,environment_node_id:c.environment_node_id,event:c.event_name}));
+          } catch {
+            console.error('OIDC_SMOKE_STOP missing, invalid or unavailable verified claim; no JWT emitted');
+            process.exit(1);
+          }
+          JS
