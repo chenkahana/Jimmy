@@ -48,6 +48,16 @@ nonisolated extension Store {
         .values(in: pool)
     }
 
+    /// The cover of the show that stores `episodeID`, whether it's followed or kept only for Queue.
+    /// Nil when the episode isn't saved or its show has no cover.
+    public func ownerArtworkURL(episodeID: UUID) async throws -> URL? {
+        try await pool.read { db in
+            try String.fetchOne(db, sql: """
+                SELECT p.artworkURL FROM episodes e JOIN podcasts p ON p.id = e.podcastID WHERE e.id = ?
+                """, arguments: [episodeID.uuidString]).flatMap(URL.init(string:))
+        }
+    }
+
     private static func fetchEpisodeListItems(podcastID: UUID?, db: Database) throws -> [EpisodeListItem] {
         let episodes: [Episode]
         if let podcastID {

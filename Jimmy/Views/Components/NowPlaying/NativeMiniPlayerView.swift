@@ -14,15 +14,19 @@ struct NativeMiniPlayerView: View {
 
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     @ScaledMetric(relativeTo: .subheadline) private var playSize: CGFloat = 15
+    /// Owned by `AppShell`, outside the accessory: a view's own `@State` loader in here receives
+    /// its image, but the accessory never redraws for it.
+    let artwork: MiniPlayerArtwork
     let onTap: () -> Void
 
     var body: some View {
         if let playback = appModel.playback, let episode = playback.currentEpisode {
             let isExpanded = placement == .expanded
+            let showURL = showArtworkURL(for: episode)
             let reference = QueueArtworkHandoff.AccessoryReference(
-                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showArtworkURL(for: episode),
-                showURL: showArtworkURL(for: episode)
+                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showURL, showURL: showURL
             )
+            let candidates = EpisodeArtworkLoader.candidates(episode: episode.artworkURL, show: showURL)
             let presentation = queueArtworkHandoff?.accessoryPresentation(for: reference)
                 ?? QueueArtworkHandoff.AccessoryPresentation(reference: reference, image: nil)
             HStack(spacing: JimmyDesign.Spacing.md) {
@@ -35,6 +39,10 @@ struct NativeMiniPlayerView: View {
                             .onChange(of: reference, initial: true) { _, reference in
                                 queueArtworkHandoff?.updateAccessoryReference(reference)
                             }
+                            .task(id: episode.id) {
+                                await artwork.lookUpOwner(of: episode.id) { await appModel.ownerArtworkURL(for: $0) }
+                            }
+                            .task(id: candidates) { await artwork.loader.keepResolving(candidates) }
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                                 queueArtworkHandoff?.updateDestination(frame)
                             }
@@ -145,22 +153,57 @@ struct NativeMiniPlayerView: View {
                 .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
                 .accessibilityHidden(true)
         } else {
-            // Keep the already-rendered loader and URL while holding the outgoing
-            // cover. A skipped or cancelled handoff uses the new URL's own loader, which falls back to the
-            // show's cover when the episode's fails.
-            EpisodeArtwork(episodeArtworkURL: presentation.reference.url,
-                           podcastArtworkURL: presentation.reference.showURL, size: side)
-                .id(presentation.reference.url)
+            // While the outgoing cover is held, its reference is drawn from memory; the live one
+            // falls back to the show's cover when the episode's fails.
+            let image = artwork.loader.displayImage(
+                for: EpisodeArtworkLoader.candidates(episode: presentation.reference.url,
+                                                     show: presentation.reference.showURL))
+            ZStack {
+                JimmyDesign.Palette.fieldFill
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
+            .accessibilityHidden(true)
         }
     }
 
+    /// The stored owner's cover, so a show kept only for Queue has one too; a followed show
+    /// stands in until that lookup answers, and for an episode that isn't saved.
     private func showArtworkURL(for episode: JimmyKit.Episode) -> URL? {
-        appModel.podcasts.first { $0.id == episode.podcastID }?.artworkURL
+        artwork.ownerArtworkURL(for: episode.id) ?? appModel.podcasts.first { $0.id == episode.podcastID }?.artworkURL
     }
 
     /// "38 min left", once the length is known.
     private func timeLeft(_ playback: JimmyKit.Playback) -> String? {
         guard let duration = playback.duration, duration > 0 else { return nil }
         return "\(QueueTimeFormat.duration(max(duration - playback.position, 0))) left"
+    }
+}
+
+/// The mini player's cover: one loader for whichever episode is in the player, and that episode's
+/// stored owner cover, each answer kept with the episode it was looked up for.
+@MainActor
+@Observable
+final class MiniPlayerArtwork {
+    let loader: EpisodeArtworkLoader
+    private var owner: (episodeID: UUID, url: URL?)?
+
+    init(loader: EpisodeArtworkLoader = EpisodeArtworkLoader()) {
+        self.loader = loader
+    }
+
+    /// Only an answer for this same episode counts: after A → B → A, B's late answer never shows on A.
+    func ownerArtworkURL(for episodeID: UUID) -> URL? {
+        guard let owner, owner.episodeID == episodeID else { return nil }
+        return owner.url
+    }
+
+    func lookUpOwner(of episodeID: UUID, _ lookUp: (UUID) async -> URL?) async {
+        let url = await lookUp(episodeID)
+        guard !Task.isCancelled else { return }
+        owner = (episodeID, url)
     }
 }

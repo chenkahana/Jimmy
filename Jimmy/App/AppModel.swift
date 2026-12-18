@@ -334,6 +334,12 @@ extension AppModel {
         NotificationCenter.default.post(name: wasQueued ? .queueOrderChanged : .episodeAddedToQueue, object: episodeID)
     }
 
+    /// The stored owner's cover for `episodeID`, followed or Queue-only; nil for an episode not saved.
+    func ownerArtworkURL(for episodeID: UUID) async -> URL? {
+        guard let readyStore else { return nil }
+        return try? await readyStore.ownerArtworkURL(episodeID: episodeID)
+    }
+
     /// "Play Next": inserts (or moves) `episodeID` right after the episode in the player, wherever that sits in the
     /// queue, since Next goes on from it. When the player holds nothing from the queue, the episode goes first.
     func playNext(_ episodeID: UUID) async {

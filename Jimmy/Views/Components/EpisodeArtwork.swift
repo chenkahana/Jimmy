@@ -33,7 +33,7 @@ struct EpisodeArtwork: View {
         .clipShape(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous))
         .motionGated(.easeOut(duration: 0.2), value: image.map(ObjectIdentifier.init))
         .task(id: candidates) {
-            await loader.resolve(candidates)
+            await loader.keepResolving(candidates)
         }
         .accessibilityHidden(true)
 
@@ -64,6 +64,7 @@ final class EpisodeArtworkLoader {
     typealias Load = @MainActor @Sendable (URL) async -> UIImage?
     typealias Cached = @MainActor (URL) -> UIImage?
     typealias Now = @MainActor () -> ContinuousClock.Instant
+    typealias Sleep = @MainActor (Duration) async throws -> Void
 
     private(set) var image: UIImage?
     @ObservationIgnored private var candidates: [URL] = []
@@ -72,18 +73,23 @@ final class EpisodeArtworkLoader {
     @ObservationIgnored private var shownRank: Int?
     /// Suppress repeated failures on quick re-entry, but let the same URL recover later.
     @ObservationIgnored private var retryAfter: [URL: ContinuousClock.Instant] = [:]
+    /// Failures in a row per URL, so a cover that keeps failing is asked for less and less often.
+    @ObservationIgnored private var failures: [URL: Int] = [:]
     @ObservationIgnored private let load: Load
     @ObservationIgnored private let cached: Cached
     @ObservationIgnored private let now: Now
+    @ObservationIgnored private let sleep: Sleep
 
     init(
         load: @escaping Load = { await BulletproofImageCache.shared.loadImage(from: $0) },
         cached: @escaping Cached = { BulletproofImageCache.shared.memoryCachedImage(for: $0) },
-        now: @escaping Now = { ContinuousClock.now }
+        now: @escaping Now = { ContinuousClock.now },
+        sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
     ) {
         self.load = load
         self.cached = cached
         self.now = now
+        self.sleep = sleep
     }
 
     /// Episode art first, then show art, without duplicates.
@@ -112,6 +118,7 @@ final class EpisodeArtworkLoader {
             candidateGeneration &+= 1
             candidates = newCandidates
             retryAfter = [:]
+            failures = [:]
             shownRank = nil
             image = nil
         }
@@ -139,15 +146,36 @@ final class EpisodeArtworkLoader {
                     return
                 }
                 guard let loaded else {
-                    retryAfter[url] = now() + .seconds(15)
+                    failures[url, default: 0] += 1
+                    retryAfter[url] = now() + Self.retryDelay(afterFailures: failures[url] ?? 1)
                     continue
                 }
                 retryAfter[url] = nil
+                failures[url] = nil
                 if rank < (shownRank ?? Int.max) {
                     shownRank = rank
                     image = loaded
                 }
             }
         }
+    }
+
+    /// `resolve`, then, for as long as the caller's task lives (the view is on screen), tries again
+    /// each failed candidate ranked above the image shown once its cooldown ends. A cover that
+    /// recovers while its row stays visible then appears without the row leaving the screen.
+    func keepResolving(_ newCandidates: [URL]) async {
+        await resolve(newCandidates)
+        while !Task.isCancelled, newCandidates == candidates {
+            let pending = newCandidates.prefix(shownRank ?? newCandidates.count).compactMap { retryAfter[$0] }
+            guard let next = pending.min() else { return }
+            do { try await sleep(max(next - now(), .zero)) } catch { return }
+            guard !Task.isCancelled, newCandidates == candidates else { return }
+            await resolve(newCandidates)
+        }
+    }
+
+    /// 15 s after the first failure, doubling with each one after it, up to 4 minutes.
+    nonisolated static func retryDelay(afterFailures count: Int) -> Duration {
+        .seconds(15 * (1 << min(max(count - 1, 0), 4)))
     }
 }

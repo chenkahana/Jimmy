@@ -44,6 +44,95 @@ final class QueueArtworkRegressionTests: XCTestCase {
         await loader.resolve([fixture.episode])
         XCTAssertNil(loader.image)
     }
+
+    func testBothCoversFailThenRecoverWhileTheRowStaysVisible() async {
+        let fixture = RowFixture()
+        let loader = fixture.loader()
+        let candidates = [fixture.episode, fixture.show]
+        // Each wait passes the time it waited; the covers come back during the first one.
+        fixture.onSleep = { _ in
+            fixture.images[fixture.episode] = fixture.episodeImage
+            fixture.images[fixture.show] = fixture.showImage
+        }
+        await loader.keepResolving(candidates)
+        XCTAssertTrue(loader.image === fixture.episodeImage, "the episode's own cover wins once it is back")
+        XCTAssertEqual(fixture.sleeps, [.seconds(15)])
+        XCTAssertEqual(fixture.counts[fixture.episode], 2)
+    }
+
+    func testAShowCoverStandsInWhileTheEpisodeCoverKeepsBeingRetriedLessOften() async {
+        let fixture = RowFixture()
+        fixture.images[fixture.show] = fixture.showImage
+        let loader = fixture.loader()
+        fixture.onSleep = { _ in
+            if fixture.sleeps.count == 3 { fixture.images[fixture.episode] = fixture.episodeImage }
+        }
+        await loader.keepResolving([fixture.episode, fixture.show])
+        XCTAssertTrue(loader.image === fixture.episodeImage)
+        XCTAssertEqual(fixture.sleeps, [.seconds(15), .seconds(30), .seconds(60)])
+        XCTAssertEqual(fixture.counts[fixture.show], 1, "the cover on screen isn't fetched again")
+    }
+
+    func testRetriesStopWhenTheRowLeavesOrChangesEpisode() async {
+        let fixture = RowFixture()
+        let loader = fixture.loader()
+        let retrying = Task { await loader.keepResolving([fixture.episode]) }
+        while fixture.sleeps.isEmpty { await Task.yield() }
+        retrying.cancel()
+        await retrying.value
+        XCTAssertEqual(fixture.counts[fixture.episode], 1)
+
+        fixture.onSleep = { _ in fixture.images[fixture.episode] = fixture.episodeImage }
+        let other = URL(string: "https://fixture.invalid/other.png")!
+        let reused = Task { await loader.keepResolving([fixture.episode]) }
+        while fixture.sleeps.count < 2 { await Task.yield() }
+        await loader.resolve([other])
+        await reused.value
+        XCTAssertNil(loader.image, "a retry for the old episode never lands on the new one")
+        XCTAssertEqual(fixture.counts[fixture.episode], 1)
+    }
+
+    // MARK: - Mini player
+
+    func testMiniPlayerOwnerAnswerOnlyCountsForTheEpisodeItWasLookedUpFor() async {
+        let artwork = MiniPlayerArtwork()
+        let episodeA = UUID(), episodeB = UUID()
+        let aArt = URL(string: "https://fixture.invalid/a-owner.png")!
+        let bArt = URL(string: "https://fixture.invalid/b-owner.png")!
+        await artwork.lookUpOwner(of: episodeA) { _ in aArt }
+        XCTAssertEqual(artwork.ownerArtworkURL(for: episodeA), aArt)
+
+        // A → B → A: B's answer arrives last, after the player is back on A.
+        await artwork.lookUpOwner(of: episodeB) { _ in bArt }
+        XCTAssertNil(artwork.ownerArtworkURL(for: episodeA), "B's owner never draws on A")
+        XCTAssertEqual(artwork.ownerArtworkURL(for: episodeB), bArt)
+        await artwork.lookUpOwner(of: episodeA) { _ in aArt }
+        XCTAssertEqual(artwork.ownerArtworkURL(for: episodeA), aArt)
+    }
+
+    func testMiniPlayerIgnoresAnOwnerAnswerFromACancelledLookup() async {
+        let artwork = MiniPlayerArtwork()
+        let episodeA = UUID(), episodeB = UUID()
+        let gate = AsyncStream<Void>.makeStream()
+        let stale = Task {
+            await artwork.lookUpOwner(of: episodeB) { _ in
+                for await _ in gate.stream { break }
+                return URL(string: "https://fixture.invalid/b-owner.png")!
+            }
+        }
+        await Task.yield()
+        stale.cancel()
+        gate.continuation.yield()
+        await stale.value
+        XCTAssertNil(artwork.ownerArtworkURL(for: episodeB))
+        await artwork.lookUpOwner(of: episodeA) { _ in nil }
+        XCTAssertNil(artwork.ownerArtworkURL(for: episodeA), "an unsaved episode has no stored owner; its own art still leads")
+    }
+
+    func testRetryDelayDoublesUpToFourMinutes() {
+        XCTAssertEqual((1...7).map(EpisodeArtworkLoader.retryDelay(afterFailures:)),
+                       [15, 30, 60, 120, 240, 240, 240].map { .seconds($0) })
+    }
 }
 
 @MainActor
@@ -56,9 +145,19 @@ private final class RowFixture {
     var images: [URL: UIImage] = [:]
     var memory: [URL: UIImage] = [:]
     var counts: [URL: Int] = [:]
+    var sleeps: [Duration] = []
+    var onSleep: (Duration) -> Void = { _ in }
 
     func loader() -> EpisodeArtworkLoader {
         EpisodeArtworkLoader(load: { url in self.counts[url, default: 0] += 1; return self.images[url] },
-                             cached: { self.memory[$0] }, now: { self.time })
+                             cached: { self.memory[$0] }, now: { self.time },
+                             sleep: { duration in
+                                 self.sleeps.append(duration)
+                                 self.onSleep(duration)
+                                 try Task.checkCancellation()
+                                 await Task.yield()
+                                 try Task.checkCancellation()
+                                 self.time += duration
+                             })
     }
 }
