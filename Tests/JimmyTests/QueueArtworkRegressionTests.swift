@@ -123,6 +123,20 @@ final class QueueArtworkRegressionTests: XCTestCase {
         XCTAssertTrue(artwork.image(for: [fixture.episode]) === fixture.episodeImage, "A stays drawn while held")
     }
 
+    func testAHeldEpisodeCoverIsNotSwappedForItsCachedShowCover() async {
+        let fixture = RowFixture()
+        fixture.images[fixture.episode] = fixture.episodeImage
+        let artwork = MiniPlayerArtwork(loader: fixture.loader())
+        let held = [fixture.episode, fixture.show]
+        await artwork.loader.resolve(held)
+        XCTAssertTrue(artwork.image(for: held) === fixture.episodeImage)
+
+        // The loader moves on; memory lost the episode cover but still has the show's.
+        await artwork.loader.resolve([URL(string: "https://fixture.invalid/next.png")!])
+        fixture.memory[fixture.show] = fixture.showImage
+        XCTAssertTrue(artwork.image(for: held) === fixture.episodeImage)
+    }
+
     func testMiniPlayerIgnoresAnOwnerAnswerFromACancelledLookup() async {
         let artwork = MiniPlayerArtwork()
         let episodeA = UUID(), episodeB = UUID()
@@ -139,7 +153,7 @@ final class QueueArtworkRegressionTests: XCTestCase {
         await stale.value
         XCTAssertNil(artwork.ownerArtworkURL(for: episodeB))
         await artwork.lookUpOwner(of: episodeA) { _ in nil }
-        XCTAssertNil(artwork.ownerArtworkURL(for: episodeA), "an unsaved episode has no stored owner; its own art still leads")
+        XCTAssertNil(artwork.ownerArtworkURL(for: episodeA), "an unsaved episode has no stored owner")
     }
 
     func testRetryDelayDoublesUpToFourMinutes() {

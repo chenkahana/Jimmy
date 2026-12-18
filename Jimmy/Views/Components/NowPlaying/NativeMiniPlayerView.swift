@@ -173,10 +173,10 @@ struct NativeMiniPlayerView: View {
         }
     }
 
-    /// The stored owner's cover, so a show kept only for Queue has one too; a followed show
-    /// stands in until that lookup answers, and for an episode that isn't saved.
+    /// A followed show's cover as observed live; otherwise the stored owner's, so a show kept only
+    /// for Queue has one too.
     private func showArtworkURL(for episode: JimmyKit.Episode) -> URL? {
-        artwork.ownerArtworkURL(for: episode.id) ?? appModel.podcasts.first { $0.id == episode.podcastID }?.artworkURL
+        appModel.podcasts.first { $0.id == episode.podcastID }?.artworkURL ?? artwork.ownerArtworkURL(for: episode.id)
     }
 
     /// "38 min left", once the length is known.
@@ -201,11 +201,13 @@ final class MiniPlayerArtwork {
         self.loader = loader
     }
 
-    /// The loader's image for `candidates`, else the one last drawn for them.
+    /// The loader's image for `candidates`, else the one last drawn for them. For candidates the
+    /// loader has moved past, the drawn cover wins over whatever memory still holds, so a held
+    /// episode cover never turns into its show's.
     func image(for candidates: [URL]) -> UIImage? {
-        guard let image = loader.displayImage(for: candidates) else {
-            return drawn.last { $0.candidates == candidates }?.image
-        }
+        let kept = drawn.last { $0.candidates == candidates }?.image
+        if let kept, !loader.holds(candidates) { return kept }
+        guard let image = loader.displayImage(for: candidates) else { return kept }
         if drawn.last?.candidates != candidates || drawn.last?.image !== image {
             drawn = Array((drawn.filter { $0.candidates != candidates } + [(candidates, image)]).suffix(2))
         }

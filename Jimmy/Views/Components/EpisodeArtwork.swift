@@ -92,6 +92,9 @@ final class EpisodeArtworkLoader {
         self.sleep = sleep
     }
 
+    /// Whether these are the candidates this loader resolves now.
+    func holds(_ candidates: [URL]) -> Bool { candidates == self.candidates }
+
     /// Episode art first, then show art, without duplicates.
     nonisolated static func candidates(episode: URL?, show: URL?) -> [URL] {
         var urls: [URL] = []
