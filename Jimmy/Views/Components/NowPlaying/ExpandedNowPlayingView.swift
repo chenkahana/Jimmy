@@ -345,15 +345,13 @@ struct ExpandedNowPlayingView: View {
                         .scaledToFill()
                 }
             }
-            .clipShape(ArtworkShape())
-            .overlay { ArtworkShape().stroke(.white.opacity(0.18), lineWidth: 1) }
-            .shadow(color: .black.opacity(0.22), radius: 14, y: 10)
+            .clipShape(PlayerCoverShape())
+            .modifier(PlayerCoverLight(expanded: true, playing: playing))
             .background { artworkGlow(image) }
             .modifier(SpeakingArtwork(playback: appModel.playback))
             .scaleEffect(reduceMotion || playing ? 1 : 0.93)
             .animation(reduceMotion ? nil : .smooth(duration: 0.48), value: playing)
             .frame(maxWidth: maxSide)
-            // Outside the speaking pulse, so it changes with the layout, not with the voices.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { artworkFrame = $0 }
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
@@ -371,7 +369,7 @@ struct ExpandedNowPlayingView: View {
     @ViewBuilder
     private func artworkGlow(_ image: UIImage?) -> some View {
         if reduceTransparency {
-            ArtworkShape()
+            PlayerCoverShape()
                 .fill(Color.black)
                 .shadow(color: JimmyDesign.Shadow.artworkColor, radius: JimmyDesign.Shadow.artworkRadius,
                         x: 0, y: JimmyDesign.Shadow.artworkY)
@@ -379,7 +377,7 @@ struct ExpandedNowPlayingView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-                .clipShape(ArtworkShape())
+                .clipShape(PlayerCoverShape())
                 .saturation(JimmyDesign.ArtworkGlow.saturation)
                 .blur(radius: JimmyDesign.ArtworkGlow.blur)
                 .scaleEffect(JimmyDesign.ArtworkGlow.scale)
@@ -802,18 +800,17 @@ private extension ArtworkContrast {
     }
 }
 
-private nonisolated struct ArtworkShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: min(rect.width, rect.height) * 0.18, style: .continuous).path(in: rect)
-    }
-}
-
 struct BounceButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(.rect)
-            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
-            .animation(.motion, value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.76 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
+            .animation(reduceMotion ? nil : .spring(duration: configuration.isPressed ? 0.12 : 0.32,
+                                                     bounce: configuration.isPressed ? 0 : 0.22),
+                       value: configuration.isPressed)
     }
 }
 

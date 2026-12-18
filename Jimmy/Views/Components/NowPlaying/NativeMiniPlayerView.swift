@@ -13,6 +13,7 @@ struct NativeMiniPlayerView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
+    @ScaledMetric(relativeTo: .subheadline) private var playSize: CGFloat = 15
     let onTap: () -> Void
 
     var body: some View {
@@ -28,6 +29,7 @@ struct NativeMiniPlayerView: View {
                 Button(action: onTap) {
                     HStack(spacing: JimmyDesign.Spacing.md) {
                         artworkSlot(presentation, side: isExpanded ? 36 : 28)
+                            .modifier(PlayerCoverLight(expanded: false, playing: playback.isPlaying))
                             .scaleEffect(reduceMotion || playback.isPlaying ? 1 : 0.9)
                             .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: playback.isPlaying)
                             .onChange(of: reference, initial: true) { _, reference in
@@ -74,7 +76,7 @@ struct NativeMiniPlayerView: View {
                         Task { await playback.togglePlayPause() }
                     } label: {
                         Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: min(playSize, 21), weight: .semibold))
                             .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                             .offset(x: playback.isPlaying ? 0 : 1)
                             .frame(width: 34, height: 34)
@@ -95,6 +97,7 @@ struct NativeMiniPlayerView: View {
                         .accessibilityLabel("Skip Forward")
                     }
                 }
+                .buttonStyle(BounceButtonStyle())
             }
             .buttonStyle(.plain)
             .overlay(alignment: .bottom) {
