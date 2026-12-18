@@ -39,9 +39,87 @@ jobs:
       - name: Build
         run: make build
 
-      - name: Test
+      - name: Prepare disposable iOS simulator
+        id: simulator
+        timeout-minutes: 4
+        shell: bash
         run: |
-          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
-          echo "Using simulator: $SIM"
-          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make test SIM="$SIM"
+          set -euo pipefail
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          if [[ "$sdk" != 27.* ]]; then
+            echo "::error::Expected the Xcode 27 iOS simulator SDK, got $sdk"
+            exit 1
+          fi
+          type=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
+          # An image can also have device-specific runtimes with the same version.
+          canonical_runtime="com.apple.CoreSimulator.SimRuntime.iOS-${sdk//./-}"
+          runtime=$(xcrun simctl list runtimes --json | jq -er \
+            --arg sdk "$sdk" --arg canonical "$canonical_runtime" '
+            [.runtimes[] | select(.isAvailable == true and .version == $sdk
+              and .identifier == $canonical) | .identifier]
+            | if length == 1 then .[0] else empty end') || {
+            echo "::error::Expected one available canonical iOS simulator runtime $canonical_runtime matching SDK $sdk"
+            xcrun simctl list runtimes
+            exit 1
+          }
+          if ! xcrun simctl list devicetypes --json | jq -e --arg type "$type" \
+            '.devicetypes | any(.identifier == $type)'; then
+            echo "::error::Required simulator type unavailable: $type"
+            exit 1
+          fi
+          udid=$(xcrun simctl create "Jimmy CI ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" "$type" "$runtime")
+          [[ "$udid" =~ ^[A-Fa-f0-9]{8}(-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$ ]] || {
+            echo '::error::Simulator creation did not return a UUID'
+            exit 1
+          }
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          echo "Simulator: $type / $runtime / $udid"
+          if ! xcrun simctl boot "$udid"; then
+            echo "::error::CoreSimulator could not start disposable device $udid"
+            exit 1
+          fi
+          if ! python3 - "$udid" <<'PYTHON'
+          import subprocess, sys
+          try:
+              subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"], check=True, timeout=150)
+          except subprocess.TimeoutExpired:
+              sys.exit("CoreSimulator bootstatus timed out after 150 seconds")
+          except subprocess.CalledProcessError as exc:
+              sys.exit(f"CoreSimulator bootstatus exited {exc.returncode}")
+          PYTHON
+          then
+            echo "::error::Simulator readiness failed before XCTest ($udid)"
+            xcrun simctl list devices --json | jq -c --arg id "$udid" \
+              '.devices[][] | select(.udid == $id) | {name, state, isAvailable}'
+            exit 1
+          fi
+
+      - name: Test
+        timeout-minutes: 20
+        shell: bash
+        env:
+          SIM_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          [[ "$SIM_UDID" =~ ^[A-Fa-f0-9]{8}(-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$ ]] || {
+            echo '::error::No verified disposable simulator UUID for XCTest'
+            exit 1
+          }
+          if make test SIM_UDID="$SIM_UDID"; then
+            exit 0
+          else
+            status=$?
+          fi
+          echo "::error::Full Jimmy XCTest failed after CoreSimulator boot readiness ($SIM_UDID); see xcodebuild above for connection or test failure"
+          xcrun simctl list devices --json | jq -c --arg id "$SIM_UDID" \
+            '.devices[][] | select(.udid == $id) | {name, state, isAvailable}' || true
+          exit "$status"
+
+      - name: Delete disposable iOS simulator
+        if: always() && steps.simulator.outputs.udid != ''
+        timeout-minutes: 2
+        env:
+          SIM_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          xcrun simctl shutdown "$SIM_UDID" || true
+          xcrun simctl delete "$SIM_UDID"
