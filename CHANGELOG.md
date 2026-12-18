@@ -14,6 +14,8 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Changed
 
+- The Queue shows its episodes as cards on a background lit by the current cover, with the episode count and time left above them. A held card lifts and follows the finger up and down, and the cards around it spring out of its way.
+- The mini player and Now Playing share a rim of light from the cover. Opening Now Playing settles the cover from a slight tilt, the artwork stays still while the light moves with the speech, and the transport buttons give a little when pressed.
 - On the open iPhone Duo, Now Playing sizes the artwork to the screen and centers it beside a full-width column of controls, and a show page shows its whole cover beside the title, Follow and description, with the first episodes on screen. Both follow the screen live as the Duo folds.
 - In dark mode, Now Playing dims the color it takes from the artwork so the screen stays dark.
 - Jimmy stays in portrait on the folded iPhone Duo and on other iPhones; the open Duo still rotates.
@@ -31,6 +33,10 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
+- The Queue's swipe buttons (Play Next, Mark Played, Download, Remove from Queue) work again; hold-to-drag reordering had been swallowing their taps.
+- Library's Episodes and Downloads lists swipe: Play Next and Add to Queue from the leading edge, Mark Played and Download from the trailing edge, and Cancel or Remove Download on a download. A sideways swipe no longer opens the episode. A full swipe on a download never deletes it.
+- Play Next puts an episode right after the one in the player, wherever that sits in the queue, and first when nothing from the queue is in the player. It used to always put it second.
+- Dragging a Now Playing panel (speed, sleep, chapters) down closes only the panel, not Now Playing, including when Now Playing opens as a sheet (Reduce Motion, iPad).
 - Now Playing and the mini player show the show's cover when an episode's own cover doesn't load, instead of an empty square.
 - Now Playing's Close button is no longer covered by the artwork's glow.
 - Image fades run at their intended 0.2 s on 120 Hz screens; they ran at half length there.

@@ -3,22 +3,23 @@ import QuartzCore
 
 /// Drag-to-reorder for the queue, with the team board's motion.
 ///
-/// Hold a row for 250ms and move: a copy of the row lifts, a little larger and with a deeper shadow, rides the
-/// finger exactly and tilts toward the hand's sideways speed. The row itself stays behind as a tinted slot that moves
+/// Hold a row for 250ms and move: a copy of the row lifts, a little larger and with a deeper shadow, follows the
+/// finger vertically and tilts toward the hand's sideways speed. The row itself stays behind as a tinted slot that moves
 /// to where the episode will land, and the rows around it make room. Near the top or bottom edge the list scrolls.
-/// On release the copy flies into the slot and settles flat during the last third of its flight, then the real row
+/// On release the copy flies into the slot and settles flat as it lands, then the real row
 /// takes its place. A hold that doesn't move is left to the context menu. With Reduce Motion on, nothing tilts or
 /// flies.
 @MainActor
 @Observable
 final class QueueReorder {
     // The board's curves: rows make room on `slot`, the copy flies on `travel`, and lifts on `arrive`.
-    static let slot = Animation.timingCurve(0.45, 0, 0.2, 1, duration: 0.3)
-    static let travel = Animation.timingCurve(0.45, 0, 0.1, 1, duration: 0.32)
-    static let arrive = Animation.timingCurve(0.25, 0.8, 0.25, 1, duration: 0.16)
+    static let slot = Animation.spring(duration: 0.34, bounce: 0.10)
+    static let travel = Animation.spring(duration: 0.36, bounce: 0.08)
+    static let arrive = Animation.spring(duration: 0.24, bounce: 0.2)
 
     /// The lifted episode, whose row shows as the slot.
     private(set) var id: UUID?
+    private(set) var currentFirstAtLift: Bool?
     /// Where the copy is drawn, in global coordinates.
     private(set) var ghostFrame: CGRect = .zero
     /// The point of the row the finger holds, which the copy scales and tilts around.
@@ -53,7 +54,8 @@ final class QueueReorder {
 
     /// The finger has held the row under `start` and is at `location`; past a few points, that row lifts.
     func drag(
-        from start: CGPoint, to location: CGPoint, rows: Binding<[Episode]>, onLand: @escaping (UUID, Bool) -> Void
+        from start: CGPoint, to location: CGPoint, rows: Binding<[Episode]>,
+        currentFirst: Bool, onLand: @escaping (UUID, Bool) -> Void
     ) {
         if id == nil {
             guard !landing, let held = frames.first(where: { $0.value.contains(start) })?.key else { return }
@@ -63,7 +65,8 @@ final class QueueReorder {
                 scrollView?.panGestureRecognizer.isEnabled = false
             }
             guard hypot(location.x - start.x, location.y - start.y) > 6 else { return }
-            lift(held, at: start, rows: rows, onLand: onLand)
+            lift(held, at: start, rows: rows,
+                 currentFirst: currentFirst, onLand: onLand)
         }
         guard id != nil, !landing else { return }
         let now = CACurrentMediaTime()
@@ -73,7 +76,8 @@ final class QueueReorder {
         }
         finger = location
         lastMove = now
-        ghostFrame.origin = CGPoint(x: location.x - grab.width, y: location.y - grab.height)
+        let drift = reduceMotion ? 0 : 7 * tanh((location.x - start.x) / 28)
+        ghostFrame.origin = CGPoint(x: start.x - grab.width + drift, y: location.y - grab.height)
         retarget()
     }
 
@@ -90,21 +94,21 @@ final class QueueReorder {
         guard let slot = frames[id], !reduceMotion else { return finish() }
         withAnimation(Self.travel) {
             ghostFrame = slot
-        } completion: { [weak self] in
-            self?.finish()
-        }
-        withAnimation(.easeOut(duration: 0.14).delay(0.18)) {
             lifted = false
             tilt = 0
+        } completion: { [weak self] in
+            self?.finish()
         }
     }
 
     private func lift(
-        _ episodeID: UUID, at start: CGPoint, rows: Binding<[Episode]>, onLand: @escaping (UUID, Bool) -> Void
+        _ episodeID: UUID, at start: CGPoint, rows: Binding<[Episode]>,
+        currentFirst: Bool, onLand: @escaping (UUID, Bool) -> Void
     ) {
         guard let frame = frames[episodeID],
               let index = rows.wrappedValue.firstIndex(where: { $0.id == episodeID }) else { return }
         reduceMotion = UIAccessibility.isReduceMotionEnabled
+        currentFirstAtLift = currentFirst
         self.rows = rows
         self.onLand = onLand
         startIndex = index
@@ -115,7 +119,7 @@ final class QueueReorder {
         velocityX = 0
         tilt = 0
         id = episodeID
-        withAnimation(reduceMotion ? nil : Self.arrive) { lifted = true }
+        if !reduceMotion { withAnimation(Self.arrive) { lifted = true } }
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(16))
@@ -179,6 +183,7 @@ final class QueueReorder {
         guard let id else { return }
         let moved = rows?.wrappedValue.firstIndex(where: { $0.id == id }) != startIndex
         self.id = nil
+        currentFirstAtLift = nil
         lifted = false
         tilt = 0
         landing = false
@@ -189,38 +194,56 @@ final class QueueReorder {
     }
 }
 
-/// Hold a row for about 250ms, then drag it. On the list rather than its rows, because moving a row rebuilds it and
-/// would end a gesture of its own. Alongside the rows' buttons and context menus: a hold that stays still still opens
-/// the menu, which ends the hold.
-struct QueueReorderPress: ViewModifier {
+/// Hold a row for 250ms, then drag it. On the list rather than its rows, because moving a row rebuilds it and would
+/// end a gesture of its own. A UIKit press that never cancels touches, so the rows' buttons, swipe actions and context
+/// menus still get every tap: a SwiftUI gesture on the list swallowed taps on the swipe buttons. A hold that stays
+/// still still opens the menu, which cancels the press.
+struct QueueReorderPress: UIGestureRecognizerRepresentable {
     let reorder: QueueReorder
     let rows: Binding<[Episode]>
     let isEnabled: Bool
+    let currentFirst: Bool
     /// The lifted episode has landed, and whether it moved.
     let onLand: (UUID, Bool) -> Void
-    @GestureState private var isPressing = false
 
-    func body(content: Content) -> some View {
-        content
-            .simultaneousGesture(press, isEnabled: isEnabled)
-            // A gesture the system cancels (the context menu, a call) never ends; its state resets instead.
-            .onChange(of: isPressing) { _, pressing in
-                if !pressing { reorder.land() }
-            }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let press = UILongPressGestureRecognizer()
+        press.minimumPressDuration = 0.25
+        press.cancelsTouchesInView = false
+        press.delegate = context.coordinator
+        return press
     }
 
-    private var press: some Gesture {
-        // The list holds a touch about 150ms before its rows see it, so this makes the board's 250ms hold.
-        LongPressGesture(minimumDuration: 0.1)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($isPressing) { value, state, _ in
-                if case .second(true, _) = value { state = true }
-            }
-            .onChanged { value in
-                guard case .second(true, let drag?) = value else { return }
-                reorder.drag(from: drag.startLocation, to: drag.location, rows: rows, onLand: onLand)
-            }
-            .onEnded { _ in reorder.land() }
+    func updateUIGestureRecognizer(_ press: UILongPressGestureRecognizer, context: Context) {
+        press.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ press: UILongPressGestureRecognizer, context: Context) {
+        let location = context.converter.location(in: .global)
+        switch press.state {
+        case .began:
+            context.coordinator.start = location
+            reorder.drag(from: location, to: location, rows: rows, currentFirst: currentFirst, onLand: onLand)
+        case .changed:
+            guard let start = context.coordinator.start else { return }
+            reorder.drag(from: start, to: location, rows: rows, currentFirst: currentFirst, onLand: onLand)
+        default:
+            context.coordinator.start = nil
+            reorder.land()
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var start: CGPoint?
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
     }
 }
 
@@ -262,15 +285,10 @@ struct QueueReorderGhost<Row: View>: View {
                 let frame = reorder.ghostFrame
                 row(id)
                     .frame(width: frame.width, height: frame.height)
-                    .background {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color(uiColor: .systemBackground))
-                            .padding(-12)
-                    }
-                    .scaleEffect(reorder.lifted ? 1.03 : 1, anchor: reorder.anchor)
+                    .scaleEffect(reorder.lifted ? 1.025 : 1, anchor: reorder.anchor)
                     .rotationEffect(.degrees(reorder.tilt), anchor: reorder.anchor)
                     .shadow(
-                        color: .black.opacity(reorder.lifted ? 0.22 : 0),
+                        color: .black.opacity(reorder.lifted ? 0.26 : 0),
                         radius: reorder.lifted ? 22 : 0,
                         x: 0,
                         y: reorder.lifted ? 14 : 0

@@ -6,16 +6,11 @@
 import SwiftUI
 import JimmyKit
 
-/// Makes the artwork "talk": while the episode plays, the light behind the cover brightens and grows with
-/// the voices, and the cover swells a little with it. Paused or silent, both rest at the static glow. It
-/// meters only while the artwork is on screen, the app is active and Reduce Motion is off: metering adds an
-/// audio tap, which comes off again when this ends (unless volume boost or voice clarity still use it).
-///
-/// The level is read and set once a frame, with no animation in between: `LevelEnvelope` already moves it
-/// smoothly, so the light follows the voice without stepping.
+/// Feed the light from the existing envelope without animating the cover or its text.
 struct SpeakingArtwork: ViewModifier {
     let playback: Playback?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.scenePhase) private var scenePhase
     @State private var level = 0.0
 
@@ -23,12 +18,13 @@ struct SpeakingArtwork: ViewModifier {
     /// How often to look again while paused, to notice playback starting.
     private static let idleTick: TimeInterval = 0.25
 
-    private var meters: Bool { playback != nil && !reduceMotion && scenePhase == .active }
+    private var meters: Bool {
+        playback != nil && !reduceMotion && !reduceTransparency && scenePhase == .active
+    }
 
     func body(content: Content) -> some View {
         content
             .environment(\.speakingLevel, level)
-            .scaleEffect(1 + JimmyDesign.ArtworkGlow.speakingCoverScale * level)
             .task(id: meters) {
                 guard meters, let playback else {
                     level = 0
@@ -59,6 +55,7 @@ struct SpeakingGlow: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scaleEffect(1 + JimmyDesign.ArtworkGlow.speakingScale * level)
+            .offset(x: 9 * level, y: -12 * level)
             .opacity(JimmyDesign.ArtworkGlow.opacity + JimmyDesign.ArtworkGlow.speakingOpacity * level)
     }
 }
@@ -66,4 +63,49 @@ struct SpeakingGlow: ViewModifier {
 extension EnvironmentValues {
     /// How loud the playing episode is right now, 0...1, as `SpeakingArtwork` meters it. 0 outside it.
     @Entry var speakingLevel: Double = 0
+}
+
+nonisolated struct PlayerCoverShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        RoundedRectangle(cornerRadius: min(rect.width, rect.height) * 0.18, style: .continuous).path(in: rect)
+    }
+}
+
+struct PlayerCoverLight: ViewModifier {
+    let expanded: Bool
+    let playing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.speakingLevel) private var level
+    @State private var arrived = false
+
+    func body(content: Content) -> some View {
+        let raised = expanded && (arrived || reduceMotion)
+        let lift: CGFloat = raised ? (playing ? 1 : 0.55) : 0
+        let light = reduceMotion ? 0 : level
+        return content
+            .overlay {
+                if !reduceTransparency {
+                    let edge = LinearGradient(
+                        colors: [.white.opacity(0.16), .white.opacity(0.65), .white.opacity(0.04),
+                                 .black.opacity(0.16), .white.opacity(0.26)],
+                        startPoint: UnitPoint(x: -0.35 + 0.6 * lift, y: 0),
+                        endPoint: UnitPoint(x: 0.65 + 0.6 * lift, y: 1)
+                    )
+                    PlayerCoverShape()
+                        .stroke(edge, lineWidth: expanded ? 1.3 : 0.75)
+                        .opacity(0.74 + 0.26 * light)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .shadow(color: .black.opacity(0.24), radius: 2 + 15 * lift, y: 1 + 12 * lift)
+            .rotation3DEffect(.degrees(expanded && !raised ? 7 : 0), axis: (x: 1, y: -0.4, z: 0))
+            .onAppear {
+                guard expanded, !arrived else { return }
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.62)) {
+                    arrived = true
+                }
+            }
+    }
 }

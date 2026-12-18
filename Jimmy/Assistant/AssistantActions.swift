@@ -17,7 +17,7 @@ protocol AssistantActions: AnyObject, Sendable {
 
     /// Loads `episode` and starts playing it (`AppModel.play`).
     func playNow(_ episode: JimmyKit.Episode) async
-    /// Adds `episode` to the queue — at the end, or next (position 2) if `playNext`.
+    /// Adds `episode` to the queue — at the end, or right after the episode in the player if `playNext`.
     func queueEpisode(_ episode: JimmyKit.Episode, playNext: Bool) async
     /// Empties the queue. Only ever called after the user has confirmed.
     func clearQueue() async

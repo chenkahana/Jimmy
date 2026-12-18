@@ -24,6 +24,15 @@ extension View {
     }
 }
 
+/// While a panel is up, a drag down closes the panel, not Now Playing: UIKit's swipe-down would start with the
+/// panel's own drag and take the whole player with it.
+@MainActor
+enum NowPlayingZoomDismiss {
+    /// A count, not a flag: a panel closing while the next one opens may disappear after the new one appears.
+    static var openPanels = 0
+    static var isBlocked: Bool { openPanels > 0 }
+}
+
 /// The mini player's view, for UIKit to read at the start of each transition.
 @MainActor
 private enum NowPlayingZoomSource {
@@ -88,7 +97,9 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
             // Over, not instead of, the tab view: it stays in the window, so SwiftUI keeps updating it (the close
             // button's state change reaches this presenter) and the pill is laid out where it will be on close.
             controller.modalPresentationStyle = .overFullScreen
-            controller.preferredTransition = .zoom { _ in
+            let options = UIViewController.Transition.ZoomOptions()
+            options.interactiveDismissShouldBegin = { _ in !NowPlayingZoomDismiss.isBlocked }
+            controller.preferredTransition = .zoom(options: options) { _ in
                 guard let source = NowPlayingZoomSource.view, source.window != nil else { return nil }
                 return source
             }
@@ -171,10 +182,20 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
         }
     }
 
-    final class HostingController: UIHostingController<AnyView> {
+    final class HostingController: UIHostingController<AnyView>, UIAdaptivePresentationControllerDelegate {
         var onDisappearAfterDismissal: (() -> Void)?
         /// Presented over the tab view, which stays in the window, so VoiceOver must be kept out of it by hand.
         private weak var coveredView: UIView?
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            // The sheet (Reduce Motion, iPad) gets the same guard as the zoom's swipe-down.
+            if modalPresentationStyle == .pageSheet { presentationController?.delegate = self }
+        }
+
+        func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool {
+            !NowPlayingZoomDismiss.isBlocked
+        }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)

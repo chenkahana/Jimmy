@@ -36,7 +36,6 @@ struct PodcastEpisodeListView: View {
     private func row(_ item: EpisodeListItem) -> some View {
         let legacyEpisode = item.asLegacyEpisode()
         let isFinished = item.progress?.isFinished ?? false
-        let downloadState = appModel.downloadState(for: item.episode.id)
         let toggleFinished: () -> Void = {
             _ = Task {
                 if isFinished {
@@ -71,7 +70,7 @@ struct PodcastEpisodeListView: View {
             trailing: {
                 EpisodeMoreMenu {
                     actions(item, legacyEpisode: legacyEpisode, isFinished: isFinished,
-                            downloadState: downloadState, toggleFinished: toggleFinished)
+                            toggleFinished: toggleFinished)
                 }
             }
         )
@@ -82,11 +81,11 @@ struct PodcastEpisodeListView: View {
             Button(isFinished ? "Mark Unplayed" : "Mark Played",
                    systemImage: isFinished ? "circle" : "checkmark.circle", action: toggleFinished)
                 .tint(JimmyDesign.SwipeTint.played)
-            downloadButton(item.episode, state: downloadState)
+            EpisodeDownloadButton(episode: item.episode)
         }
         .contextMenu {
             actions(item, legacyEpisode: legacyEpisode, isFinished: isFinished,
-                    downloadState: downloadState, toggleFinished: toggleFinished)
+                    toggleFinished: toggleFinished)
         }
     }
 
@@ -96,7 +95,6 @@ struct PodcastEpisodeListView: View {
         _ item: EpisodeListItem,
         legacyEpisode: Jimmy.Episode,
         isFinished: Bool,
-        downloadState: JimmyKit.DownloadState?,
         toggleFinished: @escaping () -> Void
     ) -> some View {
         Button("Play", systemImage: "play") {
@@ -107,7 +105,7 @@ struct PodcastEpisodeListView: View {
                systemImage: isFinished ? "circle" : "checkmark.circle") {
             toggleFinished()
         }
-        downloadButton(item.episode, state: downloadState)
+        EpisodeDownloadButton(episode: item.episode)
         if let audioURL = legacyEpisode.audioURL {
             ShareLink(item: audioURL)
         }
@@ -123,20 +121,6 @@ struct PodcastEpisodeListView: View {
             Task { await appModel.enqueue(episode.id) }
         }
         .tint(JimmyDesign.SwipeTint.queue)
-    }
-
-    @ViewBuilder
-    private func downloadButton(_ episode: JimmyKit.Episode, state: JimmyKit.DownloadState?) -> some View {
-        switch state {
-        case nil, .failed:
-            Button("Download", systemImage: "arrow.down.circle") { appModel.download(episode) }
-                .tint(JimmyDesign.SwipeTint.download)
-        case .queued, .downloading:
-            Button("Cancel Download", systemImage: "xmark.circle") { appModel.cancelDownload(episode.id) }
-                .tint(JimmyDesign.SwipeTint.download)
-        case .done:
-            Button("Remove Download", systemImage: "trash", role: .destructive) { appModel.deleteDownload(episode.id) }
-        }
     }
 
     // MARK: - Data processing

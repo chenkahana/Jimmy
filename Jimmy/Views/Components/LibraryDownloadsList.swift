@@ -11,19 +11,25 @@ struct LibraryDownloadsList: View {
     @Environment(AppModel.self) private var appModel
     @State private var bytesOnDevice: Int64?
 
+    /// Rows of Library's `List`, so they swipe.
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
-            section("Downloading", inProgress)
-            section("Couldn't Download", failed)
-            section("On This iPhone", done)
-            if let bytesOnDevice, !done.isEmpty {
-                Text("^[\(done.count) episode](inflect: true) · \(bytesOnDevice.formatted(.byteCount(style: .file))) on this iPhone")
-                    .font(.jimmy(.footnote))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+        section("Downloading", inProgress)
+        section("Couldn't Download", failed)
+        section("On This iPhone", done)
+        if !done.isEmpty {
+            Group {
+                if let bytesOnDevice {
+                    Text("^[\(done.count) episode](inflect: true) · \(bytesOnDevice.formatted(.byteCount(style: .file))) on this iPhone")
+                } else {
+                    Text("^[\(done.count) episode](inflect: true) on this iPhone")
+                }
             }
+            .font(.jimmy(.footnote))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .listRowSeparator(.hidden)
+            .task(id: done.map(\.id)) { await measure() }
         }
-        .task(id: done.map(\.id)) { await measure() }
     }
 
     // MARK: - Groups
@@ -51,6 +57,7 @@ struct LibraryDownloadsList: View {
                 .font(.jimmy(.headline))
                 .padding(.top, JimmyDesign.Spacing.sm)
                 .accessibilityAddTraits(.isHeader)
+                .listRowSeparator(.hidden)
             ForEach(rows) { item in
                 let state = state(item)
                 DownloadRow(
@@ -140,7 +147,21 @@ private struct DownloadRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the episode")
-        .swipeActions(edge: .trailing) { actions }
+        .swipeActions(edge: .leading) {
+            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                Task { await appModel.playNext(item.episode.id) }
+            }
+            .tint(JimmyDesign.SwipeTint.playNext)
+            Button("Add to Queue", systemImage: "text.badge.plus") {
+                Task { await appModel.enqueue(item.episode.id) }
+            }
+            .tint(JimmyDesign.SwipeTint.queue)
+        }
+        // No full swipe: Remove Download deletes the file with no undo.
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            actions
+            playedButton
+        }
         .contextMenu {
             Button("Play", systemImage: "play") {
                 Task { await appModel.play(item.episode) }
@@ -167,11 +188,21 @@ private struct DownloadRow: View {
         }
     }
 
-    /// "Show · 42 min" plus the download's own state while it isn't finished.
+    private var playedButton: some View {
+        let played = item.asLegacyEpisode().status.contains(.played)
+        return Button(played ? "Mark Unplayed" : "Mark Played", systemImage: played ? "circle" : "checkmark.circle") {
+            Task {
+                if played { await appModel.markUnplayed(item.id) } else { await appModel.markPlayed(item.id) }
+            }
+        }
+        .tint(JimmyDesign.SwipeTint.played)
+    }
+
     private func cancelDownload() {
         appModel.cancelDownload(item.id)
     }
 
+    /// "Show · 42 min" plus the download's own state while it isn't finished.
     private var details: String {
         var parts: [String] = []
         if let title = podcast?.title, !title.isEmpty { parts.append(title) }
