@@ -52,7 +52,7 @@ struct ExpandedNowPlayingView: View {
     // Chapters and a running sleep timer.
     private static let wideArtwork: ClosedRange<CGFloat> = 240...520
     private static let wideControlsWidth: ClosedRange<CGFloat> = 300...480
-    /// The column gets this much before the cover grows, so a two-line title, Chapters and a running timer
+    /// The column gets this much before the cover grows, so the episode title, Chapters and a running timer
     /// aren't cramped beside a larger square.
     private static let preferredControlsWidth: CGFloat = 360
     private static let columnGap = JimmyDesign.Spacing.xxl + JimmyDesign.Spacing.lg
@@ -218,10 +218,16 @@ struct ExpandedNowPlayingView: View {
 
     private func titleBlock(for episode: Episode) -> some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
-            Text(episode.title)
-                .font(.jimmy(.title2, weight: .bold))
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+            Group {
+                if reduceMotion || dynamicTypeSize.isAccessibilitySize {
+                    Text(episode.title)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ScrollingEpisodeTitle(title: episode.title)
+                        .id(episode.title)
+                }
+            }
+            .font(.jimmy(.title2, weight: .bold))
             if let show = viewModel.getPodcast(for: episode)?.title {
                 showLabel(show, podcastID: episode.podcastID)
             }
@@ -812,4 +818,37 @@ struct RoutePickerViewRepresentable: UIViewRepresentable {
 
 #Preview {
     ExpandedNowPlayingView()
+}
+
+private struct ScrollingEpisodeTitle: View {
+    let title: String
+    @State private var textWidth: CGFloat = 0
+    @State private var availableWidth: CGFloat = 0
+    @State private var atEnd = false
+
+    var body: some View {
+        let overflow = max(0, textWidth - availableWidth)
+        Text(title)
+            .lineLimit(1)
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            .offset(x: atEnd ? -overflow : 0)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+            .clipped()
+            .task(id: overflow) {
+                atEnd = false
+                guard overflow > 0, availableWidth > 0 else { return }
+                let duration = max(1.5, Double(overflow) / 22)
+                while !Task.isCancelled {
+                    do {
+                        try await Task.sleep(for: .seconds(2))
+                        withAnimation(.linear(duration: duration)) { atEnd.toggle() }
+                        try await Task.sleep(for: .seconds(duration))
+                    } catch {
+                        return
+                    }
+                }
+            }
+    }
 }
