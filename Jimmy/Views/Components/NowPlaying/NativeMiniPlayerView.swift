@@ -22,7 +22,10 @@ struct NativeMiniPlayerView: View {
     var body: some View {
         if let playback = appModel.playback, let episode = playback.currentEpisode {
             let isExpanded = placement == .expanded
-            let showURL = showArtworkURL(for: episode)
+            let followedShowURL = appModel.podcasts.first { $0.id == episode.podcastID }?.artworkURL
+            // A followed show's cover as observed live; otherwise the stored owner's, so a show kept
+            // only for Queue has one too.
+            let showURL = followedShowURL ?? artwork.ownerArtworkURL(for: episode.id)
             let reference = QueueArtworkHandoff.AccessoryReference(
                 episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showURL, showURL: showURL
             )
@@ -41,7 +44,9 @@ struct NativeMiniPlayerView: View {
                             .onChange(of: reference, initial: true) { _, reference in
                                 queueArtworkHandoff?.updateAccessoryReference(reference)
                             }
-                            .task(id: episode.id) {
+                            // Asked again when the followed cover changes, unfollowing included, so an
+                            // older stored answer never comes back.
+                            .task(id: [episode.id.uuidString, followedShowURL?.absoluteString ?? ""]) {
                                 await artwork.lookUpOwner(of: episode.id) { await appModel.ownerArtworkURL(for: $0) }
                             }
                             .task(id: candidates) { await artwork.loader.keepResolving(candidates) }
@@ -173,12 +178,6 @@ struct NativeMiniPlayerView: View {
         }
     }
 
-    /// A followed show's cover as observed live; otherwise the stored owner's, so a show kept only
-    /// for Queue has one too.
-    private func showArtworkURL(for episode: JimmyKit.Episode) -> URL? {
-        appModel.podcasts.first { $0.id == episode.podcastID }?.artworkURL ?? artwork.ownerArtworkURL(for: episode.id)
-    }
-
     /// "38 min left", once the length is known.
     private func timeLeft(_ playback: JimmyKit.Playback) -> String? {
         guard let duration = playback.duration, duration > 0 else { return nil }
@@ -205,6 +204,7 @@ final class MiniPlayerArtwork {
     /// loader has moved past, the drawn cover wins over whatever memory still holds, so a held
     /// episode cover never turns into its show's.
     func image(for candidates: [URL]) -> UIImage? {
+        _ = loader.image // observed on every pass, so a late load or a reset redraws the slot
         let kept = drawn.last { $0.candidates == candidates }?.image
         if let kept, !loader.holds(candidates) { return kept }
         guard let image = loader.displayImage(for: candidates) else { return kept }
