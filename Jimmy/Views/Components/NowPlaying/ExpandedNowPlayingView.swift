@@ -173,7 +173,7 @@ struct ExpandedNowPlayingView: View {
 
     @ViewBuilder
     private func playerLayout(for episode: Episode) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
+        if reduceMotion || dynamicTypeSize.isAccessibilitySize {
             ScrollView {
                 player(for: episode, includesTopBar: false)
             }
@@ -769,13 +769,10 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         }
 
         private func position(for x: CGFloat) -> TimeInterval {
-            // Use the actual rendered thumb travel and release location rather than UISlider's
-            // relative/velocity-dependent tracking value. Preserve mirrored tracks automatically.
-            let track = trackRect(forBounds: bounds)
-            let start = thumbRect(forBounds: bounds, trackRect: track, value: minimumValue).midX
-            let end = thumbRect(forBounds: bounds, trackRect: track, value: maximumValue).midX
-            guard abs(end - start) > 1 else { return TimeInterval(value) }
-            let fraction = min(1, max(0, (x - start) / (end - start)))
+            let width = EpisodeRuler.travel(in: bounds.width)
+            guard width > 0 else { return TimeInterval(value) }
+            let distance = effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.maxX - x : x - bounds.minX
+            let fraction = min(1, max(0, (distance - EpisodeRuler.inset) / width))
             return TimeInterval(minimumValue) + TimeInterval(fraction) * TimeInterval(maximumValue - minimumValue)
         }
 
@@ -836,6 +833,7 @@ struct RoutePickerViewRepresentable: UIViewRepresentable {
 
 private struct ScrollingEpisodeTitle: View {
     let title: String
+    @Environment(\.layoutDirection) private var direction
     @State private var textWidth: CGFloat = 0
     @State private var availableWidth: CGFloat = 0
     @State private var atEnd = false
@@ -846,7 +844,7 @@ private struct ScrollingEpisodeTitle: View {
             .lineLimit(1)
             .fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
-            .offset(x: atEnd ? -overflow : 0)
+            .offset(x: atEnd ? (direction == .rightToLeft ? overflow : -overflow) : 0)
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
             .clipped()
@@ -868,6 +866,12 @@ private struct ScrollingEpisodeTitle: View {
 }
 
 private struct EpisodeRuler: View {
+    static let inset: CGFloat = 2
+
+    static func travel(in width: CGFloat) -> CGFloat {
+        max(0, width - 2 * inset)
+    }
+
     let position: TimeInterval
     let duration: TimeInterval
     let starts: [TimeInterval]
@@ -876,10 +880,10 @@ private struct EpisodeRuler: View {
 
     var body: some View {
         Canvas { context, size in
-            let width = max(0, size.width - 4)
+            let width = Self.travel(in: size.width)
             let count = max(1, Int(width / 5))
             func coordinate(_ time: TimeInterval) -> CGFloat {
-                2 + width * min(1, max(0, time / max(duration, 1)))
+                Self.inset + width * min(1, max(0, time / max(duration, 1)))
             }
             let head = coordinate(position)
             func tick(_ x: CGFloat, _ height: CGFloat, _ thickness: CGFloat, _ opacity: Double) {
@@ -889,7 +893,7 @@ private struct EpisodeRuler: View {
                              with: .color(.primary.opacity(opacity)))
             }
             for index in 0...count {
-                let x = 2 + width * CGFloat(index) / CGFloat(count)
+                let x = Self.inset + width * CGFloat(index) / CGFloat(count)
                 guard abs(x - head) > 4 else { continue }
                 tick(x, index.isMultiple(of: 5) ? 16 : 9, 2, x < head ? 0.9 : 0.3)
             }
