@@ -6,6 +6,8 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+## [7.3] - 2026-12-18
+
 ### Added
 
 - Settings has a Volume Boost control (Off, Normal, High) that levels quiet and loud episodes toward -16 LUFS (High: -14, with light compression), with a limiter so it can't clip. It starts Off. It does not apply to HLS streams or on Apple Watch.
