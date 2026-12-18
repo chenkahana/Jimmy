@@ -599,10 +599,13 @@ private struct QueueCard: View {
 private struct QueueLight: View {
     let urls: [URL]
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// The loader every artwork view uses, so the light fetches by the same rules as the covers on screen.
+    @State private var loader = EpisodeArtworkLoader()
     @State private var tint: Color?
 
     var body: some View {
-        Color(uiColor: .systemGroupedBackground)
+        let image = reduceTransparency ? nil : loader.displayImage(for: urls)
+        return Color(uiColor: .systemGroupedBackground)
             .overlay {
                 if !reduceTransparency {
                     LinearGradient(colors: [Color.accentColor.opacity(0.14), .clear, .orange.opacity(0.09)],
@@ -612,16 +615,15 @@ private struct QueueLight: View {
                 }
             }
             .ignoresSafeArea()
-            // The Now Playing row loads the same cover, so this shares its download or finds it cached.
             .task(id: reduceTransparency ? [] : urls) {
-                for url in reduceTransparency ? [] : urls {
-                    guard let image = await BulletproofImageCache.shared.loadImage(from: url) else { continue }
-                    let color = await ArtworkColorExtractor.dominantColor(of: image)
-                    guard !Task.isCancelled else { return }
-                    tint = color
-                    return
-                }
-                tint = nil
+                guard !reduceTransparency else { return }
+                await loader.resolve(urls)
+            }
+            .task(id: image.map(ObjectIdentifier.init)) {
+                guard let image else { tint = nil; return }
+                let color = await ArtworkColorExtractor.dominantColor(of: image)
+                guard !Task.isCancelled else { return }
+                tint = color
             }
             .motionGated(.easeInOut(duration: 0.55), value: tint)
     }
