@@ -121,11 +121,15 @@ struct QueueView: View {
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.md) {
                 summary
                 if !editMode.isEditing {
-                    if currentFirst {
-                        heading("Now Playing", icon: "waveform")
-                    } else {
-                        heading("Up Next", icon: "text.line.first.and.arrowtriangle.forward")
+                    Group {
+                        if currentFirst {
+                            heading("Now Playing", icon: "waveform")
+                        } else {
+                            heading("Up Next", icon: "text.line.first.and.arrowtriangle.forward")
+                        }
                     }
+                    // Its place is kept while a row is dragged, so nothing jumps, but it may not be true then.
+                    .opacity(reorder.id == nil ? 1 : 0)
                 }
             }
             .listRowBackground(Color.clear)
@@ -165,7 +169,9 @@ struct QueueView: View {
         } action: { frame in
             queueArtworkHandoff?.updateQueueViewport(frame)
         }
-        .onDisappear { queueArtworkHandoff?.updateQueueViewport(nil) }
+        .onDisappear {
+            queueArtworkHandoff?.updateQueueViewport(nil)
+        }
         .onScrollPhaseChange { _, phase in
             if phase != .idle { queueArtworkHandoff?.invalidate() }
         }
@@ -254,6 +260,7 @@ struct QueueView: View {
             if index == 0, currentFirst, episodes.count > 1, !editMode.isEditing {
                 heading("Up Next", icon: "text.line.first.and.arrowtriangle.forward")
                     .padding(.top, JimmyDesign.Spacing.lg)
+                    .opacity(reorder.id == nil ? 1 : 0)
             }
         }
         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))

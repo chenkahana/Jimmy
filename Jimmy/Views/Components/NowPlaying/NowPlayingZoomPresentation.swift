@@ -28,7 +28,9 @@ extension View {
 /// panel's own drag and take the whole player with it.
 @MainActor
 enum NowPlayingZoomDismiss {
-    static var isBlocked = false
+    /// A count, not a flag: a panel closing while the next one opens may disappear after the new one appears.
+    static var openPanels = 0
+    static var isBlocked: Bool { openPanels > 0 }
 }
 
 /// The mini player's view, for UIKit to read at the start of each transition.
@@ -180,10 +182,20 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
         }
     }
 
-    final class HostingController: UIHostingController<AnyView> {
+    final class HostingController: UIHostingController<AnyView>, UIAdaptivePresentationControllerDelegate {
         var onDisappearAfterDismissal: (() -> Void)?
         /// Presented over the tab view, which stays in the window, so VoiceOver must be kept out of it by hand.
         private weak var coveredView: UIView?
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            // The sheet (Reduce Motion, iPad) gets the same guard as the zoom's swipe-down.
+            if modalPresentationStyle == .pageSheet { presentationController?.delegate = self }
+        }
+
+        func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool {
+            !NowPlayingZoomDismiss.isBlocked
+        }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)

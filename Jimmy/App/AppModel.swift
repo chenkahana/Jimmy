@@ -334,13 +334,14 @@ extension AppModel {
         NotificationCenter.default.post(name: wasQueued ? .queueOrderChanged : .episodeAddedToQueue, object: episodeID)
     }
 
-    /// "Play Next": inserts (or moves) `episodeID` right after the episode in the player, which is the queue's head.
-    /// When the player holds nothing from the queue, the episode goes first: it is what plays next.
+    /// "Play Next": inserts (or moves) `episodeID` right after the episode in the player, wherever that sits in the
+    /// queue, since Next goes on from it. When the player holds nothing from the queue, the episode goes first.
     func playNext(_ episodeID: UUID) async {
         guard let readyStore else { return }
-        let head = try? await readyStore.queue().first?.id
-        let headIsLoaded = head != nil && head != episodeID && playback?.currentEpisode?.id == head
-        await enqueue(episodeID, at: headIsLoaded ? 2 : 1)
+        // Positions as they will be once `episodeID` itself has left its old place.
+        let others = ((try? await readyStore.queue()) ?? []).filter { $0.id != episodeID }
+        let loaded = others.firstIndex { $0.id == playback?.currentEpisode?.id }
+        await enqueue(episodeID, at: loaded.map { $0 + 2 } ?? 1)
     }
 
     /// Moves an already-queued `episodeID` to the front of the queue. A no-op if it isn't queued.

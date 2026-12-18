@@ -34,9 +34,9 @@ All notable changes to Jimmy are recorded here. The format follows
 ### Fixed
 
 - The Queue's swipe buttons (Play Next, Mark Played, Download, Remove from Queue) work again; hold-to-drag reordering had been swallowing their taps.
-- Library's Episodes and Downloads lists swipe: Play Next and Add to Queue from the leading edge, Mark Played and Download from the trailing edge, and Cancel or Remove Download on a download. A sideways swipe no longer opens the episode.
-- Play Next puts an episode first when nothing from the queue is in the player, instead of second.
-- Dragging a Now Playing panel (speed, sleep, chapters) down closes only the panel, not Now Playing.
+- Library's Episodes and Downloads lists swipe: Play Next and Add to Queue from the leading edge, Mark Played and Download from the trailing edge, and Cancel or Remove Download on a download. A sideways swipe no longer opens the episode. A full swipe on a download never deletes it.
+- Play Next puts an episode right after the one in the player, wherever that sits in the queue, and first when nothing from the queue is in the player. It used to always put it second.
+- Dragging a Now Playing panel (speed, sleep, chapters) down closes only the panel, not Now Playing, including when Now Playing opens as a sheet (Reduce Motion, iPad).
 - Now Playing and the mini player show the show's cover when an episode's own cover doesn't load, instead of an empty square.
 - Now Playing's Close button is no longer covered by the artwork's glow.
 - Image fades run at their intended 0.2 s on 120 Hz screens; they ran at half length there.
