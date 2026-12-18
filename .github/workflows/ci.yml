@@ -69,4 +69,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf 'JIMMY_EXACT_CI_RECEIPT %s\n' "$(jq -ce . "$RUNNER_TEMP/jimmy-exact-source.json")"
+          receipt=$(jq -ce . "$RUNNER_TEMP/jimmy-exact-source.json")
+          printf 'JIMMY_EXACT_CI_RECEIPT %s\n' "$receipt"
