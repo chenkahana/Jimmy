@@ -19,6 +19,7 @@ final class QueueReorder {
 
     /// The lifted episode, whose row shows as the slot.
     private(set) var id: UUID?
+    private(set) var currentFirstAtLift: Bool?
     /// Where the copy is drawn, in global coordinates.
     private(set) var ghostFrame: CGRect = .zero
     /// The point of the row the finger holds, which the copy scales and tilts around.
@@ -53,7 +54,8 @@ final class QueueReorder {
 
     /// The finger has held the row under `start` and is at `location`; past a few points, that row lifts.
     func drag(
-        from start: CGPoint, to location: CGPoint, rows: Binding<[Episode]>, onLand: @escaping (UUID, Bool) -> Void
+        from start: CGPoint, to location: CGPoint, rows: Binding<[Episode]>,
+        currentFirst: Bool, onLand: @escaping (UUID, Bool) -> Void
     ) {
         if id == nil {
             guard !landing, let held = frames.first(where: { $0.value.contains(start) })?.key else { return }
@@ -63,7 +65,8 @@ final class QueueReorder {
                 scrollView?.panGestureRecognizer.isEnabled = false
             }
             guard hypot(location.x - start.x, location.y - start.y) > 6 else { return }
-            lift(held, at: start, rows: rows, onLand: onLand)
+            lift(held, at: start, rows: rows,
+                 currentFirst: currentFirst, onLand: onLand)
         }
         guard id != nil, !landing else { return }
         let now = CACurrentMediaTime()
@@ -99,11 +102,13 @@ final class QueueReorder {
     }
 
     private func lift(
-        _ episodeID: UUID, at start: CGPoint, rows: Binding<[Episode]>, onLand: @escaping (UUID, Bool) -> Void
+        _ episodeID: UUID, at start: CGPoint, rows: Binding<[Episode]>,
+        currentFirst: Bool, onLand: @escaping (UUID, Bool) -> Void
     ) {
         guard let frame = frames[episodeID],
               let index = rows.wrappedValue.firstIndex(where: { $0.id == episodeID }) else { return }
         reduceMotion = UIAccessibility.isReduceMotionEnabled
+        currentFirstAtLift = currentFirst
         self.rows = rows
         self.onLand = onLand
         startIndex = index
@@ -178,6 +183,7 @@ final class QueueReorder {
         guard let id else { return }
         let moved = rows?.wrappedValue.firstIndex(where: { $0.id == id }) != startIndex
         self.id = nil
+        currentFirstAtLift = nil
         lifted = false
         tilt = 0
         landing = false
@@ -195,6 +201,7 @@ struct QueueReorderPress: ViewModifier {
     let reorder: QueueReorder
     let rows: Binding<[Episode]>
     let isEnabled: Bool
+    let currentFirst: Bool
     /// The lifted episode has landed, and whether it moved.
     let onLand: (UUID, Bool) -> Void
     @GestureState private var isPressing = false
@@ -217,7 +224,8 @@ struct QueueReorderPress: ViewModifier {
             }
             .onChanged { value in
                 guard case .second(true, let drag?) = value else { return }
-                reorder.drag(from: drag.startLocation, to: drag.location, rows: rows, onLand: onLand)
+                reorder.drag(from: drag.startLocation, to: drag.location, rows: rows,
+                             currentFirst: currentFirst, onLand: onLand)
             }
             .onEnded { _ in reorder.land() }
     }

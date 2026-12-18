@@ -112,12 +112,16 @@ struct QueueView: View {
         }
     }
 
+    private var currentFirst: Bool {
+        reorder.currentFirstAtLift ?? (episodes.first?.id == appModel.playback?.currentEpisode?.id)
+    }
+
     private var queueList: some View {
         List {
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.md) {
                 summary
                 if !editMode.isEditing {
-                    if episodes.first?.id == appModel.playback?.currentEpisode?.id {
+                    if currentFirst {
                         heading("Now Playing", icon: "waveform")
                     } else {
                         heading("Up Next", icon: "text.line.first.and.arrowtriangle.forward")
@@ -148,6 +152,7 @@ struct QueueView: View {
             reorder: reorder,
             rows: $artworkPresentation.shown.episodes,
             isEnabled: !editMode.isEditing,
+            currentFirst: currentFirst,
             onLand: dragLanded
         ))
         .onGeometryChange(for: CGRect.self) { proxy in
@@ -246,7 +251,7 @@ struct QueueView: View {
                             play(episode, isCurrent: model.isCurrent)
                         }
                 }
-            if index == 0, model.isCurrent, episodes.count > 1, !editMode.isEditing {
+            if index == 0, currentFirst, episodes.count > 1, !editMode.isEditing {
                 heading("Up Next", icon: "text.line.first.and.arrowtriangle.forward")
                     .padding(.top, JimmyDesign.Spacing.lg)
             }
