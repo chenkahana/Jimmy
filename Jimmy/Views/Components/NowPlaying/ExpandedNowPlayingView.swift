@@ -21,7 +21,7 @@ struct ExpandedNowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ScaledMetric(relativeTo: .title) private var skipGlyph: CGFloat = 28
-    @ScaledMetric(relativeTo: .title) private var playGlyph: CGFloat = 44
+    @ScaledMetric(relativeTo: .title) private var playGlyph: CGFloat = 32
 
     /// The artwork's color when it is legible; `nil` falls back to the system background.
     @State private var sample: ArtworkContrast?
@@ -29,8 +29,7 @@ struct ExpandedNowPlayingView: View {
     /// the backdrop sample.
     @State private var coverLoader = EpisodeArtworkLoader()
     @State private var panel: Panel?
-    /// Whether the episode has chapters; the Chapters button only shows when it does.
-    @State private var hasChapters = false
+    @State private var chapters: [JimmyKit.Chapter] = []
     /// The scrubber's position while it is being dragged.
     @State private var scrubPosition: TimeInterval?
     @State private var scrubsEnded = 0
@@ -82,7 +81,10 @@ struct ExpandedNowPlayingView: View {
                         sample = color.flatMap { ArtworkContrast($0.resolve(in: EnvironmentValues())).usable }
                     }
                     .task(id: episode.id) {
-                        hasChapters = !(await appModel.chapters(for: episode.id)).isEmpty
+                        chapters = []
+                        let loaded = await appModel.chapters(for: episode.id)
+                        guard !Task.isCancelled else { return }
+                        chapters = loaded.sorted { $0.start < $1.start }
                     }
             } else {
                 ContentUnavailableView {
@@ -227,7 +229,7 @@ struct ExpandedNowPlayingView: View {
                         .id(episode.title)
                 }
             }
-            .font(.jimmy(.title2, weight: .bold))
+            .font(.jimmy(.title, weight: .bold))
             if let show = viewModel.getPodcast(for: episode)?.title {
                 showLabel(show, podcastID: episode.podcastID)
             }
@@ -273,7 +275,19 @@ struct ExpandedNowPlayingView: View {
             }
             .accessibilityLabel("Close Now Playing")
 
-            Spacer()
+            Spacer(minLength: 0)
+            if !dynamicTypeSize.isAccessibilitySize {
+                let time = scrubPosition ?? appModel.playback?.position ?? 0
+                let chapter = chapters.last { $0.start <= time }
+                Text(chapter?.title ?? (appModel.playback?.isPlaying == true ? "Now Playing" : "Paused"))
+                    .font(.jimmy(.caption, weight: .semibold))
+                    .tracking(1.2)
+                    .textCase(.uppercase)
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: chapter?.start)
+                Spacer(minLength: 0)
+            }
 
             // Preview-only media has no Library episode or Download record.
             if appModel.playback?.isStandalone != true {
@@ -321,6 +335,7 @@ struct ExpandedNowPlayingView: View {
     private func artwork(for episode: Episode, maxSide: CGFloat) -> some View {
         let podcastName = viewModel.getPodcast(for: episode)?.title ?? ""
         let image = cover(for: episode)
+        let playing = appModel.playback?.isPlaying == true
         return Color(.systemGray5)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
@@ -331,8 +346,12 @@ struct ExpandedNowPlayingView: View {
                 }
             }
             .clipShape(ArtworkShape())
+            .overlay { ArtworkShape().stroke(.white.opacity(0.18), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.22), radius: 14, y: 10)
             .background { artworkGlow(image) }
             .modifier(SpeakingArtwork(playback: appModel.playback))
+            .scaleEffect(reduceMotion || playing ? 1 : 0.93)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.48), value: playing)
             .frame(maxWidth: maxSide)
             // Outside the speaking pulse, so it changes with the layout, not with the voices.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { artworkFrame = $0 }
@@ -392,6 +411,12 @@ struct ExpandedNowPlayingView: View {
             )
             // A 44 pt touch target; a hosted UIKit view only gets touches inside its laid-out frame.
             .frame(height: JimmyDesign.minHit)
+            .overlay {
+                EpisodeRuler(position: position, duration: duration, starts: chapters.map(\.start),
+                             dragging: scrubPosition != nil)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .sensoryFeedback(.selection, trigger: scrubsEnded)
 
             // While scrubbing, the times grow and go full strength so the target reads under the finger. Their
@@ -415,7 +440,7 @@ struct ExpandedNowPlayingView: View {
         let back = Int(settings.skipBackwardDuration)
         let forward = Int(settings.skipForwardDuration)
         let isPlaying = appModel.playback?.isPlaying ?? false
-        // Flat glyphs, no capsule: Play wins by size, and the cover stays the only bold shape on screen.
+        let dark = (backdrop?.colorScheme ?? colorScheme) == .dark
         return HStack(spacing: JimmyDesign.Spacing.xxl) {
             Button {
                 viewModel.skipBackward()
@@ -429,9 +454,13 @@ struct ExpandedNowPlayingView: View {
 
             Button(action: viewModel.playPauseCurrentEpisode) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: min(playGlyph, 56), weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 72, height: 72)
+                    .font(.system(size: min(playGlyph, 40), weight: .semibold))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    .offset(x: isPlaying ? 0 : 2)
+                    .frame(width: 76, height: 76)
+                    .foregroundStyle(dark ? Color.black : Color.white)
+                    .background(dark ? Color.white : Color.black, in: Circle())
+                    .shadow(color: .black.opacity(0.16), radius: 9, y: 5)
             }
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
 
@@ -464,7 +493,7 @@ struct ExpandedNowPlayingView: View {
             .monospacedDigit()
             .accessibilityLabel(isSleepTimerActive ? "Sleep timer, \(sleepLabel)" : "Sleep timer")
             Spacer()
-            if hasChapters {
+            if !chapters.isEmpty {
                 Button { show(.chapters) } label: {
                     Text("Chapters").hitTarget()
                 }
@@ -636,6 +665,10 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> Control {
         let slider = Control()
         slider.isContinuous = true
+        slider.minimumTrackTintColor = .clear
+        slider.maximumTrackTintColor = .clear
+        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 32)).image { _ in }
+        slider.setThumbImage(thumb, for: .normal)
         slider.accessibilityLabel = "Playback position"
         slider.accessibilityIdentifier = "Playback position"
         slider.addTarget(slider, action: #selector(Control.touchUp), for: [.touchUpInside, .touchUpOutside])
@@ -652,7 +685,6 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         slider.maximumValue = Float(duration)
         if !slider.hasFingerPreview { slider.setValue(Float(position), animated: false) }
         slider.accessibilityValue = spokenValue
-        slider.minimumTrackTintColor = UIColor(Color.accentColor)
         slider.onPreview = onPreview
         slider.onCommit = onCommit
         slider.onCancel = onCancel
@@ -666,18 +698,7 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         var onCancel: (() -> Void)?
         var onIncrement: (() -> Void)?
         var onDecrement: (() -> Void)?
-        private(set) var hasFingerPreview = false {
-            didSet {
-                guard hasFingerPreview != oldValue else { return }
-                // The track thickens under the finger; Reduce Motion swaps it without the animation.
-                let relayout = { self.setNeedsLayout(); self.layoutIfNeeded() }
-                if UIAccessibility.isReduceMotionEnabled {
-                    relayout()
-                } else {
-                    UIView.animate(withDuration: 0.2, animations: relayout)
-                }
-            }
-        }
+        private(set) var hasFingerPreview = false
         // UIControl can end a tracking sequence with no UITouch. Preserve the last actual
         // touch coordinate, not the UISlider value which UIKit may update internally.
         private var lastFingerX: CGFloat?
@@ -756,13 +777,6 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
             guard abs(end - start) > 1 else { return TimeInterval(value) }
             let fraction = min(1, max(0, (x - start) / (end - start)))
             return TimeInterval(minimumValue) + TimeInterval(fraction) * TimeInterval(maximumValue - minimumValue)
-        }
-
-        /// A thin track at rest, thicker while it is dragged.
-        override func trackRect(forBounds bounds: CGRect) -> CGRect {
-            let track = super.trackRect(forBounds: bounds)
-            let height: CGFloat = hasFingerPreview ? 8 : 4
-            return CGRect(x: track.minX, y: bounds.midY - height / 2, width: track.width, height: height)
         }
 
         override func accessibilityIncrement() { onIncrement?() }
@@ -850,5 +864,42 @@ private struct ScrollingEpisodeTitle: View {
                     }
                 }
             }
+    }
+}
+
+private struct EpisodeRuler: View {
+    let position: TimeInterval
+    let duration: TimeInterval
+    let starts: [TimeInterval]
+    let dragging: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Canvas { context, size in
+            let width = max(0, size.width - 4)
+            let count = max(1, Int(width / 5))
+            func coordinate(_ time: TimeInterval) -> CGFloat {
+                2 + width * min(1, max(0, time / max(duration, 1)))
+            }
+            let head = coordinate(position)
+            func tick(_ x: CGFloat, _ height: CGFloat, _ thickness: CGFloat, _ opacity: Double) {
+                let rect = CGRect(x: x - thickness / 2, y: (size.height - height) / 2,
+                                  width: thickness, height: height)
+                context.fill(Path(roundedRect: rect, cornerRadius: thickness / 2),
+                             with: .color(.primary.opacity(opacity)))
+            }
+            for index in 0...count {
+                let x = 2 + width * CGFloat(index) / CGFloat(count)
+                guard abs(x - head) > 4 else { continue }
+                tick(x, index.isMultiple(of: 5) ? 16 : 9, 2, x < head ? 0.9 : 0.3)
+            }
+            for start in starts where start > 0 && start < duration {
+                tick(coordinate(start), 24, 2, 0.85)
+            }
+            tick(head, 32, 4, 1)
+        }
+        .flipsForRightToLeftLayoutDirection(true)
+        .scaleEffect(x: 1, y: dragging ? 1.3 : 1)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: dragging)
     }
 }
