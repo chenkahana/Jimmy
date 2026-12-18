@@ -1,12 +1,14 @@
 name: CI
 
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -17,6 +19,23 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+        with:
+          persist-credentials: false
+
+      - name: Record the exact source under test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          tested_tree=$(git rev-parse 'HEAD^{tree}')
+          printf 'Tested source: %s\nTested tree: %s\n' "$GITHUB_SHA" "$tested_tree" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF" \
+            --arg event "$GITHUB_EVENT_NAME" --arg workflow_ref "$GITHUB_WORKFLOW_REF" \
+            --arg workflow_sha "$GITHUB_WORKFLOW_SHA" --arg sha "$GITHUB_SHA" --arg tree "$tested_tree" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg job "$GITHUB_JOB" \
+            '{schema:1,repo:$repo,ref:$ref,event:$event,workflow_ref:$workflow_ref,workflow_sha:$workflow_sha,tested_sha:$sha,tested_tree:$tree,run_id:$run,run_attempt:$attempt,job_key:$job}' \
+            > "$RUNNER_TEMP/jimmy-exact-source.json"
 
       - name: Select the newest Xcode 27
         run: |
@@ -45,3 +64,10 @@ jobs:
           echo "Using simulator: $SIM"
           test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
           make test SIM="$SIM"
+
+      - name: Record successful exact test receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          receipt=$(jq -ce . "$RUNNER_TEMP/jimmy-exact-source.json")
+          printf 'JIMMY_EXACT_CI_RECEIPT %s\n' "$receipt"
