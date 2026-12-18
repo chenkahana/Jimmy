@@ -338,8 +338,11 @@ extension AppModel {
     /// queue, since Next goes on from it. When the player holds nothing from the queue, the episode goes first.
     func playNext(_ episodeID: UUID) async {
         guard let readyStore else { return }
+        let queue = (try? await readyStore.queue()) ?? []
+        // The episode in the player, already queued, stays put: moving it would change what follows it.
+        if episodeID == playback?.currentEpisode?.id, queue.contains(where: { $0.id == episodeID }) { return }
         // Positions as they will be once `episodeID` itself has left its old place.
-        let others = ((try? await readyStore.queue()) ?? []).filter { $0.id != episodeID }
+        let others = queue.filter { $0.id != episodeID }
         let loaded = others.firstIndex { $0.id == playback?.currentEpisode?.id }
         await enqueue(episodeID, at: loaded.map { $0 + 2 } ?? 1)
     }

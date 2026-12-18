@@ -602,10 +602,7 @@ private struct QueueLight: View {
     @State private var tint: Color?
 
     var body: some View {
-        let image = reduceTransparency ? nil : urls.lazy.compactMap {
-            BulletproofImageCache.shared.memoryCachedImage(for: $0)
-        }.first
-        return Color(uiColor: .systemGroupedBackground)
+        Color(uiColor: .systemGroupedBackground)
             .overlay {
                 if !reduceTransparency {
                     LinearGradient(colors: [Color.accentColor.opacity(0.14), .clear, .orange.opacity(0.09)],
@@ -615,11 +612,16 @@ private struct QueueLight: View {
                 }
             }
             .ignoresSafeArea()
-            .task(id: image.map(ObjectIdentifier.init)) {
-                guard let image else { tint = nil; return }
-                let color = await ArtworkColorExtractor.dominantColor(of: image)
-                guard !Task.isCancelled else { return }
-                tint = color
+            // The Now Playing row loads the same cover, so this shares its download or finds it cached.
+            .task(id: reduceTransparency ? [] : urls) {
+                for url in reduceTransparency ? [] : urls {
+                    guard let image = await BulletproofImageCache.shared.loadImage(from: url) else { continue }
+                    let color = await ArtworkColorExtractor.dominantColor(of: image)
+                    guard !Task.isCancelled else { return }
+                    tint = color
+                    return
+                }
+                tint = nil
             }
             .motionGated(.easeInOut(duration: 0.55), value: tint)
     }
