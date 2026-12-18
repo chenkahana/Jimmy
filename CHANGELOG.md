@@ -33,6 +33,8 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
+- The mini player shows the cover of an episode kept only in the Queue, from its own stored show, instead of a blank square. It also no longer stays blank, or stuck on the show's cover, when the episode's cover finishes loading after the player appears.
+- A Queue cover whose episode and show artwork both failed to load comes back on its own once either loads again, without scrolling the row away and back. Jimmy asks again 15 seconds after a failure, then less often, up to every 4 minutes, while the row is on screen.
 - The Queue's swipe buttons (Play Next, Mark Played, Download, Remove from Queue) work again; hold-to-drag reordering had been swallowing their taps.
 - Library's Episodes and Downloads lists swipe: Play Next and Add to Queue from the leading edge, Mark Played and Download from the trailing edge, and Cancel or Remove Download on a download. A sideways swipe no longer opens the episode. A full swipe on a download never deletes it.
 - Play Next puts an episode right after the one in the player, wherever that sits in the queue, and first when nothing from the queue is in the player. It used to always put it second.

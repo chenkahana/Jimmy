@@ -8,6 +8,7 @@ struct AppShell: View {
     @Bindable private var onboarding = Onboarding.shared
     /// The last tab open, so a relaunch comes back to it even after the app was quit.
     @State private var queueArtworkHandoff = QueueArtworkHandoff()
+    @State private var miniPlayerArtwork = MiniPlayerArtwork()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("selectedTab") private var savedTab = ShellTab.queue.rawValue
@@ -27,7 +28,7 @@ struct AppShell: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory(isEnabled: appModel.playback?.currentEpisode != nil) {
-            NativeMiniPlayerView {
+            NativeMiniPlayerView(artwork: miniPlayerArtwork) {
                 Task { await MiniPlayerTip.openedNowPlaying.donate() }
                 shell.present(.nowPlaying)
             }

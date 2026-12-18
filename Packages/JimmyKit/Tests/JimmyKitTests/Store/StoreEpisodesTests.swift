@@ -105,6 +105,29 @@ struct StoreEpisodesTests {
         #expect(libraryRows.allSatisfy { $0.queueOwnerArtworkURL == nil })
     }
 
+    @Test func ownerArtworkIsTheEpisodesOwnStoredShowEvenWhenTitlesMatchOrItIsQueueOnly() async throws {
+        let (store, _) = try makeStore()
+        let followedArt = URL(string: "https://fixture.invalid/followed.png")!
+        let queueOnlyArt = URL(string: "https://fixture.invalid/queue-only.png")!
+        // Two feeds with the same name: only the stored owner decides which cover belongs.
+        let followed = Podcast(title: "Conan", cleanTitle: "Conan", author: "Fixture",
+                               feedURL: URL(string: "https://fixture.invalid/conan-a.xml")!, artworkURL: followedArt)
+        let queueOnly = Podcast(title: "Conan", cleanTitle: "Conan", author: "Fixture",
+                                feedURL: URL(string: "https://fixture.invalid/conan-b.xml")!, artworkURL: queueOnlyArt)
+        let followedEpisode = Episode(podcastID: followed.id, title: "Followed")
+        try await store.restore(podcasts: [followed], episodes: [followedEpisode], progress: [], bookmarks: [])
+        let preview = Episode(title: "Queue only", audioURL: URL(string: "https://fixture.invalid/b.mp3"))
+        guard case let .appended(retainedID) = try await store.appendPreviewEpisode(preview, from: queueOnly) else {
+            Issue.record("Expected the preview to be retained in Queue")
+            return
+        }
+
+        #expect(try await store.podcasts().map(\.id) == [followed.id])
+        #expect(try await store.ownerArtworkURL(episodeID: followedEpisode.id) == followedArt)
+        #expect(try await store.ownerArtworkURL(episodeID: retainedID) == queueOnlyArt)
+        #expect(try await store.ownerArtworkURL(episodeID: UUID()) == nil)
+    }
+
     @Test func observeEpisodesJoinsProgressQueueAndDownloadState() async throws {
         let (store, _) = try makeStore()
         let (podcastID, episodeIDs) = try await subscribeFixture(store)
