@@ -57,6 +57,8 @@ struct BottomPanel<Content: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
+        .onAppear { NowPlayingZoomDismiss.isBlocked = true }
+        .onDisappear { NowPlayingZoomDismiss.isBlocked = false }
     }
 
     /// Follows the finger, counts a quick flick as a dismiss even when it is short, and finishes the move

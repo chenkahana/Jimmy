@@ -24,6 +24,13 @@ extension View {
     }
 }
 
+/// While a panel is up, a drag down closes the panel, not Now Playing: UIKit's swipe-down would start with the
+/// panel's own drag and take the whole player with it.
+@MainActor
+enum NowPlayingZoomDismiss {
+    static var isBlocked = false
+}
+
 /// The mini player's view, for UIKit to read at the start of each transition.
 @MainActor
 private enum NowPlayingZoomSource {
@@ -88,7 +95,9 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
             // Over, not instead of, the tab view: it stays in the window, so SwiftUI keeps updating it (the close
             // button's state change reaches this presenter) and the pill is laid out where it will be on close.
             controller.modalPresentationStyle = .overFullScreen
-            controller.preferredTransition = .zoom { _ in
+            let options = UIViewController.Transition.ZoomOptions()
+            options.interactiveDismissShouldBegin = { _ in !NowPlayingZoomDismiss.isBlocked }
+            controller.preferredTransition = .zoom(options: options) { _ in
                 guard let source = NowPlayingZoomSource.view, source.window != nil else { return nil }
                 return source
             }

@@ -11,19 +11,25 @@ struct LibraryDownloadsList: View {
     @Environment(AppModel.self) private var appModel
     @State private var bytesOnDevice: Int64?
 
+    /// Rows of Library's `List`, so they swipe.
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
-            section("Downloading", inProgress)
-            section("Couldn't Download", failed)
-            section("On This iPhone", done)
-            if let bytesOnDevice, !done.isEmpty {
-                Text("^[\(done.count) episode](inflect: true) · \(bytesOnDevice.formatted(.byteCount(style: .file))) on this iPhone")
-                    .font(.jimmy(.footnote))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+        section("Downloading", inProgress)
+        section("Couldn't Download", failed)
+        section("On This iPhone", done)
+        if !done.isEmpty {
+            Group {
+                if let bytesOnDevice {
+                    Text("^[\(done.count) episode](inflect: true) · \(bytesOnDevice.formatted(.byteCount(style: .file))) on this iPhone")
+                } else {
+                    Text("^[\(done.count) episode](inflect: true) on this iPhone")
+                }
             }
+            .font(.jimmy(.footnote))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .listRowSeparator(.hidden)
+            .task(id: done.map(\.id)) { await measure() }
         }
-        .task(id: done.map(\.id)) { await measure() }
     }
 
     // MARK: - Groups
@@ -51,6 +57,7 @@ struct LibraryDownloadsList: View {
                 .font(.jimmy(.headline))
                 .padding(.top, JimmyDesign.Spacing.sm)
                 .accessibilityAddTraits(.isHeader)
+                .listRowSeparator(.hidden)
             ForEach(rows) { item in
                 let state = state(item)
                 DownloadRow(

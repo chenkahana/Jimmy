@@ -270,21 +270,11 @@ struct LibraryView: View {
             } else {
                 emptyStateView
             }
-        } else {
+        } else if viewMode == .shows {
             ScrollView {
                 VStack(alignment: .leading, spacing: JimmyDesign.Spacing.lg) {
-                    viewModePicker
-
-                    if !appModel.lastRefreshErrors.isEmpty {
-                        refreshErrorsRow
-                    }
-
-                    switch viewMode {
-                    case .shows: showsGrid
-                    case .episodes: episodesList
-                    case .downloads:
-                        LibraryDownloadsList(items: searchedEpisodeItems, podcasts: jimmyKitPodcasts, onOpen: openEpisode)
-                    }
+                    pageHeader
+                    showsGrid
                 }
                 .padding(.horizontal, JimmyDesign.Spacing.lg)
                 .padding(.top, JimmyDesign.Spacing.sm)
@@ -292,6 +282,34 @@ struct LibraryView: View {
             }
             .refreshable { await refreshLibrary() }
             .overlay { contentUnavailableOverlay }
+        } else {
+            // A list, as on a show's page and in the Queue, so episode rows swipe. Its margins match the shows grid,
+            // so the picker holds still when the view mode changes.
+            List {
+                Group {
+                    pageHeader
+                        .listRowInsets(.top, JimmyDesign.Spacing.sm)
+                        .listRowSeparator(.hidden)
+                    if viewMode == .episodes {
+                        episodesList
+                    } else {
+                        LibraryDownloadsList(items: searchedEpisodeItems, podcasts: jimmyKitPodcasts, onOpen: openEpisode)
+                    }
+                }
+                .listRowInsets(.horizontal, JimmyDesign.Spacing.lg)
+            }
+            .listStyle(.plain)
+            .refreshable { await refreshLibrary() }
+            .overlay { contentUnavailableOverlay }
+        }
+    }
+
+    private var pageHeader: some View {
+        VStack(alignment: .leading, spacing: JimmyDesign.Spacing.lg) {
+            viewModePicker
+            if !appModel.lastRefreshErrors.isEmpty {
+                refreshErrorsRow
+            }
         }
     }
 
@@ -374,41 +392,52 @@ struct LibraryView: View {
 
 extension LibraryView {
 
-    /// The most recent episodes across shows, as rows divided by a single hairline. A lazy stack
-    /// rather than a `List`, so the actions live in the context menu.
+    /// The most recent episodes across shows, as list rows that swipe like a show page's: queue actions from the
+    /// leading edge, Mark Played and Download from the trailing edge.
     private var episodesList: some View {
         let items = recentEpisodeItems
         let podcastsByID = Dictionary(jimmyKitPodcasts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(items) { item in
-                let podcast = item.episode.podcastID.flatMap { podcastsByID[$0] }
-                let sourceID = "library-episode-\(item.episode.id.uuidString)"
-                EpisodeRow(
-                    style: .library,
-                    model: EpisodeRowModel(
-                        item: item,
-                        showTitle: podcast?.title,
-                        showArtworkURL: podcast?.artworkURL,
-                        playback: appModel.playback
-                    ),
-                    showsBottomDivider: item.id != items.last?.id,
-                    marksSeenWhenVisible: true,
-                    onOpen: { openEpisode(item, sourceID: sourceID) },
-                    trailing: { EmptyView() }
-                )
-                .matchedTransitionSource(id: sourceID, in: libraryNamespace)
-                .contextMenu {
-                    let episode = item.asLegacyEpisode()
-                    Button("Play", systemImage: "play") {
-                        Task { await playEpisode(episode) }
-                    }
-                    Button("Add to Queue", systemImage: "text.badge.plus") {
-                        addToQueue(episode)
-                    }
-                    Button(episode.status.contains(.played) ? "Mark Unplayed" : "Mark Played",
-                           systemImage: episode.status.contains(.played) ? "circle" : "checkmark.circle") {
-                        toggleFinished(episode)
-                    }
+        return ForEach(items) { item in
+            let podcast = item.episode.podcastID.flatMap { podcastsByID[$0] }
+            let sourceID = "library-episode-\(item.episode.id.uuidString)"
+            let episode = item.asLegacyEpisode()
+            let playedLabel = episode.status.contains(.played) ? "Mark Unplayed" : "Mark Played"
+            let playedImage = episode.status.contains(.played) ? "circle" : "checkmark.circle"
+            EpisodeRow(
+                style: .library,
+                model: EpisodeRowModel(
+                    item: item,
+                    showTitle: podcast?.title,
+                    showArtworkURL: podcast?.artworkURL,
+                    playback: appModel.playback
+                ),
+                marksSeenWhenVisible: true,
+                onOpen: { openEpisode(item, sourceID: sourceID) },
+                trailing: { EmptyView() }
+            )
+            .matchedTransitionSource(id: sourceID, in: libraryNamespace)
+            .swipeActions(edge: .leading) {
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                    Task { await appModel.playNext(item.episode.id) }
+                }
+                .tint(JimmyDesign.SwipeTint.playNext)
+                Button("Add to Queue", systemImage: "text.badge.plus") { addToQueue(episode) }
+                    .tint(JimmyDesign.SwipeTint.queue)
+            }
+            .swipeActions(edge: .trailing) {
+                Button(playedLabel, systemImage: playedImage) { toggleFinished(episode) }
+                    .tint(JimmyDesign.SwipeTint.played)
+                EpisodeDownloadButton(episode: item.episode)
+            }
+            .contextMenu {
+                Button("Play", systemImage: "play") {
+                    Task { await playEpisode(episode) }
+                }
+                Button("Add to Queue", systemImage: "text.badge.plus") {
+                    addToQueue(episode)
+                }
+                Button(playedLabel, systemImage: playedImage) {
+                    toggleFinished(episode)
                 }
             }
         }

@@ -138,7 +138,7 @@ struct QueueView: View {
             .listSectionSeparator(.hidden)
         }
         .listStyle(.plain)
-        .modifier(QueueReorderPress(
+        .gesture(QueueReorderPress(
             reorder: reorder,
             rows: $artworkPresentation.shown.episodes,
             isEnabled: !editMode.isEditing,

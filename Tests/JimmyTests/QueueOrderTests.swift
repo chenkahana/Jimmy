@@ -201,13 +201,13 @@ final class AppModelQueueTests: XCTestCase {
 
     // MARK: - Whole-queue operations
 
-    func testPlayNextInsertsAtPosition2() async throws {
+    func testPlayNextGoesFirstWhenNothingIsLoaded() async throws {
         let (model, ids) = try await makeModelWithEpisodes(2)
         await model.enqueue(ids[0], at: 1)
 
         await model.playNext(ids[1])
 
-        await waitForQueue(model, toEqual: [ids[0], ids[1]])
+        await waitForQueue(model, toEqual: [ids[1], ids[0]])
     }
 
     func testClearQueueRemovesEveryEpisode() async throws {

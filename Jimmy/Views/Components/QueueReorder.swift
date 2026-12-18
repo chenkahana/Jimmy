@@ -189,38 +189,55 @@ final class QueueReorder {
     }
 }
 
-/// Hold a row for about 250ms, then drag it. On the list rather than its rows, because moving a row rebuilds it and
-/// would end a gesture of its own. Alongside the rows' buttons and context menus: a hold that stays still still opens
-/// the menu, which ends the hold.
-struct QueueReorderPress: ViewModifier {
+/// Hold a row for 250ms, then drag it. On the list rather than its rows, because moving a row rebuilds it and would
+/// end a gesture of its own. A UIKit press that never cancels touches, so the rows' buttons, swipe actions and context
+/// menus still get every tap: a SwiftUI gesture on the list swallowed taps on the swipe buttons. A hold that stays
+/// still still opens the menu, which cancels the press.
+struct QueueReorderPress: UIGestureRecognizerRepresentable {
     let reorder: QueueReorder
     let rows: Binding<[Episode]>
     let isEnabled: Bool
     /// The lifted episode has landed, and whether it moved.
     let onLand: (UUID, Bool) -> Void
-    @GestureState private var isPressing = false
 
-    func body(content: Content) -> some View {
-        content
-            .simultaneousGesture(press, isEnabled: isEnabled)
-            // A gesture the system cancels (the context menu, a call) never ends; its state resets instead.
-            .onChange(of: isPressing) { _, pressing in
-                if !pressing { reorder.land() }
-            }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let press = UILongPressGestureRecognizer()
+        press.minimumPressDuration = 0.25
+        press.cancelsTouchesInView = false
+        press.delegate = context.coordinator
+        return press
     }
 
-    private var press: some Gesture {
-        // The list holds a touch about 150ms before its rows see it, so this makes the board's 250ms hold.
-        LongPressGesture(minimumDuration: 0.1)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($isPressing) { value, state, _ in
-                if case .second(true, _) = value { state = true }
-            }
-            .onChanged { value in
-                guard case .second(true, let drag?) = value else { return }
-                reorder.drag(from: drag.startLocation, to: drag.location, rows: rows, onLand: onLand)
-            }
-            .onEnded { _ in reorder.land() }
+    func updateUIGestureRecognizer(_ press: UILongPressGestureRecognizer, context: Context) {
+        press.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ press: UILongPressGestureRecognizer, context: Context) {
+        let location = context.converter.location(in: .global)
+        switch press.state {
+        case .began:
+            context.coordinator.start = location
+            reorder.drag(from: location, to: location, rows: rows, onLand: onLand)
+        case .changed:
+            guard let start = context.coordinator.start else { return }
+            reorder.drag(from: start, to: location, rows: rows, onLand: onLand)
+        default:
+            context.coordinator.start = nil
+            reorder.land()
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var start: CGPoint?
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
     }
 }
 
