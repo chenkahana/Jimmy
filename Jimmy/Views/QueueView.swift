@@ -592,11 +592,13 @@ private struct QueueCard: View {
 private struct QueueLight: View {
     let urls: [URL]
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var loader = EpisodeArtworkLoader()
     @State private var tint: Color?
 
     var body: some View {
-        Color(uiColor: .systemGroupedBackground)
+        let image = reduceTransparency ? nil : urls.lazy.compactMap {
+            BulletproofImageCache.shared.memoryCachedImage(for: $0)
+        }.first
+        return Color(uiColor: .systemGroupedBackground)
             .overlay {
                 if !reduceTransparency {
                     LinearGradient(colors: [.indigo.opacity(0.16), .clear, .orange.opacity(0.09)],
@@ -606,17 +608,11 @@ private struct QueueLight: View {
                 }
             }
             .ignoresSafeArea()
-            .task(id: reduceTransparency ? [] : urls) {
-                guard !reduceTransparency, !urls.isEmpty else { tint = nil; return }
-                await loader.resolve(urls)
+            .task(id: image.map(ObjectIdentifier.init)) {
+                guard let image else { tint = nil; return }
+                let color = await ArtworkColorExtractor.dominantColor(of: image)
                 guard !Task.isCancelled else { return }
-                if let image = loader.displayImage(for: urls) {
-                    let color = await ArtworkColorExtractor.dominantColor(of: image)
-                    guard !Task.isCancelled else { return }
-                    tint = color
-                } else {
-                    tint = nil
-                }
+                tint = color
             }
             .motionGated(.easeInOut(duration: 0.55), value: tint)
     }
