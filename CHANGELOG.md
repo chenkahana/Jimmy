@@ -14,6 +14,8 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Changed
 
+- The Queue shows its episodes as cards on a background lit by the current cover, with the episode count and time left above them. A held card lifts and follows the finger up and down, and the cards around it spring out of its way.
+- The mini player and Now Playing share a rim of light from the cover. Opening Now Playing settles the cover from a slight tilt, the artwork stays still while the light moves with the speech, and the transport buttons give a little when pressed.
 - On the open iPhone Duo, Now Playing sizes the artwork to the screen and centers it beside a full-width column of controls, and a show page shows its whole cover beside the title, Follow and description, with the first episodes on screen. Both follow the screen live as the Duo folds.
 - In dark mode, Now Playing dims the color it takes from the artwork so the screen stays dark.
 - Jimmy stays in portrait on the folded iPhone Duo and on other iPhones; the open Duo still rotates.

@@ -112,12 +112,24 @@ struct QueueView: View {
         }
     }
 
-    /// One plain list in play order. Hold and drag reorders with the board's motion (`QueueReorder`), and Edit
-    /// reorders with the native handles; swipes and the context menu hold the per-episode actions. The summary is a
-    /// row after the last episode rather than a section footer, because plain-list footers stick to the bottom edge
-    /// over a long queue.
+    private var currentFirst: Bool {
+        reorder.currentFirstAtLift ?? (episodes.first?.id == appModel.playback?.currentEpisode?.id)
+    }
+
     private var queueList: some View {
         List {
+            VStack(alignment: .leading, spacing: JimmyDesign.Spacing.md) {
+                summary
+                if !editMode.isEditing {
+                    if currentFirst {
+                        heading("Now Playing", icon: "waveform")
+                    } else {
+                        heading("Up Next", icon: "text.line.first.and.arrowtriangle.forward")
+                    }
+                }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
             Section {
                 ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
                     row(for: episode, at: index)
@@ -128,20 +140,19 @@ struct QueueView: View {
                         remove(episodeID)
                     }
                 }
-
-                Text(summary)
-                    .font(.jimmy(.footnote))
-                    .foregroundStyle(JimmyDesign.Palette.mutedText)
-                    .monospacedDigit()
-                    .listRowSeparator(.hidden)
             }
             .listSectionSeparator(.hidden)
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background {
+            QueueLight(urls: lightSources)
+        }
         .gesture(QueueReorderPress(
             reorder: reorder,
             rows: $artworkPresentation.shown.episodes,
             isEnabled: !editMode.isEditing,
+            currentFirst: currentFirst,
             onLand: dragLanded
         ))
         .onGeometryChange(for: CGRect.self) { proxy in
@@ -220,39 +231,34 @@ struct QueueView: View {
         let isSlot = reorder.id == episode.id
 
         return VStack(alignment: .leading, spacing: 0) {
-            if let heading = boundaryHeading(at: index) {
-                Text(heading)
-                    .font(.jimmy(.footnote, weight: .semibold))
-                    .foregroundStyle(JimmyDesign.Palette.mutedText)
-                    .padding(.top, JimmyDesign.Spacing.sm)
-                    // Its place is kept while a row is dragged, so nothing jumps, but it may not be true then.
-                    .opacity(reorder.id == nil ? 1 : 0)
-                    .accessibilityAddTraits(.isHeader)
-            }
             EpisodeRow(style: .queue, model: model, marksSeenWhenVisible: !isSlot, onOpen: open, trailing: { playPauseButton(episode, model: model) })
-            // While lifted, the row is the slot its copy will land in.
-            .opacity(isSlot ? 0 : 1)
-            .background {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color.accentColor.opacity(isSlot ? 0.08 : 0))
-                    .padding(-12)
-            }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { reorder.frames[episode.id] = $0 }
-            .onDisappear { reorder.frames[episode.id] = nil }
-            .background { QueueScrollViewProbe(reorder: reorder) }
-            // On the row itself, so the long-press preview is the episode alone, not its heading.
-            .contextMenu { contextActions(episode, model: model) }
-            .matchedTransitionSource(id: sourceID, in: queueNamespace)
-            // Open and Play/Pause are sibling controls for touch; VoiceOver gets one stop per
-            // episode, which opens it, with Play or Pause as a named action.
-            .accessibilityRepresentation {
-                Button(model.accessibilityLabel(for: .queue), action: open)
-                    .accessibilityHint("Shows episode details")
-                    .accessibilityAction(named: model.isPlaying ? "Pause" : "Play") {
-                        play(episode, isCurrent: model.isCurrent)
-                    }
+                .padding(.horizontal, JimmyDesign.Spacing.md)
+                .padding(.vertical, JimmyDesign.Spacing.xs)
+                .opacity(isSlot ? 0 : 1)
+                .background { QueueCard(current: model.isCurrent, slot: isSlot) }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { reorder.frames[episode.id] = $0 }
+                .onDisappear { reorder.frames[episode.id] = nil }
+                .background { QueueScrollViewProbe(reorder: reorder) }
+                // On the row itself, so the long-press preview is the episode alone, not its heading.
+                .contextMenu { contextActions(episode, model: model) }
+                .matchedTransitionSource(id: sourceID, in: queueNamespace)
+                // Open and Play/Pause are sibling controls for touch; VoiceOver gets one stop per
+                // episode, which opens it, with Play or Pause as a named action.
+                .accessibilityRepresentation {
+                    Button(model.accessibilityLabel(for: .queue), action: open)
+                        .accessibilityHint("Shows episode details")
+                        .accessibilityAction(named: model.isPlaying ? "Pause" : "Play") {
+                            play(episode, isCurrent: model.isCurrent)
+                        }
+                }
+            if index == 0, currentFirst, episodes.count > 1, !editMode.isEditing {
+                heading("Up Next", icon: "text.line.first.and.arrowtriangle.forward")
+                    .padding(.top, JimmyDesign.Spacing.lg)
             }
         }
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
         .swipeActions(edge: .leading) {
             playNextButton(episode)
             playedButton(episode)
@@ -401,13 +407,24 @@ struct QueueView: View {
     }
 
     /// "4 episodes · 2 h 14 min left"
-    private var summary: String {
+    private var summary: some View {
         let count = episodes.count == 1 ? "1 episode" : "\(episodes.count) episodes"
         let remaining = episodes
             .filter { !$0.status.contains(.played) }
             .reduce(0) { $0 + $1.remainingTime }
-        guard remaining > 0 else { return count }
-        return "\(count) · \(QueueTimeFormat.duration(remaining)) left"
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: JimmyDesign.Spacing.lg) {
+                Label(count, systemImage: "list.bullet")
+                if remaining > 0 {
+                    Label("\(QueueTimeFormat.duration(remaining)) left", systemImage: "clock")
+                }
+            }
+            Text(remaining > 0 ? "\(count) · \(QueueTimeFormat.duration(remaining)) left" : count)
+        }
+        .font(.jimmy(.subheadline, weight: .medium))
+        .monospacedDigit()
+        .foregroundStyle(.primary, Color.accentColor)
+        .accessibilityElement(children: .combine)
     }
 
     private func clearPlayedEpisodes() async {
@@ -437,6 +454,9 @@ extension QueueView {
         if let episode = artworkPresentation.shown.ghost(id) {
             let model = rowModel(for: episode)
             EpisodeRow(style: .queue, model: model, onOpen: {}, trailing: { playPauseButton(episode, model: model) })
+                .padding(.horizontal, JimmyDesign.Spacing.md)
+                .padding(.vertical, JimmyDesign.Spacing.xs)
+                .background { QueueCard(current: model.isCurrent, slot: false) }
                 // The copy isn't the row's artwork: registering it would take the play handoff's source away.
                 .environment(nil as QueueArtworkHandoff?)
         }
@@ -516,19 +536,17 @@ extension QueueView {
         removeButton(episode)
     }
 
-    /// "Now Playing" over the first row and "Up Next" over the second, only while the episode in the
-    /// player is first in the queue, which is where playing puts it. Otherwise the list stays one
-    /// run in queue order and the loaded episode is marked in its own row.
-    private func boundaryHeading(at index: Int) -> String? {
-        // Hidden while editing, so a dragged row never carries a heading to a place it isn't true.
-        guard !editMode.isEditing,
-              let currentID = appModel.playback?.currentEpisode?.id,
-              episodes.first?.id == currentID else { return nil }
-        switch index {
-        case 0: return "Now Playing"
-        case 1: return "Up Next"
-        default: return nil
-        }
+    private func heading(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.jimmy(.headline, weight: .bold))
+            .foregroundStyle(.primary, Color.accentColor)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var lightSources: [URL] {
+        guard let current = appModel.playback?.currentEpisode else { return [] }
+        return EpisodeArtworkLoader.candidates(episode: current.artworkURL,
+                                               show: current.podcastID.flatMap { podcastsByID[$0]?.artworkURL })
     }
 }
 
@@ -552,4 +570,50 @@ private struct QueueNavigationDestination: Identifiable, Hashable {
 
 #Preview {
     QueueView()
+}
+
+private struct QueueCard: View {
+    let current: Bool
+    let slot: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let surface = Color(uiColor: .secondarySystemGroupedBackground)
+        shape.fill(slot ? Color.accentColor.opacity(0.1) : surface)
+            .overlay {
+                shape.strokeBorder(slot || current ? Color.accentColor.opacity(0.5) : Color.primary.opacity(0.06),
+                                   style: StrokeStyle(lineWidth: 1, dash: slot ? [5, 5] : []))
+            }
+            .shadow(color: .black.opacity(slot ? 0 : scheme == .dark ? 0.2 : 0.07), radius: 6, y: 3)
+    }
+}
+
+private struct QueueLight: View {
+    let urls: [URL]
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var tint: Color?
+
+    var body: some View {
+        let image = reduceTransparency ? nil : urls.lazy.compactMap {
+            BulletproofImageCache.shared.memoryCachedImage(for: $0)
+        }.first
+        return Color(uiColor: .systemGroupedBackground)
+            .overlay {
+                if !reduceTransparency {
+                    LinearGradient(colors: [Color.accentColor.opacity(0.14), .clear, .orange.opacity(0.09)],
+                                   startPoint: .topTrailing, endPoint: .bottomLeading)
+                    RadialGradient(colors: [(tint ?? .orange).opacity(0.16), .clear],
+                                   center: .leading, startRadius: 0, endRadius: 350)
+                }
+            }
+            .ignoresSafeArea()
+            .task(id: image.map(ObjectIdentifier.init)) {
+                guard let image else { tint = nil; return }
+                let color = await ArtworkColorExtractor.dominantColor(of: image)
+                guard !Task.isCancelled else { return }
+                tint = color
+            }
+            .motionGated(.easeInOut(duration: 0.55), value: tint)
+    }
 }

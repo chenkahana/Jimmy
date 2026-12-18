@@ -55,8 +55,6 @@ enum JimmyDesign {
         /// moment of an episode that plays (the "speaking" pulse). At rest it is the static glow.
         static let speakingScale: CGFloat = 0.2
         static let speakingOpacity: Double = 0.25
-        /// How much the cover itself swells at the loudest moment, so it talks along with its light.
-        static let speakingCoverScale: CGFloat = 0.02
     }
 
     enum Typography {
