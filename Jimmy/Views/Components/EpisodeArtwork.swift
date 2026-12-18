@@ -116,7 +116,8 @@ final class EpisodeArtworkLoader {
     /// What to draw right now: the resolved image for these candidates, or the best one already in
     /// memory, so a reused row never shows the previous episode's cover.
     func displayImage(for candidates: [URL]) -> UIImage? {
-        if candidates == self.candidates, let image { return image }
+        let loaded = image // read on every pass, so a cover that loads after the first draw redraws the row
+        if candidates == self.candidates, let loaded { return loaded }
         return candidates.lazy.compactMap { self.cached($0) }.first
     }
 
