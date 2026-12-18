@@ -63,22 +63,27 @@ struct EpisodeArtwork: View {
 final class EpisodeArtworkLoader {
     typealias Load = @MainActor @Sendable (URL) async -> UIImage?
     typealias Cached = @MainActor (URL) -> UIImage?
+    typealias Now = @MainActor () -> ContinuousClock.Instant
 
     private(set) var image: UIImage?
     @ObservationIgnored private var candidates: [URL] = []
+    @ObservationIgnored private var candidateGeneration = 0
     /// The position in `candidates` of the image on screen; nil while the slot is empty.
     @ObservationIgnored private var shownRank: Int?
-    /// URLs that already failed for this row, so scrolling it back into view doesn't retry them.
-    @ObservationIgnored private var failed: Set<URL> = []
+    /// Suppress repeated failures on quick re-entry, but let the same URL recover later.
+    @ObservationIgnored private var retryAfter: [URL: ContinuousClock.Instant] = [:]
     @ObservationIgnored private let load: Load
     @ObservationIgnored private let cached: Cached
+    @ObservationIgnored private let now: Now
 
     init(
         load: @escaping Load = { await BulletproofImageCache.shared.loadImage(from: $0) },
-        cached: @escaping Cached = { BulletproofImageCache.shared.memoryCachedImage(for: $0) }
+        cached: @escaping Cached = { BulletproofImageCache.shared.memoryCachedImage(for: $0) },
+        now: @escaping Now = { ContinuousClock.now }
     ) {
         self.load = load
         self.cached = cached
+        self.now = now
     }
 
     /// Episode art first, then show art, without duplicates.
@@ -102,34 +107,42 @@ final class EpisodeArtworkLoader {
     /// Only candidates ranked above the image on screen are tried, so a row scrolled back into view
     /// keeps its episode cover instead of dropping to the show's.
     func resolve(_ newCandidates: [URL]) async {
+        guard !Task.isCancelled else { return }
         if newCandidates != candidates {
+            candidateGeneration &+= 1
             candidates = newCandidates
-            failed = []
+            retryAfter = [:]
             shownRank = nil
             image = nil
-            for (rank, url) in newCandidates.enumerated() {
-                if let cachedImage = cached(url) {
-                    image = cachedImage
-                    shownRank = rank
-                    break
-                }
+        }
+        // Another view may have filled the shared cache since this row last tried.
+        for (rank, url) in newCandidates.enumerated() where rank < (shownRank ?? newCandidates.count) {
+            if let cachedImage = cached(url) {
+                image = cachedImage
+                shownRank = rank
+                retryAfter[url] = nil
+                break
             }
         }
         let load = self.load
         let ceiling = shownRank ?? newCandidates.count
+        let time = now()
+        let generation = candidateGeneration
         await withTaskGroup(of: (Int, URL, UIImage?).self) { group in
-            for (rank, url) in newCandidates.enumerated() where rank < ceiling && !failed.contains(url) {
+            for (rank, url) in newCandidates.enumerated()
+            where rank < ceiling && (retryAfter[url].map { $0 <= time } ?? true) {
                 group.addTask { await (rank, url, load(url)) }
             }
             for await (rank, url, loaded) in group {
-                guard !Task.isCancelled, candidates == newCandidates else {
+                guard !Task.isCancelled, candidateGeneration == generation else {
                     group.cancelAll()
                     return
                 }
                 guard let loaded else {
-                    failed.insert(url)
+                    retryAfter[url] = now() + .seconds(15)
                     continue
                 }
+                retryAfter[url] = nil
                 if rank < (shownRank ?? Int.max) {
                     shownRank = rank
                     image = loaded

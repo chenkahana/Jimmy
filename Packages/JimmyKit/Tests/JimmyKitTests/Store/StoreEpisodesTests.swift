@@ -61,6 +61,50 @@ struct StoreEpisodesTests {
         #expect(items[1].progress?.position == 30)
     }
 
+    @Test func queueArtworkObservationIncludesFollowedAndUnfollowedOwnersWithoutPromotingThem() async throws {
+        let (store, _) = try makeStore()
+        let aArt = URL(string: "https://fixture.invalid/a-cover.png")!
+        let bArt = URL(string: "https://fixture.invalid/b-cover.png")!
+        let a = Podcast(title: "Followed A", cleanTitle: "Followed A", author: "Fixture",
+                        feedURL: URL(string: "https://fixture.invalid/a.xml")!, artworkURL: aArt)
+        let b = Podcast(title: "Queue-only B", cleanTitle: "Queue-only B", author: "Fixture",
+                        feedURL: URL(string: "https://fixture.invalid/b.xml")!)
+        let a1 = Episode(podcastID: a.id, title: "Followed Up Next")
+        let c = Podcast(title: "No Artwork C", cleanTitle: "No Artwork C", author: "Fixture",
+                        feedURL: URL(string: "https://fixture.invalid/c.xml")!)
+        let neutral = Episode(podcastID: c.id, title: "Neither Candidate")
+        let b1 = Episode(title: "Queue-only Up Next", audioURL: URL(string: "https://fixture.invalid/b.mp3"))
+        try await store.restore(podcasts: [a, c], episodes: [a1, neutral], progress: [], bookmarks: [])
+        try await store.enqueue(a1.id, at: 1)
+        guard case let .appended(retainedID) = try await store.appendPreviewEpisode(b1, from: b) else {
+            Issue.record("Expected the raw preview to be retained in Queue")
+            return
+        }
+        try await store.enqueue(neutral.id, at: 3)
+
+        var iterator = store.observeQueueItems().makeAsyncIterator()
+        let before = try #require(try await iterator.next())
+        #expect(before.map(\.id) == [a1.id, retainedID, neutral.id])
+        #expect(before.map(\.queueOwnerArtworkURL) == [aArt, nil, nil])
+        let retainedOwner = try #require(before[1].episode.podcastID)
+
+        // Owner metadata can arrive later without following or changing the stored episode.
+        try await store.pool.write { db in
+            try db.execute(sql: "UPDATE podcasts SET artworkURL = ? WHERE id = ?",
+                           arguments: [bArt.absoluteString, retainedOwner.uuidString])
+        }
+        let after = try #require(try await iterator.next())
+        #expect(after.map(\.id) == before.map(\.id))
+        #expect(after.map(\.queueOwnerArtworkURL) == [aArt, bArt, nil])
+        #expect(after.allSatisfy { $0.episode.artworkURL == nil && $0.progress == nil && $0.isQueued })
+        #expect(try await store.queue().map(\.id) == [a1.id, retainedID, neutral.id])
+        #expect(Set(try await store.podcasts().map(\.id)) == [a.id, c.id])
+        var library = store.observeEpisodes(podcastID: nil).makeAsyncIterator()
+        let libraryRows = try #require(try await library.next())
+        #expect(!libraryRows.contains { $0.id == retainedID })
+        #expect(libraryRows.allSatisfy { $0.queueOwnerArtworkURL == nil })
+    }
+
     @Test func observeEpisodesJoinsProgressQueueAndDownloadState() async throws {
         let (store, _) = try makeStore()
         let (podcastID, episodeIDs) = try await subscribeFixture(store)

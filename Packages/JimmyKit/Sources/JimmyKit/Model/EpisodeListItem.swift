@@ -8,13 +8,17 @@ public nonisolated struct EpisodeListItem: Sendable, Hashable, Identifiable {
     public var progress: Progress?
     public var isQueued: Bool
     public var downloadState: DownloadState?
+    /// Filled by Queue's observation, including owners retained only in Queue.
+    public var queueOwnerArtworkURL: URL?
 
     public var id: UUID { episode.id }
 
-    public init(episode: Episode, progress: Progress? = nil, isQueued: Bool = false, downloadState: DownloadState? = nil) {
+    public init(episode: Episode, progress: Progress? = nil, isQueued: Bool = false,
+                downloadState: DownloadState? = nil, queueOwnerArtworkURL: URL? = nil) {
         self.episode = episode
         self.progress = progress
         self.isQueued = isQueued
         self.downloadState = downloadState
+        self.queueOwnerArtworkURL = queueOwnerArtworkURL
     }
 }
