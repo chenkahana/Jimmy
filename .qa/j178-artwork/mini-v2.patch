@@ -1,0 +1,225 @@
+diff --git a/Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift b/Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift
+index 3fe0286047b46f67f0c0297e7787e67c52ed829e..9dd1d52097d970fc62fdbd92546c7edc2ee4b431 100644
+--- a/Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift
++++ b/Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift
+@@ -14,14 +14,25 @@ struct NativeMiniPlayerView: View {
+ 
+     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
+     @ScaledMetric(relativeTo: .subheadline) private var playSize: CGFloat = 15
++    @State private var observedOwnerArtwork = MiniPlayerOwnerArtworkObservation()
+     let onTap: () -> Void
+ 
+     var body: some View {
+         if let playback = appModel.playback, let episode = playback.currentEpisode {
+             let isExpanded = placement == .expanded
++            let store = appModel.readyStore
++            let ownerKey = episode.podcastID.flatMap { owner in
++                store.map {
++                    MiniPlayerOwnerArtworkObservation.Key(episode: episode.id, owner: owner,
++                                                         store: ObjectIdentifier($0),
++                                                         playbackRevision: playback.currentEpisodeRevision)
++                }
++            }
++            let libraryArtwork = appModel.podcasts.first { $0.id == episode.podcastID }?.artworkURL
++            let ownerArtwork = observedOwnerArtwork.url(for: ownerKey) ?? libraryArtwork
+             let reference = QueueArtworkHandoff.AccessoryReference(
+-                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showArtworkURL(for: episode),
+-                showURL: showArtworkURL(for: episode)
++                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? ownerArtwork,
++                showURL: ownerArtwork
+             )
+             let presentation = queueArtworkHandoff?.accessoryPresentation(for: reference)
+                 ?? QueueArtworkHandoff.AccessoryPresentation(reference: reference, image: nil)
+@@ -110,6 +121,21 @@ struct NativeMiniPlayerView: View {
+             .padding(.trailing, JimmyDesign.Spacing.xs)
+             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+             .nowPlayingZoomSource()
++            .task(id: ownerKey) {
++                guard !Task.isCancelled else { return }
++                let token = observedOwnerArtwork.begin(ownerKey)
++                guard let ownerKey, let store else { return }
++                do {
++                    for try await url in store.observeEpisodeOwnerArtwork(episodeID: ownerKey.episode,
++                                                                         ownerID: ownerKey.owner) {
++                        guard !Task.isCancelled else { return }
++                        observedOwnerArtwork.receive(url, token: token)
++                    }
++                } catch {
++                    guard !Task.isCancelled else { return }
++                    observedOwnerArtwork.receive(nil, token: token)
++                }
++            }
+             .popoverTip(MiniPlayerTip(), arrowEdge: .bottom)
+         }
+     }
+@@ -154,13 +180,41 @@ struct NativeMiniPlayerView: View {
+         }
+     }
+ 
+-    private func showArtworkURL(for episode: JimmyKit.Episode) -> URL? {
+-        appModel.podcasts.first { $0.id == episode.podcastID }?.artworkURL
+-    }
+-
+     /// "38 min left", once the length is known.
+     private func timeLeft(_ playback: JimmyKit.Playback) -> String? {
+         guard let duration = playback.duration, duration > 0 else { return nil }
+         return "\(QueueTimeFormat.duration(max(duration - playback.position, 0))) left"
+     }
+ }
++
++/// Bind one observer result to the Store and the particular installed playback item, not just
++/// its reusable episode ID. A cancelled observation must not overwrite the next one.
++struct MiniPlayerOwnerArtworkObservation {
++    struct Key: Equatable {
++        let episode: UUID
++        let owner: UUID
++        let store: ObjectIdentifier
++        let playbackRevision: UInt64
++    }
++
++    private var key: Key?
++    private var token = UUID()
++    private var url: URL?
++
++    mutating func begin(_ key: Key?) -> UUID {
++        self.key = key
++        token = UUID()
++        url = nil
++        return token
++    }
++
++    mutating func receive(_ url: URL?, token: UUID) {
++        guard token == self.token else { return }
++        self.url = url
++    }
++
++    func url(for key: Key?) -> URL? {
++        guard let key, self.key == key else { return nil }
++        return url
++    }
++}
+diff --git a/Packages/JimmyKit/Sources/JimmyKit/Playback/Playback.swift b/Packages/JimmyKit/Sources/JimmyKit/Playback/Playback.swift
+index e3a63a8b5d0d3f34bfdd391466ac375cfd7db644..64f6e8d3c60b6029044d2a577e3601c828f3bac0 100644
+--- a/Packages/JimmyKit/Sources/JimmyKit/Playback/Playback.swift
++++ b/Packages/JimmyKit/Sources/JimmyKit/Playback/Playback.swift
+@@ -25,7 +25,11 @@ public nonisolated enum SleepTimerMode: Sendable, Equatable {
+ public final class Playback {
+     // MARK: - Observable state
+ 
+-    public private(set) var currentEpisode: Episode?
++    public private(set) var currentEpisode: Episode? {
++        didSet { currentEpisodeRevision &+= 1 }
++    }
++    /// Changes on every installed item, including A → B → A between view updates.
++    public private(set) var currentEpisodeRevision: UInt64 = 0
+     public var isStandalone: Bool { standalone != nil }
+     public var standalonePublisher: String? { standalone?.publisher }
+     public private(set) var isPlaying: Bool = false
+diff --git a/Packages/JimmyKit/Sources/JimmyKit/Store/Store+Episodes.swift b/Packages/JimmyKit/Sources/JimmyKit/Store/Store+Episodes.swift
+index 9c6a1d4e8db603dd9cc8199d5a03a8649531d209..f7602787a4d46cf8a603f6e6ef45e865ede392a8 100644
+--- a/Packages/JimmyKit/Sources/JimmyKit/Store/Store+Episodes.swift
++++ b/Packages/JimmyKit/Sources/JimmyKit/Store/Store+Episodes.swift
+@@ -48,6 +48,20 @@ nonisolated extension Store {
+         .values(in: pool)
+     }
+ 
++    /// The exact episode owner's cover, including owners retained only for the Queue. An old
++    /// playback snapshot must not use the cover of a different owner if the stored row changes.
++    public func observeEpisodeOwnerArtwork(episodeID: UUID, ownerID: UUID) -> AsyncValueObservation<URL?> {
++        ValueObservation.tracking { db in
++            let raw = try String.fetchOne(db, sql: """
++                SELECT p.artworkURL FROM episodes e JOIN podcasts p ON p.id = e.podcastID
++                WHERE e.id = ? AND p.id = ?
++                """, arguments: [episodeID.uuidString, ownerID.uuidString])
++            return raw.flatMap { URL(string: $0) }
++        }
++        .removeDuplicates()
++        .values(in: pool)
++    }
++
+     private static func fetchEpisodeListItems(podcastID: UUID?, db: Database) throws -> [EpisodeListItem] {
+         let episodes: [Episode]
+         if let podcastID {
+diff --git a/Packages/JimmyKit/Tests/JimmyKitTests/Store/StoreEpisodesTests.swift b/Packages/JimmyKit/Tests/JimmyKitTests/Store/StoreEpisodesTests.swift
+index f392333e6e1c4cc45fb14e710cc0ecdd2c2e665d..bdf87b36b29d20c876e6e8c601eba3b77ed80f15 100644
+--- a/Packages/JimmyKit/Tests/JimmyKitTests/Store/StoreEpisodesTests.swift
++++ b/Packages/JimmyKit/Tests/JimmyKitTests/Store/StoreEpisodesTests.swift
+@@ -105,6 +105,40 @@ struct StoreEpisodesTests {
+         #expect(libraryRows.allSatisfy { $0.queueOwnerArtworkURL == nil })
+     }
+ 
++    @Test func miniPlayerArtworkReadUsesExactOwnerAndObservesLateRetainedMetadata() async throws {
++        let (store, _) = try makeStore()
++        let otherCover = URL(string: "https://fixture.invalid/other-cover.png")!
++        let retainedCover = URL(string: "https://fixture.invalid/retained-cover.png")!
++        let other = Podcast(title: "Same Name", cleanTitle: "Same Name", author: "Fixture",
++                            feedURL: URL(string: "https://fixture.invalid/other.xml")!, artworkURL: otherCover)
++        let retained = Podcast(title: "Same Name", cleanTitle: "Same Name", author: "Fixture",
++                               feedURL: URL(string: "https://fixture.invalid/retained.xml")!)
++        try await store.restore(podcasts: [other], episodes: [], progress: [], bookmarks: [])
++        let preview = Episode(title: "Retained", audioURL: URL(string: "https://fixture.invalid/retained.mp3"))
++        guard case let .appended(id) = try await store.appendPreviewEpisode(preview, from: retained) else {
++            Issue.record("Expected retained episode")
++            return
++        }
++        let episode = try #require(try await store.episode(id: id))
++        let owner = try #require(episode.podcastID)
++        #expect(owner != other.id)
++        #expect(episode.artworkURL == nil)
++        var wrong = store.observeEpisodeOwnerArtwork(episodeID: id, ownerID: other.id).makeAsyncIterator()
++        let rejected = try await wrong.next()
++        #expect(rejected != nil)
++        #expect(rejected.flatMap { $0 } == nil)
++        var exact = store.observeEpisodeOwnerArtwork(episodeID: id, ownerID: owner).makeAsyncIterator()
++        let before = try await exact.next()
++        #expect(before != nil)
++        #expect(before.flatMap { $0 } == nil)
++        try await store.pool.write { db in
++            try db.execute(sql: "UPDATE podcasts SET artworkURL = ? WHERE id = ?",
++                           arguments: [retainedCover.absoluteString, owner.uuidString])
++        }
++        #expect((try await exact.next()).flatMap { $0 } == retainedCover)
++        #expect(try await store.podcasts().map(\.id) == [other.id])
++    }
++
+     @Test func observeEpisodesJoinsProgressQueueAndDownloadState() async throws {
+         let (store, _) = try makeStore()
+         let (podcastID, episodeIDs) = try await subscribeFixture(store)
+diff --git a/Tests/JimmyTests/QueueArtworkRegressionTests.swift b/Tests/JimmyTests/QueueArtworkRegressionTests.swift
+index 929d368654ab00f0a35d5a8bbc1fcb8677f98147..018d2d6724c37e9c4f13a208528a56c0992022e3 100644
+--- a/Tests/JimmyTests/QueueArtworkRegressionTests.swift
++++ b/Tests/JimmyTests/QueueArtworkRegressionTests.swift
+@@ -4,6 +4,33 @@ import XCTest
+ 
+ @MainActor
+ final class QueueArtworkRegressionTests: XCTestCase {
++    func testMiniOwnerArtworkRejectsABAAndClearsOnError() {
++        let store = NSObject()
++        let replacement = NSObject()
++        let owner = UUID(), a = UUID(), b = UUID()
++        let art = URL(string: "https://fixture.invalid/a.png")!
++        func key(_ id: UUID, _ revision: UInt64, _ source: NSObject? = nil)
++            -> MiniPlayerOwnerArtworkObservation.Key {
++            .init(episode: id, owner: owner, store: ObjectIdentifier(source ?? store), playbackRevision: revision)
++        }
++        var state = MiniPlayerOwnerArtworkObservation()
++        let oldA = state.begin(key(a, 1))
++        state.receive(art, token: oldA)
++        XCTAssertEqual(state.url(for: key(a, 1)), art)
++        XCTAssertNil(state.url(for: key(a, 1, replacement)))
++        // B and the subsequent A may both reach the view before either Store read returns.
++        XCTAssertNil(state.url(for: key(a, 3)))
++        let delayedB = state.begin(key(b, 2))
++        let newA = state.begin(key(a, 3))
++        state.receive(art, token: oldA)
++        state.receive(art, token: delayedB)
++        XCTAssertNil(state.url(for: key(a, 3)))
++        state.receive(art, token: newA)
++        XCTAssertEqual(state.url(for: key(a, 3)), art)
++        state.receive(nil, token: newA) // a current observation error clears its former value
++        XCTAssertNil(state.url(for: key(a, 3)))
++    }
++
+     func testTransientFailureRecoversOnReentryWithoutImmediateRetry() async {
+         let fixture = RowFixture()
+         let loader = fixture.loader()

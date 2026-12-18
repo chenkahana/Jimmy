@@ -1,0 +1,29 @@
+name: Jimmy #178 synthetic native artwork proof
+
+on:
+  push:
+    branches: [qa/jimmy-178-artwork-native-proof]
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/qa/jimmy-178-artwork-native-proof' && github.run_attempt == 1
+    runs-on: xcode-27
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Run unsigned loan-free on one disposable iPhone 18 Pro simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${RUNNER_ARCH:-}" == ARM64 ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          export DEVELOPER_DIR=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+          python3 -I .qa/j178-artwork/run-proof.py
