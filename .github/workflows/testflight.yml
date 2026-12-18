@@ -1,85 +1,1875 @@
-name: TestFlight
+name: Jimmy landed #179 public-mode local export validation
 
 on:
   workflow_dispatch:
+    inputs:
+      exclusive_runner_custody_confirmed:
+        description: Reviewer confirms this admitted GitHub-hosted runner is disposable and exclusive for this job
+        required: true
+        default: false
+        type: boolean
+      app_profile_id:
+        description: Existing app profile ID verified by ASC owner
+        required: true
+        type: string
+      widgets_profile_id:
+        description: Existing widgets profile ID verified by ASC owner
+        required: true
+        type: string
+      watch_profile_id:
+        description: Existing watch profile ID verified by ASC owner
+        required: true
+        type: string
+      distribution_sha1:
+        description: Existing Apple Distribution certificate SHA-1 verified by ASC owner
+        required: true
+        type: string
+      expected_commit:
+        description: Exact reviewed workflow-code commit
+        required: true
+        type: string
+      highest_existing_build_number:
+        description: 'Latest Apple-visible 7.3 build number independently checked immediately before this validation'
+        required: true
+        type: string
+      build_number:
+        description: 'ASC-owner-verified distinct unused build number (12 digits, UTC format)'
+        required: true
+        type: string
 
 permissions:
   contents: read
+  pull-requests: read
+  actions: read
 
 jobs:
-  upload:
+  guarded-public-local:
+    if: github.repository == 'chenkahana/Jimmy' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/packaging/public-local-validation-landed-179-single-clean-context' && github.run_attempt == 1
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 45
+    env:
+      EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      HIGHEST_EXISTING_BUILD_NUMBER: ${{ inputs.highest_existing_build_number }}
+      JIMMY_KEYCHAIN_EXPECTED_PIN: ${{ inputs.distribution_sha1 }}
+      JIMMY_KC_EXCLUSIVE_CUSTODY: ${{ inputs.exclusive_runner_custody_confirmed }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
 
-      - name: Select the newest Xcode 27
+      - name: Pin wrapper identity and create disposable scratch
+        shell: bash
         run: |
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
-          xcodebuild -version
+          set -euo pipefail
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ && "$BUILD_NUMBER" =~ ^[0-9]{12}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_COMMIT" && "$GITHUB_SHA" == "$EXPECTED_COMMIT" ]]
+          [[ "$HIGHEST_EXISTING_BUILD_NUMBER" =~ ^[0-9]{12}$ ]]
+          [[ "$HIGHEST_EXISTING_BUILD_NUMBER" == 202612181110 || "$HIGHEST_EXISTING_BUILD_NUMBER" > 202612181110 ]]
+          [[ "$BUILD_NUMBER" > "$HIGHEST_EXISTING_BUILD_NUMBER" ]]
+          base=10027906f2d5d1c9eb1cf31fc0b4b0f75312df53
+          expected_tree=48f0fdbb78102a27eacaaf360fa88dcfedab6d58
+          [[ "$(git rev-parse HEAD^1)" == "$base" && "$(git rev-list --count "$base"..HEAD)" == 1 ]]
+          [[ "$(git diff --name-only "$base" HEAD)" == .github/workflows/testflight.yml ]]
+          git diff --quiet && git diff --cached --quiet
+          work=$(mktemp -d "$RUNNER_TEMP/jimmy-public-local-landed179.XXXXXXXX")
+          chmod 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp"
+          printf 'PREFLIGHT_DIR=%s\n' "$work" >> "$GITHUB_ENV"
 
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
-
-      - name: Generate the project
-        run: make project
-
-      - name: Write the App Store Connect API key
+      - name: Read exact GitHub source and CI receipts
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          GH_EVIDENCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
-          mkdir -p build/private_keys "$HOME/private_keys"
-          printf '%s' "$ASC_API_KEY_P8" > "build/private_keys/AuthKey_${ASC_KEY_ID}.p8"
-          # Automatic signing during archive looks in ~/private_keys, not only at the
-          # -authenticationKeyPath flag, so install the key in both places.
-          cp "build/private_keys/AuthKey_${ASC_KEY_ID}.p8" "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          set -euo pipefail
+          set +x
+          set +a
+          unset -v _jimmy_github_bearer
+          _jimmy_github_bearer=${GH_EVIDENCE_TOKEN:-}
+          unset -v GH_EVIDENCE_TOKEN
+          trap 'unset -v _jimmy_github_bearer' EXIT
+          [[ -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]]
+          umask 077
+          w="$PREFLIGHT_DIR"
+          [[ "$w" == "$RUNNER_TEMP"/jimmy-public-local-landed179.* && -d "$w" && ! -L "$w" ]]
+          read_receipt() {
+            local id=$1 path target status rc=0 body
+            target="$id.json"
+            case "$id" in
+              pr) path=pulls/179;;
+              tested) path=commits/a25aa12d5011bf282435ce298af1976ff48cbd2c;;
+              pr-head) path=commits/7a5140a0c9390288f8160a2027cc1f9a5d2f749e;;
+              landed) path=commits/10027906f2d5d1c9eb1cf31fc0b4b0f75312df53;;
+              main-history) path=compare/10027906f2d5d1c9eb1cf31fc0b4b0f75312df53...main;;
+              ci-run) path=actions/runs/50304899635;;
+              ci-job) path=actions/jobs/155168516825;;
+              background-run) path=actions/runs/50304899641;;
+              background-job) path=actions/jobs/155170909232;;
+              main-start|main-presign|main-prearchive|main-preexport)
+                if [[ ! "$GITHUB_RUN_ID" =~ ^[0-9]+$ || ! "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+                  printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-run-id\n' "$id"; return 1
+                fi
+                path="branches/main?exact_gate=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$id"
+                [[ "$id" != main-start ]] || target=current-main.json
+                ;;
+              *) printf '%s\n' '::error::JIMMY_GH_READ_FAIL read=unknown class=invalid-read'; return 1;;
+            esac
+            # GitHub installation tokens are opaque and variable-length. Reject only absence
+            # and control bytes, so stdin supplies exactly one HTTP header line.
+            if [[ -z $_jimmy_github_bearer ]]; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=missing-token\n' "$id"; return 1
+            fi
+            local LC_ALL=C
+            if [[ "$_jimmy_github_bearer" =~ [[:cntrl:]] ]]; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-token-header\n' "$id"; return 1
+            fi
+            [[ ! -e "$w/$target" && ! -L "$w/$target" ]] || { printf '::error::JIMMY_GH_READ_FAIL read=%s class=existing-output\n' "$id"; return 1; }
+            body=$(/usr/bin/mktemp "$w/$id.XXXXXXXX")
+            # Only curl receives the authorization header, over stdin; no process arguments, rc files or redirects.
+            status=$(printf 'Authorization: Bearer %s\n' "$_jimmy_github_bearer" | \
+              /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/curl -q --header @- --proto '=https' --tlsv1.2 \
+                --silent --max-time 20 --max-filesize 4194304 --output "$body" --write-out '%{http_code}' \
+                -H 'Accept: application/vnd.github+json' -H 'Cache-Control: no-cache' \
+                "https://api.github.com/repos/chenkahana/Jimmy/$path" 2>/dev/null) || rc=$?
+            if (( rc != 0 )); then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=transport curl=%d\n' "$id" "$rc"; /bin/rm -f "$body"; return 1
+            fi
+            if [[ "$status" != 200 ]]; then
+              [[ "$status" =~ ^[1-5][0-9]{2}$ ]] || status=unknown
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=http status=%s\n' "$id" "$status"; /bin/rm -f "$body"; return 1
+            fi
+            if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 -I -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1])),dict)' "$body" 2>/dev/null; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-json\n' "$id"; /bin/rm -f "$body"; return 1
+            fi
+            /bin/mv -- "$body" "$w/$target"
+            printf 'JIMMY_GH_READ_PASS read=%s\n' "$id"
+          }
+          for item in pr tested pr-head landed main-history main-start ci-run ci-job background-run background-job; do
+            read_receipt "$item"
+          done
+          unset -v _jimmy_github_bearer
 
-      - name: Install the persistent signing certificate
+      - name: Verify exact receipts and fetch landed source with no GitHub token
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -z "${ASC_KEY_ID:-}" && -z "${ASC_ISSUER_ID:-}" && -z "${ASC_API_KEY_P8:-}" ]]
+          [[ -z "${GH_EVIDENCE_TOKEN:-}" && -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]]
+          work="$PREFLIGHT_DIR"
+          base=10027906f2d5d1c9eb1cf31fc0b4b0f75312df53
+          expected_tree=48f0fdbb78102a27eacaaf360fa88dcfedab6d58
+          pr_head=7a5140a0c9390288f8160a2027cc1f9a5d2f749e
+          tested=a25aa12d5011bf282435ce298af1976ff48cbd2c
+          /usr/bin/python3 -I - "$work" "$base" "$pr_head" "$expected_tree" "$tested" <<'PY'
+          import json, pathlib, sys
+          work, base, head, tree, tested = pathlib.Path(sys.argv[1]), *sys.argv[2:]
+          repo = 'chenkahana/Jimmy'
+          def read(name):
+              return json.loads((work/f'{name}.json').read_bytes())
+          pr = read('pr')
+          assert pr['number'] == 179 and pr['state'] == 'closed' and pr['merged'] is True
+          assert pr['base']['ref'] == 'main' and pr['base']['repo']['full_name'] == repo
+          assert pr['head']['sha'] == head and pr['head']['repo']['full_name'] == repo
+          assert pr['merge_commit_sha'] == base
+          landed = read('landed')
+          assert [p['sha'] for p in landed['parents']] == ['b957036b01f8e0ee24560afdf1f62d4ba0e55644']
+          for commit, sha in ((landed, base), (read('pr-head'), head)):
+              assert commit['sha'] == sha and commit['commit']['tree']['sha'] == tree
+          tested_commit = read('tested')
+          assert tested_commit['sha'] == tested and tested_commit['commit']['tree']['sha'] == tree
+          assert [p['sha'] for p in tested_commit['parents']] == [landed['parents'][0]['sha'], head]
+          history = read('main-history')
+          assert history['status'] in ('identical', 'ahead') and history['merge_base_commit']['sha'] == base
+          def receipt(prefix, run_id, job_id, attempt, workflow, path, name, required_steps):
+              run = read(f'{prefix}-run')
+              job = read(f'{prefix}-job')
+              assert run['id'] == run_id and run['run_attempt'] == attempt
+              assert run['repository']['full_name'] == repo and run['head_repository']['full_name'] == repo
+              assert run['head_sha'] == head and run['event'] == 'pull_request'
+              assert run['name'] == workflow and run['path'] == path
+              assert run['status'] == 'completed' and run['conclusion'] == 'success'
+              assert job['id'] == job_id and job['run_id'] == run_id and job['run_attempt'] == attempt
+              assert job['head_sha'] == head and job['workflow_name'] == workflow and job['name'] == name
+              assert job['status'] == 'completed' and job['conclusion'] == 'success' and 'xcode-27' in job['labels']
+              for step in required_steps:
+                  reached = [s for s in job['steps'] if s['name'] == step]
+                  assert len(reached) == 1 and reached[0]['status'] == 'completed' and reached[0]['conclusion'] == 'success'
+          receipt('ci', 50304899635, 155168516825, 1, 'CI', '.github/workflows/ci.yml', 'build', ('JimmyKit tests', 'Build', 'Test'))
+          receipt('background', 50304899641, 155170909232, 1, 'Background refresh proof',
+                  '.github/workflows/background-refresh-proof.yml', 'proof', ('Verify scheduling was attempted and the refresh fetched feeds',))
+          current = read('current-main')
+          assert current['name'] == 'main' and current['protected'] is True and current['commit']['sha'] == base
+          PY
+          echo EXACT_MERGED_PR_CI_RECEIPT_PASS
+          # Check out only the already public squash; do not build the workflow ref.
+          git -c init.templateDir= init -q "$work/source"
+          cd "$work/source"
+          remote=https://github.com/chenkahana/Jimmy.git
+          /usr/bin/env -i PATH=/usr/bin:/bin HOME="$work/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            /usr/bin/git -c core.hooksPath=/dev/null -c credential.helper= fetch --quiet --no-tags "$remote" "$base"
+          [[ "$(git rev-parse FETCH_HEAD)" == "$base" ]]
+          git -c core.hooksPath=/dev/null checkout -q --detach "$base"
+          [[ "$(git rev-parse HEAD)" == "$base" ]]
+          [[ "$(git rev-parse 'HEAD^{tree}')" == "$expected_tree" ]]
+          [[ -z "$(git status --porcelain)" ]]
+          printf '%s\n' "$expected_tree" > "$work/verified-source.tree"
+          grep -Fx '    static let productionPlaybackVerified = false' Jimmy/App/DiscoverEditorialRoute.swift
+          echo EXACT_TESTED_TREE_PASS
+          (cd "$work" && /usr/bin/python3 -I - "$work/public-local.plist") <<'PY'
+          import plistlib, sys
+          # Construct from the narrow allowlist; never read the repository upload plist.
+          opts = dict(method='app-store-connect', destination='export', teamID='DPF8459C2J',
+                      signingStyle='manual', manageAppVersionAndBuildNumber=False,
+                      testFlightInternalTestingOnly=False)
+          with open(sys.argv[1], 'wb') as handle:
+              plistlib.dump(opts, handle)
+          PY
+          plutil -lint -s "$work/public-local.plist"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :destination' "$work/public-local.plist")" == export ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$work/public-local.plist")" == false ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :manageAppVersionAndBuildNumber' "$work/public-local.plist")" == false ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :method' "$work/public-local.plist")" == app-store-connect ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :signingStyle' "$work/public-local.plist")" == manual ]]
+          echo PUBLIC_LOCAL_EXPORT_MODE_PASS
+
+      - name: Admit exact standard runner image and public export toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -z "${GH_EVIDENCE_TOKEN:-}" && -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]]
+          [[ -z "${ASC_KEY_ID:-}" && -z "${ASC_ISSUER_ID:-}" && -z "${ASC_API_KEY_P8:-}" ]]
+          w="$PREFLIGHT_DIR"
+          fail() { printf '::error::%s\n' "$1"; exit 1; }
+          [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${RUNNER_ARCH:-}" == ARM64 && "$(/usr/bin/uname -m)" == arm64 ]] || fail 'JIMMY_PROVIDER_FAIL class=standard-arm64-required'
+          image=${ImageVersion:-unknown}
+          [[ "$image" =~ ^[0-9]{8}\.[0-9]{4}\.[0-9]+$ ]] || image=unknown
+          printf 'JIMMY_PROVIDER_IMAGE revision=%s\n' "$image"
+          case "$image" in
+            20261123.0387.2) dev=/Applications/Xcode_27.2.app/Contents/Developer; xcode=27.2; build=27B52; ios=27.2; watch=27.2 ;;
+            20261216.0451.1) dev=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer; xcode=27.3; build=27C47; ios=27.3; watch=27.3 ;;
+            *) fail 'JIMMY_PROVIDER_FAIL class=unqualified-image' ;;
+          esac
+          [[ -x "$dev/usr/bin/xcodebuild" ]] || fail 'JIMMY_PROVIDER_FAIL class=pinned-toolchain-missing'
+          mkdir -m 700 "$w/admission-home" "$w/admission-tmp"
+          clean=(/usr/bin/env -i HOME="$w/admission-home" CFFIXED_USER_HOME="$w/admission-home" TMPDIR="$w/admission-tmp" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 DEVELOPER_DIR="$dev")
+          xv=$("${clean[@]}" /usr/bin/xcodebuild -version 2>"$w/provider-xcode.log") || fail 'JIMMY_PROVIDER_FAIL class=toolchain-probe'
+          iphoneos=$("${clean[@]}" /usr/bin/xcrun --sdk iphoneos --show-sdk-version 2>"$w/provider-sdk.log") || fail 'JIMMY_PROVIDER_FAIL class=sdk-probe'
+          watchos=$("${clean[@]}" /usr/bin/xcrun --sdk watchos --show-sdk-version 2>"$w/provider-watch-sdk.log") || fail 'JIMMY_PROVIDER_FAIL class=sdk-probe'
+          [[ "$xv" == "$(printf 'Xcode %s\nBuild version %s' "$xcode" "$build")" && "$iphoneos" == "$ios" && "$watchos" == "$watch" ]] || fail 'JIMMY_PROVIDER_FAIL class=unqualified-toolchain-or-sdk'
+          printf 'JIMMY_PROVIDER_TOOLCHAIN xcode=%s build=%s iphoneos=%s watchos=%s\n' "$xcode" "$build" "$ios" "$watch"
+          "${clean[@]}" /usr/bin/xcodebuild -help >"$w/provider-export-help" 2>&1 || true
+          for key in app-store-connect destination manageAppVersionAndBuildNumber testFlightInternalTestingOnly signingStyle signingCertificate provisioningProfiles; do
+            /usr/bin/grep -Fq -- "$key" "$w/provider-export-help" || fail 'JIMMY_PROVIDER_FAIL class=public-export-options-unsupported'
+          done
+          printf '%s\n%s\n' "$image" "$dev" > "$w/admitted-image-and-developer-dir"
+          echo JIMMY_PROVIDER_EXPORT_KEYS_PASS
+
+      - name: Verify and unpack pinned release tooling before signing setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          w="$PREFLIGHT_DIR"
+          /usr/bin/curl --proto '=https' --tlsv1.2 -fsSL --max-time 120 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$w/xcodegen.zip"
+          printf '%s  %s\n' 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b "$w/xcodegen.zip" | /usr/bin/shasum -a 256 -c >/dev/null
+          /usr/bin/unzip -q "$w/xcodegen.zip" -d "$w/tools"
+          test -x "$w/tools/xcodegen/bin/xcodegen"
+          "$w/tools/xcodegen/bin/xcodegen" --version | /usr/bin/grep -F 2.49.1 >/dev/null
+          echo PINNED_XCODEGEN_PASS
+
+      - name: Verify approved ordered profile and signer scope without credentials
+        id: approved_profile_scope
         env:
-          BUILD_CERT_P12_BASE64: ${{ secrets.BUILD_CERT_P12_BASE64 }}
-          BUILD_CERT_P12_PASSWORD: ${{ secrets.BUILD_CERT_P12_PASSWORD }}
+          APP_PROFILE_ID: ${{ inputs.app_profile_id }}
+          WIDGETS_PROFILE_ID: ${{ inputs.widgets_profile_id }}
+          WATCH_PROFILE_ID: ${{ inputs.watch_profile_id }}
+          EXPECTED_SIGNING_CERT: ${{ inputs.distribution_sha1 }}
+        shell: bash
         run: |
-          # One persistent certificate pair (Apple Distribution + Apple Development, created
-          # 2026-12-10 from a single key, valid through 2027-12-10) imported from repo secrets.
-          # Without this, -allowProvisioningUpdates minted a new certificate on EVERY run, which
-          # filled the account's certificate cap (18 stale API-created certs revoked 2026-12-10)
-          # and blocked the lane with "maximum number of certificates".
-          test -n "$BUILD_CERT_P12_BASE64" || { echo "::error::Missing secret BUILD_CERT_P12_BASE64"; exit 1; }
-          KEYCHAIN=build-signing.keychain-db
-          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
-          # Secrets may carry a trailing newline; strip it or the p12 password won't match.
-          P12_PASSWORD=$(printf '%s' "$BUILD_CERT_P12_PASSWORD" | tr -d '\r\n')
-          printf '%s' "$BUILD_CERT_P12_BASE64" | tr -d '\r\n' | base64 -d > build/build-certs.p12
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import build/build-certs.p12 -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          security find-identity -v "$KEYCHAIN"
+          set -euo pipefail
+          [[ -z "${ASC_KEY_ID:-}" && -z "${ASC_ISSUER_ID:-}" && -z "${ASC_API_KEY_P8:-}" ]]
+          if ! /usr/bin/python3 -I - "$APP_PROFILE_ID" "$WIDGETS_PROFILE_ID" "$WATCH_PROFILE_ID" "$EXPECTED_SIGNING_CERT" <<'PYSCOPE' >/dev/null 2>&1; then
+          import hashlib, re, sys
+          def assert_approved(values):
+              assert len(values) == 4
+              assert all(re.fullmatch(r'[A-Z0-9]{10}', x) for x in values[:3]) and len(set(values[:3])) == 3
+              assert re.fullmatch(r'[A-F0-9]{40}', values[3])
+              canonical = ('jimmy-public-local-profile-scope-v1\n' + '\n'.join(values) + '\n').encode('ascii')
+              assert hashlib.sha256(canonical).hexdigest() == 'ce21a078c107f15f92af6970c6f5aafc829c673d86066a44884c777d712585dc'
+          assert_approved(sys.argv[1:])
+          PYSCOPE
+            echo '::error::JIMMY_PROFILE_SCOPE_FAIL class=tuple-or-signer-mismatch'; exit 1
+          fi
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+          echo JIMMY_APPROVED_PROFILE_SCOPE_PASS
 
-      - name: Archive and upload to TestFlight
+      - name: Retrieve only the three approved existing App Store profiles
+        if: success() && steps.approved_profile_scope.outputs.allowed == 'true'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_APP_PROFILE: ${{ inputs.app_profile_id }}
+          ASC_WIDGETS_PROFILE: ${{ inputs.widgets_profile_id }}
+          ASC_WATCH_PROFILE: ${{ inputs.watch_profile_id }}
+          EXPECTED_SIGNING_CERT: ${{ inputs.distribution_sha1 }}
+        shell: bash
         run: |
-          KEY="$PWD/build/private_keys/AuthKey_${ASC_KEY_ID}.p8"
-          BUILD_NUMBER=$(date -u +%Y%m%d%H%M)
-          echo "Uploading build $BUILD_NUMBER"
-          xcodebuild archive -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/archives/Jimmy.xcarchive \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
-          xcodebuild -exportArchive -archivePath build/archives/Jimmy.xcarchive \
-            -exportOptionsPlist Config/ExportOptions-AppStore.plist -exportPath build/ipa \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          set -euo pipefail
+          set +x
+          set +a
+          unset -v profile_key profile_issuer profile_key_id
+          profile_key=${ASC_API_KEY_P8:-}
+          profile_issuer=${ASC_ISSUER_ID:-}
+          profile_key_id=${ASC_KEY_ID:-}
+          unset -v ASC_API_KEY_P8 ASC_ISSUER_ID ASC_KEY_ID
+          trap 'unset -v profile_key profile_issuer profile_key_id' EXIT
+          umask 077
+          [[ -z "${GH_EVIDENCE_TOKEN:-}" && -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" && -z "${BUILD_CERT_P12_BASE64:-}" && -z "${BUILD_CERT_P12_PASSWORD:-}" ]]
+          w="$PREFLIGHT_DIR"
+          [[ "$w" == "$RUNNER_TEMP"/jimmy-public-local-landed179.* && -d "$w" && ! -L "$w" ]]
+          [[ -n "$profile_key" && -n "$profile_issuer" && -n "$profile_key_id" ]]
+          IFS= read -r -d '' profile_python <<'PY' || true
+          import base64, datetime, hashlib, json, os, pathlib, plistlib, re, subprocess, sys, tempfile, time, urllib.request
+          w = pathlib.Path(sys.argv[1])
+          def assert_approved(values):
+              assert len(values) == 4
+              assert all(re.fullmatch(r'[A-Z0-9]{10}', x) for x in values[:3]) and len(set(values[:3])) == 3
+              assert re.fullmatch(r'[A-F0-9]{40}', values[3])
+              canonical = ('jimmy-public-local-profile-scope-v1\n' + '\n'.join(values) + '\n').encode('ascii')
+              assert hashlib.sha256(canonical).hexdigest() == 'ce21a078c107f15f92af6970c6f5aafc829c673d86066a44884c777d712585dc'
+          assert_approved(sys.argv[2:])
+          ids = sys.argv[2:5]
+          certificate = sys.argv[5]
+          raw = sys.stdin.buffer.read(8193)
+          assert len(raw) <= 8192 and raw.count(b'\0') == 2
+          key_id, issuer, pem = raw.split(b'\0')
+          assert re.fullmatch(rb'[A-Z0-9]{8,20}', key_id)
+          assert re.fullmatch(rb'[A-Fa-f0-9-]{36}', issuer)
+          assert 64 < len(pem) <= 2048 and pem.strip().startswith(b'-----BEGIN PRIVATE KEY-----') and pem.strip().endswith(b'-----END PRIVATE KEY-----')
+          clean = {'PATH': '/usr/bin:/bin', 'LANG': 'C'}
+          paths = ['/v1/profiles/'+v for v in ids]
+          encode = lambda value: base64.urlsafe_b64encode(value).decode().rstrip('=')
+          now = int(time.time())
+          header = {'alg':'ES256','kid':key_id.decode(),'typ':'JWT'}
+          claim = {'iss': issuer.decode(), 'iat': now, 'exp': now+300, 'aud':'appstoreconnect-v1', 'scope':['GET '+p for p in paths]}
+          data = '.'.join(encode(json.dumps(item,separators=(',',':')).encode()) for item in (header,claim)).encode()
+          read_fd, write_fd = os.pipe()
+          try:
+              assert os.write(write_fd, pem) == len(pem)
+          finally:
+              os.close(write_fd)
+          try:
+              der = subprocess.run(['/usr/bin/openssl','dgst','-sha256','-sign',f'/dev/fd/{read_fd}'], input=data, pass_fds=(read_fd,), env=clean, check=True, capture_output=True, timeout=15).stdout
+          finally:
+              os.close(read_fd)
+          del pem, raw
+          assert len(der)>8 and der[0]==0x30 and der[1]==len(der)-2
+          vals=[]; pos=2
+          for _ in range(2):
+              assert der[pos]==2
+              span=der[pos+1]; pos+=2
+              vals.append(int.from_bytes(der[pos:pos+span],'big').to_bytes(32,'big')); pos+=span
+          assert pos==len(der)
+          token=data.decode()+'.'+encode(b''.join(vals))
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          team='DPF8459C2J'
+          entries=[('Jimmy','com.chenkahana.Jimmy'),('JimmyWidgets','com.chenkahana.Jimmy.Widgets'),('JimmyWatch','com.chenkahana.Jimmy.watchkitapp')]
+          directory=w/'home/Library/Developer/Xcode/UserData/Provisioning Profiles'
+          result={}; profiles={}
+          for (target,bundle),pid,path in zip(entries,ids,paths):
+              request=urllib.request.Request('https://api.appstoreconnect.apple.com'+path,headers={'Authorization':'Bearer '+token,'Accept':'application/json'},method='GET')
+              with opener.open(request,timeout=20) as response:
+                  assert response.status==200
+                  blob=response.read(1048577); assert len(blob)<=1048576
+              item=json.loads(blob)['data']; attrs=item['attributes']
+              assert item['id']==pid and attrs['profileType']=='IOS_APP_STORE' and attrs['profileState']=='ACTIVE'
+              contents=base64.b64decode(attrs['profileContent'],validate=True)
+              assert 0<len(contents)<=786432
+              with tempfile.NamedTemporaryFile(dir=w,prefix='profile-decoding-',suffix='.mobileprovision') as profile_bytes:
+                  profile_bytes.write(contents); profile_bytes.flush()
+                  proof=plistlib.loads(subprocess.run(['/usr/bin/security','cms','-D','-i',profile_bytes.name],env=clean,check=True,capture_output=True,timeout=15).stdout)
+              u=proof['UUID']; assert re.fullmatch(r'[A-Fa-f0-9-]{36}',u) and attrs['uuid'].lower()==u.lower()
+              assert all(u.lower()!=r['uuid'].lower() for r in result.values())
+              assert team in proof['TeamIdentifier']
+              assert proof['Entitlements']['application-identifier']==team+'.'+bundle
+              assert proof['ExpirationDate']>datetime.datetime.utcnow()+datetime.timedelta(days=1)
+              assert not proof.get('ProvisionedDevices') and not proof.get('ProvisionsAllDevices')
+              assert proof['Entitlements'].get('get-task-allow') is False
+              assert certificate in {hashlib.sha1(c).hexdigest().upper() for c in proof['DeveloperCertificates']}
+              result[target]={'uuid':u,'sha256':hashlib.sha256(contents).hexdigest()}
+              profiles[u]=contents
+          del token
+          assert len(profiles)==3
+          assert not directory.exists() and not directory.is_symlink()
+          directory.mkdir(parents=True,exist_ok=False)
+          metadata=w/'verified-manual-profile-identities.json'
+          installed=[]
+          try:
+              for u,contents in profiles.items():
+                  profile=directory/(u+'.mobileprovision')
+                  with profile.open('xb') as fp:
+                      installed.append(profile); fp.write(contents)
+              with metadata.open('x') as fp: json.dump(result,fp,separators=(',',':'))
+          except BaseException:
+              for profile in installed: profile.unlink(missing_ok=True)
+              metadata.unlink(missing_ok=True)
+              raise
+          PY
+          if ! printf '%s\0%s\0%s' "$profile_key_id" "$profile_issuer" "$profile_key" | \
+            /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 -I -c "$profile_python" "$w" \
+            "$ASC_APP_PROFILE" "$ASC_WIDGETS_PROFILE" "$ASC_WATCH_PROFILE" "$EXPECTED_SIGNING_CERT" >/dev/null 2>&1; then
+            echo '::error::JIMMY_PROFILE_READ_FAIL class=credential-profile-or-network'; exit 1
+          fi
+          unset -v profile_key profile_issuer profile_key_id profile_python
+          echo JIMMY_THREE_EXACT_ACTIVE_PROFILES_PASS
+      - name: Read and verify protected main before signing
+        env:
+          GH_EVIDENCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          set +a
+          unset -v _jimmy_github_bearer
+          _jimmy_github_bearer=${GH_EVIDENCE_TOKEN:-}
+          unset -v GH_EVIDENCE_TOKEN
+          trap 'unset -v _jimmy_github_bearer' EXIT
+          [[ -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]]
+          umask 077
+          w="$PREFLIGHT_DIR"
+          [[ "$w" == "$RUNNER_TEMP"/jimmy-public-local-landed179.* && -d "$w" && ! -L "$w" ]]
+          read_receipt() {
+            local id=$1 path target status rc=0 body
+            target="$id.json"
+            case "$id" in
+              pr) path=pulls/179;;
+              tested) path=commits/a25aa12d5011bf282435ce298af1976ff48cbd2c;;
+              pr-head) path=commits/7a5140a0c9390288f8160a2027cc1f9a5d2f749e;;
+              landed) path=commits/10027906f2d5d1c9eb1cf31fc0b4b0f75312df53;;
+              main-history) path=compare/10027906f2d5d1c9eb1cf31fc0b4b0f75312df53...main;;
+              ci-run) path=actions/runs/50304899635;;
+              ci-job) path=actions/jobs/155168516825;;
+              background-run) path=actions/runs/50304899641;;
+              background-job) path=actions/jobs/155170909232;;
+              main-start|main-presign|main-prearchive|main-preexport)
+                if [[ ! "$GITHUB_RUN_ID" =~ ^[0-9]+$ || ! "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+                  printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-run-id\n' "$id"; return 1
+                fi
+                path="branches/main?exact_gate=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$id"
+                [[ "$id" != main-start ]] || target=current-main.json
+                ;;
+              *) printf '%s\n' '::error::JIMMY_GH_READ_FAIL read=unknown class=invalid-read'; return 1;;
+            esac
+            # GitHub installation tokens are opaque and variable-length. Reject only absence
+            # and control bytes, so stdin supplies exactly one HTTP header line.
+            if [[ -z $_jimmy_github_bearer ]]; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=missing-token\n' "$id"; return 1
+            fi
+            local LC_ALL=C
+            if [[ "$_jimmy_github_bearer" =~ [[:cntrl:]] ]]; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-token-header\n' "$id"; return 1
+            fi
+            [[ ! -e "$w/$target" && ! -L "$w/$target" ]] || { printf '::error::JIMMY_GH_READ_FAIL read=%s class=existing-output\n' "$id"; return 1; }
+            body=$(/usr/bin/mktemp "$w/$id.XXXXXXXX")
+            # Only curl receives the authorization header, over stdin; no process arguments, rc files or redirects.
+            status=$(printf 'Authorization: Bearer %s\n' "$_jimmy_github_bearer" | \
+              /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/curl -q --header @- --proto '=https' --tlsv1.2 \
+                --silent --max-time 20 --max-filesize 4194304 --output "$body" --write-out '%{http_code}' \
+                -H 'Accept: application/vnd.github+json' -H 'Cache-Control: no-cache' \
+                "https://api.github.com/repos/chenkahana/Jimmy/$path" 2>/dev/null) || rc=$?
+            if (( rc != 0 )); then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=transport curl=%d\n' "$id" "$rc"; /bin/rm -f "$body"; return 1
+            fi
+            if [[ "$status" != 200 ]]; then
+              [[ "$status" =~ ^[1-5][0-9]{2}$ ]] || status=unknown
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=http status=%s\n' "$id" "$status"; /bin/rm -f "$body"; return 1
+            fi
+            if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 -I -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1])),dict)' "$body" 2>/dev/null; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-json\n' "$id"; /bin/rm -f "$body"; return 1
+            fi
+            /bin/mv -- "$body" "$w/$target"
+            printf 'JIMMY_GH_READ_PASS read=%s\n' "$id"
+          }
+          read_receipt main-presign
+          unset -v _jimmy_github_bearer
+          if ! /usr/bin/python3 -I - "$w/main-presign.json" <<'PYMAIN' >/dev/null 2>&1; then
+          import json, pathlib, sys
+          state = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
+          assert state['name'] == 'main' and state['protected'] is True
+          assert state['commit']['sha'] == '10027906f2d5d1c9eb1cf31fc0b4b0f75312df53'
+          PYMAIN
+            echo '::error::JIMMY_MAIN_FRESHNESS_FAIL stage=presign'
+            exit 1
+          fi
+          echo 'JIMMY_MAIN_FRESHNESS_PASS stage=presign'
 
-      - name: Remove the signing keychain
-        if: always()
+      - name: Snapshot both disposable search-list views before signing
+        shell: bash
         run: |
-          security delete-keychain build-signing.keychain-db || true
-          rm -f build/build-certs.p12
+          set -euo pipefail
+          umask 077
+          [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${JIMMY_KC_EXCLUSIVE_CUSTODY:-}" == true ]]
+          w="$PREFLIGHT_DIR"
+          [[ "$w" == "$RUNNER_TEMP"/jimmy-public-local-landed179.* && -d "$w" && ! -L "$w" ]]
+          case "${ImageVersion:-}" in
+            20261123.0387.2) dev=/Applications/Xcode_27.2.app/Contents/Developer ;;
+            20261216.0451.1) dev=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer ;;
+            *) exit 1 ;;
+          esac
+          admission="$w/admitted-image-and-developer-dir"
+          [[ -f "$admission" && ! -L "$admission" && "$(cat "$admission")" == "$(printf '%s\n%s' "$ImageVersion" "$dev")" ]]
+          [[ ! -e "$w/keychain-views.py" && ! -L "$w/keychain-views.py" ]]
+          cat > "$w/keychain-views.py" <<'PYKEYCHAIN'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import plistlib
+          import re
+          import shlex
+          import stat
+          import subprocess
+          import sys
+
+          class Hold(Exception):
+              pass
+
+
+          def need(condition, code):
+              if not condition:
+                  raise Hold(code)
+
+
+          def checked_list(items):
+              need(isinstance(items, (list, tuple)) and len(items) <= 32, 'list-shape')
+              need(all(isinstance(x, str) and x.startswith('/') and len(x) <= 2048 and
+                       all(ord(c) >= 32 and ord(c) != 127 for c in x) for x in items), 'list-shape')
+              need(len({os.path.realpath(p) for p in items}) == len(items), 'list-duplicates')
+              return tuple(items)
+
+
+          def comparable(items):
+              return tuple(os.path.realpath(p) for p in checked_list(items))
+
+
+          def same(a, b):
+              return comparable(a) == comparable(b)
+
+
+          def present(items, key):
+              return os.path.realpath(key) in comparable(items)
+
+
+          def desired(before, key):
+              return checked_list((key, *before))
+
+
+          def after(view, expected):
+              need(same(view, expected), 'view-readback')
+
+
+          def observed_mode(before, key, backend):
+              expected_clean = desired(before['clean'], key)
+              after(backend.get('clean'), expected_clean)
+              ordinary = backend.get('ordinary')
+              if same(ordinary, before['ordinary']):
+                  return 'separate'
+              need(same(before['ordinary'], before['clean']) and same(ordinary, expected_clean), 'ordinary-observer-drift')
+              return 'shared'
+
+
+          def strict_signer(key, pin, backend):
+              need(backend.valid('clean', pin, key) == 'valid', 'explicit-not-valid')
+              need(backend.valid('clean', pin, None) == 'valid', 'default-not-valid')
+
+
+          def register_clean(before, key, pin, backend):
+              # The maintained private-keychain creation path has no implicit list effect.
+              # Exclusive disposable custody is required: this is not a CAS operation.
+              need(checked_list(backend.get('ordinary')) == checked_list(before['ordinary']), 'ordinary-drift-before-clean-registration')
+              need(checked_list(backend.get('clean')) == checked_list(before['clean']), 'clean-drift-before-clean-registration')
+              backend.set('clean', desired(before['clean'], key))
+              first = observed_mode(before, key, backend)
+              strict_signer(key, pin, backend)
+              need(observed_mode(before, key, backend) == first, 'views-drift-during-identity-check')
+              return first
+
+
+          def verify_views(before, key, pin, backend, expected_mode):
+              need(expected_mode in ('separate', 'shared'), 'missing-observed-view-mode')
+              need(observed_mode(before, key, backend) == expected_mode, 'views-mode-changed')
+              strict_signer(key, pin, backend)
+              need(observed_mode(before, key, backend) == expected_mode, 'views-drift-during-identity-check')
+
+
+          def restored(before, backend):
+              ok = True
+              for view in ('clean', 'ordinary'):
+                  try:
+                      after(backend.get(view), before[view])
+                  except Exception:
+                      ok = False
+              return ok
+
+
+          def restore(before, key, backend):
+              # Never write the ordinary observer, even on failure. A shared list follows
+              # a clean-context restore naturally. Refuse to overwrite unrelated drift.
+              ok = True
+              try:
+                  current = backend.get('clean')
+                  if not same(current, before['clean']):
+                      after(current, desired(before['clean'], key))
+                      backend.set('clean', before['clean'])
+              except Exception:
+                  ok = False
+              both = restored(before, backend)
+              return ok and both
+
+
+          def strict_identity(blob, pin):
+              need(re.fullmatch(r'[A-F0-9]{40}', pin) is not None, 'invalid-pin')
+              # Apple security -v writes only numbered valid rows and a final summary.
+              # Treat all other data, missing final newline and partial rows as ambiguous.
+              need(blob.endswith('\n') and '\r' not in blob, 'invalid-identity-output')
+              lines = blob[:-1].split('\n')
+              total = re.fullmatch(r' *(0|[1-9][0-9]{0,6}) valid identities found', lines[-1])
+              need(total is not None and int(total[1]) == len(lines)-1, 'invalid-identity-output')
+              observed = set()
+              for ordinal, line in enumerate(lines[:-1], 1):
+                  row = re.fullmatch(r' *([1-9][0-9]{0,6})\) ([A-F0-9]{40}) "([^"\x00-\x1f\x7f]+)"', line)
+                  need(row is not None and int(row[1]) == ordinal, 'invalid-identity-output')
+                  fingerprint, label = row[2], row[3]
+                  need(fingerprint not in observed, 'invalid-identity-output')
+                  need(fingerprint != pin or (label.startswith('Apple Distribution: ') and len(label) > len('Apple Distribution: ')), 'invalid-identity-output')
+                  observed.add(fingerprint)
+              return 'valid' if pin in observed else 'not-validated'
+
+
+          class Security:
+              def __init__(self, ordinary_home, clean_home, temp, developer):
+                  base = ['PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin', 'LANG=en_US.UTF-8']
+                  self.envs = {
+                      'ordinary': ['/usr/bin/env', '-i', 'HOME='+ordinary_home, *base],
+                      'clean': ['/usr/bin/env', '-i', 'USER=jimmy-ci', 'LOGNAME=jimmy-ci', 'HOME='+clean_home,
+                                'CFFIXED_USER_HOME='+clean_home, 'TMPDIR='+temp, *base, 'DEVELOPER_DIR='+developer],
+                  }
+              def invoke(self, view, *args):
+                  try:
+                      p = subprocess.run([*self.envs[view], '/usr/bin/security', *args],
+                                         stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=False)
+                      need(p.returncode == 0 and not p.stderr and len(p.stdout) <= 65536, 'security-failed')
+                      return p.stdout.decode('utf-8', errors='strict')
+                  except (UnicodeError, subprocess.SubprocessError, OSError):
+                      raise Hold('security-failed') from None
+              def get(self, view):
+                  try:
+                      return checked_list(shlex.split(self.invoke(view, 'list-keychains', '-d', 'user')))
+                  except ValueError:
+                      raise Hold('list-shape') from None
+              def set(self, view, items):
+                  need(view == 'clean', 'ordinary-write-forbidden')
+                  self.invoke(view, 'list-keychains', '-d', 'user', '-s', *checked_list(items))
+              def valid(self, view, pin, key):
+                  paths = (key,) if key is not None else ()
+                  return strict_identity(self.invoke(view, 'find-identity', '-v', '-p', 'codesigning', *paths), pin)
+
+
+          def local_file(path, limit, private=False):
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+              with os.fdopen(fd, 'rb') as f:
+                  info = os.fstat(f.fileno())
+                  need(stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and 0 < info.st_size <= limit, 'input-file')
+                  need(not private or stat.S_IMODE(info.st_mode) == 0o600, 'input-file-mode')
+                  data = f.read(limit + 1)
+                  need(0 < len(data) <= limit, 'input-file')
+                  return data
+
+
+          def main():
+              action, scratch_raw, developer = sys.argv[1:]
+              scratch = Path(scratch_raw)
+              profile = Path(os.environ['RUNNER_TEMP'])
+              need(os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted' and os.environ.get('JIMMY_KC_EXCLUSIVE_CUSTODY') == 'true', 'exclusive-hosted-custody-required')
+              need(scratch.is_absolute() and scratch.parent == profile and scratch.name.startswith('jimmy-public-local-landed179.'), 'scratch-location')
+              info = scratch.lstat()
+              need(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700, 'scratch-ownership')
+              hosthome = os.environ['HOME']
+              need(Path(hosthome).is_absolute() and Path(hosthome) != scratch/'home', 'host-home')
+              keypath = scratch/'signing.keychain-db'
+              key = str(keypath)
+              need('/login.keychain' not in key and key != '/Library/Keychains/System.keychain', 'non-private-keychain')
+              profile_path = scratch/'keychain-view-baseline.json'
+              backend = Security(hosthome, str(scratch/'home'), str(scratch/'tmp'), developer)
+              if action == 'snapshot':
+                  need(not keypath.exists() and not keypath.is_symlink(), 'keychain-already-present')
+                  before = {mode: backend.get(mode) for mode in ('ordinary', 'clean')}
+                  need(not any(present(ls, key) for ls in before.values()), 'baseline-contains-keychain')
+                  data = json.dumps(before, sort_keys=True, separators=(',', ':')).encode()
+                  fd = os.open(profile_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                  with os.fdopen(fd, 'wb') as f:
+                      f.write(data)
+                      f.flush()
+                      os.fsync(f.fileno())
+                  print(hashlib.sha256(data).hexdigest())
+                  return
+              data = local_file(profile_path, 131072, private=True)
+              need(hashlib.sha256(data).hexdigest() == os.environ.get('JIMMY_KC_BASELINE_SHA256'), 'snapshot-digest')
+              before = json.loads(data)
+              need(set(before) == {'ordinary', 'clean'}, 'snapshot-shape')
+              before = {mode: checked_list(ls) for mode, ls in before.items()}
+              need(not any(present(ls, key) for ls in before.values()), 'baseline-contains-keychain')
+              if action in ('restore', 'verify-restored'):
+                  if action == 'restore':
+                      need(restore(before, key, backend), 'restore-failed')
+                  else:
+                      need(restored(before, backend), 'post-delete-restore-failed')
+                  print('JIMMY_KEYCHAIN_BOTH_VIEWS_RESTORED')
+                  return
+              st = keypath.lstat()
+              need(stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid(), 'keychain-ownership')
+              if action == 'register-clean':
+                  pin = os.environ.get('JIMMY_KEYCHAIN_EXPECTED_PIN', '')
+                  need(re.fullmatch(r'[A-F0-9]{40}', pin) is not None, 'invalid-pin')
+                  print(register_clean(before, key, pin, backend))
+                  return
+              need(action == 'verify', 'unknown-action')
+              opts = plistlib.loads(local_file(scratch/'public-local.plist', 65536))
+              need(opts['method'] == 'app-store-connect' and opts['destination'] == 'export' and
+                   opts['signingStyle'] == 'manual' and opts['testFlightInternalTestingOnly'] is False, 'export-mode')
+              pin = opts['signingCertificate']
+              need(re.fullmatch(r'[A-F0-9]{40}', pin) is not None and pin == os.environ.get('JIMMY_KEYCHAIN_EXPECTED_PIN'), 'invalid-pin')
+              verify_views(before, key, pin, backend, os.environ.get('JIMMY_CLEAN_KC_VIEW_MODE'))
+              print('JIMMY_CLEAN_KEYCHAIN_VISIBILITY_PASS')
+
+
+          if __name__ == '__main__':
+              try:
+                  main()
+              except Hold as err:
+                  print('::error::JIMMY_KEYCHAIN_VIEWS_FAIL class=' + str(err), file=sys.stderr)
+                  raise SystemExit(1) from None
+              except Exception:
+                  print('::error::JIMMY_KEYCHAIN_VIEWS_FAIL class=unexpected', file=sys.stderr)
+                  raise SystemExit(1) from None
+          PYKEYCHAIN
+          helper="$w/keychain-views.py"
+          [[ -f "$helper" && ! -L "$helper" ]]
+          [[ "$(/usr/bin/shasum -a 256 "$helper" | /usr/bin/cut -d' ' -f1)" == ee10ca540c3b5c39e3a2763fb340589685447be6cf06c914a818a45ae52d31e7 ]]
+          digest=$(/usr/bin/python3 -I "$helper" snapshot "$w" "$dev")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          printf 'JIMMY_KC_BASELINE_SHA256=%s\n' "$digest" >> "$GITHUB_ENV"
+          echo JIMMY_KEYCHAIN_BOTH_VIEWS_SNAPSHOTTED
+
+      - name: Install only verified profiles and the existing signing identity
+        env:
+          EXPECTED_SIGNING_CERT: ${{ inputs.distribution_sha1 }}
+          BUILD_CERT_P12_BASE64: ${{ secrets.BUILD_CERT_P12_BASE64 }}
+          BUILD_CERT_P12_PASSWORD: ${{ secrets.BUILD_CERT_P12_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export -n BUILD_CERT_P12_BASE64 BUILD_CERT_P12_PASSWORD
+          unset keypass p12pass
+          [[ -z "${ASC_KEY_ID:-}" && -z "${ASC_ISSUER_ID:-}" && -z "${ASC_API_KEY_P8:-}" ]]
+          [[ -z "${GH_EVIDENCE_TOKEN:-}" && -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]]
+          w="$PREFLIGHT_DIR"
+          cd "$w"
+          case "${ImageVersion:-}" in
+            20261123.0387.2) dev=/Applications/Xcode_27.2.app/Contents/Developer ;;
+            20261216.0451.1) dev=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer ;;
+            *) exit 1 ;;
+          esac
+          admission="$w/admitted-image-and-developer-dir"
+          [[ -f "$admission" && ! -L "$admission" && "$(cat "$admission")" == "$(printf '%s\n%s' "$ImageVersion" "$dev")" ]]
+          [[ -f "$w/verified-manual-profile-identities.json" && ! -L "$w/verified-manual-profile-identities.json" ]]
+          clean=(/usr/bin/env -i USER=jimmy-ci LOGNAME=jimmy-ci HOME="$w/home" CFFIXED_USER_HOME="$w/home" TMPDIR="$w/tmp" PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 DEVELOPER_DIR="$dev")
+          keychain="$w/signing.keychain-db"
+          keypass=$(openssl rand -base64 24)
+          fail() { printf '::error::%s\n' "$1"; exit 1; }
+          helper="$w/keychain-views.py"
+          [[ -f "$helper" && ! -L "$helper" ]]
+          [[ "$(/usr/bin/shasum -a 256 "$helper" | /usr/bin/cut -d' ' -f1)" == ee10ca540c3b5c39e3a2763fb340589685447be6cf06c914a818a45ae52d31e7 ]]
+          [[ "${JIMMY_KC_BASELINE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]
+          [[ -n "$BUILD_CERT_P12_BASE64" && -n "$BUILD_CERT_P12_PASSWORD" ]] || fail 'Existing signing material unavailable'
+          printf '%s' "$BUILD_CERT_P12_BASE64" | tr -d '\r\n' | base64 -d > "$w/build.p12"
+          p12pass=$(printf '%s' "$BUILD_CERT_P12_PASSWORD" | tr -d '\r\n')
+          unset BUILD_CERT_P12_BASE64 BUILD_CERT_P12_PASSWORD
+          "${clean[@]}" /usr/bin/security create-keychain -p "$keypass" "$keychain" > "$w/signing.log" 2>&1 || fail 'Ephemeral signing keychain setup failed'
+          "${clean[@]}" /usr/bin/security unlock-keychain -p "$keypass" "$keychain" >> "$w/signing.log" 2>&1 || fail 'Ephemeral signing keychain unlock failed'
+          "${clean[@]}" /usr/bin/security import "$w/build.p12" -k "$keychain" -P "$p12pass" -T /usr/bin/codesign -T /usr/bin/security >> "$w/signing.log" 2>&1 || fail 'Existing certificate import failed'
+          unset p12pass
+          rm -f "$w/build.p12"
+          "${clean[@]}" /usr/bin/security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keypass" "$keychain" >> "$w/signing.log" 2>&1 || fail 'Signing key authorization failed'
+          unset keypass
+          mode=$(/usr/bin/python3 -I "$helper" register-clean "$w" "$dev") || fail 'Clean signing registration or exact identity check failed'
+          [[ "$mode" == separate || "$mode" == shared ]]
+          printf 'JIMMY_CLEAN_KC_VIEW_MODE=%s\n' "$mode" >> "$GITHUB_ENV"
+          printf 'JIMMY_CLEAN_KEYCHAIN_REGISTERED mode=%s\n' "$mode"
+          "${clean[@]}" /usr/bin/security find-identity -v -p codesigning "$keychain" > "$w/identities.log" 2>&1 || fail 'Existing signing identities unavailable'
+          /usr/bin/python3 -I - "$w" <<'PY' > "$w/profile.log" 2>&1 || fail 'Read-only profile validation or local manual signing setup failed'
+          import hashlib, json, os, pathlib, plistlib, re, sys
+          w = pathlib.Path(sys.argv[1])
+          team = 'DPF8459C2J'
+          entries = {
+              'Jimmy': 'com.chenkahana.Jimmy',
+              'JimmyWidgets': 'com.chenkahana.Jimmy.Widgets',
+              'JimmyWatch': 'com.chenkahana.Jimmy.watchkitapp',
+          }
+          identities = re.findall(r'([A-F0-9]{40}) "Apple Distribution:[^"\n]+"', (w/'identities.log').read_text())
+          assert len(identities) == 1
+          identity = identities[0]
+          assert re.fullmatch(r"[A-F0-9]{40}", os.environ.get("EXPECTED_SIGNING_CERT", ""))
+          assert identity == os.environ["EXPECTED_SIGNING_CERT"]
+          directory=w/'home/Library/Developer/Xcode/UserData/Provisioning Profiles'
+          meta_path=w/'verified-manual-profile-identities.json'
+          assert meta_path.is_file() and not meta_path.is_symlink()
+          meta=json.loads(meta_path.read_bytes()); assert set(meta)==set(entries)
+          uuids={}
+          for target,bundle in entries.items():
+              record=meta[target]; assert set(record)=={'uuid','sha256'}
+              u=record['uuid']; assert re.fullmatch(r'[A-Fa-f0-9-]{36}',u)
+              path=directory/(u+'.mobileprovision')
+              assert path.is_file() and not path.is_symlink()
+              assert hashlib.sha256(path.read_bytes()).hexdigest()==record['sha256']
+              uuids[bundle]=u
+          original=w/'source'/'project.yml'
+          assert original.is_file() and not original.is_symlink()
+          source=original.read_text()
+          for target,bundle in entries.items():
+              product='$(JIMMY_BUNDLE_ID_PREFIX)'+bundle.removeprefix('com.chenkahana')
+              line='        PRODUCT_BUNDLE_IDENTIFIER: '+product+'\n'
+              assert source.count(line)==1
+              source=source.replace(line, line+'        CODE_SIGN_IDENTITY: '+identity+'\n        PROVISIONING_PROFILE_SPECIFIER: '+uuids[bundle]+'\n')
+          assert source.count('CODE_SIGN_STYLE: Automatic')==2
+          original.write_text(source.replace('CODE_SIGN_STYLE: Automatic','CODE_SIGN_STYLE: Manual'))
+          opts=w/'public-local.plist'
+          parsed=plistlib.loads(opts.read_bytes())
+          parsed.update(signingStyle='manual',signingCertificate=identity,provisioningProfiles=uuids)
+          opts.write_bytes(plistlib.dumps(parsed))
+          PY
+          echo EXISTING_MANUAL_PROFILES_PASS
+          rm -f -- "$w/identities.log" "$w/profile.log" "$w/signing.log" "$w/"*.mobileprovision
+
+      - name: Prepare guarded archive inputs with no credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          w="$PREFLIGHT_DIR"
+          fail() { printf '::error::%s\n' "$1"; exit 1; }
+          for name in GH_EVIDENCE_TOKEN GH_TOKEN GITHUB_TOKEN ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8 BUILD_CERT_P12_BASE64 BUILD_CERT_P12_PASSWORD; do
+            [[ -z "$(printenv "$name" 2>/dev/null || true)" ]] || fail 'Credential unexpectedly present in build shell'
+          done
+          echo BUILD_CREDENTIALS_ABSENT_PASS
+          cd "$w/source"
+          [[ "$(git rev-parse 'HEAD^{tree}')" == "$(cat "$w/verified-source.tree")" ]]
+          [[ "$(git diff --name-only HEAD)" == project.yml ]]
+          case "${ImageVersion:-}" in
+            20261123.0387.2) dev=/Applications/Xcode_27.2.app/Contents/Developer ;;
+            20261216.0451.1) dev=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer ;;
+            *) exit 1 ;;
+          esac
+          admission="$w/admitted-image-and-developer-dir"
+          [[ -f "$admission" && ! -L "$admission" && "$(cat "$admission")" == "$(printf '%s\n%s' "$ImageVersion" "$dev")" ]]
+          [[ -d "$dev" && -d "$w/home" && -d "$w/tmp" && ! -e Local.xcconfig && ! -L Local.xcconfig ]]
+          clean=(/usr/bin/env -i USER=jimmy-ci LOGNAME=jimmy-ci HOME="$w/home" CFFIXED_USER_HOME="$w/home" TMPDIR="$w/tmp" PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 DEVELOPER_DIR="$dev")
+          helper="$w/keychain-views.py"
+          [[ -f "$helper" && ! -L "$helper" ]]
+          [[ "$(/usr/bin/shasum -a 256 "$helper" | /usr/bin/cut -d' ' -f1)" == ee10ca540c3b5c39e3a2763fb340589685447be6cf06c914a818a45ae52d31e7 ]]
+          /usr/bin/python3 -I "$helper" verify "$w" "$dev"
+          "${clean[@]}" "$w/tools/xcodegen/bin/xcodegen" generate --quiet > "$w/project.log" 2>&1 || fail 'Pinned project generation failed'
+          inspect_file() {
+            local f=$1 pattern=$2 status
+            [[ -f "$f" && -r "$f" && -s "$f" && ! -L "$f" ]] || fail "MISSING_OR_UNREADABLE_GENERATED_INPUT $f"
+            if LC_ALL=C /usr/bin/grep -Eiq -- "$pattern" "$f"; then
+              fail "FORBIDDEN_GENERATED_BUILD_HOOK $f"
+            else
+              status=$?
+              [[ $status == 1 ]] || fail "GENERATED_INPUT_INSPECTION_ERROR $f (grep status $status)"
+            fi
+          }
+          inspect_scheme() {
+            local f=$1
+            [[ -f "$f" && -r "$f" && -s "$f" && ! -L "$f" ]] || fail "MISSING_OR_UNREADABLE_GENERATED_INPUT $f"
+            if ! /usr/bin/python3 -I - "$f" <<'PYSCHEME'
+          import os
+          import stat
+          import sys
+          from xml.parsers import expat
+
+          class Rejected(ValueError):
+              pass
+
+          MAX_BYTES = 2 * 1024 * 1024
+          forbidden = {'executionaction', 'actioncontent', 'preactions', 'postactions'}
+          root_seen = False
+
+          def reject(*_):
+              raise Rejected('UNSAFE_SCHEME_XML_CONSTRUCT')
+
+          def start(name, attrs):
+              global root_seen
+              if not root_seen:
+                  if name != 'Scheme':
+                      raise Rejected('UNEXPECTED_SCHEME_XML_ROOT')
+                  root_seen = True
+              if name.casefold() in forbidden or any(
+                  k.casefold() == 'scripttext' or
+                  (k.casefold() == 'actiontype' and 'shellscriptaction' in v.casefold())
+                  for k, v in attrs.items()
+              ):
+                  raise Rejected('FORBIDDEN_SCHEME_BUILD_HOOK')
+
+          try:
+              parser = expat.ParserCreate(namespace_separator=' ')
+              parser.StartElementHandler = start
+              parser.StartNamespaceDeclHandler = reject
+              parser.StartDoctypeDeclHandler = reject
+              parser.EntityDeclHandler = reject
+              parser.ExternalEntityRefHandler = reject
+              parser.ProcessingInstructionHandler = reject
+              fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+              with os.fdopen(fd, 'rb') as file:
+                  mode = os.fstat(file.fileno()).st_mode
+                  if not stat.S_ISREG(mode):
+                      raise Rejected('SCHEME_XML_NOT_REGULAR_FILE')
+                  data = file.read(MAX_BYTES + 1)
+              if not 0 < len(data) <= MAX_BYTES:
+                  raise Rejected('SCHEME_XML_INVALID_SIZE')
+              parser.Parse(data, True)
+              if not root_seen:
+                  raise Rejected('SCHEME_XML_NO_ROOT')
+          except Rejected as exc:
+              print(exc, file=sys.stderr)
+              raise SystemExit(1)
+          except (OSError, ValueError, expat.ExpatError):
+              print('SCHEME_XML_INSPECTION_ERROR', file=sys.stderr)
+              raise SystemExit(1)
+          PYSCHEME
+            then
+              fail "GENERATED_SCHEME_REJECTED $f"
+            fi
+          }
+          inspect_generated() {
+            local project=$1 schemes f
+            schemes="$project/xcshareddata/xcschemes"
+            [[ -d "$project" && ! -L "$project" && -d "$project/xcshareddata" && ! -L "$project/xcshareddata" && -d "$schemes" && ! -L "$schemes" ]] || fail 'MISSING_OR_UNSAFE_GENERATED_PROJECT_OR_SCHEMES'
+            inspect_file "$project/project.pbxproj" 'PBXShellScriptBuildPhase|PBXBuildRule|PBXLegacyTarget|PBXReferenceProxy|wrapper\.pb-project|wrapper\.workspace|shellScript[[:space:]]*='
+            for f in Jimmy JimmyWatch; do
+              [[ -f "$schemes/$f.xcscheme" && ! -L "$schemes/$f.xcscheme" ]] || fail "MISSING_GENERATED_SCHEME $f"
+            done
+            for f in "$schemes"/*.xcscheme; do
+              inspect_scheme "$f"
+            done
+            printf '%s\n' 'GENERATED_INPUT_HOOK_CHECK_PASS'
+          }
+          validate_project_binding() {
+            /usr/bin/python3 -I - "$1" "$2" <<'PYBINDING'
+          from pathlib import Path
+          from xml.parsers import expat
+          import os, sys
+
+          source, home = map(Path, sys.argv[1:])
+          project = source / 'Jimmy.xcodeproj'
+          shared = project / 'xcshareddata/xcschemes'
+          embedded = project / 'project.xcworkspace'
+          schemes = {shared / 'Jimmy.xcscheme', shared / 'JimmyWatch.xcscheme'}
+          found = set()
+          def require(ok, label):
+              if not ok:
+                  raise SystemExit(label)
+          def traversing_error(exc):
+              raise exc
+          for top in (source, home):
+              require(top.is_dir() and not top.is_symlink(), 'UNSAFE_SCHEME_SEARCH_ROOT')
+              for root, dirs, files in os.walk(top, topdown=True, onerror=traversing_error, followlinks=False):
+                  if Path(root) == source and '.git' in dirs:
+                      dirs.remove('.git')
+                  for name in dirs + files:
+                      path = Path(root) / name
+                      key = name.casefold()
+                      bucket = 'scratch-home' if top == home else ('project-bundle' if project in path.parents else 'source-root')
+                      require(not path.is_symlink(), f'UNEXPECTED_PROJECT_SEARCH_SYMLINK bucket={bucket}')
+                      require(key not in {'xcuserdata', 'xcschememanagement.plist'}, 'USER_SCHEME_OVERRIDE_PRESENT')
+                      if key.endswith('.xcodeproj'):
+                          require(path == project and name in dirs, 'ALTERNATE_XCODE_PROJECT_PRESENT')
+                      if key.endswith('.xcworkspace'):
+                          require(path == embedded and name in dirs, 'ALTERNATE_XCODE_WORKSPACE_PRESENT')
+                      if key == 'xcschemes':
+                          require(path == shared and name in dirs, 'ALTERNATE_SCHEME_DIRECTORY_PRESENT')
+                      if key.endswith('.xcscheme'):
+                          require(path in schemes and name in files, 'ALTERNATE_OR_HIDDEN_SCHEME_PRESENT')
+                          found.add(path)
+          require(found == schemes, 'EXPECTED_SHARED_SCHEME_MISSING')
+
+          def load_xml(path, start, end):
+              parser = expat.ParserCreate(namespace_separator=' ')
+              def reject(*_):
+                  raise ValueError('UNSAFE_PROJECT_BINDING_XML')
+              parser.StartElementHandler, parser.EndElementHandler = start, end
+              parser.StartNamespaceDeclHandler = parser.StartDoctypeDeclHandler = reject
+              parser.EntityDeclHandler = parser.ExternalEntityRefHandler = parser.ProcessingInstructionHandler = reject
+              with path.open('rb') as file:
+                  data = file.read(2 * 1024 * 1024 + 1)
+              require(0 < len(data) <= 2 * 1024 * 1024, 'PROJECT_BINDING_XML_SIZE')
+              parser.Parse(data, True)
+          for scheme in sorted(schemes):
+              def check_container(name, attrs):
+                  for key, value in attrs.items():
+                      if key.casefold() == 'referencedcontainer':
+                          require(value == 'container:Jimmy.xcodeproj', 'ALTERNATE_SCHEME_CONTAINER_PRESENT')
+              load_xml(scheme, check_container, lambda _: None)
+          contents = embedded / 'contents.xcworkspacedata'
+          if contents.exists():
+              stack = []
+              def start(name, attrs):
+                  require((not stack and name == 'Workspace' and attrs == {'version':'1.0'}) or
+                          (stack == ['Workspace'] and name == 'FileRef' and attrs == {'location':'self:'}),
+                          'WORKSPACE_REFERENCE_NOT_SELF')
+                  stack.append(name)
+              load_xml(contents, start, lambda _: stack.pop())
+          print('EXPLICIT_JIMMY_PROJECT_SCHEME_BINDING_PASS')
+          PYBINDING
+          }
+          run_input_guard() {
+            local stage=$1 project_source=$2 profile_home=$3 detail bucket
+            case "$stage" in archive-initial|archive-final|settings-Jimmy|settings-JimmyWidgets|settings-JimmyWatch) ;; *) fail 'JIMMY_INPUT_GUARD_FAIL stage=unclassified detail=invalid-stage';; esac
+            if ! (inspect_generated "$project_source/Jimmy.xcodeproj") > "$w/guard-generated-$stage.log" 2>&1; then
+              fail "JIMMY_INPUT_GUARD_FAIL stage=$stage detail=generated-project"
+            fi
+            if ! (validate_project_binding "$project_source" "$profile_home") > "$w/guard-binding-$stage.log" 2>&1; then
+              detail=project-binding
+              for bucket in scratch-home project-bundle source-root; do
+                if /usr/bin/grep -Fxq -- "UNEXPECTED_PROJECT_SEARCH_SYMLINK bucket=$bucket" "$w/guard-binding-$stage.log"; then
+                  detail="symlink-$bucket"
+                  break
+                fi
+              done
+              fail "JIMMY_INPUT_GUARD_FAIL stage=$stage detail=$detail"
+            fi
+            printf 'JIMMY_INPUT_GUARD_PASS stage=%s\n' "$stage"
+          }
+          run_input_guard archive-initial "$w/source" "$w/home"
+          mkdir -m 700 "$w/help-home" "$w/help-tmp"
+          (cd "$w" && /usr/bin/env -i USER=jimmy-ci LOGNAME=jimmy-ci HOME="$w/help-home" CFFIXED_USER_HOME="$w/help-home" TMPDIR="$w/help-tmp" PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 DEVELOPER_DIR="$dev" /usr/bin/xcodebuild -help) > "$w/xcode-help" 2>&1 || true
+          grep -q testFlightInternalTestingOnly "$w/xcode-help" || fail 'Internal-only export key unsupported'
+          grep -q manageAppVersionAndBuildNumber "$w/xcode-help" || fail 'Version-override disable key unsupported'
+          echo XCODE_EXPORT_KEYS_PASS
+          lockdir=Jimmy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          mkdir -p "$lockdir"
+          cp Packages/JimmyKit/Package.resolved "$lockdir/Package.resolved"
+          cat > "$w/probe-copy.py" <<'PYCOPY'
+          import hashlib, os, pathlib, shutil, stat, sys
+
+          source, home, operation = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+          def manifest(root, skip_git):
+              out = []
+              def walk(directory):
+                  mode = directory.lstat().st_mode
+                  if not stat.S_ISDIR(mode):
+                      raise ValueError('UNSAFE_DIRECTORY')
+                  out.append((directory.relative_to(root).as_posix(), stat.S_IMODE(mode), 'dir'))
+                  for item in sorted(directory.iterdir()):
+                      if directory == root and skip_git and item.name == '.git':
+                          continue
+                      raw = item.lstat().st_mode
+                      if stat.S_ISDIR(raw):
+                          walk(item)
+                      elif stat.S_ISREG(raw):
+                          fd = os.open(item, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                          with os.fdopen(fd, 'rb') as file:
+                              if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                                  raise ValueError('UNSAFE_FILE')
+                              digest = hashlib.sha256()
+                              for block in iter(lambda: file.read(1024 * 1024), b''):
+                                  digest.update(block)
+                          out.append((item.relative_to(root).as_posix(), stat.S_IMODE(raw), digest.hexdigest()))
+                      else:
+                          raise ValueError('UNREVIEWED_LINK_OR_SPECIAL_FILE')
+              walk(root)
+              return out
+
+          before = (manifest(source, True), manifest(home, False))
+          if operation == 'fingerprint':
+              print(hashlib.sha256(repr(before).encode()).hexdigest())
+          elif operation == 'copy':
+              probe = pathlib.Path(sys.argv[4])
+              if not probe.is_dir() or probe.is_symlink() or any(probe.iterdir()):
+                  raise ValueError('UNSAFE_OR_NONEMPTY_PROBE_ROOT')
+              shutil.copytree(source, probe/'source', symlinks=True,
+                              ignore=lambda root, names: {'.git'} if pathlib.Path(root) == source else set())
+              shutil.copytree(home, probe/'home', symlinks=True)
+              if before != (manifest(probe/'source', False), manifest(probe/'home', False)):
+                  raise ValueError('PROBE_COPY_NOT_IDENTICAL')
+              if before != (manifest(source, True), manifest(home, False)):
+                  raise ValueError('ARCHIVE_INPUT_MUTATED_DURING_COPY')
+          else:
+              raise ValueError('UNKNOWN_MODE')
+          PYCOPY
+          archive_fingerprint() {
+            (cd "$w" && /usr/bin/python3 -I "$w/probe-copy.py" "$w/source" "$w/home" fingerprint) 2> "$w/fingerprint.log"
+          }
+          initial_fingerprint=$(archive_fingerprint) || fail 'ARCHIVE_INPUT_FINGERPRINT_FAILED'
+          [[ "$initial_fingerprint" =~ ^[a-f0-9]{64}$ ]]
+          lock_rel=Jimmy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          verify_locked_package() {
+            local root=$1 packages=$2 package
+            cmp -s "$root/Packages/JimmyKit/Package.resolved" "$root/$lock_rel" || fail 'Xcode lockfile changed'
+            package="$packages/checkouts/GRDB.swift"
+            [[ "$(git -C "$package" rev-parse HEAD)" == 92a554cd0d5e8d67cb18993c6054e73fe42c066c ]] || fail 'GRDB revision mismatch'
+            [[ -z "$(git -C "$package" status --porcelain)" ]] || fail 'GRDB checkout modified'
+          }
+          common=(-disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -clonedSourcePackagesDirPath "$w/packages" -project "$w/source/Jimmy.xcodeproj" -configuration Release "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" -scheme Jimmy -destination generic/platform=iOS -derivedDataPath "$w/archive-derived")
+          for spec in Jimmy:iphoneos JimmyWidgets:iphoneos JimmyWatch:watchos; do
+            target=${spec%%:*}; sdk=${spec#*:}
+            probe=$(/usr/bin/mktemp -d "$w/settings-probe-$target.XXXXXXXX")
+            (cd "$w" && /usr/bin/python3 -I "$w/probe-copy.py" "$w/source" "$w/home" copy "$probe") > "$w/$target-copy.log" 2>&1 \
+              || fail "JIMMY_SETTINGS_PROBE_COPY_REJECTED target=$target"
+            run_input_guard "settings-$target" "$probe/source" "$probe/home"
+            mkdir -m 700 "$probe/tmp"
+            (cd "$probe/source" && /usr/bin/env -i USER=jimmy-ci LOGNAME=jimmy-ci HOME="$probe/home" CFFIXED_USER_HOME="$probe/home" TMPDIR="$probe/tmp" PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 DEVELOPER_DIR="$dev" \
+              /usr/bin/xcodebuild -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -clonedSourcePackagesDirPath "$probe/packages" -project "$probe/source/Jimmy.xcodeproj" -configuration Release "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" -target "$target" -sdk "$sdk" -showBuildSettings -json) \
+              > "$w/$target-settings.json" 2> "$w/$target-settings.log" || fail "JIMMY_SIGNING_SETTINGS_QUERY_FAILED target=$target"
+            verify_locked_package "$probe/source" "$probe/packages"
+            rm -rf -- "$probe"
+          done
+          [[ "$(archive_fingerprint)" == "$initial_fingerprint" ]] || fail 'ARCHIVE_INPUT_MUTATED_DURING_SETTINGS_PROBES'
+          echo VERIFIED_SETTINGS_PROBES_ISOLATED_PASS
+          (cd "$w" && /usr/bin/python3 -I - "$w" "$BUILD_NUMBER") <<'PY'
+          import json, plistlib, sys
+          from pathlib import Path
+          work = Path(sys.argv[1]); build = sys.argv[2]
+          opts = plistlib.loads((work/'public-local.plist').read_bytes())
+          wanted = {'Jimmy':('com.chenkahana.Jimmy','iphoneos'),
+                    'JimmyWidgets':('com.chenkahana.Jimmy.Widgets','iphoneos'),
+                    'JimmyWatch':('com.chenkahana.Jimmy.watchkitapp','watchos')}
+          def require(ok, target, check):
+              if not ok:
+                  raise SystemExit(f'JIMMY_SIGNING_SETTINGS_CHECK_FAILED target={target} check={check}')
+          for target, (bundle, platform) in wanted.items():
+              try:
+                  rows = json.loads((work/f'{target}-settings.json').read_bytes())
+                  selected = [row['buildSettings'] for row in rows if row.get('target') == target]
+              except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                  require(False, target, 'settings-json')
+              require(len(selected)==1, target, 'target-row')
+              b=selected[0]
+              require(b.get('CONFIGURATION')=='Release' and b.get('PLATFORM_NAME')==platform, target, 'release-platform')
+              require(b.get('PRODUCT_BUNDLE_IDENTIFIER')==bundle, target, 'bundle')
+              require(b.get('DEVELOPMENT_TEAM')==opts['teamID'], target, 'team')
+              require(b.get('CODE_SIGN_STYLE')=='Manual', target, 'manual-signing')
+              require(b.get('CODE_SIGN_IDENTITY')==opts['signingCertificate'], target, 'certificate')
+              require(b.get('PROVISIONING_PROFILE_SPECIFIER','').lower()==opts['provisioningProfiles'][bundle].lower(), target, 'profile')
+              require(b.get('MARKETING_VERSION')=='7.3', target, 'marketing-version')
+              require(str(b.get('CURRENT_PROJECT_VERSION'))==build, target, 'build-number')
+              require('JIMMY_PRIVATE_HPR_PREVIEW' not in b.get('SWIFT_ACTIVE_COMPILATION_CONDITIONS','').split(), target, 'default-off-hpr')
+              print(f'JIMMY_SIGNING_SETTINGS_PASS target={target}')
+          PY
+          [[ -z "$(git -C "$w/source" status --porcelain | grep -v -E '^ M project\.yml$' || true)" ]] || fail 'Unexpected source write'
+          echo DEFAULT_OFF_HPR_PASS
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :method' "$w/public-local.plist")" == app-store-connect ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :destination' "$w/public-local.plist")" == export ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :signingStyle' "$w/public-local.plist")" == manual ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$w/public-local.plist")" == false ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :manageAppVersionAndBuildNumber' "$w/public-local.plist")" == false ]]
+          cat > "$w/verify-apps.py" <<'PY'
+          import datetime, hashlib, pathlib, plistlib, subprocess, sys, tempfile
+          root, opts_file, phase, build = sys.argv[1:]
+          root = pathlib.Path(root)
+          opts = plistlib.loads(pathlib.Path(opts_file).read_bytes())
+          profiles = opts['provisioningProfiles']
+          sign_hash = opts['signingCertificate']
+          team = 'DPF8459C2J'
+          wanted = {'com.chenkahana.Jimmy','com.chenkahana.Jimmy.Widgets','com.chenkahana.Jimmy.watchkitapp'}
+          assert set(profiles) == wanted and opts['teamID']==team and opts['signingStyle']=='manual'
+          assert set(opts) == {'method','destination','teamID','signingStyle','manageAppVersionAndBuildNumber',
+                               'testFlightInternalTestingOnly','signingCertificate','provisioningProfiles'}
+          assert opts['method']=='app-store-connect' and opts['destination']=='export'
+          assert opts['testFlightInternalTestingOnly'] is False
+          assert opts['manageAppVersionAndBuildNumber'] is False
+          assert root.is_dir() and root.name=='Jimmy.app'
+          seen=set()
+          for app in (root, *sorted(root.rglob('*.app')), *sorted(root.rglob('*.appex'))):
+              with (app/'Info.plist').open('rb') as handle: info=plistlib.load(handle)
+              bundle=info['CFBundleIdentifier']
+              assert bundle in wanted and bundle not in seen
+              seen.add(bundle)
+              assert info['CFBundleShortVersionString']=='7.3' and info['CFBundleVersion']==build
+              subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True,capture_output=True)
+              ent=plistlib.loads(subprocess.run(['/usr/bin/codesign','-d','--entitlements','-','--xml',str(app)],check=True,capture_output=True).stdout)
+              assert ent['application-identifier']==team+'.'+bundle and ent['com.apple.developer.team-identifier']==team
+              assert not ent.get('get-task-allow')
+              profile=plistlib.loads(subprocess.run(['/usr/bin/security','cms','-D','-i',str(app/'embedded.mobileprovision')],check=True,capture_output=True).stdout)
+              assert profile['UUID'].lower()==profiles[bundle].lower() and team in profile['TeamIdentifier']
+              assert profile['ExpirationDate']>datetime.datetime.utcnow()
+              assert profile['Entitlements']['application-identifier']==team+'.'+bundle and profile['Entitlements'].get('get-task-allow') is False
+              assert not profile.get('ProvisionedDevices') and not profile.get('ProvisionsAllDevices')
+              assert sign_hash in {hashlib.sha1(c).hexdigest().upper() for c in profile['DeveloperCertificates']}
+              with tempfile.TemporaryDirectory() as tmp:
+                  prefix=pathlib.Path(tmp)/'cert'
+                  subprocess.run(['/usr/bin/codesign','-d','--extract-certificates='+str(prefix),str(app)],check=True,capture_output=True)
+                  assert hashlib.sha1(pathlib.Path(str(prefix)+'0').read_bytes()).hexdigest().upper()==sign_hash
+          assert seen==wanted
+          PY
+          verify() {
+            local app="$1" phase="$2"
+            (cd "$w" && /usr/bin/python3 -I "$w/verify-apps.py" "$app" "$w/public-local.plist" "$phase" "$BUILD_NUMBER") > "$w/$phase-verify.log" 2>&1 || fail "$phase bundle identity, version, profile, certificate or signature verification failed"
+            printf '%s_APP_PROFILE_CERT_VERSION_SIGNATURE_PASS\n' "$phase"
+          }
+          printf '%s\n' "$initial_fingerprint" > "$w/initial-fingerprint"
+          printf '%s\n' "$dev" > "$w/prepared-developer-dir"
+
+      - name: Read and verify protected main before archive
+        env:
+          GH_EVIDENCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          set +a
+          unset -v _jimmy_github_bearer
+          _jimmy_github_bearer=${GH_EVIDENCE_TOKEN:-}
+          unset -v GH_EVIDENCE_TOKEN
+          trap 'unset -v _jimmy_github_bearer' EXIT
+          [[ -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]]
+          umask 077
+          w="$PREFLIGHT_DIR"
+          [[ "$w" == "$RUNNER_TEMP"/jimmy-public-local-landed179.* && -d "$w" && ! -L "$w" ]]
+          read_receipt() {
+            local id=$1 path target status rc=0 body
+            target="$id.json"
+            case "$id" in
+              pr) path=pulls/179;;
+              tested) path=commits/a25aa12d5011bf282435ce298af1976ff48cbd2c;;
+              pr-head) path=commits/7a5140a0c9390288f8160a2027cc1f9a5d2f749e;;
+              landed) path=commits/10027906f2d5d1c9eb1cf31fc0b4b0f75312df53;;
+              main-history) path=compare/10027906f2d5d1c9eb1cf31fc0b4b0f75312df53...main;;
+              ci-run) path=actions/runs/50304899635;;
+              ci-job) path=actions/jobs/155168516825;;
+              background-run) path=actions/runs/50304899641;;
+              background-job) path=actions/jobs/155170909232;;
+              main-start|main-presign|main-prearchive|main-preexport)
+                if [[ ! "$GITHUB_RUN_ID" =~ ^[0-9]+$ || ! "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+                  printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-run-id\n' "$id"; return 1
+                fi
+                path="branches/main?exact_gate=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$id"
+                [[ "$id" != main-start ]] || target=current-main.json
+                ;;
+              *) printf '%s\n' '::error::JIMMY_GH_READ_FAIL read=unknown class=invalid-read'; return 1;;
+            esac
+            # GitHub installation tokens are opaque and variable-length. Reject only absence
+            # and control bytes, so stdin supplies exactly one HTTP header line.
+            if [[ -z $_jimmy_github_bearer ]]; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=missing-token\n' "$id"; return 1
+            fi
+            local LC_ALL=C
+            if [[ "$_jimmy_github_bearer" =~ [[:cntrl:]] ]]; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-token-header\n' "$id"; return 1
+            fi
+            [[ ! -e "$w/$target" && ! -L "$w/$target" ]] || { printf '::error::JIMMY_GH_READ_FAIL read=%s class=existing-output\n' "$id"; return 1; }
+            body=$(/usr/bin/mktemp "$w/$id.XXXXXXXX")
+            # Only curl receives the authorization header, over stdin; no process arguments, rc files or redirects.
+            status=$(printf 'Authorization: Bearer %s\n' "$_jimmy_github_bearer" | \
+              /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/curl -q --header @- --proto '=https' --tlsv1.2 \
+                --silent --max-time 20 --max-filesize 4194304 --output "$body" --write-out '%{http_code}' \
+                -H 'Accept: application/vnd.github+json' -H 'Cache-Control: no-cache' \
+                "https://api.github.com/repos/chenkahana/Jimmy/$path" 2>/dev/null) || rc=$?
+            if (( rc != 0 )); then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=transport curl=%d\n' "$id" "$rc"; /bin/rm -f "$body"; return 1
+            fi
+            if [[ "$status" != 200 ]]; then
+              [[ "$status" =~ ^[1-5][0-9]{2}$ ]] || status=unknown
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=http status=%s\n' "$id" "$status"; /bin/rm -f "$body"; return 1
+            fi
+            if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 -I -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1])),dict)' "$body" 2>/dev/null; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-json\n' "$id"; /bin/rm -f "$body"; return 1
+            fi
+            /bin/mv -- "$body" "$w/$target"
+            printf 'JIMMY_GH_READ_PASS read=%s\n' "$id"
+          }
+          read_receipt main-prearchive
+          unset -v _jimmy_github_bearer
+          if ! /usr/bin/python3 -I - "$w/main-prearchive.json" <<'PYMAIN' >/dev/null 2>&1; then
+          import json, pathlib, sys
+          state = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
+          assert state['name'] == 'main' and state['protected'] is True
+          assert state['commit']['sha'] == '10027906f2d5d1c9eb1cf31fc0b4b0f75312df53'
+          PYMAIN
+            echo '::error::JIMMY_MAIN_FRESHNESS_FAIL stage=prearchive'
+            exit 1
+          fi
+          echo 'JIMMY_MAIN_FRESHNESS_PASS stage=prearchive'
+
+      - name: Archive and verify locally with no credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          w="$PREFLIGHT_DIR"
+          fail() { printf '::error::%s\n' "$1"; exit 1; }
+          for name in GH_EVIDENCE_TOKEN GH_TOKEN GITHUB_TOKEN ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8 BUILD_CERT_P12_BASE64 BUILD_CERT_P12_PASSWORD; do
+            [[ -z "$(printenv "$name" 2>/dev/null || true)" ]] || fail 'Credential unexpectedly present in build shell'
+          done
+          echo BUILD_CREDENTIALS_ABSENT_PASS
+          cd "$w/source"
+          [[ "$(git rev-parse 'HEAD^{tree}')" == "$(cat "$w/verified-source.tree")" ]]
+          [[ "$(git diff --name-only HEAD)" == project.yml ]]
+          case "${ImageVersion:-}" in
+            20261123.0387.2) dev=/Applications/Xcode_27.2.app/Contents/Developer ;;
+            20261216.0451.1) dev=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer ;;
+            *) exit 1 ;;
+          esac
+          admission="$w/admitted-image-and-developer-dir"
+          [[ -f "$admission" && ! -L "$admission" && "$(cat "$admission")" == "$(printf '%s\n%s' "$ImageVersion" "$dev")" ]]
+          [[ -d "$dev" && -d "$w/home" && -d "$w/tmp" && ! -e Local.xcconfig && ! -L Local.xcconfig ]]
+          clean=(/usr/bin/env -i USER=jimmy-ci LOGNAME=jimmy-ci HOME="$w/home" CFFIXED_USER_HOME="$w/home" TMPDIR="$w/tmp" PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 DEVELOPER_DIR="$dev")
+          [[ "$dev" == "$(cat "$w/prepared-developer-dir")" ]] || fail 'Prepared developer directory changed'
+          [[ -f "$w/probe-copy.py" && ! -L "$w/probe-copy.py" ]] || fail 'Missing or unsafe prepared helper'
+          [[ "$(/usr/bin/shasum -a 256 "$w/probe-copy.py" | /usr/bin/cut -d' ' -f1)" == 4461337de766e6049c82da8b8466bd9b1944c23cf15a6ac6eb5e67c44762cea4 ]] || fail 'Prepared helper changed'
+          [[ -f "$w/verify-apps.py" && ! -L "$w/verify-apps.py" ]] || fail 'Missing or unsafe prepared helper'
+          [[ "$(/usr/bin/shasum -a 256 "$w/verify-apps.py" | /usr/bin/cut -d' ' -f1)" == b64464783e334280501895b3fe8eeb0b1dac50552a09b91e898784b26eae628a ]] || fail 'Prepared helper changed'
+          inspect_file() {
+            local f=$1 pattern=$2 status
+            [[ -f "$f" && -r "$f" && -s "$f" && ! -L "$f" ]] || fail "MISSING_OR_UNREADABLE_GENERATED_INPUT $f"
+            if LC_ALL=C /usr/bin/grep -Eiq -- "$pattern" "$f"; then
+              fail "FORBIDDEN_GENERATED_BUILD_HOOK $f"
+            else
+              status=$?
+              [[ $status == 1 ]] || fail "GENERATED_INPUT_INSPECTION_ERROR $f (grep status $status)"
+            fi
+          }
+          inspect_scheme() {
+            local f=$1
+            [[ -f "$f" && -r "$f" && -s "$f" && ! -L "$f" ]] || fail "MISSING_OR_UNREADABLE_GENERATED_INPUT $f"
+            if ! /usr/bin/python3 -I - "$f" <<'PYSCHEME'
+          import os
+          import stat
+          import sys
+          from xml.parsers import expat
+
+          class Rejected(ValueError):
+              pass
+
+          MAX_BYTES = 2 * 1024 * 1024
+          forbidden = {'executionaction', 'actioncontent', 'preactions', 'postactions'}
+          root_seen = False
+
+          def reject(*_):
+              raise Rejected('UNSAFE_SCHEME_XML_CONSTRUCT')
+
+          def start(name, attrs):
+              global root_seen
+              if not root_seen:
+                  if name != 'Scheme':
+                      raise Rejected('UNEXPECTED_SCHEME_XML_ROOT')
+                  root_seen = True
+              if name.casefold() in forbidden or any(
+                  k.casefold() == 'scripttext' or
+                  (k.casefold() == 'actiontype' and 'shellscriptaction' in v.casefold())
+                  for k, v in attrs.items()
+              ):
+                  raise Rejected('FORBIDDEN_SCHEME_BUILD_HOOK')
+
+          try:
+              parser = expat.ParserCreate(namespace_separator=' ')
+              parser.StartElementHandler = start
+              parser.StartNamespaceDeclHandler = reject
+              parser.StartDoctypeDeclHandler = reject
+              parser.EntityDeclHandler = reject
+              parser.ExternalEntityRefHandler = reject
+              parser.ProcessingInstructionHandler = reject
+              fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+              with os.fdopen(fd, 'rb') as file:
+                  mode = os.fstat(file.fileno()).st_mode
+                  if not stat.S_ISREG(mode):
+                      raise Rejected('SCHEME_XML_NOT_REGULAR_FILE')
+                  data = file.read(MAX_BYTES + 1)
+              if not 0 < len(data) <= MAX_BYTES:
+                  raise Rejected('SCHEME_XML_INVALID_SIZE')
+              parser.Parse(data, True)
+              if not root_seen:
+                  raise Rejected('SCHEME_XML_NO_ROOT')
+          except Rejected as exc:
+              print(exc, file=sys.stderr)
+              raise SystemExit(1)
+          except (OSError, ValueError, expat.ExpatError):
+              print('SCHEME_XML_INSPECTION_ERROR', file=sys.stderr)
+              raise SystemExit(1)
+          PYSCHEME
+            then
+              fail "GENERATED_SCHEME_REJECTED $f"
+            fi
+          }
+          inspect_generated() {
+            local project=$1 schemes f
+            schemes="$project/xcshareddata/xcschemes"
+            [[ -d "$project" && ! -L "$project" && -d "$project/xcshareddata" && ! -L "$project/xcshareddata" && -d "$schemes" && ! -L "$schemes" ]] || fail 'MISSING_OR_UNSAFE_GENERATED_PROJECT_OR_SCHEMES'
+            inspect_file "$project/project.pbxproj" 'PBXShellScriptBuildPhase|PBXBuildRule|PBXLegacyTarget|PBXReferenceProxy|wrapper\.pb-project|wrapper\.workspace|shellScript[[:space:]]*='
+            for f in Jimmy JimmyWatch; do
+              [[ -f "$schemes/$f.xcscheme" && ! -L "$schemes/$f.xcscheme" ]] || fail "MISSING_GENERATED_SCHEME $f"
+            done
+            for f in "$schemes"/*.xcscheme; do
+              inspect_scheme "$f"
+            done
+            printf '%s\n' 'GENERATED_INPUT_HOOK_CHECK_PASS'
+          }
+          validate_project_binding() {
+            /usr/bin/python3 -I - "$1" "$2" <<'PYBINDING'
+          from pathlib import Path
+          from xml.parsers import expat
+          import os, sys
+
+          source, home = map(Path, sys.argv[1:])
+          project = source / 'Jimmy.xcodeproj'
+          shared = project / 'xcshareddata/xcschemes'
+          embedded = project / 'project.xcworkspace'
+          schemes = {shared / 'Jimmy.xcscheme', shared / 'JimmyWatch.xcscheme'}
+          found = set()
+          def require(ok, label):
+              if not ok:
+                  raise SystemExit(label)
+          def traversing_error(exc):
+              raise exc
+          for top in (source, home):
+              require(top.is_dir() and not top.is_symlink(), 'UNSAFE_SCHEME_SEARCH_ROOT')
+              for root, dirs, files in os.walk(top, topdown=True, onerror=traversing_error, followlinks=False):
+                  if Path(root) == source and '.git' in dirs:
+                      dirs.remove('.git')
+                  for name in dirs + files:
+                      path = Path(root) / name
+                      key = name.casefold()
+                      bucket = 'scratch-home' if top == home else ('project-bundle' if project in path.parents else 'source-root')
+                      require(not path.is_symlink(), f'UNEXPECTED_PROJECT_SEARCH_SYMLINK bucket={bucket}')
+                      require(key not in {'xcuserdata', 'xcschememanagement.plist'}, 'USER_SCHEME_OVERRIDE_PRESENT')
+                      if key.endswith('.xcodeproj'):
+                          require(path == project and name in dirs, 'ALTERNATE_XCODE_PROJECT_PRESENT')
+                      if key.endswith('.xcworkspace'):
+                          require(path == embedded and name in dirs, 'ALTERNATE_XCODE_WORKSPACE_PRESENT')
+                      if key == 'xcschemes':
+                          require(path == shared and name in dirs, 'ALTERNATE_SCHEME_DIRECTORY_PRESENT')
+                      if key.endswith('.xcscheme'):
+                          require(path in schemes and name in files, 'ALTERNATE_OR_HIDDEN_SCHEME_PRESENT')
+                          found.add(path)
+          require(found == schemes, 'EXPECTED_SHARED_SCHEME_MISSING')
+
+          def load_xml(path, start, end):
+              parser = expat.ParserCreate(namespace_separator=' ')
+              def reject(*_):
+                  raise ValueError('UNSAFE_PROJECT_BINDING_XML')
+              parser.StartElementHandler, parser.EndElementHandler = start, end
+              parser.StartNamespaceDeclHandler = parser.StartDoctypeDeclHandler = reject
+              parser.EntityDeclHandler = parser.ExternalEntityRefHandler = parser.ProcessingInstructionHandler = reject
+              with path.open('rb') as file:
+                  data = file.read(2 * 1024 * 1024 + 1)
+              require(0 < len(data) <= 2 * 1024 * 1024, 'PROJECT_BINDING_XML_SIZE')
+              parser.Parse(data, True)
+          for scheme in sorted(schemes):
+              def check_container(name, attrs):
+                  for key, value in attrs.items():
+                      if key.casefold() == 'referencedcontainer':
+                          require(value == 'container:Jimmy.xcodeproj', 'ALTERNATE_SCHEME_CONTAINER_PRESENT')
+              load_xml(scheme, check_container, lambda _: None)
+          contents = embedded / 'contents.xcworkspacedata'
+          if contents.exists():
+              stack = []
+              def start(name, attrs):
+                  require((not stack and name == 'Workspace' and attrs == {'version':'1.0'}) or
+                          (stack == ['Workspace'] and name == 'FileRef' and attrs == {'location':'self:'}),
+                          'WORKSPACE_REFERENCE_NOT_SELF')
+                  stack.append(name)
+              load_xml(contents, start, lambda _: stack.pop())
+          print('EXPLICIT_JIMMY_PROJECT_SCHEME_BINDING_PASS')
+          PYBINDING
+          }
+          run_input_guard() {
+            local stage=$1 project_source=$2 profile_home=$3 detail bucket
+            case "$stage" in archive-initial|archive-final|settings-Jimmy|settings-JimmyWidgets|settings-JimmyWatch) ;; *) fail 'JIMMY_INPUT_GUARD_FAIL stage=unclassified detail=invalid-stage';; esac
+            if ! (inspect_generated "$project_source/Jimmy.xcodeproj") > "$w/guard-generated-$stage.log" 2>&1; then
+              fail "JIMMY_INPUT_GUARD_FAIL stage=$stage detail=generated-project"
+            fi
+            if ! (validate_project_binding "$project_source" "$profile_home") > "$w/guard-binding-$stage.log" 2>&1; then
+              detail=project-binding
+              for bucket in scratch-home project-bundle source-root; do
+                if /usr/bin/grep -Fxq -- "UNEXPECTED_PROJECT_SEARCH_SYMLINK bucket=$bucket" "$w/guard-binding-$stage.log"; then
+                  detail="symlink-$bucket"
+                  break
+                fi
+              done
+              fail "JIMMY_INPUT_GUARD_FAIL stage=$stage detail=$detail"
+            fi
+            printf 'JIMMY_INPUT_GUARD_PASS stage=%s\n' "$stage"
+          }
+          archive_fingerprint() {
+            (cd "$w" && /usr/bin/python3 -I "$w/probe-copy.py" "$w/source" "$w/home" fingerprint) 2> "$w/fingerprint.log"
+          }
+          lock_rel=Jimmy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          verify_locked_package() {
+            local root=$1 packages=$2 package
+            cmp -s "$root/Packages/JimmyKit/Package.resolved" "$root/$lock_rel" || fail 'Xcode lockfile changed'
+            package="$packages/checkouts/GRDB.swift"
+            [[ "$(git -C "$package" rev-parse HEAD)" == 92a554cd0d5e8d67cb18993c6054e73fe42c066c ]] || fail 'GRDB revision mismatch'
+            [[ -z "$(git -C "$package" status --porcelain)" ]] || fail 'GRDB checkout modified'
+          }
+          common=(-disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -clonedSourcePackagesDirPath "$w/packages" -project "$w/source/Jimmy.xcodeproj" -configuration Release "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" -scheme Jimmy -destination generic/platform=iOS -derivedDataPath "$w/archive-derived")
+          verify() {
+            local app="$1" phase="$2"
+            (cd "$w" && /usr/bin/python3 -I "$w/verify-apps.py" "$app" "$w/public-local.plist" "$phase" "$BUILD_NUMBER") > "$w/$phase-verify.log" 2>&1 || fail "$phase bundle identity, version, profile, certificate or signature verification failed"
+            printf '%s_APP_PROFILE_CERT_VERSION_SIGNATURE_PASS\n' "$phase"
+          }
+          run_input_guard archive-final "$w/source" "$w/home"
+          initial_fingerprint=$(cat "$w/initial-fingerprint")
+          [[ "$initial_fingerprint" =~ ^[a-f0-9]{64}$ && "$(archive_fingerprint)" == "$initial_fingerprint" ]] || fail 'ARCHIVE_INPUT_MUTATED_BEFORE_INVOCATION'
+          check_clean_signing_visibility() {
+            local stage
+            for stage in identity profiles; do
+              if ! "${clean[@]}" /usr/bin/python3 -I - "$stage" "$w/home" "$w/public-local.plist" "$w/signing.keychain-db" <<'PYVISIBILITY'; then
+          import os
+          from pathlib import Path
+          import plistlib
+          import re
+          import shlex
+          import stat
+          import subprocess
+          import sys
+
+          BUNDLES = {'com.chenkahana.Jimmy', 'com.chenkahana.Jimmy.Widgets', 'com.chenkahana.Jimmy.watchkitapp'}
+
+          def require(ok):
+              if not ok:
+                  raise ValueError('CLEAN_SIGNING_PREREQUISITE_NOT_MET')
+
+          def command_summary(argv):
+              try:
+                  p = subprocess.run(argv, capture_output=True, timeout=15, check=False)
+              except subprocess.TimeoutExpired:
+                  return 'timed-out', ''
+              except OSError:
+                  return 'unavailable', ''
+              if p.returncode != 0:
+                  return 'command-failed', ''
+              if len(p.stdout) > 65536:
+                  return 'output-invalid', ''
+              try:
+                  return 'ok', p.stdout.decode('utf-8', errors='strict')
+              except UnicodeError:
+                  return 'output-invalid', ''
+
+          def validity(identity_text, expected):
+              rows = re.findall(r'^\s*\d+\) ([0-9A-F]{40}) "Apple Distribution:[^"\r\n]+"\s*$', identity_text, re.MULTILINE)
+              total = re.findall(r'^\s*(\d+) valid identities found\s*$', identity_text, re.MULTILINE)
+              if len(total) != 1 or len(total[0]) > 7:
+                  return 'output-invalid'
+              count = int(total[0])
+              exact = rows.count(expected)
+              if exact > 1 or len(rows) > count:
+                  return 'output-invalid'
+              if exact == 1 and count >= 1:
+                  return 'pinned-valid'
+              return 'pinned-not-validated'
+
+          def query_validity(expected, keychain=None):
+              argv = ['/usr/bin/security', 'find-identity', '-v', '-p', 'codesigning']
+              if keychain is not None:
+                  argv.append(str(keychain))
+              outcome, content = command_summary(argv)
+              return validity(content, expected) if outcome == 'ok' else outcome
+
+          def query_user_list(keychain):
+              outcome, content = command_summary(['/usr/bin/security', 'list-keychains', '-d', 'user'])
+              if outcome != 'ok':
+                  return outcome
+              try:
+                  paths = shlex.split(content)
+                  if any(not Path(p).is_absolute() for p in paths):
+                      return 'output-invalid'
+              except (ValueError, TypeError):
+                  return 'output-invalid'
+              return 'pinned-listed' if str(keychain) in paths else 'pinned-not-listed'
+
+          def exact_scratch_profile_files(home, profiles):
+              require(set(profiles) == BUNDLES)
+              uuid = r'[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}'
+              require(all(isinstance(value, str) and re.fullmatch(uuid, value) for value in profiles.values()))
+              require(len({value.casefold() for value in profiles.values()}) == len(BUNDLES))
+              require(home.is_absolute() and stat.S_ISDIR(home.lstat().st_mode))
+              directory = home
+              for part in ('Library', 'Developer', 'Xcode', 'UserData', 'Provisioning Profiles'):
+                  directory = directory / part
+                  require(stat.S_ISDIR(directory.lstat().st_mode))
+              files = {value + '.mobileprovision' for value in profiles.values()}
+              require({p.name for p in directory.iterdir()} == files)
+              for name in files:
+                  fd = os.open(directory / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                  with os.fdopen(fd, 'rb') as profile:
+                      st = os.fstat(profile.fileno())
+                      require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= 8 * 1024 * 1024)
+                      require(bool(profile.read(1)))
+
+          def main():
+              stage, home_raw, config, keychain_raw = sys.argv[1:]
+              home = Path(home_raw)
+              require(os.environ.get('HOME') == str(home) == os.environ.get('CFFIXED_USER_HOME'))
+              require(os.environ.get('USER') == 'jimmy-ci')
+              opts = plistlib.loads(Path(config).read_bytes())
+              require(opts['method'] == 'app-store-connect' and opts['destination'] == 'export')
+              require(opts['signingStyle'] == 'manual' and opts['testFlightInternalTestingOnly'] is False)
+              if stage == 'identity':
+                  expected = opts['signingCertificate']
+                  require(re.fullmatch(r'[0-9A-F]{40}', expected) is not None)
+                  keychain = Path(keychain_raw)
+                  require(keychain == home.parent / 'signing.keychain-db')
+                  require(stat.S_ISREG(keychain.lstat().st_mode) and keychain.lstat().st_uid == os.geteuid())
+                  default = query_validity(expected)
+                  if default != 'pinned-valid':
+                      # Explicit-path validity and the user-domain search list are evidence only.
+                      # Neither is allowed to make the default Xcode prerequisite pass.
+                      explicit = query_validity(expected, keychain)
+                      user_list = query_user_list(keychain)
+                      print(f'JIMMY_CLEAN_SIGNER_EVIDENCE default={default} explicit={explicit} user_list={user_list}')
+                      raise SystemExit(1)
+              elif stage == 'profiles':
+                  exact_scratch_profile_files(home, opts['provisioningProfiles'])
+              else:
+                  raise ValueError('UNKNOWN_DIAGNOSTIC')
+
+          if __name__ == '__main__':
+              try:
+                  main()
+              except Exception:
+                  print('JIMMY_CLEAN_SIGNER_EVIDENCE precondition=failed')
+                  raise SystemExit(1) from None
+          PYVISIBILITY
+                case "$stage" in
+                  identity) fail 'JIMMY_CLEAN_ARCHIVE_IDENTITY_FAIL' ;;
+                  profiles) fail 'JIMMY_CLEAN_ARCHIVE_PROFILE_FILES_FAIL' ;;
+                esac
+              fi
+              case "$stage" in
+                identity) echo JIMMY_CLEAN_ARCHIVE_IDENTITY_PASS ;;
+                profiles) echo JIMMY_CLEAN_ARCHIVE_PROFILE_FILES_PASS ;;
+              esac
+            done
+          }
+          helper="$w/keychain-views.py"
+          [[ -f "$helper" && ! -L "$helper" ]]
+          [[ "$(/usr/bin/shasum -a 256 "$helper" | /usr/bin/cut -d' ' -f1)" == ee10ca540c3b5c39e3a2763fb340589685447be6cf06c914a818a45ae52d31e7 ]]
+          /usr/bin/python3 -I "$helper" verify "$w" "$dev"
+          check_clean_signing_visibility
+          # Deliberately no provisioning updates, App Store Connect credentials, upload or artifact publication.
+          if ! "${clean[@]}" /usr/bin/xcodebuild "${common[@]}" -archivePath "$w/Jimmy.xcarchive" archive > "$w/archive.log" 2>&1; then
+            bucket=$(/usr/bin/python3 -I - "$w/archive.log" 2>/dev/null <<'PYARCHIVECLASS'
+          import re
+          import sys
+          from pathlib import Path
+
+          # Consume local diagnostics only. Output is one fixed token, never a log line.
+          patterns = {
+              'profile-lookup': re.compile(r"^(?:No (?:matching )?profiles for\b|No provisioning profiles? (?:matching|found)\b|Provisioning profile\b.*\b(?:doesn't include|does not include|has expired|is not available|does not match)\b|.*\brequires a provisioning profile\b)", re.I),
+              'signing-identity': re.compile(r"^(?:No signing certificate\b|No (?:matching |valid )?signing identit(?:y|ies)\b|.*\b(?:errSecInternalComponent|The specified item could not be found in the keychain)\b)", re.I),
+              'locked-dependency': re.compile(r"^(?:Could not resolve package dependencies\b|Could not resolve packages\b|Could not clone repository\b|.*\bPackage\.resolved\b.*\b(?:out.of.date|missing|not found|does not match|required)\b|Resolved file\b.*\bout.of.date\b)", re.I),
+              'build': re.compile(r"^(?:Cannot find\b.*\bin scope\b|No such module\b|Type\b.*\bhas no member\b|Value of type\b.*\bhas no member\b|Undefined symbols?\b|Linker command failed\b|SwiftCompile\b.*\bfailed\b)", re.I),
+          }
+          found = set()
+          with Path(sys.argv[1]).open('rb') as handle:
+              # Oversized or ambiguous data fails closed. Do not print parser errors.
+              data = handle.read(32 * 1024 * 1024 + 1)
+          if len(data) <= 32 * 1024 * 1024:
+              for line in data.decode('utf-8', errors='replace').splitlines():
+                  match = re.match(r'^\s*(?:[\w./ ()+@-]+:(?:\d+:\d+:)?\s*)?(?:fatal )?error:\s*(.*)$', line, re.I)
+                  if match:
+                      found.update(name for name, rx in patterns.items() if rx.search(match[1]))
+          print(next(iter(found)) if len(found) == 1 else 'unknown')
+          PYARCHIVECLASS
+            ) || bucket=unknown
+            case "$bucket" in profile-lookup|signing-identity|locked-dependency|build|unknown) ;; *) bucket=unknown ;; esac
+            fail "JIMMY_LOCAL_ARCHIVE_FAILED class=$bucket"
+          fi
+          verify_locked_package "$w/source" "$w/packages"
+          verify "$w/Jimmy.xcarchive/Products/Applications/Jimmy.app" ARCHIVE
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :destination' "$w/public-local.plist")" == export ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$w/public-local.plist")" == false ]]
+
+      - name: Read and verify protected main before export
+        env:
+          GH_EVIDENCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          set +a
+          unset -v _jimmy_github_bearer
+          _jimmy_github_bearer=${GH_EVIDENCE_TOKEN:-}
+          unset -v GH_EVIDENCE_TOKEN
+          trap 'unset -v _jimmy_github_bearer' EXIT
+          [[ -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]]
+          umask 077
+          w="$PREFLIGHT_DIR"
+          [[ "$w" == "$RUNNER_TEMP"/jimmy-public-local-landed179.* && -d "$w" && ! -L "$w" ]]
+          read_receipt() {
+            local id=$1 path target status rc=0 body
+            target="$id.json"
+            case "$id" in
+              pr) path=pulls/179;;
+              tested) path=commits/a25aa12d5011bf282435ce298af1976ff48cbd2c;;
+              pr-head) path=commits/7a5140a0c9390288f8160a2027cc1f9a5d2f749e;;
+              landed) path=commits/10027906f2d5d1c9eb1cf31fc0b4b0f75312df53;;
+              main-history) path=compare/10027906f2d5d1c9eb1cf31fc0b4b0f75312df53...main;;
+              ci-run) path=actions/runs/50304899635;;
+              ci-job) path=actions/jobs/155168516825;;
+              background-run) path=actions/runs/50304899641;;
+              background-job) path=actions/jobs/155170909232;;
+              main-start|main-presign|main-prearchive|main-preexport)
+                if [[ ! "$GITHUB_RUN_ID" =~ ^[0-9]+$ || ! "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+                  printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-run-id\n' "$id"; return 1
+                fi
+                path="branches/main?exact_gate=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$id"
+                [[ "$id" != main-start ]] || target=current-main.json
+                ;;
+              *) printf '%s\n' '::error::JIMMY_GH_READ_FAIL read=unknown class=invalid-read'; return 1;;
+            esac
+            # GitHub installation tokens are opaque and variable-length. Reject only absence
+            # and control bytes, so stdin supplies exactly one HTTP header line.
+            if [[ -z $_jimmy_github_bearer ]]; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=missing-token\n' "$id"; return 1
+            fi
+            local LC_ALL=C
+            if [[ "$_jimmy_github_bearer" =~ [[:cntrl:]] ]]; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-token-header\n' "$id"; return 1
+            fi
+            [[ ! -e "$w/$target" && ! -L "$w/$target" ]] || { printf '::error::JIMMY_GH_READ_FAIL read=%s class=existing-output\n' "$id"; return 1; }
+            body=$(/usr/bin/mktemp "$w/$id.XXXXXXXX")
+            # Only curl receives the authorization header, over stdin; no process arguments, rc files or redirects.
+            status=$(printf 'Authorization: Bearer %s\n' "$_jimmy_github_bearer" | \
+              /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/curl -q --header @- --proto '=https' --tlsv1.2 \
+                --silent --max-time 20 --max-filesize 4194304 --output "$body" --write-out '%{http_code}' \
+                -H 'Accept: application/vnd.github+json' -H 'Cache-Control: no-cache' \
+                "https://api.github.com/repos/chenkahana/Jimmy/$path" 2>/dev/null) || rc=$?
+            if (( rc != 0 )); then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=transport curl=%d\n' "$id" "$rc"; /bin/rm -f "$body"; return 1
+            fi
+            if [[ "$status" != 200 ]]; then
+              [[ "$status" =~ ^[1-5][0-9]{2}$ ]] || status=unknown
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=http status=%s\n' "$id" "$status"; /bin/rm -f "$body"; return 1
+            fi
+            if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 -I -c 'import json,sys; assert isinstance(json.load(open(sys.argv[1])),dict)' "$body" 2>/dev/null; then
+              printf '::error::JIMMY_GH_READ_FAIL read=%s class=invalid-json\n' "$id"; /bin/rm -f "$body"; return 1
+            fi
+            /bin/mv -- "$body" "$w/$target"
+            printf 'JIMMY_GH_READ_PASS read=%s\n' "$id"
+          }
+          read_receipt main-preexport
+          unset -v _jimmy_github_bearer
+          if ! /usr/bin/python3 -I - "$w/main-preexport.json" <<'PYMAIN' >/dev/null 2>&1; then
+          import json, pathlib, sys
+          state = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
+          assert state['name'] == 'main' and state['protected'] is True
+          assert state['commit']['sha'] == '10027906f2d5d1c9eb1cf31fc0b4b0f75312df53'
+          PYMAIN
+            echo '::error::JIMMY_MAIN_FRESHNESS_FAIL stage=preexport'
+            exit 1
+          fi
+          echo 'JIMMY_MAIN_FRESHNESS_PASS stage=preexport'
+
+      - name: Export and verify locally with no credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          w="$PREFLIGHT_DIR"
+          fail() { printf '::error::%s\n' "$1"; exit 1; }
+          for name in GH_EVIDENCE_TOKEN GH_TOKEN GITHUB_TOKEN ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8 BUILD_CERT_P12_BASE64 BUILD_CERT_P12_PASSWORD; do
+            [[ -z "$(printenv "$name" 2>/dev/null || true)" ]] || fail 'Credential unexpectedly present in build shell'
+          done
+          echo BUILD_CREDENTIALS_ABSENT_PASS
+          cd "$w/source"
+          [[ "$(git rev-parse 'HEAD^{tree}')" == "$(cat "$w/verified-source.tree")" ]]
+          [[ "$(git diff --name-only HEAD)" == project.yml ]]
+          case "${ImageVersion:-}" in
+            20261123.0387.2) dev=/Applications/Xcode_27.2.app/Contents/Developer ;;
+            20261216.0451.1) dev=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer ;;
+            *) exit 1 ;;
+          esac
+          admission="$w/admitted-image-and-developer-dir"
+          [[ -f "$admission" && ! -L "$admission" && "$(cat "$admission")" == "$(printf '%s\n%s' "$ImageVersion" "$dev")" ]]
+          [[ -d "$dev" && -d "$w/home" && -d "$w/tmp" && ! -e Local.xcconfig && ! -L Local.xcconfig ]]
+          clean=(/usr/bin/env -i USER=jimmy-ci LOGNAME=jimmy-ci HOME="$w/home" CFFIXED_USER_HOME="$w/home" TMPDIR="$w/tmp" PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 DEVELOPER_DIR="$dev")
+          [[ "$dev" == "$(cat "$w/prepared-developer-dir")" ]] || fail 'Prepared developer directory changed'
+          [[ -f "$w/verify-apps.py" && ! -L "$w/verify-apps.py" ]] || fail 'Missing or unsafe prepared helper'
+          [[ "$(/usr/bin/shasum -a 256 "$w/verify-apps.py" | /usr/bin/cut -d' ' -f1)" == b64464783e334280501895b3fe8eeb0b1dac50552a09b91e898784b26eae628a ]] || fail 'Prepared helper changed'
+          verify() {
+            local app="$1" phase="$2"
+            (cd "$w" && /usr/bin/python3 -I "$w/verify-apps.py" "$app" "$w/public-local.plist" "$phase" "$BUILD_NUMBER") > "$w/$phase-verify.log" 2>&1 || fail "$phase bundle identity, version, profile, certificate or signature verification failed"
+            printf '%s_APP_PROFILE_CERT_VERSION_SIGNATURE_PASS\n' "$phase"
+          }
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :destination' "$w/public-local.plist")" == export ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$w/public-local.plist")" == false ]]
+          helper="$w/keychain-views.py"
+          [[ -f "$helper" && ! -L "$helper" ]]
+          [[ "$(/usr/bin/shasum -a 256 "$helper" | /usr/bin/cut -d' ' -f1)" == ee10ca540c3b5c39e3a2763fb340589685447be6cf06c914a818a45ae52d31e7 ]]
+          /usr/bin/python3 -I "$helper" verify "$w" "$dev"
+          "${clean[@]}" /usr/bin/xcodebuild -exportArchive -archivePath "$w/Jimmy.xcarchive" -exportOptionsPlist "$w/public-local.plist" -exportPath "$w/export" > "$w/export.log" 2>&1 || fail 'Public-mode local export failed; existing distribution profile must already be available'
+          shopt -s nullglob
+          files=("$w/export/"*.ipa)
+          [[ "${#files[@]}" == 1 ]] || fail 'Expected exactly one local IPA'
+          unzip -q "${files[0]}" -d "$w/unpacked" > "$w/unpack.log" 2>&1 || fail 'Local IPA extraction failed'
+          verify "$w/unpacked/Payload/Jimmy.app" EXPORT
+          echo LOCAL_PREFLIGHT_PASS
+          printf 'PUBLIC_EXPORT_VALIDATION_LOCAL_PASS %s %s %s\n' \
+            '10027906f2d5d1c9eb1cf31fc0b4b0f75312df53' '48f0fdbb78102a27eacaaf360fa88dcfedab6d58' "$BUILD_NUMBER"
+
+      - name: Remove local signing and export data
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          outcome=0
+          if [[ "${PREFLIGHT_DIR:-}" == "$RUNNER_TEMP"/jimmy-public-local-landed179.* ]]; then
+            w="$PREFLIGHT_DIR"
+            restore_views() {
+              local phase="$1" helper="$w/keychain-views.py" dev
+              [[ "$w" == "$RUNNER_TEMP"/jimmy-public-local-landed179.* && -d "$w" && ! -L "$w" ]] || return 1
+              case "${ImageVersion:-}" in
+                20261123.0387.2) dev=/Applications/Xcode_27.2.app/Contents/Developer ;;
+                20261216.0451.1) dev=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer ;;
+                *) return 1 ;;
+              esac
+              [[ -f "$helper" && ! -L "$helper" ]] || return 1
+              [[ "$(/usr/bin/shasum -a 256 "$helper" | /usr/bin/cut -d' ' -f1)" == ee10ca540c3b5c39e3a2763fb340589685447be6cf06c914a818a45ae52d31e7 ]] || return 1
+              /usr/bin/python3 -I "$helper" "$phase" "$w" "$dev"
+            }
+            if [[ "${JIMMY_KC_BASELINE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]; then
+              restore_views restore || outcome=1
+            elif [[ -e "$w/signing.keychain-db" || -L "$w/signing.keychain-db" ]]; then
+              outcome=1
+            fi
+            # Profiles, package checkout, archive and IPA exist only inside this disposable directory.
+            clean=()
+            case "${ImageVersion:-}" in
+              20261123.0387.2) cleanup_dev=/Applications/Xcode_27.2.app/Contents/Developer ;;
+              20261216.0451.1) cleanup_dev=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer ;;
+              *) cleanup_dev= ;;
+            esac
+            if [[ -n "$cleanup_dev" ]]; then
+              clean=(/usr/bin/env -i USER=jimmy-ci LOGNAME=jimmy-ci HOME="$w/home" CFFIXED_USER_HOME="$w/home" TMPDIR="$w/tmp" PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 DEVELOPER_DIR="$cleanup_dev")
+            fi
+            if [[ -e "$PREFLIGHT_DIR/signing.keychain-db" ]]; then
+              # Restore already ran. Delete only the exact scratch keychain.
+              [[ ${#clean[@]} -gt 0 ]] && "${clean[@]}" /usr/bin/security delete-keychain "$PREFLIGHT_DIR/signing.keychain-db" >/dev/null 2>&1 || outcome=1
+            fi
+            if [[ "${JIMMY_KC_BASELINE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]; then
+              restore_views verify-restored || outcome=1
+            fi
+            rm -rf -- "$PREFLIGHT_DIR" || outcome=1
+            [[ ! -e "$PREFLIGHT_DIR" ]] || outcome=1
+          fi
+          [[ "$outcome" == 0 ]] || { echo '::error::Disposable signing/export cleanup failed'; exit 1; }
