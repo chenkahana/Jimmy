@@ -1,0 +1,29 @@
+name: Jimmy #178 synthetic Queue artwork proof
+
+on:
+  push:
+    branches: [qa/jimmy-178-queue-artwork-proof]
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    if: github.repository == 'chenkahana/Jimmy' && github.ref == 'refs/heads/qa/jimmy-178-queue-artwork-proof' && github.run_attempt == 1
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: One unsigned Queue-only mounted component proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${RUNNER_ARCH:-}" == ARM64 ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          export DEVELOPER_DIR=/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+          python3 -I .qa/j178-queue/run-proof.py
