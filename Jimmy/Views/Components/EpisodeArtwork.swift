@@ -11,6 +11,7 @@ struct EpisodeArtwork: View {
     var queueEpisodeID: UUID? = nil
 
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var loader = EpisodeArtworkLoader()
     @State private var anchorOwner = UUID()
     @State private var artworkFrame: CGRect?
@@ -32,7 +33,9 @@ struct EpisodeArtwork: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous))
         .motionGated(.easeOut(duration: 0.2), value: image.map(ObjectIdentifier.init))
-        .task(id: candidates) {
+        // Only while the app is in front: a row kept alive behind background audio asks for nothing.
+        .task(id: ArtworkTask(candidates: candidates, isActive: scenePhase == .active)) {
+            guard scenePhase == .active else { return }
             await loader.keepResolving(candidates)
         }
         .accessibilityHidden(true)
@@ -53,6 +56,12 @@ struct EpisodeArtwork: View {
             artwork
         }
     }
+}
+
+/// What an artwork view's loading task restarts on.
+struct ArtworkTask: Equatable {
+    let candidates: [URL]
+    let isActive: Bool
 }
 
 /// Resolves a row's artwork from an ordered list of candidate URLs through the shared image cache.

@@ -11,6 +11,7 @@ struct NativeMiniPlayerView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
 
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     @ScaledMetric(relativeTo: .subheadline) private var playSize: CGFloat = 15
@@ -49,7 +50,10 @@ struct NativeMiniPlayerView: View {
                             .task(id: [episode.id.uuidString, followedShowURL?.absoluteString ?? ""]) {
                                 await artwork.lookUpOwner(of: episode.id) { await appModel.ownerArtworkURL(for: $0) }
                             }
-                            .task(id: candidates) { await artwork.loader.keepResolving(candidates) }
+                            .task(id: ArtworkTask(candidates: candidates, isActive: scenePhase == .active)) {
+                                guard scenePhase == .active else { return }
+                                await artwork.loader.keepResolving(candidates)
+                            }
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                                 queueArtworkHandoff?.updateDestination(frame)
                             }
