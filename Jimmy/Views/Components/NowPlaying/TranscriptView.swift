@@ -11,20 +11,20 @@ struct TranscriptView: View {
             // Search bar
             HStack {
                 Image(systemName: "magnifyingglass")
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                 TextField("Search transcript", text: $viewModel.searchText)
+                    .font(.jimmy(.body))
                     .textFieldStyle(.plain)
                 if !viewModel.searchText.isEmpty {
                     Button(action: { viewModel.searchText = "" }) {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(Color.secondary)
                     }
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .background(.fill.tertiary, in: .rect(cornerRadius: 10))
 
             if viewModel.isLoading {
                 DelayedProgressView()
@@ -32,7 +32,7 @@ struct TranscriptView: View {
             } else if viewModel.filteredSegments.isEmpty {
                 Text(viewModel.searchText.isEmpty ? "No transcript available" : "No matches")
                     .font(.jimmy(.subheadline))
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
             } else {
@@ -74,14 +74,13 @@ struct TranscriptSegmentRow: View {
         Button(action: onTap) {
             HStack(alignment: .top, spacing: 8) {
                 Text(formatTimestamp(segment.startTime))
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundColor(isCurrent ? .accentColor : .secondary)
+                    .font(.jimmy(.caption2).monospacedDigit())
+                    .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .frame(width: 50, alignment: .trailing)
 
                 Text(segment.text)
-                    .font(.jimmy(.subheadline))
-                    .foregroundColor(isCurrent ? .primary : .secondary)
-                    .fontWeight(isCurrent ? .medium : .regular)
+                    .font(.jimmy(.subheadline, weight: isCurrent ? .medium : .regular))
+                    .foregroundStyle(isCurrent ? .primary : .secondary)
                     .multilineTextAlignment(.leading)
             }
             .padding(.vertical, 4)

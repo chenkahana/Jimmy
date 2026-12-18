@@ -79,6 +79,7 @@ struct PreviewPodcastDetailView: View {
             filterOption: $filterOption,
             sortOrder: $sortOrder,
             selectedEpisode: $selectedEpisode,
+            marksEpisodeSeen: false,
             rows: { episodeRows }
         )
         .subscriptionErrorAlert(
@@ -99,15 +100,16 @@ struct PreviewPodcastDetailView: View {
             EpisodePlaceholderRows()
         } else if loadFailed {
             ContentUnavailableView {
-                Label("Couldn't Load Episodes", systemImage: "exclamationmark.triangle")
+                JimmyEmptyStateLabel(title: Text("Couldn't Load Episodes"), systemImage: "exclamationmark.triangle")
             } description: {
                 Text("Check your connection and try again.")
+                    .font(.jimmy(.subheadline))
             } actions: {
                 Button("Try Again", action: onRetry)
             }
             .listRowSeparator(.hidden)
         } else if filteredAndSortedEpisodes.isEmpty {
-            ContentUnavailableView(
+            JimmyUnavailableView(
                 episodes.isEmpty ? "No Episodes" : "No \(filterOption.rawValue) Episodes",
                 systemImage: "list.bullet",
                 description: episodes.isEmpty ? Text("Episodes appear here when the show publishes them.") : nil
@@ -240,6 +242,7 @@ struct PodcastDetailView: View {
             filterOption: $filterOption,
             sortOrder: $sortOrder,
             selectedEpisode: $selectedEpisode,
+            marksEpisodeSeen: true,
             rows: {
                 PodcastEpisodeListView(
                     items: items,
@@ -309,11 +312,20 @@ private struct PodcastPage<Rows: View>: View {
     @Binding var filterOption: PodcastDetailViewModel.EpisodeFilter
     @Binding var sortOrder: PodcastDetailViewModel.EpisodeSortOrder
     @Binding var selectedEpisode: EpisodeWithPlaybackState?
+    let marksEpisodeSeen: Bool
     @ViewBuilder let rows: Rows
 
     @State private var isTitleVisible = true
+    @State private var pageWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var title: String { podcast.cleanTitle.isEmpty ? podcast.title : podcast.cleanTitle }
+
+    /// The cover beside the text: 30% of the page within 160–220 pt, if the text keeps 280 pt; else the hero stacks.
+    private var wideArtworkSide: CGFloat? {
+        let width = pageWidth - 2 * JimmyDesign.Spacing.xl, side = min(max(width * 0.3, 160), 220)
+        return !dynamicTypeSize.isAccessibilitySize && width - side - JimmyDesign.Spacing.xl >= 280 ? side : nil
+    }
 
     var body: some View {
         List {
@@ -324,7 +336,8 @@ private struct PodcastPage<Rows: View>: View {
                 isUpdatingFollow: isUpdatingFollow,
                 onFollow: onFollow,
                 onUnfollow: onUnfollow,
-                isTitleVisible: $isTitleVisible
+                isTitleVisible: $isTitleVisible,
+                wideArtworkSide: wideArtworkSide
             )
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
@@ -338,8 +351,9 @@ private struct PodcastPage<Rows: View>: View {
             .headerProminence(.increased)
         }
         .listStyle(.plain)
-        // The hero starts at the top of the screen, behind the status bar and the navigation bar.
-        .ignoresSafeArea(.container, edges: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+        // The hero starts behind the status and navigation bars; the cover beside the text starts below them.
+        .ignoresSafeArea(.container, edges: wideArtworkSide == nil ? .top : [])
         .navigationTitle(isTitleVisible ? "" : title)
         .navigationBarTitleDisplayMode(.inline)
         // No bar background over the hero; once the title scrolls away the bar takes over.
@@ -365,7 +379,7 @@ private struct PodcastPage<Rows: View>: View {
             set: { if !$0 { selectedEpisode = nil } }
         )) {
             if let selectedEpisode {
-                EpisodeDetailView(episodeWithState: selectedEpisode)
+                EpisodeDetailView(episodeWithState: selectedEpisode, marksEpisodeSeen: marksEpisodeSeen)
             }
         }
     }

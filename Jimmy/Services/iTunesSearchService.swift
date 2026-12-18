@@ -125,48 +125,6 @@ struct iTunesSearchService: ITunesSearchServiceProtocol {
         }
     }
     
-    // Get podcast details by iTunes ID
-    func getPodcastDetails(iTunesId: Int, completion: @escaping (PodcastSearchResult?) -> Void) {
-        let urlString = "https://itunes.apple.com/lookup?id=\(iTunesId)&entity=podcast"
-        
-        guard let url = URL(string: urlString) else {
-            completion(nil)
-            return
-        }
-        
-        Task {
-            do {
-                let data = try await UnifiedNetworkService.shared.fetchData(from: url)
-                let response = try JSONDecoder().decode(iTunesSearchResponse.self, from: data)
-                if let result = response.results.first,
-                   let feedUrl = URL(string: result.feedUrl ?? "") {
-                    
-                    let podcastResult = PodcastSearchResult(
-                        id: result.collectionId,
-                        title: result.collectionName,
-                        author: result.artistName,
-                        feedURL: feedUrl,
-                        artworkURL: self.createBestArtworkURL(from: result),
-                        description: result.description,
-                        genre: result.primaryGenreName,
-                        trackCount: result.trackCount
-                    )
-                    
-                    DispatchQueue.main.async {
-                        completion(podcastResult)
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        completion(nil)
-                    }
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    completion(nil)
-                }
-            }
-        }
-    }
 }
 
 // MARK: - Data Models
@@ -221,57 +179,9 @@ nonisolated struct PodcastSearchResult: Identifiable, Codable, Sendable {
     let trackCount: Int
 }
 
-// MARK: - Episode Search Models
-
-struct iTunesEpisodeSearchResponse: Codable {
-    let resultCount: Int
-    let results: [iTunesEpisodeResult]
-}
-
-struct iTunesEpisodeResult: Codable {
-    let collectionId: Int
-    let collectionName: String
-    let trackId: Int
-    let trackName: String
-    let trackViewUrl: String
-}
+// MARK: - Artwork
 
 extension iTunesSearchService {
-    /// Search for an episode within a specific podcast.
-    /// - Parameters:
-    ///   - podcastId: iTunes collection ID of the podcast.
-    ///   - episodeTitle: Title of the episode to look up.
-    ///   - completion: Callback with optional episode result.
-    func searchEpisode(podcastId: Int, episodeTitle: String, completion: @escaping (iTunesEpisodeResult?) -> Void) {
-        let trimmed = episodeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            completion(nil)
-            return
-        }
-
-        let encodedQuery = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let urlString = "https://itunes.apple.com/search?term=\(encodedQuery)&entity=podcastEpisode&limit=50"
-
-        guard let url = URL(string: urlString) else {
-            completion(nil)
-            return
-        }
-
-        Task {
-            do {
-                let data = try await UnifiedNetworkService.shared.fetchData(from: url)
-                if let searchResponse = try? JSONDecoder().decode(iTunesEpisodeSearchResponse.self, from: data) {
-                    let match = searchResponse.results.first { $0.collectionId == podcastId }
-                    DispatchQueue.main.async { completion(match) }
-                } else {
-                    DispatchQueue.main.async { completion(nil) }
-                }
-            } catch {
-                DispatchQueue.main.async { completion(nil) }
-            }
-        }
-    }
-    
     private func createBestArtworkURL(from result: iTunesPodcastResult) -> URL? {
         // Try artwork URLs in order of preference (highest resolution first)
         let artworkOptions = [

@@ -6,6 +6,8 @@ import UIKit
 /// forward. Tapping the art or title opens Now Playing. At accessibility text sizes skip forward goes, so
 /// the title keeps room, and text stops growing at the first accessibility size to fit the bar.
 struct NativeMiniPlayerView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(AppModel.self) private var appModel
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -17,7 +19,8 @@ struct NativeMiniPlayerView: View {
         if let playback = appModel.playback, let episode = playback.currentEpisode {
             let isExpanded = placement == .expanded
             let reference = QueueArtworkHandoff.AccessoryReference(
-                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showArtworkURL(for: episode)
+                episodeID: episode.id, title: episode.title, url: episode.artworkURL ?? showArtworkURL(for: episode),
+                showURL: showArtworkURL(for: episode)
             )
             let presentation = queueArtworkHandoff?.accessoryPresentation(for: reference)
                 ?? QueueArtworkHandoff.AccessoryPresentation(reference: reference, image: nil)
@@ -25,6 +28,8 @@ struct NativeMiniPlayerView: View {
                 Button(action: onTap) {
                     HStack(spacing: JimmyDesign.Spacing.md) {
                         artworkSlot(presentation, side: isExpanded ? 36 : 28)
+                            .scaleEffect(reduceMotion || playback.isPlaying ? 1 : 0.9)
+                            .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: playback.isPlaying)
                             .onChange(of: reference, initial: true) { _, reference in
                                 queueArtworkHandoff?.updateAccessoryReference(reference)
                             }
@@ -33,14 +38,27 @@ struct NativeMiniPlayerView: View {
                             }
                             .onDisappear { queueArtworkHandoff?.updateDestination(nil) }
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(presentation.reference.title)
-                                .font(.jimmy(.subheadline).weight(.semibold))
-                                .lineLimit(1)
+                            Group {
+                                if reduceMotion {
+                                    Text(presentation.reference.title).lineLimit(1)
+                                } else {
+                                    ScrollingEpisodeTitle(title: presentation.reference.title, edgeFade: 6)
+                                        .id(presentation.reference.title)
+                                }
+                            }
+                            .font(.jimmy(.subheadline, weight: .semibold))
                             if isExpanded, let timeLeft = timeLeft(playback) {
-                                Text(timeLeft)
-                                    .font(.jimmy(.caption))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                HStack(spacing: JimmyDesign.Spacing.sm) {
+                                    Text(timeLeft)
+                                        .font(.jimmy(.caption))
+                                        .monospacedDigit()
+                                        .lineLimit(1)
+                                        .foregroundStyle(.secondary)
+                                        .layoutPriority(1)
+                                    if !dynamicTypeSize.isAccessibilitySize {
+                                        progressLine(playback)
+                                    }
+                                }
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,7 +74,12 @@ struct NativeMiniPlayerView: View {
                         Task { await playback.togglePlayPause() }
                     } label: {
                         Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.jimmy(.title3))
+                            .font(.system(size: 15, weight: .semibold))
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                            .offset(x: playback.isPlaying ? 0 : 1)
+                            .frame(width: 34, height: 34)
+                            .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+                            .background(colorScheme == .dark ? Color.white : Color.black, in: Circle())
                             .hitTarget()
                     }
                     .accessibilityLabel(playback.isPlaying ? "Pause" : "Play")
@@ -74,7 +97,11 @@ struct NativeMiniPlayerView: View {
                 }
             }
             .buttonStyle(.plain)
-            .overlay(alignment: .bottom) { progressLine(playback) }
+            .overlay(alignment: .bottom) {
+                if !isExpanded || dynamicTypeSize.isAccessibilitySize {
+                    progressLine(playback).frame(height: 2)
+                }
+            }
             .padding(.leading, JimmyDesign.Spacing.lg)
             // The skip target's own inset makes up the rest of the trailing margin.
             .padding(.trailing, JimmyDesign.Spacing.xs)
@@ -84,22 +111,22 @@ struct NativeMiniPlayerView: View {
         }
     }
 
-    /// A thin line along the bottom of the bar: how far into the episode. Hidden until the length is known.
     @ViewBuilder
     private func progressLine(_ playback: JimmyKit.Playback) -> some View {
         if let duration = playback.duration, duration > 0 {
             let fraction = min(max(playback.position / duration, 0), 1)
             GeometryReader { proxy in
-                Capsule()
-                    .fill(.tint)
-                    .frame(width: proxy.size.width * fraction, height: 2)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                let width = max(0, proxy.size.width - 2)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.quaternary).frame(height: 2)
+                    Capsule().fill(.primary).frame(width: width * fraction, height: 2)
+                    Capsule().fill(.primary)
+                        .frame(width: 2)
+                        .offset(x: width * fraction)
+                }
+                .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: fraction)
             }
-            .frame(height: 2)
-            .padding(.trailing, JimmyDesign.Spacing.sm)
-            .background(alignment: .bottom) {
-                Capsule().fill(.quaternary).frame(height: 2).padding(.trailing, JimmyDesign.Spacing.sm)
-            }
+            .frame(maxHeight: 10)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -116,23 +143,12 @@ struct NativeMiniPlayerView: View {
                 .accessibilityHidden(true)
         } else {
             // Keep the already-rendered loader and URL while holding the outgoing
-            // cover. A skipped or cancelled handoff uses the new URL's own loader.
-            artwork(presentation.reference.url, side: side)
+            // cover. A skipped or cancelled handoff uses the new URL's own loader, which falls back to the
+            // show's cover when the episode's fails.
+            EpisodeArtwork(episodeArtworkURL: presentation.reference.url,
+                           podcastArtworkURL: presentation.reference.showURL, size: side)
+                .id(presentation.reference.url)
         }
-    }
-
-    private func artwork(_ url: URL?, side: CGFloat) -> some View {
-        BulletproofAsyncImage(url: url) { image in
-            image
-                .resizable()
-                .scaledToFill()
-        } placeholder: {
-            Color(.secondarySystemFill)
-        }
-        .id(url)
-        .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
-        .accessibilityHidden(true)
     }
 
     private func showArtworkURL(for episode: JimmyKit.Episode) -> URL? {

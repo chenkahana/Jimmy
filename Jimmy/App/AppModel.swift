@@ -358,6 +358,13 @@ extension AppModel {
         NotificationCenter.default.post(name: .queueOrderChanged, object: episodeID)
     }
 
+    /// Moves an already-queued `episodeID` to just after the nearest of `rowsAbove` still queued.
+    func moveInQueue(_ episodeID: UUID, after rowsAbove: [UUID]) async {
+        guard let readyStore else { return }
+        try? await readyStore.moveInQueue(episodeID, after: rowsAbove)
+        NotificationCenter.default.post(name: .queueOrderChanged, object: episodeID)
+    }
+
     /// Removes `episodeID` from the queue, if present.
     func dequeue(_ episodeID: UUID) async {
         guard let readyStore else { return }
@@ -390,19 +397,6 @@ extension AppModel {
         ids.shuffle()
         for (index, episodeID) in ids.enumerated() {
             try? await readyStore.moveInQueue(episodeID, to: index + 1)
-        }
-    }
-
-    /// Replaces the whole queue with `episodeIDs`, in order (e.g. importing a backup or merging
-    /// an iCloud sync payload). Unknown or already-deleted episode ids are silently skipped.
-    func replaceQueue(withEpisodeIDs episodeIDs: [UUID]) async {
-        guard let readyStore else { return }
-        let currentQueue = (try? await readyStore.queue()) ?? []
-        for episode in currentQueue {
-            try? await readyStore.dequeue(episode.id)
-        }
-        for (index, episodeID) in episodeIDs.enumerated() {
-            try? await readyStore.enqueue(episodeID, at: index + 1)
         }
     }
 

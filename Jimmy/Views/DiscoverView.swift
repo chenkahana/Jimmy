@@ -23,8 +23,13 @@ struct DiscoverView: View {
     @State private var detailOpenToken: InteractionLatencyTracker.Token?
     /// The Top Charts topic filter; nil is All. Kept while the listener opens shows and comes back.
     @State private var selectedTopic: String?
-    /// The hero's shows, fixed the first time they're shown (see `DiscoverLanding.init`).
-    @State private var pinnedFeatureIDs: [Int]?
+    @State private var editorialSection: DiscoverRecommendationAdapter.Section?
+    @State private var editorialDestination: DiscoverEpisodeRanker.EpisodeID?
+    @State private var editorialExpiry: Task<Void, Never>?
+    @State private var editorialRequest: Task<Void, Never>?
+    @State private var loadingEditorialAudio = false
+    @State private var editorialPlayFailed = false
+    @State private var editorialMediaRejected: Set<DiscoverEpisodeRanker.EpisodeID> = []
     /// `RecentSearches.storage`: the last few submitted queries, newest first, one per line.
     @AppStorage("discoverRecentSearches") private var recentSearchesStorage = ""
 
@@ -80,7 +85,14 @@ struct DiscoverView: View {
             .task(id: locale.identifier) {
                 await observePrivatePreviewConnectivity()
             }
-            .onDisappear { privatePreviewTask?.cancel() }
+            .task(id: locale.identifier) { await observeEditorialAvailability() }
+            .onDisappear {
+                privatePreviewTask?.cancel()
+                editorialRequest?.cancel()
+            }
+            .onChange(of: query.isEmpty) { _, isLanding in
+                if !isLanding { editorialRequest?.cancel() }
+            }
             .onChange(of: privatePreviewOptIn) { _, optedIn in
                 if !optedIn {
                     privatePreviewTask?.cancel()
@@ -97,6 +109,12 @@ struct DiscoverView: View {
             } message: {
                 Text(viewModel.subscribeFailure ?? "")
             }
+            .alert("Couldn’t Play Episode", isPresented: $editorialPlayFailed) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("The approved audio could not be verified or loaded. If the episode is still shown, try Play again.")
+            }
+            .navigationDestination(item: $editorialDestination, destination: editorialDetail)
             .navigationDestination(item: $selectedDestination, destination: showDetail)
             .navigationDestination(item: $selectedCatalog) { destination in
                 switch destination {
@@ -179,17 +197,91 @@ struct DiscoverView: View {
         }
     }
 
-    private var landingModel: DiscoverLanding {
-        DiscoverLanding(
-            charts: viewModel.charts, chartRanks: viewModel.chartRanks, followedFeedKeys: viewModel.followedFeedKeys(),
-            pinnedFeatureIDs: pinnedFeatureIDs
+    private func observeEditorialAvailability() async {
+        editorialSection = nil
+        editorialExpiry?.cancel()
+        defer { editorialExpiry?.cancel() }
+        guard let snapshot = DiscoverEditorialRoute.productionSnapshot() else { return }
+        let language = languageCode
+        for await online in DiscoverRecommendationConnectivity.updates() {
+            guard !Task.isCancelled else { break }
+            let section = DiscoverEditorialRoute.offer(
+                from: snapshot, online: online, language: language, now: .now,
+                playbackVerified: DiscoverEditorialRoute.productionPlaybackVerified
+            )
+            editorialSection = section
+            editorialExpiry?.cancel()
+            if let deadline = section?.validUntil {
+                editorialExpiry = Task {
+                    // Stay current even if the listener leaves the app open in episode details.
+                    let waiting = max(0, deadline.timeIntervalSinceNow)
+                    try? await Task.sleep(for: .seconds(waiting))
+                    if !Task.isCancelled, editorialSection?.validUntil == deadline { editorialSection = nil }
+                }
+            }
+        }
+    }
+
+    private var unexpiredEditorialSection: DiscoverRecommendationAdapter.Section? {
+        guard let editorialSection, Date.now < editorialSection.validUntil else { return nil }
+        let result = editorialSection.excludingCards(withIDs: editorialMediaRejected)
+        return result.cards.isEmpty ? nil : result
+    }
+
+    private func currentEditorialCard(_ id: DiscoverEpisodeRanker.EpisodeID) -> DiscoverRecommendationAdapter.Card? {
+        unexpiredEditorialSection?.cards.first(where: { $0.id == id })
+    }
+
+    @ViewBuilder
+    private func editorialDetail(_ id: DiscoverEpisodeRanker.EpisodeID) -> some View {
+        if let card = currentEditorialCard(id) {
+            DiscoverEditorialEpisodeDetail(card: card, isLoading: loadingEditorialAudio) { startEditorialPlayback(id) }
+                .onDisappear { editorialRequest?.cancel() }
+        } else {
+            ContentUnavailableView("Episode Unavailable", systemImage: "waveform.slash")
+        }
+    }
+
+    private func editorialActions(for id: DiscoverEpisodeRanker.EpisodeID) -> DiscoverFeaturedEpisodes.Actions? {
+        guard let card = currentEditorialCard(id) else { return nil }
+        return .init(
+            open: { if currentEditorialCard(id) != nil { editorialDestination = id } },
+            play: { startEditorialPlayback(id) },
+            follow: {
+                guard let current = currentEditorialCard(id), current == card else { return }
+                Task { await viewModel.subscribe(feedURL: current.canonicalFeed, title: current.show) }
+            },
+            isLoadingAudio: loadingEditorialAudio,
+            isFollowing: viewModel.followedFeedKeys().contains(id.feed),
+            isUpdatingFollow: viewModel.isProcessing(feedURL: card.canonicalFeed)
         )
     }
 
-    /// The hero is picked once per visit, so it waits for a whole chart and the library's follows: picked
-    /// earlier it could pin shows from a later part of the chart, or shows the listener already follows.
-    private var canPickFeature: Bool {
-        pinnedFeatureIDs != nil || (!viewModel.isChartPartial && viewModel.hasLoadedFollows)
+    private func startEditorialPlayback(_ id: DiscoverEpisodeRanker.EpisodeID) {
+        guard !loadingEditorialAudio, let card = currentEditorialCard(id) else { return }
+        loadingEditorialAudio = true
+        editorialRequest = Task {
+            defer { loadingEditorialAudio = false }
+            do {
+                try await appModel.playDiscoverEditorial(card) { currentEditorialCard(id) == card }
+            } catch {
+                guard !Task.isCancelled, currentEditorialCard(id) == card else { return }
+                if let rejected = error as? DiscoverEditorialRoute.VerificationError {
+                    switch rejected {
+                    case .changedIdentity, .changedMedia: editorialMediaRejected.insert(id)
+                    case .ineligible, .unexpectedResponse: break
+                    }
+                }
+                editorialPlayFailed = true
+            }
+        }
+    }
+
+    private var landingModel: DiscoverLanding {
+        DiscoverLanding(
+            charts: viewModel.charts, chartRanks: viewModel.chartRanks, followedFeedKeys: viewModel.followedFeedKeys(),
+            excludedShelfFeedKeys: Set(unexpiredEditorialSection?.cards.map(\.id.feed) ?? [])
+        )
     }
 
     /// How many chart rows the landing page shows before See All.
@@ -201,25 +293,10 @@ struct DiscoverView: View {
         return List {
             privatePreviewSection
 
-            if canPickFeature, !model.featured.isEmpty {
-                DiscoverFeatureCarousel(featured: model.featured) { entry, minHeight in
-                    let sourceID = "discover-feature-\(entry.id)"
-                    DiscoverFeatureCard(
-                        entry: entry,
-                        isSubscribed: followed.contains(FeedURLNormalizer.key(for: entry.show.feedURL)),
-                        isProcessing: viewModel.isProcessing(entry.show),
-                        onOpen: { openPodcast(entry.show, sourceID: sourceID) },
-                        onFollow: { Task { await viewModel.subscribe(to: entry.show) } },
-                        minHeight: minHeight,
-                        artworkColor: entry.show.artworkURL.flatMap { viewModel.artworkColors[$0] }
-                    )
-                    .matchedTransitionSource(id: sourceID, in: discoverNamespace)
-                }
-                .padding(.top, JimmyDesign.Spacing.sm)
-                .landingRow()
-                .onChange(of: model.featured.map(\.id), initial: true) { _, ids in
-                    pinnedFeatureIDs = ids
-                }
+            if let section = unexpiredEditorialSection {
+                DiscoverFeaturedEpisodes(section: section, actionsForEpisode: editorialActions)
+                    .padding(.horizontal, DiscoverLayout.margin)
+                    .landingRow()
             }
 
             ForEach(model.shelves) { shelf in
@@ -336,9 +413,10 @@ struct DiscoverView: View {
         let subscribedFeedURLs = viewModel.subscribedFeedURLs()
         if hasFinished, viewModel.searchErrorMessage != nil {
             ContentUnavailableView {
-                Label("Couldn’t Search", systemImage: "wifi.exclamationmark")
+                JimmyEmptyStateLabel(title: Text("Couldn’t Search"), systemImage: "wifi.exclamationmark")
             } description: {
                 Text("Check your connection and try again.")
+                    .font(.jimmy(.subheadline))
             } actions: {
                 Button("Try Again") {
                     Task { await viewModel.searchPodcasts() }

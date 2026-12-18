@@ -4,7 +4,7 @@ import SwiftUI
 /// nothing to show.
 struct NotReachableView: View {
     var body: some View {
-        ContentUnavailableView(
+        JimmyUnavailableView(
             "Open Jimmy on Your iPhone",
             systemImage: "iphone.gen3",
             description: Text("Jimmy needs your iPhone nearby to show what's playing.")

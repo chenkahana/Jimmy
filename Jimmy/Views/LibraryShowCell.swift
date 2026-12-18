@@ -17,7 +17,7 @@ struct LibraryShowCell: View {
                 .padding(.bottom, 6)
 
             Text(podcast.title)
-                .font(.jimmy(.subheadline).weight(.semibold))
+                .font(.jimmy(.subheadline, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
@@ -64,7 +64,7 @@ struct LibraryShowCell: View {
     private var newBadge: some View {
         if let text = ShowUpdatedLabel.badgeText(count: newEpisodeCount) {
             Text(newEpisodeCount > 1 ? text : "")
-                .font(.jimmy(.caption2).weight(.bold).monospacedDigit())
+                .font(.jimmy(.caption2, weight: .bold).monospacedDigit())
                 .foregroundStyle(.white)
                 .padding(.horizontal, newEpisodeCount > 1 ? 6 : 0)
                 .frame(minWidth: 12, minHeight: 12)
@@ -75,9 +75,8 @@ struct LibraryShowCell: View {
         }
     }
 
-    /// Per show, the episodes published after it was followed, or in the last 7 days, whichever reaches further back, that haven't been started or
-    /// finished, or cleared in Settings (`Episode.isNew`). A show's back catalog never counts, so a newly followed
-    /// show starts at zero.
+    /// Per show, unseen episodes published after it was followed or in the last seven days,
+    /// whichever reaches further back. Playback progress does not determine visibility.
     nonisolated static func newEpisodeCounts(
         episodes: [JimmyKit.EpisodeListItem],
         podcasts: [JimmyKit.Podcast],
@@ -91,9 +90,7 @@ struct LibraryShowCell: View {
             guard item.episode.isNew,
                   let podcastID = item.episode.podcastID,
                   let published = item.episode.publishedDate,
-                  published > min(followedAt[podcastID] ?? recentCutoff, recentCutoff),
-                  item.progress?.isFinished != true,
-                  (item.progress?.position ?? 0) == 0 else { continue }
+                  published > min(followedAt[podcastID] ?? recentCutoff, recentCutoff) else { continue }
             counts[podcastID, default: 0] += 1
         }
         return counts

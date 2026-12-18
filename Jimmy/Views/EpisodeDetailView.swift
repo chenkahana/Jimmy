@@ -3,6 +3,7 @@ import JimmyKit
 
 struct EpisodeDetailView: View {
     let episodeWithState: EpisodeWithPlaybackState
+    private let marksEpisodeSeen: Bool
     @StateObject private var viewModel: EpisodeDetailViewModel
     @StateObject private var chapterViewModel: ChapterViewModel
     @StateObject private var transcriptViewModel: TranscriptViewModel
@@ -15,8 +16,9 @@ struct EpisodeDetailView: View {
     private let readableWidth: CGFloat = 640
     static let seekScheme = "jimmy-seek"
 
-    init(episodeWithState: EpisodeWithPlaybackState) {
+    init(episodeWithState: EpisodeWithPlaybackState, marksEpisodeSeen: Bool = false) {
         self.episodeWithState = episodeWithState
+        self.marksEpisodeSeen = marksEpisodeSeen
         self.showNotes = Self.showNotes(from: episodeWithState.episode.description)
         _viewModel = StateObject(wrappedValue: EpisodeDetailViewModel(
             episode: episodeWithState.episode
@@ -62,11 +64,6 @@ struct EpisodeDetailView: View {
             }
             .frame(width: 120, height: 120)
             .clipShape(RoundedRectangle(cornerRadius: 120 * 0.18, style: .continuous))
-            .shadow(
-                color: JimmyDesign.Shadow.artworkColor,
-                radius: JimmyDesign.Shadow.artworkRadius,
-                y: JimmyDesign.Shadow.artworkY
-            )
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
@@ -76,9 +73,12 @@ struct EpisodeDetailView: View {
                         .foregroundStyle(JimmyDesign.Palette.mutedText)
                 }
                 Text(title)
-                    .font(.jimmy(.title2).weight(.bold))
+                    .font(.jimmy(.title2, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                     .onScrollVisibilityChange { isTitleVisible = $0 }
+                    .modifier(EpisodeSeenVisibility(
+                        episodeID: episode.id, podcastID: episode.podcastID, enabled: marksEpisodeSeen && episode.isNew
+                    ))
                 if !details.isEmpty {
                     Text(details)
                         .font(.jimmy(.footnote))
@@ -182,7 +182,7 @@ struct EpisodeDetailView: View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
             HStack {
                 Text(title)
-                    .font(.jimmy(.title3).weight(.semibold))
+                    .font(.jimmy(.title3, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 trailing

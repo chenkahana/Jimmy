@@ -13,7 +13,7 @@ struct BookmarkListView: View {
             if viewModel.bookmarks.isEmpty {
                 Text("No bookmarks yet")
                     .font(.jimmy(.subheadline))
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
             } else {
@@ -38,18 +38,18 @@ struct BookmarkRow: View {
         Button(action: { onSeek(bookmark.timestamp) }) {
             HStack(spacing: 12) {
                 Image(systemName: "bookmark.fill")
-                    .foregroundColor(.accentColor)
+                    .foregroundStyle(.tint)
                     .font(.jimmy(.caption))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(formatTimestamp(bookmark.timestamp))
-                        .font(.system(.subheadline, design: .monospaced, weight: .medium))
-                        .foregroundColor(.primary)
+                        .font(.jimmy(.subheadline, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.primary)
 
                     if !bookmark.note.isEmpty {
                         Text(bookmark.note)
                             .font(.jimmy(.caption))
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
@@ -58,12 +58,11 @@ struct BookmarkRow: View {
 
                 Text(bookmark.createdAt, style: .relative)
                     .font(.jimmy(.caption2))
-                    .foregroundColor(.secondary.opacity(0.7))
+                    .foregroundStyle(.secondary.opacity(0.7))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .background(.fill.tertiary, in: .rect(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .contextMenu {

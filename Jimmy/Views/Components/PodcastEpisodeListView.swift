@@ -17,7 +17,7 @@ struct PodcastEpisodeListView: View {
         if let items {
             let visible = filteredAndSorted(items)
             if visible.isEmpty {
-                ContentUnavailableView(
+                JimmyUnavailableView(
                     items.isEmpty ? "No Episodes" : "No \(filterOption.rawValue) Episodes",
                     systemImage: "list.bullet",
                     description: items.isEmpty ? Text("Episodes appear here when the show publishes them.") : nil
@@ -56,6 +56,7 @@ struct PodcastEpisodeListView: View {
                 playback: appModel.playback
             ),
             onPlayedTap: isFinished ? toggleFinished : nil,
+            marksSeenWhenVisible: true,
             onOpen: {
                 onEpisodeTap(EpisodeWithPlaybackState(
                     episode: legacyEpisode,

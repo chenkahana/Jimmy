@@ -18,20 +18,7 @@ nonisolated struct SyncPayload: Codable {
 }
 
 extension AppDataDocument {
-    static let iCloudKey = "AppDataDocument.iCloudBackup"
     static let syncPayloadKey = "jimmy.syncPayload"
-
-    static func saveToICloudIfEnabled() {
-        guard UserDefaults.standard.bool(forKey: "iCloudSyncEnabled") else { return }
-        guard iCloudKeyValueStoreAvailable() else { return }
-        saveToiCloudKeyValueStore()
-    }
-
-    static func loadFromICloudIfEnabled() {
-        guard UserDefaults.standard.bool(forKey: "iCloudSyncEnabled") else { return }
-        guard iCloudKeyValueStoreAvailable() else { return }
-        loadFromiCloudKeyValueStore()
-    }
 
     /// Start listening for remote iCloud KVS changes
     static func startObservingICloudChanges() {
@@ -57,44 +44,6 @@ extension AppDataDocument {
 
         // Trigger initial sync
         NSUbiquitousKeyValueStore.default.synchronize()
-    }
-
-    /// Build and save a lightweight SyncPayload to iCloud KVS
-    static func saveSyncPayload() {
-        guard UserDefaults.standard.bool(forKey: "iCloudSyncEnabled") else { return }
-        guard iCloudKeyValueStoreAvailable() else { return }
-
-        Task(priority: .utility) {
-            let podcasts = await AppModel.current?.podcasts ?? []
-            let feedURLs = podcasts.map { $0.feedURL.absoluteString }
-
-            let queueEpisodes = await AppModel.current?.resolveQueueEpisodes() ?? []
-            let queueIDs = queueEpisodes.map { $0.id.uuidString }
-
-            // Collect playback positions from queue episodes
-            var positions: [String: Double] = [:]
-            for ep in queueEpisodes where ep.playbackPosition > 0 {
-                positions[ep.id.uuidString] = ep.playbackPosition
-            }
-
-            // Collect played episode IDs
-            let playedIDs = queueEpisodes.filter { $0.played }.map { $0.id.uuidString }
-
-            let payload = SyncPayload(
-                modifiedAt: Date(),
-                feedURLs: feedURLs,
-                queueEpisodeIDs: queueIDs,
-                playbackPositions: positions,
-                playedEpisodeIDs: playedIDs
-            )
-
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            if let data = try? encoder.encode(payload) {
-                let kvStore = NSUbiquitousKeyValueStore.default
-                kvStore.set(data, forKey: syncPayloadKey)
-            }
-        }
     }
 
     /// Merge a remote SyncPayload with local data using conflict resolution rules:
@@ -164,19 +113,4 @@ extension AppDataDocument {
         #endif
     }
 
-    // MARK: - Legacy iCloud Implementation (kept for backward compatibility)
-    private static func saveToiCloudKeyValueStore() {
-        guard FileManager.default.ubiquityIdentityToken != nil else { return }
-
-        // Use new lightweight SyncPayload instead of full AppData
-        saveSyncPayload()
-    }
-
-    private static func loadFromiCloudKeyValueStore() {
-        guard FileManager.default.ubiquityIdentityToken != nil else { return }
-
-        Task {
-            await mergeRemoteSyncPayload()
-        }
-    }
 } 

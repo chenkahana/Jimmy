@@ -30,21 +30,6 @@ class ChapterViewModel: ObservableObject {
         isLoading = false
     }
 
-    /// Fetch chapters from a remote Podcasting 2.0 JSON Chapters URL and save to the store.
-    func fetchAndSaveChapters(from url: URL) async {
-        isLoading = true
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            let response = try JSONDecoder().decode(ChaptersResponse.self, from: data)
-            await AppModel.current?.saveChapters(response.chapters, for: episodeID)
-            chapters = response.chapters
-            updateCurrentChapter(for: AppModel.current?.playback?.position ?? 0)
-        } catch {
-            Self.logger.error("Failed to fetch chapters: \(error)")
-        }
-        isLoading = false
-    }
-
     /// `Playback` is `@Observable`, not an `ObservableObject` this Combine-based view model can
     /// subscribe to — track `position` and re-register on every change instead.
     private func observePlaybackPosition() {
@@ -65,10 +50,4 @@ class ChapterViewModel: ObservableObject {
             currentChapter = chapter
         }
     }
-}
-
-/// Container for the Podcasting 2.0 JSON Chapters format.
-private struct ChaptersResponse: Codable {
-    let version: String?
-    let chapters: [Chapter]
 }

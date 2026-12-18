@@ -37,6 +37,10 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
+      - path: Shared/Typography/JimmyTypography.swift
+      - path: Shared/Typography/JimmyUnavailableView.swift
+      - path: Shared/Typography/Fonts
+        buildPhase: resources
     dependencies:
       - package: GRDB
       - package: JimmyKit
@@ -64,7 +68,7 @@ targets:
         INFOPLIST_KEY_NSAppleMusicUsageDescription: "To import your Apple Podcasts subscriptions"
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleDarkContent
+        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleDefault
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown"
         LD_RUNPATH_SEARCH_PATHS:
@@ -75,6 +79,11 @@ targets:
     platform: iOS
     sources:
       - path: JimmyWidgets
+        excludes: [Info.plist]
+      - path: Shared/Typography/JimmyTypography.swift
+      - path: Shared/Typography/JimmyUnavailableView.swift
+      - path: Shared/Typography/Fonts
+        buildPhase: resources
       # Shared with the app: the intents controls and widgets run, and the data the app writes for them.
       - path: Jimmy/Intents/PlaybackIntents.swift
       - path: Jimmy/Models/WidgetData.swift
@@ -82,6 +91,11 @@ targets:
       path: JimmyWidgets/Info.plist
       properties:
         CFBundleDisplayName: Jimmy
+        UIAppFonts:
+          - Nunito-Regular.ttf
+          - Nunito-Medium.ttf
+          - Nunito-SemiBold.ttf
+          - Nunito-Bold.ttf
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         JIMMY_APP_GROUP: "$(JIMMY_APP_GROUP)"
@@ -120,6 +134,21 @@ targets:
     platform: watchOS
     sources:
       - path: JimmyWatch
+        excludes: [Info.plist]
+      - path: Shared/Typography/JimmyTypography.swift
+      - path: Shared/Typography/JimmyUnavailableView.swift
+      - path: Shared/Typography/Fonts
+        buildPhase: resources
+    info:
+      path: JimmyWatch/Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UIAppFonts:
+          - Nunito-Regular.ttf
+          - Nunito-Medium.ttf
+          - Nunito-SemiBold.ttf
+          - Nunito-Bold.ttf
     dependencies:
       - package: JimmyKit
     settings:

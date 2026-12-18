@@ -24,7 +24,7 @@ private struct DiscoverSubscribeButton: View {
                     ProgressView()
                 } else {
                     Image(systemName: isSubscribed ? "checkmark" : "plus")
-                        .font(.jimmy(.body).weight(.semibold))
+                        .font(.jimmy(.body, weight: .semibold))
                 }
             }
             .foregroundStyle(isSubscribed ? Color.accentColor : .primary)
@@ -72,7 +72,7 @@ private struct DiscoverShowRow: View {
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(result.title)
-                            .font(.jimmy(.body).weight(.semibold))
+                            .font(.jimmy(.body, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         Text(subtitle)
@@ -143,7 +143,7 @@ struct PrivateHPRPreviewCard: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(episode.title)
-                .font(.jimmy(.title2).weight(.semibold))
+                .font(.jimmy(.title2, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             Text("Hosted by \(episode.host)")
                 .foregroundStyle(.secondary)

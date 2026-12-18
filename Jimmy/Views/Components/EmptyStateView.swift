@@ -10,9 +10,10 @@ struct EmptyStateView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(title, systemImage: icon)
+            JimmyEmptyStateLabel(title: Text(title), systemImage: icon)
         } description: {
             Text(subtitle)
+                .font(.jimmy(.subheadline))
         } actions: {
             if let primaryAction {
                 JimmyPrimaryButton(

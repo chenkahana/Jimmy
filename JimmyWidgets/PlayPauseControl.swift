@@ -8,6 +8,7 @@ struct PlayPauseControl: ControlWidget {
         StaticControlConfiguration(kind: WidgetShared.playPauseControlKind, provider: Provider()) { isPlaying in
             ControlWidgetToggle("Jimmy", isOn: isPlaying, action: SetQueuePlayingIntent()) { isOn in
                 Label(isOn ? "Playing" : "Paused", systemImage: isOn ? "pause.fill" : "play.fill")
+                    .font(.jimmy(.body))
             }
         }
         .displayName("Play Queue")

@@ -115,14 +115,6 @@ class EpisodeDetailViewModel: ObservableObject {
         await AppModel.current?.dequeue(episode.id)
     }
     
-    func toggleQueue() async {
-        if isInQueue {
-            await removeFromQueue()
-        } else {
-            await addToQueue()
-        }
-    }
-    
     func shareEpisode() {
         showingShareSheet = true
     }
@@ -134,23 +126,6 @@ class EpisodeDetailViewModel: ObservableObject {
         errorMessage = nil
     }
 
-    func markAsUnplayed() async {
-        await AppModel.current?.markUnplayed(episode.id)
-        episode.played = false
-        episode.status.remove(.played)
-        errorMessage = nil
-    }
-    
-    func refreshEpisode() async {
-        isLoading = true
-        errorMessage = nil
-
-        // Refresh episode data from podcast service
-        await loadPodcast()
-
-        isLoading = false
-    }
-    
     // MARK: - Computed Properties
     var formattedDuration: String {
         formatTime(episode.duration ?? 0)

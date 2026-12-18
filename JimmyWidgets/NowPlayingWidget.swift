@@ -50,10 +50,11 @@ struct NowPlayingWidgetView: View {
         switch family {
         case .accessoryInline:
             Label(title, systemImage: isPlaying ? "waveform" : "play.fill")
+                .font(.jimmy(.body))
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).lineLimit(2)
-                if let show { Text(show).font(.caption).lineLimit(1) }
+                Text(title).font(.jimmy(.headline)).lineLimit(2)
+                if let show { Text(show).font(.jimmy(.caption)).lineLimit(1) }
                 if let progress { ProgressView(value: progress) }
             }
         case .systemMedium:
@@ -61,11 +62,11 @@ struct NowPlayingWidgetView: View {
                 nowPlaying
                 if let next = data?.upNext.dropFirst(data?.nowPlayingTitle == nil ? 1 : 0).prefix(2), !next.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Up Next").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("Up Next").font(.jimmy(.caption, weight: .semibold)).foregroundStyle(.secondary)
                         ForEach(Array(next)) { episode in
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(episode.title).font(.caption).lineLimit(2)
-                                Text(episode.podcastTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                Text(episode.title).font(.jimmy(.caption)).lineLimit(2)
+                                Text(episode.podcastTitle).font(.jimmy(.caption2)).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                     }
@@ -79,8 +80,8 @@ struct NowPlayingWidgetView: View {
 
     private var nowPlaying: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline).lineLimit(3)
-            if let show { Text(show).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            Text(title).font(.jimmy(.headline)).lineLimit(3)
+            if let show { Text(show).font(.jimmy(.caption)).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength: 0)
             if let progress { ProgressView(value: progress).tint(.accentColor) }
             if data?.nowPlayingTitle != nil || data?.upNext.isEmpty == false {

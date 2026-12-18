@@ -35,7 +35,15 @@ final class DiscoverFeatureRenderTests: XCTestCase {
         let artwork = testArtwork()
         let content = VStack(alignment: .leading, spacing: 16) {
             Text("Discover").font(.largeTitle.bold())
-            if let section { DiscoverFeaturedEpisodes(section: section, reduceMotionOverride: reduceMotion, verifiedArtwork: { _ in artwork }) }
+            if let section {
+                DiscoverFeaturedEpisodes(
+                    section: section, reduceMotionOverride: reduceMotion, verifiedArtwork: { _ in artwork },
+                    actionsForEpisode: { _ in
+                        .init(open: {}, play: {}, follow: {}, isLoadingAudio: false,
+                              isFollowing: false, isUpdatingFollow: false)
+                    }
+                )
+            }
             Text("Browse Topics").font(.headline)
         }
         .padding(16)

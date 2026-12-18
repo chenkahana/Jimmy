@@ -3,15 +3,6 @@ import os.log
 import UIKit
 import TipKit
 
-/// Timeout error for service initialization
-struct ServiceTimeoutError: Error {
-    let message: String
-
-    init(_ message: String = "Operation timed out") {
-        self.message = message
-    }
-}
-
 /// Forwards the background `URLSession` continuation UIKit hands the app (e.g. after it was
 /// killed while a background download was still running) to `Downloads`, so its queued
 /// `URLSessionDownloadDelegate` callbacks get delivered and the finished download gets saved.
@@ -27,12 +18,21 @@ final class JimmyAppDelegate: NSObject, UIApplicationDelegate {
         }
         downloads.handleBackgroundEvents(identifier: identifier, completion: completionHandler)
     }
+
+    /// A phone-size screen, the folded iPhone Duo's included, stays in portrait; the open Duo rotates.
+    /// Measured in the screen's fixed (upright) space, so the answer doesn't change as it turns.
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        guard let screen = window?.windowScene?.screen else { return .portrait }
+        return screen.fixedCoordinateSpace.bounds.width < 600 ? .portrait : .all
+    }
 }
 
 /// Main app entry point with optimized initialization
 @main
 struct JimmyApp: App {
-    // MARK: - App State
     // MARK: - App State
     @UIApplicationDelegateAdaptor(JimmyAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase

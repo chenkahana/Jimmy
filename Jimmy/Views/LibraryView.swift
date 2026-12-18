@@ -38,7 +38,7 @@ struct LibraryView: View {
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: searchPrompt
+                prompt: Text(searchPrompt).font(.jimmy(.body))
             )
             .toolbar {
                 if isLoadingEpisodes {
@@ -288,7 +288,7 @@ struct LibraryView: View {
                 }
                 .padding(.horizontal, JimmyDesign.Spacing.lg)
                 .padding(.top, JimmyDesign.Spacing.sm)
-                .tabBarBottomPadding()
+                .padding(.bottom, JimmyDesign.Spacing.lg)
             }
             .refreshable { await refreshLibrary() }
             .overlay { contentUnavailableOverlay }
@@ -305,7 +305,7 @@ struct LibraryView: View {
         case .downloads:
             if !isLoadingEpisodes && !searchedEpisodeItems.contains(where: { appModel.downloadState(for: $0.id) != nil }) {
                 if searchText.isEmpty {
-                    ContentUnavailableView(
+                    JimmyUnavailableView(
                         "No Downloads",
                         systemImage: "arrow.down.circle",
                         description: Text("Episodes you download play without a connection and stay on this iPhone.")
@@ -317,7 +317,7 @@ struct LibraryView: View {
         case .episodes:
             if !isLoadingEpisodes && !hasRecentEpisodes {
                 if searchText.isEmpty {
-                    ContentUnavailableView(
+                    JimmyUnavailableView(
                         "No Episodes",
                         systemImage: "waveform",
                         description: Text("Episodes from the shows you follow appear here.")
@@ -392,6 +392,7 @@ extension LibraryView {
                         playback: appModel.playback
                     ),
                     showsBottomDivider: item.id != items.last?.id,
+                    marksSeenWhenVisible: true,
                     onOpen: { openEpisode(item, sourceID: sourceID) },
                     trailing: { EmptyView() }
                 )
@@ -526,14 +527,5 @@ extension LibraryView {
         }
         // `episodesObservationTask` (started in `.onAppear`) picks up the newly-subscribed
         // podcasts' episodes on its own — no separate reload needed.
-    }
-}
-
-// MARK: - Preview
-
-struct LibraryView_Previews: PreviewProvider {
-    static var previews: some View {
-        LibraryView()
-            .environment(ShellStore.shared)
     }
 }

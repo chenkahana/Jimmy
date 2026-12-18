@@ -14,6 +14,15 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Changed
 
+- On the open iPhone Duo, Now Playing sizes the artwork to the screen and centers it beside a full-width column of controls, and a show page shows its whole cover beside the title, Follow and description, with the first episodes on screen. Both follow the screen live as the Duo folds.
+- In dark mode, Now Playing dims the color it takes from the artwork so the screen stays dark.
+- Jimmy stays in portrait on the folded iPhone Duo and on other iPhones; the open Duo still rotates.
+- Now Playing is quieter around the cover: in dark mode the cover's color lights the area around it and fades to black behind the controls, the title is bolder than the show, the show name opens the show, and Play, Pause and the skips are plain glyphs instead of a blue circle in a gray capsule. On the open iPhone Duo the controls get more room beside the cover.
+- The launch screen's status bar follows the system appearance instead of always using dark text.
+- Show artwork in Discover and on an episode page is plain artwork, like Library's: no painted glass edge, and no drop shadow, which was invisible in dark mode anyway.
+- The local audio import sheet uses the sheet's own background instead of drawing a second card inside it.
+- Library no longer adds a fixed tab-bar-height gap under its content; the system already keeps it clear of the tab bar and mini player.
+- Dragging an episode in the Queue lifts it under your finger, tilts it with your hand, makes room for it as you move, and settles it into place when you let go. Holding near the top or bottom scrolls the queue. A hold that doesn't move still opens the menu.
 - Episode rows look the same on a show page, in the Queue and in Library's Episodes: each shows its own cover (or the show's), and titles wrap instead of cutting off. On a show page a row adds a short description and a More menu with Play, Play Next, Add to Queue, Played, Download and Share. The Queue marks the episode in the player under Now Playing, with the rest under Up Next, and Remove from Queue now has to be tapped rather than full-swiped.
 - A show opened from Search or Discover that you don't follow offers Play on its episodes, not Add to Queue: those episodes aren't saved until you follow the show, so queueing one didn't stick.
 
@@ -22,6 +31,9 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
+- Now Playing and the mini player show the show's cover when an episode's own cover doesn't load, instead of an empty square.
+- Now Playing's Close button is no longer covered by the artwork's glow.
+- Image fades run at their intended 0.2 s on 120 Hz screens; they ran at half length there.
 - CarPlay: Jimmy now registers its CarPlay scene the way an audio app must, which was the likely cause of the crash on launch, and Now Playing is no longer a tab. CarPlay shows two tabs, Queue and Library (tap a show for its episodes); tapping an episode plays it and opens the system Now Playing screen. Lists stay within what the car can show, and a quick double tap, a tab switch or a disconnect while a list loads no longer pushes a stray screen. Connecting doesn't start playback on its own. Not yet checked on a CarPlay screen.
 - New episodes now arrive without opening Jimmy: background refresh actually runs again. Jimmy registers its background refresh and processing tasks with the Background fetch mode iOS requires, schedules them when you leave the app instead of cancelling them, and asks for the most frequent cadence iOS allows, reusing the same refresh as a pull to refresh.
 - Now Playing's speed, sleep and chapters panel follows your finger from the first point, closes on a quick flick even when short, and keeps sliding away from where you let go instead of jumping back first.
@@ -47,6 +59,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Removed
 
+- About 4,000 lines of code nothing used: unused views (status badges, error banners, skeleton loaders, cards and buttons), services, view models, protocols and helpers.
 - Firebase analytics and crash reporting SDK.
 - Four legacy CI workflows and their supporting scripts; replaced with one minimal workflow.
 

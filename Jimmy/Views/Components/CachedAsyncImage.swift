@@ -1,15 +1,6 @@
 import SwiftUI
 import UIKit
 
-// Error type for image loading failures
-struct ImageLoadError: Error {
-    let message: String
-    
-    init(_ message: String = "Failed to load image") {
-        self.message = message
-    }
-}
-
 /// A SwiftUI view that loads and caches images efficiently
 /// Replacement for AsyncImage with better caching capabilities
 struct CachedAsyncImage<Content: View, Placeholder: View>: View {
@@ -49,7 +40,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                     }
             }
         }
-        .motionGated(.proMotionEaseInOut(duration: 0.2), value: image)
+        .motionGated(.easeInOut(duration: 0.2), value: image)
         .onChange(of: url) { _, newURL in
             // Only reset image if the new URL is different and not cached
             if let newURL = newURL, !imageCache.isImageCached(url: newURL) {
@@ -92,7 +83,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 // Only update if the URL hasn't changed while loading
                 if self.url == url {
                     if let loadedImage = loadedImage {
-                        Motion.animate(.proMotionEaseInOut(duration: 0.2)) {
+                        Motion.animate(.easeInOut(duration: 0.2)) {
                             self.image = loadedImage
                             self.hasFailedToLoad = false
                             self.retryCount = 0
@@ -164,117 +155,6 @@ extension CachedAsyncImage where Content == Image {
     }
 }
 
-// MARK: - Phase-based Implementation (AsyncImage compatibility)
-
-enum AsyncImagePhase {
-    case empty
-    case success(Image)
-    case failure(Error)
-    
-    var image: Image? {
-        if case .success(let image) = self {
-            return image
-        }
-        return nil
-    }
-}
-
-struct CachedAsyncImagePhase<Content: View>: View {
-    private let url: URL?
-    private let content: (AsyncImagePhase) -> Content
-    
-    @State private var phase: AsyncImagePhase = .empty
-    @State private var retryCount: Int = 0
-    @ObservedObject private var imageCache = BulletproofImageCache.shared
-    
-    private let maxRetries = 3
-    private let retryDelay: TimeInterval = 1.0
-    
-    init(
-        url: URL?,
-        @ViewBuilder content: @escaping (AsyncImagePhase) -> Content
-    ) {
-        self.url = url
-        self.content = content
-    }
-    
-    var body: some View {
-        content(phase)
-            .onAppear {
-                loadImage()
-            }
-            .onChange(of: url) { _, newURL in
-                // Only reset to empty if the new URL is different and not cached
-                if let newURL = newURL, !imageCache.isImageCached(url: newURL) {
-                    phase = .empty
-                }
-                loadImage()
-            }
-    }
-    
-    private func loadImage() {
-        guard let url = url else {
-            phase = .empty
-            return
-        }
-        
-        // Reset retry state when loading new URL
-        if retryCount == 0 {
-            // Fresh load, reset to empty
-        }
-        
-        // Check if image is already cached before showing loading state
-        let isCached = imageCache.isImageCached(url: url)
-        if isCached {
-            // Image is cached, load it directly without showing empty state first
-            imageCache.loadImage(from: url) { [url] loadedImage in
-                // Only update if the URL hasn't changed while loading
-                if self.url == url {
-                    if let loadedImage = loadedImage {
-                        self.phase = .success(Image(uiImage: loadedImage))
-                        self.retryCount = 0
-                    } else {
-                        self.handlePhaseImageLoadFailure()
-                    }
-                }
-            }
-        } else {
-            // Image not cached, show loading state first
-            phase = .empty
-            
-            imageCache.loadImage(from: url) { [url] loadedImage in
-                // Only update if the URL hasn't changed while loading
-                if self.url == url {
-                    Motion.animate(.proMotionEaseInOut(duration: 0.2)) {
-                        if let loadedImage = loadedImage {
-                            self.phase = .success(Image(uiImage: loadedImage))
-                            self.retryCount = 0
-                        } else {
-                            self.handlePhaseImageLoadFailure()
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
-    private func handlePhaseImageLoadFailure() {
-        guard retryCount < maxRetries else {
-            phase = .failure(ImageLoadError("Failed to load image after \(maxRetries) retries"))
-            return
-        }
-        
-        retryCount += 1
-        let delay = retryDelay * pow(2.0, Double(retryCount - 1)) // Exponential backoff
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            if self.url != nil {
-                self.loadImage()
-            }
-        }
-    }
-}
-
 // MARK: - Podcast-specific Convenience Views
 
 /// Specialized view for podcast artwork with standardized styling
@@ -316,141 +196,12 @@ struct PodcastArtworkView: View {
                     .overlay(
                         Image(systemName: "photo")
                             .font(.system(size: size / 4))
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     )
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-        .overlay(
-            // Liquid glass overlay for subtle transparency
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .fill(Material.glassCompatible)
-                .opacity(0.12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius)
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.3),
-                                    Color.clear,
-                                    Color.black.opacity(0.1)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.5
-                        )
-                )
-        )
-        .shadow(color: .black.opacity(0.2), radius: 8, x: 0, y: 4)
-        .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
-    }
-}
-
-/// Grid view for podcast thumbnails with optimized loading
-struct PodcastGridArtwork: View {
-    let artworkURL: URL?
-    let isEditMode: Bool
-    
-    var body: some View {
-        CachedAsyncImagePhase(url: artworkURL) { phase in
-            switch phase {
-            case .success(let image):
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            case .failure(_):
-                // Clean fallback for failed loads
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(LinearGradient(
-                        colors: [Color.gray.opacity(0.1), Color.gray.opacity(0.2)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
-                    .overlay(
-                        Image(systemName: "exclamationmark.triangle")
-                            .foregroundColor(.orange)
-                    )
-            case .empty:
-                // Clean loading state
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(LinearGradient(
-                        colors: [Color.gray.opacity(0.1), Color.gray.opacity(0.2)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay {
-            if isEditMode {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(.black.opacity(0.4))
-                    
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.jimmy(.largeTitle))
-                        .foregroundColor(.white)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Gallery View for Preloading
-
-struct ImageGalleryView: View {
-    let imageURLs: [URL]
-    @State private var currentIndex: Int = 0
-
-    var body: some View {
-        TabView(selection: $currentIndex) {
-            ForEach(imageURLs.indices, id: \.self) { index in
-                CachedAsyncImagePhase(url: imageURLs[index]) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                    case .failure:
-                        VStack {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                            Text("Failed to load image")
-                        }
-                    case .empty:
-                        ProgressView()
-                    }
-                }
-                .tag(index)
-            }
-        }
-        .tabViewStyle(PageTabViewStyle())
-        .onChange(of: currentIndex) { _, newIndex in
-            preloadSurroundingImages(currentIndex: newIndex)
-        }
-        .onAppear {
-            preloadAllImages()
-        }
-    }
-
-    // Preload all images in the collection
-    private func preloadAllImages() {
-        let urls = Set(imageURLs)
-        BulletproofImageCache.shared.preloadImages(urls: urls)
-    }
-
-    // Preload surrounding images for a smoother scrolling experience
-    private func preloadSurroundingImages(currentIndex: Int) {
-        let urls = imageURLs
-        guard currentIndex < urls.count else { return }
-        
-        let preloadRange = 2 // Preload 2 images before and after the current one
-        let startIndex = max(0, currentIndex - preloadRange)
-        let endIndex = min(urls.count - 1, currentIndex + preloadRange)
-        
-        let urlsToPreload = Set(Array(urls[startIndex...endIndex]))
-        BulletproofImageCache.shared.preloadImages(urls: urlsToPreload)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 
@@ -491,13 +242,12 @@ struct UnifiedEmptyStateView: View {
                 // Text content
                 VStack(spacing: 8) {
                     Text(title)
-                        .font(.jimmy(.title2))
-                        .fontWeight(.semibold)
-                        .foregroundColor(.primary)
+                        .font(.jimmy(.title2, weight: .semibold))
+                        .foregroundStyle(.primary)
                     
                     Text(subtitle)
                         .font(.jimmy(.body))
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
