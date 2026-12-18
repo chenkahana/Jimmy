@@ -29,10 +29,12 @@ struct NativeMiniPlayerView: View {
             let candidates = EpisodeArtworkLoader.candidates(episode: episode.artworkURL, show: showURL)
             let presentation = queueArtworkHandoff?.accessoryPresentation(for: reference)
                 ?? QueueArtworkHandoff.AccessoryPresentation(reference: reference, image: nil)
+            // Read on every pass, even while a captured bitmap is drawn, so a late cover still redraws the slot.
+            let liveImage = artwork.image(for: candidates)
             HStack(spacing: JimmyDesign.Spacing.md) {
                 Button(action: onTap) {
                     HStack(spacing: JimmyDesign.Spacing.md) {
-                        artworkSlot(presentation, side: isExpanded ? 36 : 28)
+                        artworkSlot(presentation, live: (candidates, liveImage), side: isExpanded ? 36 : 28)
                             .modifier(PlayerCoverLight(expanded: false, playing: playback.isPlaying))
                             .scaleEffect(reduceMotion || playback.isPlaying ? 1 : 0.9)
                             .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: playback.isPlaying)
@@ -144,7 +146,8 @@ struct NativeMiniPlayerView: View {
     }
 
     @ViewBuilder
-    private func artworkSlot(_ presentation: QueueArtworkHandoff.AccessoryPresentation, side: CGFloat) -> some View {
+    private func artworkSlot(_ presentation: QueueArtworkHandoff.AccessoryPresentation,
+                             live: (candidates: [URL], image: UIImage?), side: CGFloat) -> some View {
         if let image = presentation.image {
             Image(uiImage: image)
                 .resizable()
@@ -153,11 +156,11 @@ struct NativeMiniPlayerView: View {
                 .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
                 .accessibilityHidden(true)
         } else {
-            // While the outgoing cover is held, its reference is drawn from memory; the live one
-            // falls back to the show's cover when the episode's fails.
-            let image = artwork.loader.displayImage(
-                for: EpisodeArtworkLoader.candidates(episode: presentation.reference.url,
-                                                     show: presentation.reference.showURL))
+            // The live reference falls back to the show's cover when the episode's fails; a held
+            // outgoing one keeps the cover last drawn for it.
+            let held = EpisodeArtworkLoader.candidates(episode: presentation.reference.url,
+                                                       show: presentation.reference.showURL)
+            let image = held == live.candidates ? live.image : artwork.image(for: held)
             ZStack {
                 JimmyDesign.Palette.fieldFill
                 if let image {
@@ -190,9 +193,23 @@ struct NativeMiniPlayerView: View {
 final class MiniPlayerArtwork {
     let loader: EpisodeArtworkLoader
     private var owner: (episodeID: UUID, url: URL?)?
+    /// The covers last drawn for the live and the previous candidates, so a cover held through the
+    /// Queue handoff stays drawn after the loader has moved on and memory was cleared.
+    @ObservationIgnored private var drawn: [(candidates: [URL], image: UIImage)] = []
 
     init(loader: EpisodeArtworkLoader = EpisodeArtworkLoader()) {
         self.loader = loader
+    }
+
+    /// The loader's image for `candidates`, else the one last drawn for them.
+    func image(for candidates: [URL]) -> UIImage? {
+        guard let image = loader.displayImage(for: candidates) else {
+            return drawn.last { $0.candidates == candidates }?.image
+        }
+        if drawn.last?.candidates != candidates || drawn.last?.image !== image {
+            drawn = Array((drawn.filter { $0.candidates != candidates } + [(candidates, image)]).suffix(2))
+        }
+        return image
     }
 
     /// Only an answer for this same episode counts: after A → B → A, B's late answer never shows on A.

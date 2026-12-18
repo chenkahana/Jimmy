@@ -110,6 +110,19 @@ final class QueueArtworkRegressionTests: XCTestCase {
         XCTAssertEqual(artwork.ownerArtworkURL(for: episodeA), aArt)
     }
 
+    func testMiniPlayerKeepsTheHeldCoverAfterItsLoaderMovesOn() async {
+        let fixture = RowFixture()
+        fixture.images[fixture.episode] = fixture.episodeImage
+        let artwork = MiniPlayerArtwork(loader: fixture.loader())
+        await artwork.loader.resolve([fixture.episode])
+        XCTAssertTrue(artwork.image(for: [fixture.episode]) === fixture.episodeImage)
+
+        // The player moves to B, whose cover isn't loaded; memory holds nothing for A.
+        await artwork.loader.resolve([fixture.show])
+        XCTAssertNil(artwork.image(for: [fixture.show]))
+        XCTAssertTrue(artwork.image(for: [fixture.episode]) === fixture.episodeImage, "A stays drawn while held")
+    }
+
     func testMiniPlayerIgnoresAnOwnerAnswerFromACancelledLookup() async {
         let artwork = MiniPlayerArtwork()
         let episodeA = UUID(), episodeB = UUID()
