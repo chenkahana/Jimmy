@@ -6,6 +6,12 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+## [7.3.1] - 2026-12-19
+
+### Changed
+
+- New App Store screenshots. The app is the same as 7.3.
+
 ## [7.3] - 2026-12-18
 
 ### Added
