@@ -170,12 +170,16 @@ struct EpisodeRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .body) private var artworkScale: CGFloat = 1
     @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .footnote) private var dotSide: CGFloat = 7
 
     private var isStacked: Bool { dynamicTypeSize.isAccessibilitySize }
     private var artworkSide: CGFloat { min(style.artworkSide * artworkScale, 88) }
+    /// Keep the cover and controls centered against the entire Queue card, including progress.
+    private var rowAlignment: VerticalAlignment { style == .queue ? .center : .top }
+    private var queuePalette: JimmyDesign.QueuePalette { .init(scheme: scheme) }
     var body: some View {
         let snippet = model.snippet(for: style)
         Group {
@@ -197,9 +201,9 @@ struct EpisodeRow<Trailing: View>: View {
 
     private func horizontal(_ snippet: String?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: JimmyDesign.Spacing.md) {
+            HStack(alignment: rowAlignment, spacing: JimmyDesign.Spacing.md) {
                 openButton(snippet) {
-                    HStack(alignment: .top, spacing: JimmyDesign.Spacing.md) {
+                    HStack(alignment: rowAlignment, spacing: JimmyDesign.Spacing.md) {
                         artwork
                         textColumn(snippet)
                     }
@@ -216,7 +220,7 @@ struct EpisodeRow<Trailing: View>: View {
 
     private func stacked(_ snippet: String?) -> some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
-            HStack(alignment: .top) {
+            HStack(alignment: rowAlignment) {
                 Button(action: onOpen) { artwork }
                     .buttonStyle(.plain)
                     .accessibilityHidden(true)
@@ -256,7 +260,7 @@ struct EpisodeRow<Trailing: View>: View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
             Text(model.title)
                 .font(.jimmy(.headline))
-                .foregroundStyle(model.isPlayed ? .secondary : .primary)
+                .foregroundStyle(model.isPlayed ? (style == .queue ? queuePalette.muted : .secondary) : .primary)
                 .lineLimit(isStacked ? nil : style.titleLineLimit)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -291,7 +295,7 @@ struct EpisodeRow<Trailing: View>: View {
             if let progress = model.progress {
                 ProgressView(value: progress)
                     .progressViewStyle(.linear)
-                    .tint(.accentColor)
+                    .tint(style == .queue ? queuePalette.signal : .accentColor)
                     .padding(.top, 2)
                     .accessibilityHidden(true)
             }
@@ -321,7 +325,7 @@ struct EpisodeRow<Trailing: View>: View {
             }
         }
         .font(.jimmy(.footnote))
-        .foregroundStyle(JimmyDesign.Palette.mutedText)
+        .foregroundStyle(style == .queue ? queuePalette.muted : JimmyDesign.Palette.mutedText)
         .monospacedDigit()
     }
 
@@ -329,7 +333,7 @@ struct EpisodeRow<Trailing: View>: View {
     private var marker: some View {
         if model.isCurrent {
             Image(systemName: "waveform")
-                .foregroundStyle(.tint)
+                .foregroundStyle(style == .queue ? queuePalette.signal : .accentColor)
         } else if style.marksUnplayed, !model.isPlayed, model.progress == nil {
             Circle()
                 .fill(Color.accentColor)
@@ -356,14 +360,23 @@ struct EpisodeRow<Trailing: View>: View {
 
 /// The More menu at the end of a show-page row: the row's commands, reachable without a swipe.
 struct EpisodeMoreMenu<Content: View>: View {
+    var glyphTint: Color? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         Menu(content: content) {
-            Image(systemName: "ellipsis")
-                .font(.jimmy(.body, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .hitTarget()
+            Group {
+                if let glyphTint {
+                    Image(systemName: "ellipsis")
+                        .symbolRenderingMode(.monochrome)
+                        .foregroundStyle(glyphTint)
+                } else {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.jimmy(.body, weight: .semibold))
+            .hitTarget()
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)

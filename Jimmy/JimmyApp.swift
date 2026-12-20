@@ -143,12 +143,25 @@ struct JimmyApp: App {
             .font(.jimmy(.body))
             .environment(appModel)
             .environment(themeStore)
+            #if DEBUG
+            // Keep the separate Queue fixture deterministic when Theme is set to System.
+            .jimmyThemeScope(themeStore.active, fallbackColorScheme: queueFixtureColorScheme)
+            #else
             .jimmyThemeScope(themeStore.active)
+            #endif
         }
         .onChange(of: scenePhase) { _, newPhase in
             handleScenePhaseChange(to: newPhase)
         }
     }
+
+    #if DEBUG
+    private var queueFixtureColorScheme: ColorScheme? {
+        let environment = ProcessInfo.processInfo.environment
+        guard DemoLibrary.isRequested(), environment["JIMMY_DEMO_FIXTURE"] == "playback-queue-active" else { return nil }
+        return environment["JIMMY_DEMO_COLOR_SCHEME"] == "light" ? .light : .dark
+    }
+    #endif
 
     @ViewBuilder
     private var readyContent: some View {
