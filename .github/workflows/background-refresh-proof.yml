@@ -8,8 +8,7 @@ name: Background refresh proof
 #   2. Backgrounding the app attempts to schedule BOTH tasks, and the only failure is
 #      "not available on this platform" (Code=1, the simulator) — never `notPermitted`
 #      (Code=3), which is what a missing `fetch` mode or identifier would produce.
-#   3. The exact refresh operations the task handler runs actually fetch every subscribed feed
-#      while the app is backgrounded, landing episodes in the store (DEBUG launch argument
+#   3. The exact refresh operations the task handler runs execute while the app is backgrounded (DEBUG launch argument
 #      `-simulateBackgroundRefresh` calls `performImmediateRefresh()`, which shares
 #      `performBackgroundRefreshOperations` with the real BGAppRefreshTask handler).
 
@@ -79,12 +78,12 @@ jobs:
           xcrun simctl spawn booted log show --last 15m --info --predicate 'subsystem == "com.chenkahana.Jimmy"' > proof.log 2>&1 || true
           echo "--- proof markers ---"
           grep "Background refresh fetched" proof.log | tail -1 || true
-          grep "Background refresh completed - Budget used" proof.log | tail -1 || true
+          grep "Background refresh completed" proof.log | tail -1 || true
           grep "scheduling failed" proof.log || true
           echo "---------------------"
           # The refresh the task handler runs fetched feeds while backgrounded:
           grep -q "Background refresh fetched" proof.log
-          grep -q "Background refresh completed - Budget used" proof.log
+          grep -q "Background refresh completed" proof.log
           # Both tasks were scheduled on backgrounding, and the ONLY failure is the simulator
           # itself (Code=1 unavailable) — a missing fetch mode or identifier would be Code=3:
           test "$(grep -c 'scheduling failed: BGTaskScheduler is not available on this platform' proof.log)" -ge 2

@@ -94,6 +94,7 @@ final class AppModel: Sendable {
     /// `AppModel+Library.swift`. Injectable so tests can pass one built on a stubbed
     /// `URLSession` instead of hitting the network.
     let feedFetcher: FeedFetcher
+    @ObservationIgnored let feedRefreshGate = FeedRefreshGate()
 
     init(
         databasePath: String,
