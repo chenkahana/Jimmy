@@ -131,14 +131,21 @@ struct JimmyApp: App {
             .environment(appModel)
             #if DEBUG
             // Match the reference in an isolated demo without changing simulator-wide appearance.
-            .preferredColorScheme(DemoLibrary.isRequested() &&
-                ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"] == "playback-queue-active" ? .dark : nil)
+            .preferredColorScheme(queueFixtureColorScheme)
             #endif
         }
         .onChange(of: scenePhase) { _, newPhase in
             handleScenePhaseChange(to: newPhase)
         }
     }
+
+    #if DEBUG
+    private var queueFixtureColorScheme: ColorScheme? {
+        let environment = ProcessInfo.processInfo.environment
+        guard DemoLibrary.isRequested(), environment["JIMMY_DEMO_FIXTURE"] == "playback-queue-active" else { return nil }
+        return environment["JIMMY_DEMO_COLOR_SCHEME"] == "light" ? .light : .dark
+    }
+    #endif
 
     @ViewBuilder
     private var readyContent: some View {

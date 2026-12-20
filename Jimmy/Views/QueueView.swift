@@ -9,6 +9,8 @@ struct QueueView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    private var palette: JimmyDesign.QueuePalette { .init(scheme: scheme) }
     @State private var editMode: EditMode = .inactive
     @State private var artworkPresentation = QueueArtworkPresentation()
     private var episodes: [Episode] {
@@ -431,7 +433,7 @@ struct QueueView: View {
         }
         .font(.jimmy(.subheadline, weight: .medium))
         .monospacedDigit()
-        .foregroundStyle(.primary, Color.accentColor)
+        .foregroundStyle(Color.primary, palette.muted)
         .accessibilityElement(children: .combine)
     }
 
@@ -515,6 +517,7 @@ extension QueueView {
                 EpisodeMoreMenu {
                     episodeActions(episode, model: model)
                 }
+                .tint(palette.muted)
                 .accessibilityLabel("More actions for \(episode.title)")
                 .accessibilityIdentifier("queue.more.\(episode.id)")
             }
@@ -528,10 +531,11 @@ extension QueueView {
             Button {
                 play(episode, isCurrent: model.isCurrent, fromExplicitButton: true)
             } label: {
-                Image(systemName: model.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.jimmy(.title))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.tint)
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.jimmy(.footnote, weight: .bold))
+                    .foregroundStyle(model.isCurrent ? palette.currentControlInk : palette.controlInk)
+                    .frame(width: 30, height: 30)
+                    .background(model.isCurrent ? palette.currentControl : palette.control, in: .circle)
                     .hitTarget()
             }
             .buttonStyle(.borderless)
@@ -563,7 +567,7 @@ extension QueueView {
     private func heading(_ text: String, icon: String) -> some View {
         Label(text, systemImage: icon)
             .font(.jimmy(.headline, weight: .bold))
-            .foregroundStyle(.primary, Color.accentColor)
+            .foregroundStyle(Color.primary, palette.muted)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -600,40 +604,54 @@ private struct QueueCard: View {
     let current: Bool
     let slot: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
+        let palette = JimmyDesign.QueuePalette(scheme: scheme)
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let surface = Color(uiColor: .secondarySystemGroupedBackground)
-        shape.fill(slot ? Color.accentColor.opacity(0.1) : surface)
-            .overlay {
-                shape.strokeBorder(slot || current ? Color.accentColor.opacity(0.5) : Color.primary.opacity(0.06),
-                                   style: StrokeStyle(lineWidth: 1, dash: slot ? [5, 5] : []))
+        let isHighContrast = contrast == .increased
+        Group {
+            if slot {
+                shape.fill(palette.current)
+            } else if current && !isHighContrast && !reduceTransparency {
+                shape.fill(LinearGradient(colors: [palette.currentLight, palette.current],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+            } else {
+                shape.fill(current ? palette.current : palette.row)
             }
-            .shadow(color: .black.opacity(slot ? 0 : scheme == .dark ? 0.2 : 0.07), radius: 6, y: 3)
+        }
+        .overlay {
+            let edge = slot ? palette.signal : Color.primary.opacity(isHighContrast ? 0.26 : 0.12)
+            shape.strokeBorder(edge, style: StrokeStyle(lineWidth: slot || isHighContrast ? 1 : 1 / displayScale,
+                                                        dash: slot ? [5, 5] : []))
+        }
     }
 }
 
 private struct QueueLight: View {
     let urls: [URL]
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     /// The loader every artwork view uses, so the light fetches by the same rules as the covers on screen.
     @State private var loader = EpisodeArtworkLoader()
     @State private var tint: Color?
 
     var body: some View {
-        let image = reduceTransparency ? nil : loader.displayImage(for: urls)
-        return Color(uiColor: .systemGroupedBackground)
+        let showsArtworkWash = !reduceTransparency && contrast != .increased
+        let image = showsArtworkWash ? loader.displayImage(for: urls) : nil
+        return JimmyDesign.QueuePalette(scheme: scheme).canvas
             .overlay {
-                if !reduceTransparency {
-                    LinearGradient(colors: [Color.accentColor.opacity(0.14), .clear, .orange.opacity(0.09)],
-                                   startPoint: .topTrailing, endPoint: .bottomLeading)
-                    RadialGradient(colors: [(tint ?? .orange).opacity(0.16), .clear],
-                                   center: .leading, startRadius: 0, endRadius: 350)
+                if showsArtworkWash, let tint, image != nil {
+                    RadialGradient(colors: [tint.opacity(scheme == .dark ? 0.1 : 0.06), .clear],
+                                   center: .topLeading, startRadius: 0, endRadius: 410)
                 }
             }
             .ignoresSafeArea()
-            .task(id: reduceTransparency ? [] : urls) {
-                guard !reduceTransparency else { return }
+            .task(id: showsArtworkWash ? urls : []) {
+                guard showsArtworkWash else { return }
                 await loader.resolve(urls)
             }
             .task(id: image.map(ObjectIdentifier.init)) {

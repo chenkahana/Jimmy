@@ -29,6 +29,30 @@ enum JimmyDesign {
     /// The smallest tap target for a control, in points.
     static let minHit: CGFloat = 44
 
+    /// Playback Queue hierarchy. Fixed, opaque surfaces keep contrast independent of cover art.
+    struct QueuePalette {
+        let scheme: ColorScheme
+        private var dark: Bool { scheme == .dark }
+
+        var canvas: Color { tone(0x101319, 0xEDF0F4) }
+        var row: Color { tone(0x1B2028, 0xFCFCFE) }
+        var current: Color { tone(0x222833, 0xE6EAF2) }
+        var currentLight: Color { tone(0x303744, 0xFBFCFF) }
+        var muted: Color { tone(0xABB4C2, 0x576274) }
+        var signal: Color { tone(0x80B5FA, 0x285D9C) }
+        var control: Color { tone(0x2C3440, 0xE9EDF3) }
+        var controlInk: Color { tone(0xE7EDF7, 0x303A4B) }
+        var currentControl: Color { tone(0xDFE7F3, 0x35425A) }
+        var currentControlInk: Color { tone(0x1C2534, 0xF8FAFF) }
+
+        private func tone(_ night: UInt32, _ day: UInt32) -> Color {
+            let hex = dark ? night : day
+            return Color(red: Double((hex >> 16) & 255) / 255,
+                         green: Double((hex >> 8) & 255) / 255,
+                         blue: Double(hex & 255) / 255)
+        }
+    }
+
     /// Swipe actions are the one place system colors stand in for the accent, so a revealed action never reads as
     /// disabled. Remove keeps the system destructive red.
     enum SwipeTint {

@@ -2,6 +2,9 @@ import CoreGraphics
 import XCTest
 
 final class QueueInteractionTests: XCTestCase {
+    private let hebrewFirst = "מסע בעקבות האור הראשון | סיפורים מהדרך"
+    private let hebrewSecond = "לילה במדבר | קולות ורגעים מתחת לכוכבים"
+
     @MainActor
     func testHoldDragAndEllipsisStaySeparate() throws {
         continueAfterFailure = false
@@ -57,8 +60,8 @@ final class QueueInteractionTests: XCTestCase {
     func testNowPlayingCardReordersWithoutInterruptingPlayback() throws {
         continueAfterFailure = false
         let app = openQueue(fixture: "playback-queue-active")
-        let active = row("מסע בעקבות האור הראשון | סיפורים מהדרך", in: app)
-        let second = row("לילה במדבר | קולות ורגעים מתחת לכוכבים", in: app)
+        let active = row(hebrewFirst, in: app)
+        let second = row(hebrewSecond, in: app)
         let third = row("Across the ridgeline", in: app)
         XCTAssertTrue(active.waitForExistence(timeout: 15), app.debugDescription)
         let id = try XCTUnwrap(active.identifier.split(separator: ".").last.map(String.init))
@@ -107,12 +110,32 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
-    private func openQueue(fixture: String) -> XCUIApplication {
+    func testLightQueueCardAppearance() throws {
+        continueAfterFailure = false
+        let app = openQueue(fixture: "playback-queue-active", colorScheme: "light")
+        let active = row(hebrewFirst, in: app)
+        XCTAssertTrue(active.waitForExistence(timeout: 15), app.debugDescription)
+        let id = try XCTUnwrap(active.identifier.split(separator: ".").last.map(String.init))
+        let play = app.buttons["queue.play.\(id)"]
+        let more = app.buttons["queue.more.\(id)"]
+        assertStack(play: play, more: more, beside: active)
+        play.tap()
+        XCTAssertTrue(app.staticTexts["Now Playing"].waitForExistence(timeout: 8), app.debugDescription)
+        let second = row(hebrewSecond, in: app)
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        assertStack(play: play, more: more, beside: active)
+        XCTAssertEqual(play.label, "Pause")
+        capture("08-Hebrew light Now Playing and Up Next", in: app)
+    }
+
+    @MainActor
+    private func openQueue(fixture: String, colorScheme: String = "dark") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demoLibrary"]
         app.launchEnvironment = [
             "JIMMY_DEMO_DB_ID": "playback-queue-ui-\(UUID())",
             "JIMMY_DEMO_FIXTURE": fixture,
+            "JIMMY_DEMO_COLOR_SCHEME": colorScheme,
             "JIMMY_SCREENSHOT_ROUTE": "jimmy://queue"
         ]
         app.launch()
