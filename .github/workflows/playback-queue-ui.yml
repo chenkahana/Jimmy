@@ -57,6 +57,7 @@ jobs:
         shell: bash
         run: |
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl ui "$SIMULATOR_ID" appearance dark
       - name: Exercise the actual Queue with touches and record the screen
         shell: bash
         run: |

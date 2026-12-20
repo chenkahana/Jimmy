@@ -176,6 +176,8 @@ struct EpisodeRow<Trailing: View>: View {
 
     private var isStacked: Bool { dynamicTypeSize.isAccessibilitySize }
     private var artworkSide: CGFloat { min(style.artworkSide * artworkScale, 88) }
+    /// Keep the cover and controls centered against the entire Queue card, including progress.
+    private var rowAlignment: VerticalAlignment { style == .queue ? .center : .top }
     var body: some View {
         let snippet = model.snippet(for: style)
         Group {
@@ -197,9 +199,9 @@ struct EpisodeRow<Trailing: View>: View {
 
     private func horizontal(_ snippet: String?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: JimmyDesign.Spacing.md) {
+            HStack(alignment: rowAlignment, spacing: JimmyDesign.Spacing.md) {
                 openButton(snippet) {
-                    HStack(alignment: .top, spacing: JimmyDesign.Spacing.md) {
+                    HStack(alignment: rowAlignment, spacing: JimmyDesign.Spacing.md) {
                         artwork
                         textColumn(snippet)
                     }
@@ -216,7 +218,7 @@ struct EpisodeRow<Trailing: View>: View {
 
     private func stacked(_ snippet: String?) -> some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
-            HStack(alignment: .top) {
+            HStack(alignment: rowAlignment) {
                 Button(action: onOpen) { artwork }
                     .buttonStyle(.plain)
                     .accessibilityHidden(true)

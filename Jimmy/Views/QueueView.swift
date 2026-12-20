@@ -510,7 +510,7 @@ extension QueueView {
     @ViewBuilder
     private func rowControls(_ episode: Episode, model: EpisodeRowModel) -> some View {
         if !editMode.isEditing {
-            HStack(spacing: 0) {
+            VStack(spacing: 0) {
                 playPauseButton(episode, model: model)
                 EpisodeMoreMenu {
                     episodeActions(episode, model: model)
@@ -521,7 +521,7 @@ extension QueueView {
         }
     }
 
-    /// Play or Pause, beside the episode details and More controls.
+    /// Play or Pause, directly above More in the trailing control column.
     @ViewBuilder
     private func playPauseButton(_ episode: Episode, model: EpisodeRowModel) -> some View {
         if !editMode.isEditing {

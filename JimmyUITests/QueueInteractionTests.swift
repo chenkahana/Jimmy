@@ -3,19 +3,19 @@ import XCTest
 
 final class QueueInteractionTests: XCTestCase {
     @MainActor
-    func testHoldDragAndEllipsisStaySeparate() {
+    func testHoldDragAndEllipsisStaySeparate() throws {
         continueAfterFailure = false
         let app = openQueue(fixture: "playback-queue")
 
         let first = row("The first light", in: app)
         let second = row("Under the canopy", in: app)
         let third = row("Across the ridgeline", in: app)
-        let menu = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "queue.more.", "More actions for The first light")).firstMatch
         let moveToEnd = app.buttons["Move to End"]
         XCTAssertTrue(first.waitForExistence(timeout: 15), app.debugDescription)
+        let id = try XCTUnwrap(first.identifier.split(separator: ".").last.map(String.init))
+        let menu = app.buttons["queue.more.\(id)"]
         XCTAssertTrue(third.isHittable)
-        XCTAssertTrue(menu.isHittable)
-        XCTAssertGreaterThan(menu.frame.midX, first.frame.midX)
+        assertStack(play: app.buttons["queue.play.\(id)"], more: menu, beside: first)
         assertOrder(first, second, third)
         capture("01-Queue before drag", in: app)
 
@@ -57,22 +57,26 @@ final class QueueInteractionTests: XCTestCase {
     func testNowPlayingCardReordersWithoutInterruptingPlayback() throws {
         continueAfterFailure = false
         let app = openQueue(fixture: "playback-queue-active")
-        let active = row("The first light", in: app)
-        let second = row("Under the canopy", in: app)
+        let active = row("מסע בעקבות האור הראשון | סיפורים מהדרך", in: app)
+        let second = row("לילה במדבר | קולות ורגעים מתחת לכוכבים", in: app)
         let third = row("Across the ridgeline", in: app)
         XCTAssertTrue(active.waitForExistence(timeout: 15), app.debugDescription)
         let id = try XCTUnwrap(active.identifier.split(separator: ".").last.map(String.init))
         let playbackButton = app.buttons["queue.play.\(id)"]
         let more = app.buttons["queue.more.\(id)"]
         let moveToEnd = app.buttons["Move to End"]
+        XCTAssertTrue(app.staticTexts["Up Next"].exists)
+        assertStack(play: playbackButton, more: more, beside: active)
+        capture("04-Hebrew Up Next before playback", in: app)
         playbackButton.tap()
         XCTAssertTrue(app.staticTexts["Now Playing"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(playbackButton.label, "Pause")
         XCTAssertTrue(active.label.contains("Playing"))
-        XCTAssertTrue(more.isHittable)
-        XCTAssertGreaterThan(more.frame.midX, playbackButton.frame.midX)
+        assertStack(play: playbackButton, more: more, beside: active)
+        let secondID = try XCTUnwrap(second.identifier.split(separator: ".").last.map(String.init))
+        assertStack(play: app.buttons["queue.play.\(secondID)"], more: app.buttons["queue.more.\(secondID)"], beside: second)
         assertOrder(active, second, third)
-        capture("04-Now Playing before drag", in: app)
+        capture("05-Hebrew Now Playing and Up Next", in: app)
 
         let before = try elapsedTime(in: app)
         XCTAssertGreaterThanOrEqual(before, 65, "The fixture resumed from saved progress")
@@ -84,14 +88,14 @@ final class QueueInteractionTests: XCTestCase {
         XCTAssertFalse(moveToEnd.exists)
         XCTAssertEqual(playbackButton.label, "Pause")
         XCTAssertTrue(active.label.contains("Playing"))
-        capture("05-Now Playing after drag", in: app)
+        capture("06-Now Playing after drag", in: app)
         let after = try elapsedTime(in: app)
         XCTAssertGreaterThan(after, before, "Elapsed playback must advance across the drag, not pause or jerk back")
         assertOrder(second, third, active)
 
         more.tap()
         XCTAssertTrue(moveToEnd.waitForExistence(timeout: 5), app.debugDescription)
-        capture("06-Now Playing ellipsis menu", in: app)
+        capture("07-Now Playing ellipsis menu", in: app)
         let menuPause = app.buttons["queue.menu-play.\(id)"]
         XCTAssertEqual(menuPause.label, "Pause")
         menuPause.tap()
@@ -139,6 +143,17 @@ final class QueueInteractionTests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5) && second.exists && third.waitForExistence(timeout: 5), file: file, line: line)
         XCTAssertLessThan(first.frame.midY, second.frame.midY, file: file, line: line)
         XCTAssertLessThan(second.frame.midY, third.frame.midY, file: file, line: line)
+    }
+
+    @MainActor
+    private func assertStack(play: XCUIElement, more: XCUIElement, beside row: XCUIElement,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(play.isHittable && more.isHittable, file: file, line: line)
+        let playFrame = play.frame
+        let moreFrame = more.frame
+        XCTAssertEqual(playFrame.midX, moreFrame.midX, accuracy: 1, file: file, line: line)
+        XCTAssertGreaterThan(playFrame.midX, row.frame.midX, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(moreFrame.minY, playFrame.maxY - 1, file: file, line: line)
     }
 
     @MainActor
