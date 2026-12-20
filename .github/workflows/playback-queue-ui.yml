@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Prepare Xcode and the fixture simulator
+      - name: Prepare Xcode and select the fixture simulator
         shell: bash
         run: |
           set -euo pipefail
@@ -40,15 +40,17 @@ jobs:
           test -n "$runtime"
           device=$(xcrun simctl create 'Jimmy Queue Proof' com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")
           echo "SIMULATOR_ID=$device" >> "$GITHUB_ENV"
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl ui "$device" appearance light
-          xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
       - name: Build the app and interaction test (unsigned)
         run: >-
           xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI
           -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build-for-testing
+      - name: Boot the fixture simulator
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          xcrun simctl boot "$SIMULATOR_ID"
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
       - name: Exercise the actual Queue with touches and record the screen
         shell: bash
         run: |
