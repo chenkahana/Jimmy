@@ -11,7 +11,7 @@ final class BackgroundTaskManager: ObservableObject {
     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "BackgroundTaskManager")
     static let shared = BackgroundTaskManager()
 
-    private enum Kind: CaseIterable {
+    enum Kind: CaseIterable {
         case refresh, processing
 
         var identifier: String {
@@ -55,16 +55,28 @@ final class BackgroundTaskManager: ObservableObject {
     }
 
     func scheduleMissingRequests() async {
+        await scheduleMissingRequests(
+            pendingIdentifiers: {
+                let pending = await BGTaskScheduler.shared.pendingTaskRequests()
+                return Set(pending.map(\.identifier))
+            },
+            submit: { schedule($0) }
+        )
+    }
+
+    /// Keep scheduler policy testable without a real or simulated OS scheduling service.
+    func scheduleMissingRequests(
+        pendingIdentifiers: () async -> Set<String>,
+        submit: (Kind) -> Void
+    ) async {
         guard !checkingRequests else { return }
         checkingRequests = true
         defer { checkingRequests = false }
 
-        // Resubmitting a pending identifier replaces it, pushing out its earliest date. A
-        // quick reopen and background should leave already-pending opportunities alone.
-        let pending = await BGTaskScheduler.shared.pendingTaskRequests()
-        let existing = Set(pending.map(\.identifier))
+        // Resubmitting a pending identifier replaces it, pushing out its earliest date.
+        let existing = await pendingIdentifiers()
         for kind in Kind.allCases where !existing.contains(kind.identifier) {
-            schedule(kind)
+            submit(kind)
         }
     }
 
