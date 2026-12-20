@@ -10,7 +10,11 @@ struct QueueView: View {
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
-    private var palette: JimmyDesign.QueuePalette { .init(scheme: scheme) }
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.jimmyTheme) private var theme
+    private var palette: JimmyDesign.QueuePalette {
+        .init(scheme: scheme, theme: theme.palette, increased: contrast == .increased)
+    }
     @State private var editMode: EditMode = .inactive
     @State private var artworkPresentation = QueueArtworkPresentation()
     private var episodes: [Episode] {
@@ -101,17 +105,26 @@ struct QueueView: View {
         if !hasLoaded {
             Color.clear
         } else if episodes.isEmpty {
-            EmptyStateView(
-                icon: "list.bullet",
-                title: "Queue Is Empty",
-                subtitle: "Episodes you add appear here.",
-                primaryAction: .init(label: "Browse Shows", systemImage: "magnifyingglass") {
-                    DeepLinkRouter.shared.navigate(to: .discover)
-                }
-            )
+            if palette.isNamed {
+                emptyQueue.foregroundStyle(palette.text, palette.muted)
+                    .background { palette.canvas.ignoresSafeArea() }
+            } else {
+                emptyQueue
+            }
         } else {
             queueList
         }
+    }
+
+    private var emptyQueue: some View {
+        EmptyStateView(
+            icon: "list.bullet",
+            title: "Queue Is Empty",
+            subtitle: "Episodes you add appear here.",
+            primaryAction: .init(label: "Browse Shows", systemImage: "magnifyingglass") {
+                DeepLinkRouter.shared.navigate(to: .discover)
+            }
+        )
     }
 
     private var currentFirst: Bool {
@@ -210,7 +223,7 @@ struct QueueView: View {
     @ViewBuilder
     private var undoBar: some View {
         if let removal = lastRemoval {
-            HStack {
+            let content = HStack {
                 Text("Removed “\(removal.episode.title)”")
                     .lineLimit(1)
                 Spacer(minLength: JimmyDesign.Spacing.sm)
@@ -220,15 +233,27 @@ struct QueueView: View {
             .font(.jimmy(.subheadline))
             .padding(.horizontal, JimmyDesign.Spacing.lg)
             .padding(.vertical, JimmyDesign.Spacing.md)
-            .glassEffect(.regular, in: .capsule)
-            .padding(.horizontal, JimmyDesign.Spacing.lg)
-            .padding(.bottom, JimmyDesign.Spacing.sm)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: removal.episode.id) {
-                try? await Task.sleep(for: .seconds(5))
-                guard !Task.isCancelled else { return }
-                Motion.animate(.snappy) { lastRemoval = nil }
-            }
+            undoChrome(content)
+                .padding(.horizontal, JimmyDesign.Spacing.lg)
+                .padding(.bottom, JimmyDesign.Spacing.sm)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: removal.episode.id) {
+                    try? await Task.sleep(for: .seconds(5))
+                    guard !Task.isCancelled else { return }
+                    Motion.animate(.snappy) { lastRemoval = nil }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private func undoChrome<Content: View>(_ content: Content) -> some View {
+        if let outline = palette.outline {
+            content.foregroundStyle(palette.text)
+                .tint(palette.signal)
+                .background(palette.row, in: .capsule)
+                .overlay { Capsule().strokeBorder(outline, lineWidth: 1).allowsHitTesting(false) }
+        } else {
+            content.glassEffect(.regular, in: .capsule)
         }
     }
 
@@ -433,7 +458,7 @@ struct QueueView: View {
         }
         .font(.jimmy(.subheadline, weight: .medium))
         .monospacedDigit()
-        .foregroundStyle(Color.primary, palette.muted)
+        .foregroundStyle(palette.text, palette.muted)
         .accessibilityElement(children: .combine)
     }
 
@@ -536,6 +561,11 @@ extension QueueView {
                     .foregroundStyle(model.isCurrent ? palette.currentControlInk : palette.controlInk)
                     .frame(width: 30, height: 30)
                     .background(model.isCurrent ? palette.currentControl : palette.control, in: .circle)
+                    .overlay {
+                        if !model.isCurrent, let outline = palette.outline {
+                            Circle().strokeBorder(outline, lineWidth: 1).allowsHitTesting(false)
+                        }
+                    }
                     .hitTarget()
             }
             .buttonStyle(.borderless)
@@ -567,7 +597,7 @@ extension QueueView {
     private func heading(_ text: String, icon: String) -> some View {
         Label(text, systemImage: icon)
             .font(.jimmy(.headline, weight: .bold))
-            .foregroundStyle(Color.primary, palette.muted)
+            .foregroundStyle(palette.text, palette.muted)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -607,15 +637,16 @@ private struct QueueCard: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.jimmyTheme) private var theme
 
     var body: some View {
-        let palette = JimmyDesign.QueuePalette(scheme: scheme)
+        let palette = JimmyDesign.QueuePalette(scheme: scheme, theme: theme.palette, increased: contrast == .increased)
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         let isHighContrast = contrast == .increased
         Group {
             if slot {
                 shape.fill(palette.current)
-            } else if current && !isHighContrast && !reduceTransparency {
+            } else if current && !palette.isNamed && !isHighContrast && !reduceTransparency {
                 shape.fill(LinearGradient(colors: [palette.currentLight, palette.current],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
             } else {
@@ -623,7 +654,7 @@ private struct QueueCard: View {
             }
         }
         .overlay {
-            let edge = slot ? palette.signal : Color.primary.opacity(isHighContrast ? 0.26 : 0.12)
+            let edge = palette.outline ?? (slot ? palette.signal : Color.primary.opacity(isHighContrast ? 0.26 : 0.12))
             shape.strokeBorder(edge, style: StrokeStyle(lineWidth: slot || isHighContrast ? 1 : 1 / displayScale,
                                                         dash: slot ? [5, 5] : []))
         }
@@ -635,14 +666,16 @@ private struct QueueLight: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.jimmyTheme) private var theme
     /// The loader every artwork view uses, so the light fetches by the same rules as the covers on screen.
     @State private var loader = EpisodeArtworkLoader()
     @State private var tint: Color?
 
     var body: some View {
-        let showsArtworkWash = !reduceTransparency && contrast != .increased
+        let palette = JimmyDesign.QueuePalette(scheme: scheme, theme: theme.palette, increased: contrast == .increased)
+        let showsArtworkWash = !palette.isNamed && !reduceTransparency && contrast != .increased
         let image = showsArtworkWash ? loader.displayImage(for: urls) : nil
-        return JimmyDesign.QueuePalette(scheme: scheme).canvas
+        return palette.canvas
             .overlay {
                 if showsArtworkWash, let tint, image != nil {
                     RadialGradient(colors: [tint.opacity(scheme == .dark ? 0.1 : 0.06), .clear],

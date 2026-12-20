@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 import XCTest
 
 final class QueueInteractionTests: XCTestCase {
@@ -158,6 +159,66 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
+    func testNamedAndCustomPaintQueueWithoutMovingItsControls() throws {
+        continueAfterFailure = false
+        let cases: [(selection: String, label: String, canvas: UInt32, surface: UInt32, current: UInt32, control: UInt32)] = [
+            ("preset/nightshade", "Darcula", 0x212122, 0x2A2A2B, 0x1E1E1F, 0xCC7832),
+            ("preset/linen", "Linen", 0xF4EEE5, 0xFFFBF5, 0xEDE0CF, 0x7B4830),
+            ("queue-proof-custom", "Custom lilac", 0x212122, 0x2A2A2B, 0x1E1E1F, 0xD6BBFF)
+        ]
+        for proof in cases {
+            let app = openQueue(fixture: "playback-queue-layout", themePreview: proof.selection)
+            let rtl = row("מסע בעקבות האור הראשון", in: app)
+            let short = row("Hi", in: app)
+            let long = row("The very long Queue title", in: app)
+            XCTAssertTrue(rtl.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(short.isHittable && long.isHittable)
+            XCTAssertEqual(rtl.frame.height, short.frame.height, accuracy: 1)
+            XCTAssertEqual(long.frame.height, short.frame.height, accuracy: 1)
+            let id = try XCTUnwrap(rtl.identifier.split(separator: ".").last.map(String.init))
+            let play = app.buttons["queue.play.\(id)"]
+            let more = app.buttons["queue.more.\(id)"]
+            assertStack(play: play, more: more, beside: rtl)
+            play.tap()
+            XCTAssertTrue(app.staticTexts["Now Playing"].waitForExistence(timeout: 8), app.debugDescription)
+            XCTAssertEqual(play.label, "Pause")
+            assertStack(play: play, more: more, beside: rtl)
+            let frame = app.screenshot()
+            try assertPaint(proof.canvas, in: frame, minimum: 100)
+            try assertPaint(proof.surface, in: frame, minimum: 125)
+            try assertPaint(proof.current, in: frame, minimum: 100)
+            try assertPaint(proof.control, in: frame, minimum: 9)
+            let attachment = XCTAttachment(screenshot: frame)
+            attachment.name = "Queue paint: \(proof.label)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            more.tap()
+            XCTAssertTrue(app.buttons["Move to End"].waitForExistence(timeout: 5), app.debugDescription)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    private func assertPaint(_ hex: UInt32, in screenshot: XCUIScreenshot, minimum: Int) throws {
+        let source = try XCTUnwrap(UIImage(data: screenshot.pngRepresentation)?.cgImage)
+        let side = 120
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        try pixels.withUnsafeMutableBytes { storage in
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let context = try XCTUnwrap(CGContext(data: storage.baseAddress, width: side, height: side,
+              bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+            context.interpolationQuality = .none
+            context.draw(source, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        let channels = [Int((hex >> 16) & 255), Int((hex >> 8) & 255), Int(hex & 255)]
+        let hits = stride(from: 0, to: pixels.count, by: 4).filter { offset in
+            channels.enumerated().allSatisfy { abs(Int(pixels[offset + $0.offset]) - $0.element) <= 2 }
+        }
+        XCTAssertGreaterThanOrEqual(hits.count, minimum, "Missing Queue paint #\(String(hex, radix: 16))")
+    }
+
+    @MainActor
     private func awaitTitleMotion() {
         // Let the real simulator animation advance past its initial reading pause without a touch.
         let elapsed = expectation(description: "Queue title advanced past the reading pause")
@@ -166,7 +227,7 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
-    private func openQueue(fixture: String, colorScheme: String = "dark") -> XCUIApplication {
+    private func openQueue(fixture: String, colorScheme: String = "dark", themePreview: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demoLibrary"]
         app.launchEnvironment = [
@@ -175,6 +236,7 @@ final class QueueInteractionTests: XCTestCase {
             "JIMMY_DEMO_COLOR_SCHEME": colorScheme,
             "JIMMY_SCREENSHOT_ROUTE": "jimmy://queue"
         ]
+        if let themePreview { app.launchEnvironment["JIMMY_DEMO_THEME_PREVIEW"] = themePreview }
         app.launch()
 
         return app

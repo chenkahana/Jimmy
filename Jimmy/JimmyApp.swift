@@ -48,6 +48,9 @@ struct JimmyApp: App {
         let initialThemeStore = JimmyThemeStore()
         #if DEBUG
         if let choice = ThemePreviewFixture.launchPreview { initialThemeStore.showPreview(choice) }
+        if let custom = ThemePreviewFixture.queueCustomPreview(using: initialThemeStore.presets) {
+            initialThemeStore.showPreview(custom)
+        }
         #endif
         _themeStore = State(initialValue: initialThemeStore)
         let isDemoLibrary = DemoLibrary.isRequested()
