@@ -461,6 +461,126 @@
         }
       }
     },
+    "Theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערכת נושא"
+          }
+        }
+      }
+    },
+    "Theme Preview": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה"
+          }
+        }
+      }
+    },
+    "Device Appearance": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מראה המכשיר"
+          }
+        }
+      }
+    },
+    "Presets": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערכות מוכנות"
+          }
+        }
+      }
+    },
+    "My Themes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הערכות שלי"
+          }
+        }
+      }
+    },
+    "Create Theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יצירת ערכה"
+          }
+        }
+      }
+    },
+    "Edit Theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עריכת ערכה"
+          }
+        }
+      }
+    },
+    "Save Theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שמירת ערכה"
+          }
+        }
+      }
+    },
+    "Preview Theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה של הערכה"
+          }
+        }
+      }
+    },
+    "Theme Name": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם הערכה"
+          }
+        }
+      }
+    },
+    "Advanced Colors": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "צבעים מתקדמים"
+          }
+        }
+      }
+    },
+    "Hex Color": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קוד צבע"
+          }
+        }
+      }
+    },
     "Appearance": {
       "localizations": {
         "he": {

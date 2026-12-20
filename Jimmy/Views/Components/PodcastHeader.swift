@@ -128,6 +128,7 @@ struct PodcastHeader: View {
                 }
             }
             .buttonStyle(.glassProminent)
+            .jimmyProminentTint()
             .disabled(isUpdatingFollow)
         }
     }

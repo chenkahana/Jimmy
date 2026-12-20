@@ -33,6 +33,7 @@ struct LibraryView: View {
 
     var body: some View {
         mainContentView
+            .jimmyThemeCanvas(scrolls: true)
             .navigationTitle("Library")
             .navigationBarTitleDisplayMode(.large)
             .searchable(

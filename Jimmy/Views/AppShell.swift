@@ -3,6 +3,7 @@ import SwiftUI
 /// Queue, Library and Search, with the mini player as the tab bar's bottom accessory.
 struct AppShell: View {
     @Environment(AppModel.self) private var appModel
+    @Environment(\.jimmyTheme) private var theme
     @Bindable private var shell = ShellStore.shared
     @ObservedObject private var audioImporter = LocalAudioImporter.shared
     @Bindable private var onboarding = Onboarding.shared
@@ -57,6 +58,7 @@ struct AppShell: View {
                 .environment(appModel)
                 // UIKit hosts Now Playing, outside the scene's environment, so it needs the phase handed down.
                 .environment(\.scenePhase, scenePhase)
+                .jimmyThemeScope(theme)
             }
         )
         .onAppear {
@@ -72,6 +74,7 @@ struct AppShell: View {
             switch sheet {
             case .settings:
                 NavigationStack { SettingsView().toolbar { doneButton } }
+                    .jimmyThemeScope(theme)
             case .addByURL:
                 ManualImportView()
             case .stats:
@@ -121,6 +124,7 @@ struct ShellMenu<Extra: View>: View {
             Button("Listening Stats", systemImage: "chart.bar") { shell.sheet = .stats }
             Button("Send Feedback", systemImage: "envelope") { shell.sheet = .feedback }
         }
+        .accessibilityIdentifier("shell.more")
     }
 }
 

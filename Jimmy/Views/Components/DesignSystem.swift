@@ -155,6 +155,7 @@ struct JimmyPrimaryButton: View {
             }
         }
         .buttonStyle(.glassProminent)
+        .jimmyProminentTint()
         .controlSize(.large)
         .disabled(isLoading)
     }

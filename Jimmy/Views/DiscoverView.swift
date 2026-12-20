@@ -39,6 +39,7 @@ struct DiscoverView: View {
 
     var body: some View {
         content
+            .jimmyThemeCanvas(scrolls: true)
             .navigationTitle("Discover")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { ShellMenu() }
@@ -422,6 +423,7 @@ struct DiscoverView: View {
                     Task { await viewModel.searchPodcasts() }
                 }
                 .buttonStyle(.glassProminent)
+                .jimmyProminentTint()
             }
         } else if hasFinished, viewModel.searchResults.isEmpty {
             ContentUnavailableView.search(text: query)
@@ -612,6 +614,7 @@ private struct DiscoverCatalogPage<Rows: View, Detail: View>: View {
             }
         }
         .listStyle(.plain)
+        .jimmyThemeCanvas(scrolls: true)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $selectedShow, destination: detail)

@@ -37,6 +37,7 @@ struct JimmyApp: App {
     @UIApplicationDelegateAdaptor(JimmyAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var appModel: AppModel
+    @State private var themeStore = JimmyThemeStore()
     private let showsPerformanceHUD = ProcessInfo.processInfo.environment["JIMMY_SHOW_PERF_HUD"] == "1"
     private let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
@@ -66,6 +67,14 @@ struct JimmyApp: App {
 
         if isDemoLibrary {
             Task {
+                #if DEBUG
+                if ThemePreviewFixture.isRequested {
+                    do { try await ThemePreviewFixture.seed(into: model) }
+                    catch { assertionFailure("Theme fixture could not seed: \(error)") }
+                    DemoLibrary.navigateToScreenshotRouteIfRequested()
+                    return
+                }
+                #endif
                 await DemoLibrary.seed(into: model)
                 await DemoLibrary.navigateToScreenshotRouteIfRequested()
             }
@@ -85,11 +94,10 @@ struct JimmyApp: App {
             MetricsSubscriber.shared.start()
         }
 
-        // Apply dark mode setting
-        applyInitialDarkModeSetting()
+        // Load playback preferences before restoring the last episode, including the default on first launch.
+        _ = SettingsViewModel.shared
 
-        // Restore whatever was last playing (paused) — after `applyInitialDarkModeSetting()`,
-        // which is what first writes `SettingsViewModel`'s `autoRestoreLastEpisode` default.
+        // Restore whatever was last playing (paused).
         // Skipped for `-demoLibrary`: `DemoLibrary.seed(into:)` drives `model.playback` itself,
         // and refreshing podcasts that were just subscribed to would only race it.
         if !isRunningUnitTests {
@@ -129,6 +137,8 @@ struct JimmyApp: App {
             }
             .font(.jimmy(.body))
             .environment(appModel)
+            .environment(themeStore)
+            .jimmyThemeScope(themeStore.active)
         }
         .onChange(of: scenePhase) { _, newPhase in
             handleScenePhaseChange(to: newPhase)
@@ -304,9 +314,5 @@ struct JimmyApp: App {
     
     // MARK: - Dark Mode Setup
     
-    private func applyInitialDarkModeSetting() {
-        // Eagerly initialise SettingsViewModel so its Combine bindings are active.
-        // SettingsViewModel.loadSettings() will apply the correct UIUserInterfaceStyle.
-        _ = SettingsViewModel.shared
-    }
+
 }

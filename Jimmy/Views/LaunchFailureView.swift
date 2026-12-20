@@ -27,6 +27,7 @@ struct LaunchFailureView: View {
 
             Button("Try Again", action: onRetry)
                 .buttonStyle(.borderedProminent)
+                .jimmyProminentTint()
 
             Button("Reset Library", role: .destructive) {
                 isShowingResetConfirmation = true

@@ -129,3 +129,12 @@ scale them by the display's refresh rate.
 - On an iPhone Duo simulator: closed, open and half-open, folding with the screen open.
 - `rg -n 'tracking\(|uppercased\(\)|LinearGradient|\.shadow\(|design: \.rounded|font\(\.system\(size|sparkles|ultraThinMaterial'`
   over the touched views returns nothing, except the Now Playing artwork shadow, the capped transport glyphs and the podcast hero's fade mask.
+
+## Themed appearance
+
+System stays the existing Jimmy appearance. Optional named palettes read the shared suite role values from
+`Jimmy/Resources/catalog.generated.json` (private design review #21, source `6c7055e`, catalog `0.1.0-proposal.2`). The
+bundle is generated, not an independently authored Jimmy palette. Change the canonical catalog first, regenerate all app
+copies together, and check byte parity before release. Save and preview local custom themes without changing podcast artwork
+or writing settings until the listener explicitly saves or applies. Native surfaces still own playback controls, artwork, layout,
+and accessibility behavior. This adapter does not change Queue cards, their backgrounds, or the independent #186 review gate.

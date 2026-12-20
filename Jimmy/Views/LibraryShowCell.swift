@@ -10,6 +10,8 @@ struct LibraryShowCell: View {
     let namespace: Namespace.ID
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.jimmyTheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -24,13 +26,13 @@ struct LibraryShowCell: View {
 
             Text(podcast.author)
                 .font(.jimmy(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(JimmyDesign.Palette.mutedText)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
             if let updated = ShowUpdatedLabel.text(for: podcast.lastEpisodeDate) {
                 Text(updated)
                     .font(.jimmy(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(JimmyDesign.Palette.mutedText)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
         }
@@ -65,10 +67,10 @@ struct LibraryShowCell: View {
         if let text = ShowUpdatedLabel.badgeText(count: newEpisodeCount) {
             Text(newEpisodeCount > 1 ? text : "")
                 .font(.jimmy(.caption2, weight: .bold).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(theme.palette?.color(.onAccent, increased: contrast == .increased) ?? .white)
                 .padding(.horizontal, newEpisodeCount > 1 ? 6 : 0)
                 .frame(minWidth: 12, minHeight: 12)
-                .background(.tint, in: Capsule())
+                .background(theme.palette?.color(.accentFill, increased: contrast == .increased) ?? Color.accentColor, in: Capsule())
                 .overlay(Capsule().strokeBorder(.black.opacity(0.35), lineWidth: 1.5))
                 .padding(6)
                 .accessibilityHidden(true)

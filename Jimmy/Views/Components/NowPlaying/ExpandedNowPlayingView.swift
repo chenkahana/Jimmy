@@ -18,6 +18,7 @@ struct ExpandedNowPlayingView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.jimmyTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ScaledMetric(relativeTo: .title) private var skipGlyph: CGFloat = 28
@@ -95,6 +96,7 @@ struct ExpandedNowPlayingView: View {
                 } actions: {
                     Button("Close", action: closePlayer)
                         .buttonStyle(.borderedProminent)
+                        .jimmyProminentTint()
                 }
                 .onAppear { sample = nil }
             }
@@ -121,7 +123,8 @@ struct ExpandedNowPlayingView: View {
     }
 
     private var baseColor: Color {
-        washTint != nil ? Color(.systemBackground) : backdrop?.color ?? Color(.systemBackground)
+        let fallback = theme.palette?.canvasColor ?? Color(.systemBackground)
+        return washTint != nil ? fallback : backdrop?.color ?? fallback
     }
 
     private var background: some View {

@@ -354,6 +354,7 @@ private struct PodcastPage<Rows: View>: View {
             .headerProminence(.increased)
         }
         .listStyle(.plain)
+        .jimmyThemeCanvas(scrolls: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         // The hero starts behind the status and navigation bars; the cover beside the text starts below them.
         .ignoresSafeArea(.container, edges: wideArtworkSide == nil ? .top : [])

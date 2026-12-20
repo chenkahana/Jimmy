@@ -25,6 +25,7 @@ struct DiscoverEditorialEpisodeDetail: View {
                         .hitTarget()
                 }
                 .buttonStyle(.borderedProminent)
+                .jimmyProminentTint()
                 .disabled(isLoading)
                 .accessibilityIdentifier("discover-editorial-detail-play")
                 Link(destination: card.sourceURL) { Text("Episode source").hitTarget(alignment: .leading) }
