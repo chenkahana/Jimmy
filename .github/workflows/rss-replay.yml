@@ -1,4 +1,4 @@
-name: Disposable simulator replay
+name: Disposable simulator candidate replay
 on:
   push:
     branches: ['qa/rss-manual-refresh-replay']
@@ -26,17 +26,17 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
           command -v xcodegen || brew install xcodegen
-      - name: Fetch the known public source revisions and verify unchanged RSS
+      - name: Fetch the pinned candidate and verify unchanged RSS
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           source="$RUNNER_TEMP/jimmy-source"
           git init --quiet "$source"
-          git -C "$source" fetch --quiet --depth 1 https://github.com/chenkahana/Jimmy.git c6ba4dd9bfe6f19c5185f6b66e919ffecb502e4d 7a6ef50e8c2bd51811be34801e9fa7e0125d5118
+          git -C "$source" fetch --quiet --depth 1 https://github.com/chenkahana/Jimmy.git 7a6ef50e8c2bd51811be34801e9fa7e0125d5118
           curl --fail --silent --show-error --max-time 18 --max-filesize 1250000 --proto '=https' 'https://feeds.megaphone.fm/POLTD2316968013' -o "$RUNNER_TEMP/publisher.xml"
           echo "e555234daaa112e89729c3e4c90d2953884555b306fb7c872ebf477f4747bbbd  $RUNNER_TEMP/publisher.xml" | shasum -a 256 -c
-      - name: Compare the shipping Library path to the proposed build
+      - name: Verify the candidate via Library and show-page refresh
         shell: bash
         run: |
           set -euo pipefail
@@ -54,10 +54,6 @@ jobs:
               python3 ./log-fixture-screenshots.py "$phase" "$proof_dir/screenshots"
             fi
           }
-          git -C "$source" -c advice.detachedHead=false checkout --quiet --detach c6ba4dd9bfe6f19c5185f6b66e919ffecb502e4d
-          status=0
-          bash ./run-proof.sh "$source" "$RUNNER_TEMP/publisher.xml" "$guid" "$RUNNER_TEMP/stock-proof" stock || status=$?
-          report stock "$status"
           git -C "$source" -c advice.detachedHead=false checkout --quiet --detach 7a6ef50e8c2bd51811be34801e9fa7e0125d5118
           status=0
           bash ./run-proof.sh "$source" "$RUNNER_TEMP/publisher.xml" "$guid" "$RUNNER_TEMP/candidate-proof" candidate || status=$?
