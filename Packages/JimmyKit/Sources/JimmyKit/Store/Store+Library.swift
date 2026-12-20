@@ -13,6 +13,12 @@ nonisolated extension Store {
             .values(in: pool)
     }
 
+    /// A durable snapshot for work that may start before the Library is observing the store.
+    /// Preserves the Library order used when several shows compete for a refresh's queue cap.
+    public func subscriptionsForRefresh() async throws -> [Podcast] {
+        try await pool.read { db in try Self.fetchSortedPodcasts(db) }
+    }
+
     /// Follows a feed or promotes its queue-only source in place. A known same-feed enclosure
     /// keeps its local ID, so queue membership, downloads and listening state survive Follow.
     public func subscribe(feedURL: URL, parsed: ParsedFeed, etag: String? = nil) async throws -> Podcast {
@@ -63,6 +69,8 @@ nonisolated extension Store {
                 try Self.removeFromQueue(uuid, db: db)
                 _ = try Episode.deleteOne(db, key: id)
             }
+            try db.execute(sql: "DELETE FROM feed_refresh_attempts WHERE podcastID = ?",
+                           arguments: [podcastID.uuidString])
             if try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM episodes WHERE podcastID = ?)",
                                  arguments: [podcastID.uuidString]) == true {
                 podcast.autoAddToQueue = false

@@ -1,5 +1,6 @@
 import Foundation
 import JimmyKit
+import os
 
 /// Library: the one place every screen subscribes, unsubscribes, and refreshes podcasts through.
 /// `podcasts` (declared on `AppModel` itself) is kept current by `store.observePodcasts()`.
@@ -82,45 +83,78 @@ extension AppModel {
         try? await readyStore?.unsubscribe(podcastID)
     }
 
-    /// Refreshes every subscribed podcast's feed, applies each outcome to the store, and
-    /// auto-adds newly-fetched episodes to the queue for podcasts with `autoAddToQueue` set —
-    /// capped at 5 episodes per refresh, matching today's background refresh.
-    func refreshAll() async {
-        guard let readyStore else { return }
-        let subscribedPodcasts = podcasts
-        guard !subscribedPodcasts.isEmpty else {
-            lastRefreshErrors = [:]
-            return
-        }
-
-        let requests = subscribedPodcasts.map {
-            FeedRefreshRequest(podcastID: $0.id, feedURL: $0.feedURL, etag: $0.etag)
-        }
-        let outcomes = await FeedRefresher.refresh(requests, fetcher: feedFetcher)
-        let autoAddPodcastIDs = Set(subscribedPodcasts.filter(\.autoAddToQueue).map(\.id))
-
-        var errors: [UUID: String] = [:]
-        var autoAddedCount = 0
-        for outcome in outcomes {
-            await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: autoAddPodcastIDs, autoAddedCount: &autoAddedCount, errors: &errors)
-        }
-        lastRefreshErrors = errors
+    /// Refresh all followed shows. A second trigger joins the same pass instead of
+    /// starting more requests. The completed feeds are saved before the rest finish.
+    @discardableResult
+    func refreshAll() async -> Bool {
+        await runFeedRefresh(.library)
     }
 
-    /// Refreshes one podcast's feed and applies the outcome, same as one feed out of
-    /// `refreshAll()`.
+    /// Refresh one show, or join an in-flight pass that already includes it.
     func refresh(_ podcastID: UUID) async {
-        guard let readyStore else { return }
-        guard let podcast = podcasts.first(where: { $0.id == podcastID }) else { return }
+        _ = await runFeedRefresh(.show(podcastID))
+    }
 
-        let request = FeedRefreshRequest(podcastID: podcast.id, feedURL: podcast.feedURL, etag: podcast.etag)
-        guard let outcome = await FeedRefresher.refresh([request], fetcher: feedFetcher).first else { return }
+    private func runFeedRefresh(_ scope: FeedRefreshGate.Scope) async -> Bool {
+        guard await feedRefreshGate.claim(scope) else { return !Task.isCancelled }
+        var completed = false
+        defer { feedRefreshGate.finish(completed: completed) }
+        guard let readyStore else { return false }
 
-        let autoAddPodcastIDs: Set<UUID> = podcast.autoAddToQueue ? [podcastID] : []
-        var errors = lastRefreshErrors
+        let subscribedPodcasts: [JimmyKit.Podcast]
+        do {
+            // A cold foreground or background launch may run before UI observations start.
+            let saved = try await readyStore.subscriptionsForRefresh()
+            switch scope {
+            case .library: subscribedPodcasts = saved
+            case .show(let id): subscribedPodcasts = saved.filter { $0.id == id }
+            }
+        } catch {
+            Logger(subsystem: "com.chenkahana.Jimmy", category: "FeedRefresh")
+                .error("Could not read subscriptions for refresh: \(error.localizedDescription)")
+            return false
+        }
+        guard !Task.isCancelled else { return false }
+
+        let fetchable = subscribedPodcasts.filter { ["http", "https"].contains($0.feedURL.scheme?.lowercased() ?? "") }
+        let ordered: [JimmyKit.Podcast]
+        if scope == .library, fetchable.count > 1 {
+            // This reads local aggregates and an already-produced hint snapshot. It never calls a model.
+            let facts = try? await readyStore.feedPrioritySnapshot()
+            let playingID = playback.flatMap { $0.isPlaying && !$0.isStandalone ? $0.currentEpisode?.podcastID : nil }
+            let byID = Dictionary(uniqueKeysWithValues: fetchable.map { ($0.id, $0) })
+            let candidates = fetchable.map { podcast in
+                FeedRefreshCandidate(id: podcast.id, lastAttempt: facts?.lastDispatch[podcast.id] ?? podcast.lastFetched,
+                                     isPlaying: podcast.id == playingID, autoAddsToQueue: podcast.autoAddToQueue,
+                                     evidence: facts?.evidence[podcast.id] ?? .init())
+            }
+            let hints = facts?.hintCache?.hints(matching: facts?.evidence ?? [:]) ?? []
+            ordered = FeedRefreshCandidate.order(candidates, hintedIDs: hints).compactMap { byID[$0] }
+        } else {
+            ordered = fetchable
+        }
+        guard !Task.isCancelled else { return false }
+        let requests = ordered.map {
+            FeedRefreshRequest(podcastID: $0.id, feedURL: $0.feedURL, etag: $0.etag)
+        }
+        let queueEnabled = Set(ordered.filter(\.autoAddToQueue).map(\.id))
+        var errors: [UUID: String] = scope == .library ? [:] : lastRefreshErrors
         var autoAddedCount = 0
-        await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: autoAddPodcastIDs, autoAddedCount: &autoAddedCount, errors: &errors)
+        for await event in FeedRefresher.events(requests, fetcher: feedFetcher) {
+            guard !Task.isCancelled else { return false }
+            switch event {
+            case .dispatched(let ids):
+                // A ledger error never cancels network work or prevents saving a response.
+                try? await readyStore.recordFeedDispatch(ids)
+            case .outcome(let outcome):
+                await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: queueEnabled,
+                            autoAddedCount: &autoAddedCount, errors: &errors)
+            }
+        }
+        guard !Task.isCancelled else { return false }
         lastRefreshErrors = errors
+        completed = true
+        return true
     }
 
     private func apply(
@@ -134,8 +168,14 @@ extension AppModel {
         case .failure(let error):
             errors[outcome.podcastID] = String(describing: error)
         case .success:
-            errors[outcome.podcastID] = nil
-            let newEpisodeIDs = (try? await readyStore.apply(outcome)) ?? []
+            let newEpisodeIDs: [UUID]
+            do {
+                newEpisodeIDs = try await readyStore.apply(outcome)
+                errors[outcome.podcastID] = nil
+            } catch {
+                errors[outcome.podcastID] = String(describing: error)
+                return
+            }
             guard autoAddPodcastIDs.contains(outcome.podcastID) else { return }
             let maxAutoAddPerRefresh = 5
             for episodeID in newEpisodeIDs {

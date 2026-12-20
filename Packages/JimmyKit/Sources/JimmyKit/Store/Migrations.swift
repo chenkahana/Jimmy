@@ -104,6 +104,20 @@ nonisolated enum Migrations {
                 )
                 """)
         }
+        migrator.registerMigration("v29_feed_refresh_attempts") { db in
+            try db.execute(sql: """
+                CREATE TABLE feed_refresh_attempts (
+                    podcastID TEXT NOT NULL PRIMARY KEY REFERENCES podcasts(id) ON DELETE CASCADE,
+                    attemptedAt DATETIME NOT NULL
+                );
+                CREATE TABLE feed_priority_hint_cache (
+                    id INTEGER NOT NULL PRIMARY KEY CHECK(id = 1),
+                    payload BLOB NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS listening_stats_refresh_day
+                    ON listening_stats (date) WHERE podcastID IS NOT NULL;
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists
