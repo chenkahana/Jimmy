@@ -51,31 +51,40 @@ nonisolated public enum FeedRefresher {
         _ requests: [FeedRefreshRequest],
         fetcher: FeedFetcher = FeedFetcher()
     ) async -> [FeedRefreshOutcome] {
-        guard !requests.isEmpty else { return [] }
+        var results: [FeedRefreshOutcome] = []
+        results.reserveCapacity(requests.count)
+        for await outcome in outcomes(requests, fetcher: fetcher) { results.append(outcome) }
+        return results
+    }
 
-        return await withTaskGroup(of: FeedRefreshOutcome.self) { group in
-            var remaining = requests[...]
-            var outcomes: [FeedRefreshOutcome] = []
-            outcomes.reserveCapacity(requests.count)
+    /// Yields each feed as soon as it finishes. Callers that save episodes should use this
+    /// instead of waiting for the slowest subscription before making new episodes visible.
+    public static func outcomes(
+        _ requests: [FeedRefreshRequest],
+        fetcher: FeedFetcher = FeedFetcher()
+    ) -> AsyncStream<FeedRefreshOutcome> {
+        AsyncStream { continuation in
+            let worker = Task {
+                defer { continuation.finish() }
+                await withTaskGroup(of: FeedRefreshOutcome.self) { group in
+                    var remaining = requests[...]
 
-            func startNext() {
-                guard let next = remaining.first else { return }
-                remaining = remaining.dropFirst()
-                group.addTask {
-                    await refreshOne(next, fetcher: fetcher)
+                    func startNext() {
+                        guard let next = remaining.first, !Task.isCancelled else { return }
+                        remaining = remaining.dropFirst()
+                        group.addTask { await refreshOne(next, fetcher: fetcher) }
+                    }
+
+                    for _ in 0..<min(maxConcurrentFetches, requests.count) { startNext() }
+
+                    while let outcome = await group.next() {
+                        if Task.isCancelled { break }
+                        continuation.yield(outcome)
+                        startNext()
+                    }
                 }
             }
-
-            for _ in 0..<min(maxConcurrentFetches, requests.count) {
-                startNext()
-            }
-
-            while let outcome = await group.next() {
-                outcomes.append(outcome)
-                startNext()
-            }
-
-            return outcomes
+            continuation.onTermination = { @Sendable _ in worker.cancel() }
         }
     }
 

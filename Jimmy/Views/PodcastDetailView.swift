@@ -254,6 +254,9 @@ struct PodcastDetailView: View {
                 )
             }
         )
+        .refreshable {
+            await appModel.refresh(podcast.id)
+        }
         .task(id: podcast.id) {
             guard let stream = appModel.observeEpisodes(podcastID: podcast.id) else { return }
             do {

@@ -1,5 +1,6 @@
 import Foundation
 import JimmyKit
+import os
 
 /// Library: the one place every screen subscribes, unsubscribes, and refreshes podcasts through.
 /// `podcasts` (declared on `AppModel` itself) is kept current by `store.observePodcasts()`.
@@ -87,7 +88,16 @@ extension AppModel {
     /// capped at 5 episodes per refresh, matching today's background refresh.
     func refreshAll() async {
         guard let readyStore else { return }
-        let subscribedPodcasts = podcasts
+        let subscribedPodcasts: [JimmyKit.Podcast]
+        do {
+            // Cold app launches and background task launches can run before the first
+            // observable `podcasts` snapshot. Use the saved subscriptions for the refresh.
+            subscribedPodcasts = try await readyStore.subscriptionsForRefresh()
+        } catch {
+            Logger(subsystem: "com.chenkahana.Jimmy", category: "FeedRefresh")
+                .error("Could not read subscriptions for refresh: \(error.localizedDescription)")
+            return
+        }
         guard !subscribedPodcasts.isEmpty else {
             lastRefreshErrors = [:]
             return
@@ -96,12 +106,11 @@ extension AppModel {
         let requests = subscribedPodcasts.map {
             FeedRefreshRequest(podcastID: $0.id, feedURL: $0.feedURL, etag: $0.etag)
         }
-        let outcomes = await FeedRefresher.refresh(requests, fetcher: feedFetcher)
         let autoAddPodcastIDs = Set(subscribedPodcasts.filter(\.autoAddToQueue).map(\.id))
 
         var errors: [UUID: String] = [:]
         var autoAddedCount = 0
-        for outcome in outcomes {
+        for await outcome in FeedRefresher.outcomes(requests, fetcher: feedFetcher) {
             await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: autoAddPodcastIDs, autoAddedCount: &autoAddedCount, errors: &errors)
         }
         lastRefreshErrors = errors
@@ -134,8 +143,14 @@ extension AppModel {
         case .failure(let error):
             errors[outcome.podcastID] = String(describing: error)
         case .success:
-            errors[outcome.podcastID] = nil
-            let newEpisodeIDs = (try? await readyStore.apply(outcome)) ?? []
+            let newEpisodeIDs: [UUID]
+            do {
+                newEpisodeIDs = try await readyStore.apply(outcome)
+                errors[outcome.podcastID] = nil
+            } catch {
+                errors[outcome.podcastID] = String(describing: error)
+                return
+            }
             guard autoAddPodcastIDs.contains(outcome.podcastID) else { return }
             let maxAutoAddPerRefresh = 5
             for episodeID in newEpisodeIDs {

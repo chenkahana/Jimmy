@@ -100,6 +100,27 @@ final class AppModelLibraryTests: XCTestCase {
 
     // MARK: - refreshAll
 
+    func testColdRefreshReadsSavedShowsBeforeObservationLoads() async throws {
+        let path = makeTempDatabasePath()
+        let feedURL = URL(string: "https://example.com/cold-refresh.xml")!
+        let store = try Store(path: path)
+        let seed = try FeedParser.parse(data: Self.feedXML(episodeCount: 1),
+                                        podcastID: FeedIDs.generatePodcastID(from: feedURL), feedURL: feedURL)
+        let podcast = try await store.subscribe(feedURL: feedURL, parsed: seed)
+
+        LibraryStubURLProtocol.handler = { _ in .ok(Self.feedXML(episodeCount: 2)) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LibraryStubURLProtocol.self]
+        let fetcher = FeedFetcher(session: URLSession(configuration: configuration))
+        let model = AppModel(databasePath: path, feedFetcher: fetcher)
+
+        XCTAssertFalse(model.hasLoadedPodcasts)
+        await model.refreshAll()
+
+        let episodes = try await store.episodes(podcastID: podcast.id)
+        XCTAssertEqual(episodes.map(\.title), ["Episode 2", "Episode 1"])
+    }
+
     func testRefreshAllAppliesNewEpisodesAndRecordsErrorsSeparately() async throws {
         let workingFeedURL = URL(string: "https://example.com/working.xml")!
         let brokenFeedURL = URL(string: "https://example.com/broken.xml")!
@@ -131,6 +152,36 @@ final class AppModelLibraryTests: XCTestCase {
         XCTAssertEqual(episodes.count, 2)
         XCTAssertNil(model.lastRefreshErrors[workingPodcastID])
         XCTAssertNotNil(model.lastRefreshErrors[brokenPodcastID])
+    }
+
+    func testRefreshAllSavesCompletedFeedWithoutWaitingForAnUnrelatedFeed() async throws {
+        let fastURL = URL(string: "https://example.com/fast.xml")!
+        let slowURL = URL(string: "https://example.com/slow.xml")!
+        let gate = HeldRefreshResponse()
+        let model = makeModel { _ in .ok(Self.feedXML(episodeCount: 1)) }
+        let fast = try await model.subscribe(feedURL: fastURL)
+        let slow = try await model.subscribe(feedURL: slowURL)
+        let store = try XCTUnwrap(model.readyStore)
+
+        LibraryStubURLProtocol.handler = { request in
+            request.url == slowURL ? .heldHTTPError(gate) : .ok(Self.feedXML(episodeCount: 2))
+        }
+        let refresh = Task { await model.refreshAll() }
+        defer { gate.release() }
+
+        // Never release the unrelated response until after the newest episode is queryable.
+        let deadline = Date().addingTimeInterval(4)
+        var titles: [String] = []
+        while Date() < deadline {
+            titles = try await store.episodes(podcastID: fast.id).map(\.title)
+            if titles == ["Episode 2", "Episode 1"] { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(titles, ["Episode 2", "Episode 1"])
+        gate.release()
+        await refresh.value
+        XCTAssertNotNil(model.lastRefreshErrors[slow.id])
+        XCTAssertNil(model.lastRefreshErrors[fast.id])
     }
 
     func testRefreshAllAutoAddsNewEpisodesToQueueWhenEnabled() async throws {
@@ -213,12 +264,40 @@ private nonisolated final class RequestCounter: @unchecked Sendable {
     nonisolated var count: Int { lock.lock(); defer { lock.unlock() }; return value }
 }
 
+/// Allows a test to deliver a network response exactly after a separate assertion.
+final class HeldRefreshResponse: @unchecked Sendable {
+    private let lock = NSLock()
+    private var delivery: (@Sendable () -> Void)?
+    private var released = false
+
+    func hold(_ delivery: @escaping @Sendable () -> Void) {
+        lock.lock()
+        if released {
+            lock.unlock()
+            delivery()
+        } else {
+            self.delivery = delivery
+            lock.unlock()
+        }
+    }
+
+    func release() {
+        lock.lock()
+        released = true
+        let pending = delivery
+        delivery = nil
+        lock.unlock()
+        pending?()
+    }
+}
+
 /// Minimal `URLProtocol` stub: every request is answered by the current `handler` instead of
 /// reaching the network.
-final class LibraryStubURLProtocol: URLProtocol {
+final class LibraryStubURLProtocol: URLProtocol, @unchecked Sendable {
     enum Response {
         case ok(Data)
         case httpError(statusCode: Int)
+        case heldHTTPError(HeldRefreshResponse)
     }
 
     private final class HandlerBox: @unchecked Sendable {
@@ -248,10 +327,16 @@ final class LibraryStubURLProtocol: URLProtocol {
             client?.urlProtocol(self, didLoad: data)
             client?.urlProtocolDidFinishLoading(self)
         case .httpError(let statusCode):
-            let httpResponse = HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: nil, headerFields: nil)!
-            client?.urlProtocol(self, didReceive: httpResponse, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocolDidFinishLoading(self)
+            finishWithHTTPError(statusCode, url: url)
+        case .heldHTTPError(let gate):
+            gate.hold { [weak self] in self?.finishWithHTTPError(504, url: url) }
         }
+    }
+
+    private func finishWithHTTPError(_ statusCode: Int, url: URL) {
+        let httpResponse = HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: httpResponse, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {}
