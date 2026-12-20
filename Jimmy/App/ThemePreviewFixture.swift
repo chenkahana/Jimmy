@@ -14,6 +14,11 @@ enum ThemePreviewFixture {
         return JimmyThemeChoice(key: key)
     }
 
+    static var persistenceID: UUID? {
+        let value = ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PERSISTENCE_ID"]
+        return value.flatMap(UUID.init(uuidString:))
+    }
+
     static var opensPicker: Bool {
         isRequested && ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PICKER"] == "1"
     }

@@ -44,6 +44,8 @@ final class ThemePickerTests: XCTestCase {
         name.typeText("Plum Paper\n")
         let hex = app.textFields["theme.editor.accent"]
         reveal(hex, in: app.collectionViews.firstMatch, app: app)
+        replace(hex, with: "#212122")
+        XCTAssertFalse(app.buttons["theme.editor.save"].isEnabled, "Unreadable Accent must not be saved")
         replace(hex, with: "#D6BBFF")
         let preview = app.buttons["theme.editor.preview"]
         reveal(preview, in: app.collectionViews.firstMatch, app: app)
@@ -81,6 +83,22 @@ final class ThemePickerTests: XCTestCase {
         reveal(custom, in: themedForm, app: app)
         XCTAssertTrue(custom.isSelected)
         XCTAssertFalse(app.buttons["Unsaved Edit"].exists)
+
+        option.tap()
+        app.buttons["Delete Theme"].tap()
+        let confirm = app.buttons["Delete Theme"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+        confirm.tap()
+        XCTAssertFalse(custom.exists)
+        // Deleting the active profile is a committed return to System, not an ephemeral preview.
+        app.buttons["theme.cancel"].tap()
+        closeTheme(in: app)
+        app.terminate()
+        app.launch()
+        waitForLibrary(in: app)
+        openTheme(in: app)
+        XCTAssertTrue(app.buttons["theme.system"].isSelected)
+        XCTAssertFalse(custom.exists)
     }
 
     @MainActor
@@ -105,6 +123,7 @@ final class ThemePickerTests: XCTestCase {
         app.launchEnvironment = [
             "JIMMY_DEMO_DB_ID": "theme-preview-\(UUID())",
             "JIMMY_DEMO_FIXTURE": "theme-preview",
+            "JIMMY_DEMO_THEME_PERSISTENCE_ID": UUID().uuidString,
             "JIMMY_SCREENSHOT_ROUTE": "jimmy://library"
         ]
         app.launch()

@@ -84,6 +84,8 @@ extension JimmyThemeAppearance {
     static let storageKey = "jimmy.theme.preferences.v1"
     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "Themes")
     private let defaults: UserDefaults
+    private let storageURL: URL?
+    private let preservesLegacyAppearance: Bool
     let presets: [JimmyStockTheme]
     private(set) var custom: [JimmyCustomTheme] = []
     private(set) var committed: JimmyThemeChoice = .system
@@ -95,19 +97,40 @@ extension JimmyThemeAppearance {
         let custom: [JimmyCustomTheme]
     }
 
-    init(catalog: JimmyThemeCatalog? = JimmyThemeCatalog.load(), defaults: UserDefaults = .standard) {
+    convenience init() {
+        let manager = FileManager.default
+        #if DEBUG
+        if ThemePreviewFixture.isRequested, let id = ThemePreviewFixture.persistenceID {
+            let file = manager.temporaryDirectory.appendingPathComponent("JimmyThemeUITest-\(id.uuidString).json")
+            self.init(catalog: JimmyThemeCatalog.load(), defaults: .standard, storageURL: file, allowLegacy: false)
+            return
+        }
+        #endif
+        let file = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Appearance", isDirectory: true)
+            .appendingPathComponent("theme-v1.json")
+        self.init(catalog: JimmyThemeCatalog.load(), defaults: .standard, storageURL: file)
+    }
+
+    init(catalog: JimmyThemeCatalog?, defaults: UserDefaults, storageURL: URL?, allowLegacy: Bool = true) {
         self.defaults = defaults
+        self.storageURL = storageURL
+        preservesLegacyAppearance = allowLegacy
         presets = catalog?.presets ?? []
         if catalog == nil { Self.logger.error("Bundled theme catalog unavailable; using native appearance") }
-        if let data = defaults.data(forKey: Self.storageKey) {
-            if let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.schema == 1 {
+        let fileExists = storageURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        let reviewDefaults = allowLegacy ? defaults.data(forKey: Self.storageKey) : nil
+        if fileExists || reviewDefaults != nil {
+            // Preserve unrecognized/corrupt data until the listener explicitly changes the theme.
+            let stored = fileExists ? storageURL.flatMap { try? Data(contentsOf: $0) } : reviewDefaults
+            if let stored, let saved = try? JSONDecoder().decode(Saved.self, from: stored), saved.schema == 1 {
                 var ids = Set<UUID>()
                 custom = saved.custom.filter { $0.isValid && ids.insert($0.id).inserted }
                 if let selected = JimmyThemeChoice(key: saved.selection), appearance(for: selected) != nil {
                     committed = selected
                 }
             }
-        } else {
+        } else if allowLegacy {
             committed = JimmyThemeChoice.legacy(in: defaults)
         }
     }
@@ -157,10 +180,17 @@ extension JimmyThemeAppearance {
     }
 
     private func save(_ choice: JimmyThemeChoice, profiles: [JimmyCustomTheme]) -> Bool {
-        guard let data = try? JSONEncoder().encode(Saved(schema: 1, selection: choice.key, custom: profiles)) else { return false }
-        defaults.set(data, forKey: Self.storageKey)
-        // Existing backup versions know the bare appearanceMode key, but custom profiles are local only.
-        defaults.set(choice.legacyKey, forKey: "appearanceMode")
-        return true
+        guard let storageURL else { return false }
+        do {
+            let data = try JSONEncoder().encode(Saved(schema: 1, selection: choice.key, custom: profiles))
+            try FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: storageURL, options: .atomic)
+            // Older backups know a bare appearanceMode value, but custom profiles are never exported.
+            if preservesLegacyAppearance { defaults.set(choice.legacyKey, forKey: "appearanceMode") }
+            return true
+        } catch {
+            Self.logger.error("Theme preference write failed")
+            return false
+        }
     }
 }
