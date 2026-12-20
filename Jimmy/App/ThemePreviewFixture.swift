@@ -8,10 +8,24 @@ enum ThemePreviewFixture {
         DemoLibrary.isRequested() && ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"] == "theme-preview"
     }
 
-    /// Independent screenshot lane, deliberately preview-only and available only with the disposable fixture.
+    static var isQueuePaintProof: Bool {
+        DemoLibrary.isRequested() && ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"] == "playback-queue-layout"
+    }
+
+    /// Independent screenshot lane, deliberately preview-only and available only with disposable fixtures.
     static var launchPreview: JimmyThemeChoice? {
-        guard isRequested, let key = ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PREVIEW"] else { return nil }
+        guard isRequested || isQueuePaintProof,
+              let key = ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PREVIEW"] else { return nil }
         return JimmyThemeChoice(key: key)
+    }
+
+    static func queueCustomPreview(using presets: [JimmyStockTheme]) -> JimmyThemeAppearance? {
+        guard isQueuePaintProof, ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PREVIEW"] == "queue-proof-custom",
+              let base = presets.first(where: { $0.id == "nightshade" }) else { return nil }
+        var draft = base.palette.normal
+        draft["accent"] = "#D6BBFF"
+        guard let palette = try? JimmyThemeValidation.build(from: draft, scheme: base.scheme).get() else { return nil }
+        return .init(name: "Queue custom proof", scheme: base.scheme, palette: palette)
     }
 
     static var persistenceID: UUID? {

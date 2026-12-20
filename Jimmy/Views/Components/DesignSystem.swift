@@ -29,21 +29,32 @@ enum JimmyDesign {
     /// The smallest tap target for a control, in points.
     static let minHit: CGFloat = 44
 
-    /// Playback Queue hierarchy. Fixed, opaque surfaces keep contrast independent of cover art.
+    /// Queue paints named/custom themes with generated roles. A nil theme keeps the original
+    /// System/Light/Dark Queue, including its gradient and artwork wash.
     struct QueuePalette {
         let scheme: ColorScheme
+        var theme: JimmyThemePalette? = nil
+        var increased = false
+        var isNamed: Bool { theme != nil }
         private var dark: Bool { scheme == .dark }
 
-        var canvas: Color { tone(0x101319, 0xEDF0F4) }
-        var row: Color { tone(0x1B2028, 0xFCFCFE) }
-        var current: Color { tone(0x222833, 0xE6EAF2) }
+        var canvas: Color { ink(.canvas, or: tone(0x101319, 0xEDF0F4)) }
+        var row: Color { ink(.row, or: tone(0x1B2028, 0xFCFCFE)) }
+        var current: Color { ink(.current, or: tone(0x222833, 0xE6EAF2)) }
         var currentLight: Color { tone(0x303744, 0xFBFCFF) }
-        var muted: Color { tone(0xABB4C2, 0x576274) }
-        var signal: Color { tone(0x80B5FA, 0x285D9C) }
-        var control: Color { tone(0x2C3440, 0xE9EDF3) }
-        var controlInk: Color { tone(0xE7EDF7, 0x303A4B) }
-        var currentControl: Color { tone(0xDFE7F3, 0x35425A) }
-        var currentControlInk: Color { tone(0x1C2534, 0xF8FAFF) }
+        var muted: Color { ink(.muted, or: tone(0xABB4C2, 0x576274)) }
+        var signal: Color { ink(.signal, or: tone(0x80B5FA, 0x285D9C)) }
+        var control: Color { ink(.control, or: tone(0x2C3440, 0xE9EDF3)) }
+        var controlInk: Color { ink(.controlInk, or: tone(0xE7EDF7, 0x303A4B)) }
+        var currentControl: Color { ink(.currentControl, or: tone(0xDFE7F3, 0x35425A)) }
+        var currentControlInk: Color { ink(.currentControlInk, or: tone(0x1C2534, 0xF8FAFF)) }
+
+        var text: Color { ink(.text, or: .primary) }
+        var outline: Color? { JimmyQueuePaint.outline.rgb(in: theme, increased: increased)?.color }
+
+        private func ink(_ paint: JimmyQueuePaint, or fallback: @autoclosure () -> Color) -> Color {
+            paint.rgb(in: theme, increased: increased)?.color ?? fallback()
+        }
 
         private func tone(_ night: UInt32, _ day: UInt32) -> Color {
             let hex = dark ? night : day

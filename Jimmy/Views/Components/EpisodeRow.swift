@@ -171,6 +171,8 @@ struct EpisodeRow<Trailing: View>: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.jimmyTheme) private var theme
     @ScaledMetric(relativeTo: .body) private var artworkScale: CGFloat = 1
     @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .footnote) private var dotSide: CGFloat = 7
@@ -179,7 +181,9 @@ struct EpisodeRow<Trailing: View>: View {
     private var artworkSide: CGFloat { min(style.artworkSide * artworkScale, 88) }
     /// Keep the cover and controls centered against the entire Queue card, including progress.
     private var rowAlignment: VerticalAlignment { style == .queue ? .center : .top }
-    private var queuePalette: JimmyDesign.QueuePalette { .init(scheme: scheme) }
+    private var queuePalette: JimmyDesign.QueuePalette {
+        .init(scheme: scheme, theme: theme.palette, increased: contrast == .increased)
+    }
     var body: some View {
         let snippet = model.snippet(for: style)
         Group {
@@ -263,7 +267,7 @@ struct EpisodeRow<Trailing: View>: View {
             Group {
                 if style == .queue {
                     QueueSlidingTitle(title: model.title)
-                        .foregroundStyle(model.isPlayed ? queuePalette.muted : .primary)
+                        .foregroundStyle(model.isPlayed ? queuePalette.muted : queuePalette.text)
                 } else {
                     Text(model.title)
                         .foregroundStyle(model.isPlayed ? .secondary : .primary)
