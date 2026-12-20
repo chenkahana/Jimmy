@@ -1,0 +1,80 @@
+name: Playback Queue interaction
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/playback-queue-ui.yml
+      - Jimmy/Views/QueueView.swift
+      - Jimmy/Views/Components/QueueReorder.swift
+      - Jimmy/Views/Components/EpisodeRow.swift
+      - Jimmy/App/DemoLibrary.swift
+      - JimmyUITests/QueueInteractionTests.swift
+      - project.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: queue-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  queue-ui:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare Xcode and the fixture simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          make project
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.version | startswith("27.")) and (.identifier | contains("iOS")))] | last.identifier // empty')
+          test -n "$runtime"
+          device=$(xcrun simctl create 'Jimmy Queue Proof' com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")
+          echo "SIMULATOR_ID=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl ui "$device" appearance light
+          xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+      - name: Build the app and interaction test (unsigned)
+        run: >-
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI
+          -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build-for-testing
+      - name: Exercise the actual Queue with touches and record the screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p queue-proof
+          xcrun simctl io "$SIMULATOR_ID" recordVideo --codec=h264 --force queue-proof/queue-gesture.mp4 &
+          recorder=$!
+          stop_recording() {
+            kill -INT "$recorder" || true
+            wait "$recorder" || true
+          }
+          trap stop_recording EXIT
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
+            -resultBundlePath "$PWD/queue-ui.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building
+      - name: Export simulator screenshots
+        if: always()
+        shell: bash
+        run: |
+          if [ -d queue-ui.xcresult ]; then
+            xcrun xcresulttool export attachments --path queue-ui.xcresult --output-path queue-proof/stills
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: playback-queue-interaction
+          path: queue-proof/
+          retention-days: 7

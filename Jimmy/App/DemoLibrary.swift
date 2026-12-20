@@ -74,6 +74,13 @@ enum DemoLibrary {
     @MainActor
     static func seed(into model: AppModel) async {
         guard let store = model.readyStore else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"] == "playback-queue" {
+            do { try await seedPlaybackQueue(in: store) }
+            catch { assertionFailure("Queue fixture could not seed: \(error)") }
+            return
+        }
+        #endif
 
         // A later launch against the same demo database within one screenshot run (see
         // `makeDatabasePath()`) already has the feeds subscribed and episodes queued — this skips
@@ -116,4 +123,21 @@ enum DemoLibrary {
         await model.play(nowPlayingEpisode, startPlaying: false)
         await model.playback?.seek(to: nowPlayingPosition)
     }
+
+    #if DEBUG
+    /// Offline playback Queue UI fixture. Reusing its disposable database proves that a drop made it to disk.
+    private static func seedPlaybackQueue(in store: Store) async throws {
+        guard try await store.podcasts().isEmpty else { return }
+        let podcast = JimmyKit.Podcast(title: "Field Notes", cleanTitle: "Field Notes", author: "Jimmy QA",
+                                       feedURL: URL(string: "https://example.invalid/fixture.xml")!)
+        for (index, title) in ["The first light", "Under the canopy", "Across the ridgeline", "The river below",
+                               "A warmer current", "Distant weather", "Overnight watch", "The long way home"].enumerated() {
+            let episode = JimmyKit.Episode(podcastID: podcast.id, title: title,
+                                           duration: 1800 + TimeInterval(index) * 180, isNew: false)
+            try await store.addLocalEpisode(episode, to: podcast)
+            try await store.enqueue(episode.id, at: index + 1)
+        }
+    }
+    #endif
+
 }
