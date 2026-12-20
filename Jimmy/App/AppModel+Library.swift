@@ -83,53 +83,54 @@ extension AppModel {
         try? await readyStore?.unsubscribe(podcastID)
     }
 
-    /// Refreshes every subscribed podcast's feed, applies each outcome to the store, and
-    /// auto-adds newly-fetched episodes to the queue for podcasts with `autoAddToQueue` set —
-    /// capped at 5 episodes per refresh, matching today's background refresh.
-    func refreshAll() async {
-        guard let readyStore else { return }
+    /// Refresh all followed shows. A second trigger joins the same pass instead of
+    /// starting more requests. The completed feeds are saved before the rest finish.
+    @discardableResult
+    func refreshAll() async -> Bool {
+        await runFeedRefresh(.library)
+    }
+
+    /// Refresh one show, or join an in-flight pass that already includes it.
+    func refresh(_ podcastID: UUID) async {
+        _ = await runFeedRefresh(.show(podcastID))
+    }
+
+    private func runFeedRefresh(_ scope: FeedRefreshGate.Scope) async -> Bool {
+        guard await feedRefreshGate.claim(scope) else { return !Task.isCancelled }
+        var completed = false
+        defer { feedRefreshGate.finish(completed: completed) }
+        guard let readyStore else { return false }
+
         let subscribedPodcasts: [JimmyKit.Podcast]
         do {
-            // Cold app launches and background task launches can run before the first
-            // observable `podcasts` snapshot. Use the saved subscriptions for the refresh.
-            subscribedPodcasts = try await readyStore.subscriptionsForRefresh()
+            // A cold foreground or background launch may run before UI observations start.
+            let saved = try await readyStore.subscriptionsForRefresh()
+            switch scope {
+            case .library: subscribedPodcasts = saved
+            case .show(let id): subscribedPodcasts = saved.filter { $0.id == id }
+            }
         } catch {
             Logger(subsystem: "com.chenkahana.Jimmy", category: "FeedRefresh")
                 .error("Could not read subscriptions for refresh: \(error.localizedDescription)")
-            return
+            return false
         }
-        guard !subscribedPodcasts.isEmpty else {
-            lastRefreshErrors = [:]
-            return
-        }
+        guard !Task.isCancelled else { return false }
 
         let requests = subscribedPodcasts.map {
             FeedRefreshRequest(podcastID: $0.id, feedURL: $0.feedURL, etag: $0.etag)
         }
-        let autoAddPodcastIDs = Set(subscribedPodcasts.filter(\.autoAddToQueue).map(\.id))
-
-        var errors: [UUID: String] = [:]
+        let queueEnabled = Set(subscribedPodcasts.filter(\.autoAddToQueue).map(\.id))
+        var errors: [UUID: String] = scope == .library ? [:] : lastRefreshErrors
         var autoAddedCount = 0
         for await outcome in FeedRefresher.outcomes(requests, fetcher: feedFetcher) {
-            await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: autoAddPodcastIDs, autoAddedCount: &autoAddedCount, errors: &errors)
+            guard !Task.isCancelled else { return false }
+            await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: queueEnabled,
+                        autoAddedCount: &autoAddedCount, errors: &errors)
         }
+        guard !Task.isCancelled else { return false }
         lastRefreshErrors = errors
-    }
-
-    /// Refreshes one podcast's feed and applies the outcome, same as one feed out of
-    /// `refreshAll()`.
-    func refresh(_ podcastID: UUID) async {
-        guard let readyStore else { return }
-        guard let podcast = podcasts.first(where: { $0.id == podcastID }) else { return }
-
-        let request = FeedRefreshRequest(podcastID: podcast.id, feedURL: podcast.feedURL, etag: podcast.etag)
-        guard let outcome = await FeedRefresher.refresh([request], fetcher: feedFetcher).first else { return }
-
-        let autoAddPodcastIDs: Set<UUID> = podcast.autoAddToQueue ? [podcastID] : []
-        var errors = lastRefreshErrors
-        var autoAddedCount = 0
-        await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: autoAddPodcastIDs, autoAddedCount: &autoAddedCount, errors: &errors)
-        lastRefreshErrors = errors
+        completed = true
+        return true
     }
 
     private func apply(
