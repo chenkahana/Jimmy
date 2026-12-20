@@ -37,10 +37,16 @@ jobs:
           xcodebuild -version
           command -v xcodegen || brew install xcodegen
           make project
-          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.version | startswith("27.")) and (.identifier | contains("iOS")))] | last.identifier // empty')
-          test -n "$runtime"
-          device=$(xcrun simctl create 'Jimmy Queue Proof' com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")
-          echo "SIMULATOR_ID=$device" >> "$GITHUB_ENV"
+          # Hosted images may register device-specific runtimes. Use a compatible bundled iPhone
+          # instead of combining the last listed runtime with an unrelated device type.
+          simulator=$(xcrun simctl list devices available --json | jq -cer '
+            [.devices | to_entries[] | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-"))
+              | .key as $runtime | .value[] | select(.isAvailable and (.name | startswith("iPhone")))
+              | {name, udid, runtime: $runtime}]
+            | sort_by((.name != "iPhone 17 Pro"), (.name != "iPhone 17"), (.name != "iPhone 18 Pro"))
+            | first // error("No bundled iPhone on an available iOS 27 runtime")')
+          printf '%s\n' "$simulator"
+          echo "SIMULATOR_ID=$(jq -er .udid <<< "$simulator")" >> "$GITHUB_ENV"
       - name: Build the app and interaction test (unsigned)
         run: >-
           xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI
@@ -50,7 +56,6 @@ jobs:
         timeout-minutes: 5
         shell: bash
         run: |
-          xcrun simctl boot "$SIMULATOR_ID"
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
       - name: Exercise the actual Queue with touches and record the screen
         shell: bash
