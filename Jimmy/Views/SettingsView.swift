@@ -15,6 +15,7 @@ private struct SharedFile: Identifiable {
 struct SettingsView: View {
     private let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "SettingsView")
     @StateObject private var viewModel = SettingsViewModel.shared
+    @Environment(JimmyThemeStore.self) private var themeStore
     @State private var showingBackupImport = false
     @State private var importPill: ImportPillState?
     @State private var sharedFile: SharedFile?
@@ -35,8 +36,8 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            playbackSection
             appearanceSection
+            playbackSection
             librarySection
             // One file importer per view: SwiftUI drops all but one when they share a view.
             syncSection
@@ -89,6 +90,7 @@ struct SettingsView: View {
             #endif
             unfollowSection
         }
+        .jimmyThemeCanvas(scrolls: true)
         .navigationTitle("Settings")
         #if DEBUG
         .task { await runImportPillDemoIfRequested() }
@@ -194,12 +196,16 @@ struct SettingsView: View {
 
     private var appearanceSection: some View {
         Section {
-            Picker("Color Scheme", selection: $viewModel.appearanceMode) {
-                ForEach(AppearanceMode.allCases, id: \.self) { mode in
-                    Text(LocalizedStringKey(mode.displayName)).tag(mode)
+            NavigationLink {
+                JimmyThemePicker()
+            } label: {
+                LabeledContent {
+                    Text(themeStore.selectedName)
+                } label: {
+                    Text("Theme")
                 }
             }
-            .pickerStyle(.menu)
+            .accessibilityIdentifier("settings.theme")
             Toggle("High Contrast Mode", isOn: $viewModel.highContrastMode)
         } header: {
             Text("Appearance")

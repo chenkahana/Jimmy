@@ -4,29 +4,6 @@ import Combine
 import UIKit
 import os
 
-/// Three-way appearance preference
-enum AppearanceMode: String, CaseIterable {
-    case system = "system"
-    case light = "light"
-    case dark = "dark"
-
-    var displayName: String {
-        switch self {
-        case .system: return "System"
-        case .light: return "Light"
-        case .dark: return "Dark"
-        }
-    }
-
-    var colorSchemeStyle: UIUserInterfaceStyle {
-        switch self {
-        case .system: return .unspecified
-        case .light: return .light
-        case .dark: return .dark
-        }
-    }
-}
-
 /// ViewModel for Settings functionality following MVVM patterns
 class SettingsViewModel: ObservableObject {
     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "SettingsViewModel")
@@ -34,7 +11,6 @@ class SettingsViewModel: ObservableObject {
 
     // MARK: - App Settings (KEEP @Published - bound to UI toggles/pickers)
     @Published var playbackSpeed: Double = 1.0
-    @Published var appearanceMode: AppearanceMode = .system
     @Published var volumeBoost: VolumeBoost = VolumeBoost.stored()
     @Published var voiceClarity: Bool = UserDefaults.standard.bool(forKey: Playback.voiceClarityDefaultsKey)
     @Published var skipSilence: Bool = UserDefaults.standard.bool(forKey: Playback.skipSilenceDefaultsKey)
@@ -114,22 +90,6 @@ class SettingsViewModel: ObservableObject {
         playbackSpeed = UserDefaults.standard.double(forKey: "playbackSpeed")
         if playbackSpeed == 0 { playbackSpeed = 1.0 }
 
-        // Load appearanceMode; migrate legacy keys if needed
-        if let raw = UserDefaults.standard.string(forKey: "appearanceMode"),
-           let mode = AppearanceMode(rawValue: raw) {
-            appearanceMode = mode
-        } else {
-            // Migrate from legacy followSystemAppearance + darkMode keys
-            let followsSystem = UserDefaults.standard.object(forKey: "followSystemAppearance").flatMap { $0 as? Bool } ?? true
-            if followsSystem {
-                appearanceMode = .system
-            } else {
-                appearanceMode = UserDefaults.standard.bool(forKey: "darkMode") ? .dark : .light
-            }
-            UserDefaults.standard.set(appearanceMode.rawValue, forKey: "appearanceMode")
-        }
-        applyAppearance(appearanceMode)
-
         episodeSwipeAction = UserDefaults.standard.string(forKey: "episodeSwipeAction") ?? "addToQueue"
         queueSwipeAction = UserDefaults.standard.string(forKey: "queueSwipeAction") ?? "markAsPlayed"
         iCloudSyncEnabled = UserDefaults.standard.bool(forKey: "iCloudSyncEnabled")
@@ -148,19 +108,6 @@ class SettingsViewModel: ObservableObject {
         skipBackwardDuration = bwd > 0 ? bwd : 15.0
     }
     
-    private func applyAppearance(_ mode: AppearanceMode) {
-        // .preferredColorScheme in ContentView handles SwiftUI appearance reactively.
-        // Override UIKit windows to keep UIKit and SwiftUI in sync.
-        let style = mode.colorSchemeStyle
-        for scene in UIApplication.shared.connectedScenes {
-            if let windowScene = scene as? UIWindowScene {
-                for window in windowScene.windows {
-                    window.overrideUserInterfaceStyle = style
-                }
-            }
-        }
-    }
-
     private func setupSettingsBindings() {
         // Bind playback speed changes to audio player
         $playbackSpeed
@@ -204,15 +151,6 @@ class SettingsViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
-        // Save appearanceMode and apply to windows
-        $appearanceMode
-            .sink { [weak self] mode in
-                guard let self = self, !self.isInitializing else { return }
-                UserDefaults.standard.set(mode.rawValue, forKey: "appearanceMode")
-                self.applyAppearance(mode)
-            }
-            .store(in: &cancellables)
-        
         $episodeSwipeAction
             .sink { UserDefaults.standard.set($0, forKey: "episodeSwipeAction") }
             .store(in: &cancellables)

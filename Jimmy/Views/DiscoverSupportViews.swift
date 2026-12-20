@@ -164,6 +164,7 @@ struct PrivateHPRPreviewCard: View {
                 }
             }
             .buttonStyle(.glassProminent)
+            .jimmyProminentTint()
             .disabled(isLoading)
             .accessibilityLabel(isLoading ? "Verifying publisher audio" : "Play \(episode.title)")
         }

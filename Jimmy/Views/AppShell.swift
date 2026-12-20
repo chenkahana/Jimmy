@@ -3,6 +3,7 @@ import SwiftUI
 /// Queue, Library and Search, with the mini player as the tab bar's bottom accessory.
 struct AppShell: View {
     @Environment(AppModel.self) private var appModel
+    @Environment(\.jimmyTheme) private var theme
     @Bindable private var shell = ShellStore.shared
     @ObservedObject private var audioImporter = LocalAudioImporter.shared
     @Bindable private var onboarding = Onboarding.shared
@@ -57,6 +58,7 @@ struct AppShell: View {
                 .environment(appModel)
                 // UIKit hosts Now Playing, outside the scene's environment, so it needs the phase handed down.
                 .environment(\.scenePhase, scenePhase)
+                .jimmyThemeScope(theme)
             }
         )
         .onAppear {
@@ -71,7 +73,8 @@ struct AppShell: View {
         .sheet(item: $shell.sheet) { sheet in
             switch sheet {
             case .settings:
-                NavigationStack { SettingsView().toolbar { doneButton } }
+                NavigationStack { settingsRoot }
+                    .jimmyThemeScope(theme)
             case .addByURL:
                 ManualImportView()
             case .stats:
@@ -93,6 +96,16 @@ struct AppShell: View {
                 .presentationDetents([.medium, .large])
             }
         }
+    }
+
+    @ViewBuilder
+    private var settingsRoot: some View {
+        #if DEBUG
+        if ThemePreviewFixture.opensPicker { JimmyThemePicker(initialChoice: ThemePreviewFixture.launchPreview) }
+        else { SettingsView().toolbar { doneButton } }
+        #else
+        SettingsView().toolbar { doneButton }
+        #endif
     }
 
     private var doneButton: some ToolbarContent {
@@ -121,6 +134,7 @@ struct ShellMenu<Extra: View>: View {
             Button("Listening Stats", systemImage: "chart.bar") { shell.sheet = .stats }
             Button("Send Feedback", systemImage: "envelope") { shell.sheet = .feedback }
         }
+        .accessibilityIdentifier("shell.more")
     }
 }
 

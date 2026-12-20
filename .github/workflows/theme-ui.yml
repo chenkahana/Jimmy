@@ -1,0 +1,181 @@
+name: Jimmy theme previews
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/theme-ui.yml
+      - Jimmy/Views/Components/JimmyTheme.swift
+      - Jimmy/Views/JimmyThemePicker.swift
+      - Jimmy/Views/JimmyCustomThemeEditor.swift
+      - Jimmy/Models/JimmyThemeData.swift
+      - Jimmy/Models/JimmyThemeStore.swift
+      - Jimmy/Resources/catalog.generated.json
+      - Jimmy/Views/SettingsView.swift
+      - Jimmy/Views/AppShell.swift
+      - Jimmy/App/ThemePreviewFixture.swift
+      - Jimmy/JimmyApp.swift
+      - JimmyUITests/ThemePickerTests.swift
+      - project.yml
+  workflow_dispatch:
+    inputs:
+      fixture_screenshots:
+        description: Capture extra debug-launch stills after the native test
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: theme-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  theme-ui:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare Xcode and select the fixture simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          make project
+          # Hosted images may register device-specific runtimes. Use a compatible bundled iPhone
+          # instead of combining the last listed runtime with an unrelated device type.
+          simulator=$(xcrun simctl list devices available --json | jq -cer '
+            [.devices | to_entries[] | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-"))
+              | .key as $runtime | .value[] | select(.isAvailable and (.name | startswith("iPhone")))
+              | {name, udid, runtime: $runtime}]
+            | sort_by((.name != "iPhone 17 Pro"), (.name != "iPhone 17"), (.name != "iPhone 18 Pro"))
+            | first // error("No bundled iPhone on an available iOS 27 runtime")')
+          printf '%s\n' "$simulator"
+          echo "SIMULATOR_ID=$(jq -er .udid <<< "$simulator")" >> "$GITHUB_ENV"
+      - name: Build the app and interaction test (unsigned)
+        run: >-
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyThemeUI -derivedDataPath build/ThemeUI
+          -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build-for-testing
+      - name: Boot the fixture simulator
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+      - name: Exercise the theme picker with real touches
+        timeout-minutes: 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p theme-proof
+          python3 - <<'PY'
+          import os, signal, subprocess, time
+          from pathlib import Path
+
+          result = str(Path.cwd() / 'theme-ui.xcresult')
+          destination = 'platform=iOS Simulator,id=' + os.environ['SIMULATOR_ID']
+          invocation = ['xcodebuild', '-project', 'Jimmy.xcodeproj', '-scheme', 'JimmyThemeUI',
+                        '-derivedDataPath', 'build/ThemeUI', '-destination', destination,
+                        '-parallel-testing-enabled', 'NO', '-test-timeouts-enabled', 'YES',
+                        '-default-test-execution-time-allowance', '540', '-maximum-test-execution-time-allowance', '600',
+                        '-resultBundlePath', result, 'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO',
+                        'test-without-building']
+          log = Path('theme-proof/interaction.log')
+          # This runner previously spent over seven minutes before XCTest began. Budget
+          # bootstrapping separately from interactions and give XCTest time to finalize.
+          waiting_for_test = True
+          deadline = time.monotonic() + 720
+          marker = b"testPresetsAndCustomThemeOnNativeScreens]' started"
+          reason = None
+          with log.open('wb') as output, log.open('rb') as reader:
+              child = subprocess.Popen(invocation, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+              tail = b''
+              while child.poll() is None:
+                  tail = tail[-len(marker):] + reader.read()
+                  if waiting_for_test and marker in tail:
+                      waiting_for_test = False
+                      deadline = time.monotonic() + 720
+                      print('Named XCTest started; interaction and result-finalization window now active.', flush=True)
+                  if time.monotonic() >= deadline:
+                      reason = 'runner setup' if waiting_for_test else 'interaction or result finalization'
+                      print(f'Native {reason} exceeded 12 minutes; preserving the partial result.', flush=True)
+                      try:
+                          os.killpg(child.pid, signal.SIGINT)
+                      except ProcessLookupError:
+                          pass
+                      try:
+                          child.wait(timeout=25)
+                      except subprocess.TimeoutExpired:
+                          os.killpg(child.pid, signal.SIGKILL)
+                          child.wait(timeout=8)
+                      break
+                  time.sleep(1)
+              status = 124 if reason else child.returncode
+          print('\n'.join(log.read_text(encoding='utf-8', errors='replace').splitlines()[-65:]))
+          raise SystemExit(status)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-theme-test-log
+          path: theme-proof/interaction.log
+          retention-days: 7
+      - name: Export simulator screenshots
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          if [ -d theme-ui.xcresult ]; then
+            xcrun xcresulttool export attachments --path theme-ui.xcresult --output-path theme-proof/stills
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-theme-previews
+          path: theme-proof/
+          retention-days: 7
+      # These optional debug-launch stills are not a dependency of the native touch proof.
+      - name: Capture extra debug-launch stills
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.fixture_screenshots }}
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p theme-screens
+          xcrun simctl install "$SIMULATOR_ID" build/ThemeUI/Build/Products/Debug-iphonesimulator/Jimmy.app
+          container=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.chenkahana.Jimmy data)
+          capture() {
+            local token ready
+            token=$(uuidgen)
+            ready="$container/tmp/theme-$token.ready"
+            SIMCTL_CHILD_JIMMY_DEMO_THEME_CAPTURE_TOKEN="$token" \
+            SIMCTL_CHILD_JIMMY_SCREENSHOT_ROUTE="jimmy://$2" \
+            SIMCTL_CHILD_JIMMY_DEMO_FIXTURE=theme-preview \
+            SIMCTL_CHILD_JIMMY_DEMO_DB_ID="theme-native-$token" \
+            SIMCTL_CHILD_JIMMY_DEMO_THEME_PREVIEW="$1" \
+            SIMCTL_CHILD_JIMMY_DEMO_THEME_PICKER="$3" \
+              xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" com.chenkahana.Jimmy -demoLibrary
+            for attempt in $(seq 1 30); do
+              if [ -f "$ready" ]; then break; fi
+              sleep 1
+            done
+            test -f "$ready"
+            test "$(cat "$ready")" = "$2"
+            sleep 2
+            xcrun simctl io "$SIMULATOR_ID" screenshot "theme-screens/$4.png"
+          }
+          capture preset/nightshade settings 1 01-Darcula-picker
+          capture preset/nightshade library 0 02-Darcula-Library
+          capture preset/linen library 0 03-Linen-Library
+          xcrun simctl terminate "$SIMULATOR_ID" com.chenkahana.Jimmy
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.fixture_screenshots }}
+        with:
+          name: jimmy-theme-screens
+          path: theme-screens/
+          retention-days: 7

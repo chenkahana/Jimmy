@@ -44,6 +44,7 @@ struct EpisodeDetailView: View {
             .padding(.vertical, JimmyDesign.Spacing.lg)
             .frame(maxWidth: .infinity)
         }
+        .jimmyThemeCanvas()
         .navigationTitle(isTitleVisible ? "" : title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -123,6 +124,7 @@ struct EpisodeDetailView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
+            .jimmyProminentTint()
 
             Button(viewModel.isInQueue ? "Remove from Queue" : "Add to Queue",
                    systemImage: viewModel.isInQueue ? "text.badge.minus" : "text.badge.plus",

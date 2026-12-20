@@ -256,6 +256,7 @@ private struct DiscoverEpisodeFeatureCard: View {
                         systemImage: actions.isLoadingAudio ? "hourglass" : "play.fill", intrinsic: intrinsic)
         }
         .buttonStyle(.borderedProminent)
+        .jimmyProminentTint()
         .disabled(actions.isLoadingAudio)
         .accessibilityIdentifier("discover-feature-play")
         Button(action: actions.follow) {

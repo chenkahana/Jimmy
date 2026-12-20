@@ -164,6 +164,7 @@ private struct AssistantConfirmationRow: View {
             HStack {
                 Button("Confirm", role: .destructive, action: onConfirm)
                     .buttonStyle(.borderedProminent)
+                    .jimmyProminentTint()
                 Button("Cancel", action: onCancel)
                     .buttonStyle(.bordered)
             }
