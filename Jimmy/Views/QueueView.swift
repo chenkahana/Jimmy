@@ -237,26 +237,27 @@ struct QueueView: View {
         let isSlot = reorder.id == episode.id
 
         return VStack(alignment: .leading, spacing: 0) {
-            EpisodeRow(style: .queue, model: model, marksSeenWhenVisible: !isSlot, onOpen: open, trailing: { playPauseButton(episode, model: model) })
-                .padding(.horizontal, JimmyDesign.Spacing.md)
-                .padding(.vertical, JimmyDesign.Spacing.xs)
-                .opacity(isSlot ? 0 : 1)
-                .background { QueueCard(current: model.isCurrent, slot: isSlot) }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { reorder.frames[episode.id] = $0 }
-                .onDisappear { reorder.frames[episode.id] = nil }
-                .background { QueueScrollViewProbe(reorder: reorder) }
-                // On the row itself, so the long-press preview is the episode alone, not its heading.
-                .contextMenu { contextActions(episode, model: model) }
-                .matchedTransitionSource(id: sourceID, in: queueNamespace)
-                // Open and Play/Pause are sibling controls for touch; VoiceOver gets one stop per
-                // episode, which opens it, with Play or Pause as a named action.
-                .accessibilityRepresentation {
-                    Button(model.accessibilityLabel(for: .queue), action: open)
-                        .accessibilityHint("Shows episode details")
-                        .accessibilityAction(named: model.isPlaying ? "Pause" : "Play") {
-                            play(episode, isCurrent: model.isCurrent)
-                        }
-                }
+            EpisodeRow(style: .queue, model: model, marksSeenWhenVisible: !isSlot, onOpen: open) {
+                rowControls(episode, model: model)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                        reorder.controlFrames[episode.id] = $0
+                    }
+            }
+            .padding(.horizontal, JimmyDesign.Spacing.md)
+            .padding(.vertical, JimmyDesign.Spacing.xs)
+            .opacity(isSlot ? 0 : 1)
+            .background { QueueCard(current: model.isCurrent, slot: isSlot) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                reorder.frames[episode.id] = $0
+            }
+            .onDisappear {
+                reorder.frames[episode.id] = nil
+                reorder.controlFrames[episode.id] = nil
+            }
+            .background { QueueScrollViewProbe(reorder: reorder) }
+            .matchedTransitionSource(id: sourceID, in: queueNamespace)
+            .accessibilityHidden(isSlot)
+
             if index == 0, currentFirst, episodes.count > 1, !editMode.isEditing {
                 heading("Up Next", icon: "text.line.first.and.arrowtriangle.forward")
                     .padding(.top, JimmyDesign.Spacing.lg)
@@ -455,12 +456,12 @@ extension QueueView {
         )
     }
 
-    /// The lifted copy: the same row, without its actions.
+    /// The lifted copy matches the row, including the visual controls. The overlay takes no input.
     @ViewBuilder
     private func ghostRow(_ id: UUID) -> some View {
         if let episode = artworkPresentation.shown.ghost(id) {
             let model = rowModel(for: episode)
-            EpisodeRow(style: .queue, model: model, onOpen: {}, trailing: { playPauseButton(episode, model: model) })
+            EpisodeRow(style: .queue, model: model, onOpen: {}, trailing: { rowControls(episode, model: model) })
                 .padding(.horizontal, JimmyDesign.Spacing.md)
                 .padding(.vertical, JimmyDesign.Spacing.xs)
                 .background { QueueCard(current: model.isCurrent, slot: false) }
@@ -506,7 +507,21 @@ extension QueueView {
 // MARK: - Row pieces
 
 extension QueueView {
-    /// Play or Pause, a sibling of the row's open button; hidden while editing, as before.
+    @ViewBuilder
+    private func rowControls(_ episode: Episode, model: EpisodeRowModel) -> some View {
+        if !editMode.isEditing {
+            HStack(spacing: 0) {
+                playPauseButton(episode, model: model)
+                EpisodeMoreMenu {
+                    episodeActions(episode, model: model)
+                }
+                .accessibilityLabel("More actions for \(episode.title)")
+                .accessibilityIdentifier("queue.more.\(episode.id)")
+            }
+        }
+    }
+
+    /// Play or Pause, beside the episode details and More controls.
     @ViewBuilder
     private func playPauseButton(_ episode: Episode, model: EpisodeRowModel) -> some View {
         if !editMode.isEditing {
@@ -521,16 +536,18 @@ extension QueueView {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier("queue.play.\(episode.id)")
         }
     }
 
     @ViewBuilder
-    private func contextActions(_ episode: Episode, model: EpisodeRowModel) -> some View {
+    private func episodeActions(_ episode: Episode, model: EpisodeRowModel) -> some View {
         Button {
             play(episode, isCurrent: model.isCurrent)
         } label: {
             Label(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause" : "play")
         }
+        .accessibilityIdentifier("queue.menu-play.\(episode.id)")
         playNextButton(episode)
         Button {
             Task { await appModel.moveToBottom(episode.id) }

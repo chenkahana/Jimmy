@@ -1,5 +1,8 @@
 import Foundation
 import JimmyKit
+#if DEBUG
+import AVFoundation
+#endif
 
 /// Seeds a throwaway library for `-demoLibrary` screenshots: a handful of public feeds with real
 /// artwork and English titles, a few queued episodes, and one episode loaded into `Playback`
@@ -74,6 +77,14 @@ enum DemoLibrary {
     @MainActor
     static func seed(into model: AppModel) async {
         guard let store = model.readyStore else { return }
+        #if DEBUG
+        if let fixture = ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"],
+           fixture == "playback-queue" || fixture == "playback-queue-active" {
+            do { try await seedPlaybackQueue(in: store, playable: fixture == "playback-queue-active") }
+            catch { assertionFailure("Queue fixture could not seed: \(error)") }
+            return
+        }
+        #endif
 
         // A later launch against the same demo database within one screenshot run (see
         // `makeDatabasePath()`) already has the feeds subscribed and episodes queued — this skips
@@ -116,4 +127,39 @@ enum DemoLibrary {
         await model.play(nowPlayingEpisode, startPlaying: false)
         await model.playback?.seek(to: nowPlayingPosition)
     }
+
+    #if DEBUG
+    /// Offline playback Queue UI fixture. Reusing its disposable database proves that a drop made it to disk.
+    private static func seedPlaybackQueue(in store: Store, playable: Bool) async throws {
+        guard try await store.podcasts().isEmpty else { return }
+        let podcast = JimmyKit.Podcast(title: "Field Notes", cleanTitle: "Field Notes", author: "Jimmy QA",
+                                       feedURL: URL(string: "https://example.invalid/fixture.xml")!)
+        let audio = playable ? try makeFixtureAudio() : nil
+        for (index, title) in ["The first light", "Under the canopy", "Across the ridgeline", "The river below",
+                               "A warmer current", "Distant weather", "Overnight watch", "The long way home"].enumerated() {
+            let episode = JimmyKit.Episode(podcastID: podcast.id, title: title, audioURL: index == 0 ? audio : nil,
+                                           duration: index == 0 && playable ? 300 : 1800 + TimeInterval(index) * 180,
+                                           isNew: false)
+            try await store.addLocalEpisode(episode, to: podcast)
+            try await store.enqueue(episode.id, at: index + 1)
+            if index == 0, playable {
+                try await store.saveProgress(JimmyKit.Progress(episodeID: episode.id, position: 65))
+            }
+        }
+    }
+
+    /// Exercise AVPlayer and the real time/progress callbacks without using another publisher's audio.
+    private static func makeFixtureAudio() throws -> URL {
+        let url = URL(fileURLWithPath: makeDatabasePath()).deletingLastPathComponent()
+            .appendingPathComponent("queue-playback.caf")
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 8_000, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 80_000),
+              let samples = buffer.floatChannelData?[0] else { throw CocoaError(.fileWriteUnknown) }
+        buffer.frameLength = 80_000
+        samples.update(repeating: 0, count: Int(buffer.frameLength))
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        for _ in 0..<30 { try file.write(from: buffer) }
+        return url
+    }
+    #endif
 }

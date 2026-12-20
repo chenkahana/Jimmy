@@ -9,7 +9,7 @@ struct QueueReorderTip: Tip {
     }
 
     var message: Text? {
-        Text("Drag any episode to promote the next must-hear pick.")
+        Text("Press and hold an episode, then drag it to a new spot.")
     }
 
     var image: Image? {

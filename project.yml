@@ -129,6 +129,19 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: "$(TEST_HOST)"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Jimmy.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Jimmy"
+  JimmyQueueUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: JimmyUITests/QueueInteractionTests.swift
+    dependencies:
+      - target: Jimmy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(JIMMY_BUNDLE_ID_PREFIX).JimmyQueueUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Jimmy
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
   JimmyWatch:
     type: application
     platform: watchOS
@@ -173,6 +186,14 @@ schemes:
     test:
       targets:
         - JimmyTests
+  JimmyQueueUI:
+    build:
+      targets:
+        Jimmy: all
+        JimmyQueueUITests: [test]
+    test:
+      targets:
+        - JimmyQueueUITests
   JimmyWatch:
     build:
       targets:

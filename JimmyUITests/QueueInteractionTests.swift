@@ -1,0 +1,151 @@
+import CoreGraphics
+import XCTest
+
+final class QueueInteractionTests: XCTestCase {
+    @MainActor
+    func testHoldDragAndEllipsisStaySeparate() {
+        continueAfterFailure = false
+        let app = openQueue(fixture: "playback-queue")
+
+        let first = row("The first light", in: app)
+        let second = row("Under the canopy", in: app)
+        let third = row("Across the ridgeline", in: app)
+        let menu = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "queue.more.", "More actions for The first light")).firstMatch
+        let moveToEnd = app.buttons["Move to End"]
+        XCTAssertTrue(first.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(third.isHittable)
+        XCTAssertTrue(menu.isHittable)
+        XCTAssertGreaterThan(menu.frame.midX, first.frame.midX)
+        assertOrder(first, second, third)
+        capture("01-Queue before drag", in: app)
+
+        // Hold still well past the old menu delay. It must not open a menu, navigate, or move the row.
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45)).press(forDuration: 1.25)
+        XCTAssertFalse(moveToEnd.exists)
+        assertOrder(first, second, third)
+
+        // Hold at the same point before moving; drag across the third midpoint, then release.
+        let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
+        let end = third.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.85))
+        start.press(forDuration: 0.9, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.55)
+        assertOrder(second, third, first)
+        XCTAssertFalse(moveToEnd.exists)
+        capture("02-Queue after drag", in: app)
+
+        // Relaunch on the same disposable database, not merely the same visible SwiftUI state.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(first.waitForExistence(timeout: 15), app.debugDescription)
+        assertOrder(second, third, first)
+
+        menu.tap()
+        XCTAssertTrue(moveToEnd.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Remove from Queue"].exists)
+        capture("03-Ellipsis menu", in: app)
+        app.buttons["Mark Played"].tap()
+        let played = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@ AND label CONTAINS %@", "episode.row.", "The first light", "Played")).firstMatch
+        XCTAssertTrue(played.waitForExistence(timeout: 5))
+        assertOrder(second, third, first)
+
+        // The default short scroll gesture must not lift a card or reveal the menu.
+        third.swipeUp(velocity: .fast)
+        XCTAssertTrue(row("The long way home", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(moveToEnd.exists)
+    }
+
+    @MainActor
+    func testNowPlayingCardReordersWithoutInterruptingPlayback() throws {
+        continueAfterFailure = false
+        let app = openQueue(fixture: "playback-queue-active")
+        let active = row("The first light", in: app)
+        let second = row("Under the canopy", in: app)
+        let third = row("Across the ridgeline", in: app)
+        XCTAssertTrue(active.waitForExistence(timeout: 15), app.debugDescription)
+        let id = try XCTUnwrap(active.identifier.split(separator: ".").last.map(String.init))
+        let playbackButton = app.buttons["queue.play.\(id)"]
+        let more = app.buttons["queue.more.\(id)"]
+        let moveToEnd = app.buttons["Move to End"]
+        playbackButton.tap()
+        XCTAssertTrue(app.staticTexts["Now Playing"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(playbackButton.label, "Pause")
+        XCTAssertTrue(active.label.contains("Playing"))
+        XCTAssertTrue(more.isHittable)
+        XCTAssertGreaterThan(more.frame.midX, playbackButton.frame.midX)
+        assertOrder(active, second, third)
+        capture("04-Now Playing before drag", in: app)
+
+        let before = try elapsedTime(in: app)
+        XCTAssertGreaterThanOrEqual(before, 65, "The fixture resumed from saved progress")
+
+        let start = active.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
+        let end = third.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.85))
+        start.press(forDuration: 0.9, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.55)
+        assertOrder(second, third, active)
+        XCTAssertFalse(moveToEnd.exists)
+        XCTAssertEqual(playbackButton.label, "Pause")
+        XCTAssertTrue(active.label.contains("Playing"))
+        capture("05-Now Playing after drag", in: app)
+        let after = try elapsedTime(in: app)
+        XCTAssertGreaterThan(after, before, "Elapsed playback must advance across the drag, not pause or jerk back")
+        assertOrder(second, third, active)
+
+        more.tap()
+        XCTAssertTrue(moveToEnd.waitForExistence(timeout: 5), app.debugDescription)
+        capture("06-Now Playing ellipsis menu", in: app)
+        let menuPause = app.buttons["queue.menu-play.\(id)"]
+        XCTAssertEqual(menuPause.label, "Pause")
+        menuPause.tap()
+        let paused = NSPredicate(format: "label == %@", "Play")
+        expectation(for: paused, evaluatedWith: playbackButton)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(active.label.contains("Paused"))
+        assertOrder(second, third, active)
+    }
+
+    @MainActor
+    private func openQueue(fixture: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demoLibrary"]
+        app.launchEnvironment = [
+            "JIMMY_DEMO_DB_ID": "playback-queue-ui-\(UUID())",
+            "JIMMY_DEMO_FIXTURE": fixture,
+            "JIMMY_SCREENSHOT_ROUTE": "jimmy://queue"
+        ]
+        app.launch()
+
+        return app
+    }
+
+    @MainActor
+    private func elapsedTime(in app: XCUIApplication) throws -> Int {
+        app.buttons["now-playing.open"].tap()
+        let slider = app.sliders["Playback position"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 8), app.debugDescription)
+        let value = try XCTUnwrap(slider.value as? String)
+        let units = try XCTUnwrap(value.components(separatedBy: " of ").first).split(separator: ":")
+        let elapsed = try units.reduce(0) { try $0 * 60 + XCTUnwrap(Int($1)) }
+        app.buttons["Close Now Playing"].tap()
+        return elapsed
+    }
+
+    @MainActor
+    private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "episode.row.", title)).firstMatch
+    }
+
+    @MainActor
+    private func assertOrder(_ first: XCUIElement, _ second: XCUIElement, _ third: XCUIElement,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(first.waitForExistence(timeout: 5) && second.exists && third.waitForExistence(timeout: 5), file: file, line: line)
+        XCTAssertLessThan(first.frame.midY, second.frame.midY, file: file, line: line)
+        XCTAssertLessThan(second.frame.midY, third.frame.midY, file: file, line: line)
+    }
+
+    @MainActor
+    private func capture(_ name: String, in app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
