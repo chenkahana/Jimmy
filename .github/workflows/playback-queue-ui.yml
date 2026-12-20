@@ -7,6 +7,7 @@ on:
       - Jimmy/Views/QueueView.swift
       - Jimmy/Views/Components/QueueReorder.swift
       - Jimmy/Views/Components/EpisodeRow.swift
+      - Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift
       - Jimmy/App/DemoLibrary.swift
       - JimmyUITests/QueueInteractionTests.swift
       - project.yml

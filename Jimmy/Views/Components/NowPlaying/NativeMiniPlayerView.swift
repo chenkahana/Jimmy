@@ -88,6 +88,7 @@ struct NativeMiniPlayerView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens Now Playing")
+                .accessibilityIdentifier("now-playing.open")
 
                 // No spacing: the 44 pt targets already keep the glyphs apart.
                 HStack(spacing: 0) {

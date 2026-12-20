@@ -536,6 +536,7 @@ extension QueueView {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier("queue.play.\(episode.id)")
         }
     }
 
@@ -546,6 +547,7 @@ extension QueueView {
         } label: {
             Label(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause" : "play")
         }
+        .accessibilityIdentifier("queue.menu-play.\(episode.id)")
         playNextButton(episode)
         Button {
             Task { await appModel.moveToBottom(episode.id) }
