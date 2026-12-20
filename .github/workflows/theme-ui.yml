@@ -33,7 +33,7 @@ concurrency:
 jobs:
   theme-ui:
     runs-on: xcode-27
-    timeout-minutes: 36
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -68,13 +68,13 @@ jobs:
         run: |
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
       - name: Exercise the theme picker with real touches
-        timeout-minutes: 14
+        timeout-minutes: 26
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p theme-proof
           python3 - <<'PY'
-          import os, signal, subprocess
+          import os, signal, subprocess, time
           from pathlib import Path
 
           result = str(Path.cwd() / 'theme-ui.xcresult')
@@ -86,15 +86,36 @@ jobs:
                         '-resultBundlePath', result, 'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO',
                         'test-without-building']
           log = Path('theme-proof/interaction.log')
-          with log.open('wb') as output:
+          # This runner previously spent over seven minutes before XCTest began. Budget
+          # bootstrapping separately from interactions and give XCTest time to finalize.
+          waiting_for_test = True
+          deadline = time.monotonic() + 720
+          marker = b"testPresetsAndCustomThemeOnNativeScreens]' started"
+          reason = None
+          with log.open('wb') as output, log.open('rb') as reader:
               child = subprocess.Popen(invocation, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
-              try:
-                  status = child.wait(timeout=660)
-              except subprocess.TimeoutExpired:
-                  os.killpg(child.pid, signal.SIGKILL)
-                  child.wait(timeout=8)
-                  print('Native test runner did not exit in 11 minutes; keeping the interaction log.')
-                  status = 124
+              tail = b''
+              while child.poll() is None:
+                  tail = tail[-len(marker):] + reader.read()
+                  if waiting_for_test and marker in tail:
+                      waiting_for_test = False
+                      deadline = time.monotonic() + 720
+                      print('Named XCTest started; interaction and result-finalization window now active.', flush=True)
+                  if time.monotonic() >= deadline:
+                      reason = 'runner setup' if waiting_for_test else 'interaction or result finalization'
+                      print(f'Native {reason} exceeded 12 minutes; preserving the partial result.', flush=True)
+                      try:
+                          os.killpg(child.pid, signal.SIGINT)
+                      except ProcessLookupError:
+                          pass
+                      try:
+                          child.wait(timeout=25)
+                      except subprocess.TimeoutExpired:
+                          os.killpg(child.pid, signal.SIGKILL)
+                          child.wait(timeout=8)
+                      break
+                  time.sleep(1)
+              status = 124 if reason else child.returncode
           print('\n'.join(log.read_text(encoding='utf-8', errors='replace').splitlines()[-65:]))
           raise SystemExit(status)
           PY
