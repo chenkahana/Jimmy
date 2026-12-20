@@ -111,8 +111,8 @@ nonisolated struct JimmyStockTheme: Codable, Identifiable, Equatable, Sendable {
 
 nonisolated struct JimmyThemeCatalog: Decodable, Sendable {
     // chenkahana/design #21. Treat a revision update as a suite change, not an independent Jimmy restyle.
-    static let sourceRevision = "6c7055ec71766527e2c8991047623c08911dd33e"
-    static let sourceDigest = "e43a65f6a54b4569c862a90f40a972add16d75709c7bff836f7b46a3f6ef2934"
+    static let sourceRevision = "ac78072c3d3355b4e9f00221e44cf53e9153381b"
+    static let sourceDigest = "6fffe97e399545cf2707ad8a0c068619effb830cea0c4d8f15ade093100da620"
     let schemaVersion: Int
     let catalogVersion: String
     let colorSpace: String

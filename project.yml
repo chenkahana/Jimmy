@@ -37,6 +37,9 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
+          - Resources/catalog.generated.json
+      - path: Jimmy/Resources/catalog.generated.json
+        buildPhase: resources
       - path: Shared/Typography/JimmyTypography.swift
       - path: Shared/Typography/JimmyUnavailableView.swift
       - path: Shared/Typography/Fonts
@@ -194,15 +197,7 @@ schemes:
     build:
       targets:
         Jimmy: all
-        JimmyThemeUI:
-    build:
-      targets:
-        Jimmy: all
-        JimmyThemeUITests: [test]
-    test:
-      targets:
-        - JimmyThemeUITests
-  JimmyWatch: all
+        JimmyWatch: all
         JimmyTests: [test]
     test:
       targets:
@@ -215,6 +210,14 @@ schemes:
     test:
       targets:
         - JimmyQueueUITests
+  JimmyThemeUI:
+    build:
+      targets:
+        Jimmy: all
+        JimmyThemeUITests: [test]
+    test:
+      targets:
+        - JimmyThemeUITests
   JimmyWatch:
     build:
       targets:

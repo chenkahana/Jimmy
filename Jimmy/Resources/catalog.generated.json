@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "0.1.0-proposal.2",
+  "catalogVersion": "0.1.0-proposal.3",
   "colorSpace": "sRGB",
   "presets": [
     {
@@ -55,26 +55,26 @@
     {
       "id": "nightshade",
       "increased": {
-        "accent": "#FFB4E3",
-        "accentFill": "#D6BBFF",
-        "muted": "#E8DDF8",
-        "onAccent": "#160D27",
-        "outline": "#D0B3EF",
-        "text": "#FFFFFF"
+        "accent": "#FFD499",
+        "accentFill": "#F0A66F",
+        "muted": "#D1DCE6",
+        "onAccent": "#100B08",
+        "outline": "#A3BFDA",
+        "text": "#F9F9FA"
       },
-      "name": "Dracula-inspired",
+      "name": "Darcula (IntelliJ)",
       "normal": {
-        "accent": "#FA8BCB",
-        "accentFill": "#BD9AFF",
-        "background": "#242634",
-        "main": "#3D3056",
-        "muted": "#C4BDD7",
-        "onAccent": "#211532",
-        "outline": "#9F88BB",
-        "surface": "#2E3144",
-        "text": "#FAF5FF"
+        "accent": "#FFC66D",
+        "accentFill": "#CC7832",
+        "background": "#212122",
+        "main": "#1E1E1F",
+        "muted": "#A9B7C6",
+        "onAccent": "#141211",
+        "outline": "#6897BB",
+        "surface": "#2A2A2B",
+        "text": "#D4D4D4"
       },
-      "note": "Dark slate, vivid violet and hot pink",
+      "note": "Charcoal, amber and steel blue",
       "scheme": "dark"
     },
     {
@@ -154,5 +154,5 @@
     }
   ],
   "schemaVersion": 1,
-  "sourceSHA256": "e43a65f6a54b4569c862a90f40a972add16d75709c7bff836f7b46a3f6ef2934"
+  "sourceSHA256": "6fffe97e399545cf2707ad8a0c068619effb830cea0c4d8f15ade093100da620"
 }

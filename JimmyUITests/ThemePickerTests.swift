@@ -15,10 +15,10 @@ final class ThemePickerTests: XCTestCase {
         reveal(dracula, in: themedForm, app: app)
         dracula.tap()
         XCTAssertTrue(dracula.isSelected)
-        try assertCanvas(0x242634, in: capture("02-Dracula-inspired-picker", app))
+        try assertCanvas(0x212122, in: capture("02-Darcula (IntelliJ)-picker", app))
         app.buttons["theme.apply"].tap()
         closeTheme(in: app)
-        try assertCanvas(0x242634, in: capture("03-Dracula-inspired-Library", app))
+        try assertCanvas(0x212122, in: capture("03-Darcula (IntelliJ)-Library", app))
 
         openTheme(in: app)
         let linen = app.buttons["theme.linen"]
@@ -27,7 +27,7 @@ final class ThemePickerTests: XCTestCase {
         try assertCanvas(0xF4EEE5, in: capture("04-Linen-preview", app))
         app.buttons["theme.cancel"].tap()
         closeTheme(in: app)
-        try assertCanvas(0x242634, in: app.screenshot())
+        try assertCanvas(0x212122, in: app.screenshot())
 
         openTheme(in: app)
         reveal(dracula, in: themedForm, app: app)
@@ -48,7 +48,7 @@ final class ThemePickerTests: XCTestCase {
         let preview = app.buttons["theme.editor.preview"]
         reveal(preview, in: app.collectionViews.firstMatch, app: app)
         preview.tap()
-        try assertCanvas(0x242634, in: capture("05-Custom-editor-preview", app))
+        try assertCanvas(0x212122, in: capture("05-Custom-editor-preview", app))
         app.buttons["theme.editor.save"].tap()
 
         let option = app.buttons["theme.custom-options"]
@@ -65,7 +65,7 @@ final class ThemePickerTests: XCTestCase {
         app.terminate()
         app.launch()
         waitForLibrary(in: app)
-        try assertCanvas(0x242634, in: app.screenshot())
+        try assertCanvas(0x212122, in: app.screenshot())
         openTheme(in: app)
         let custom = app.buttons.matching(NSPredicate(format: "label == %@", "Violet Signal")).firstMatch
         reveal(custom, in: themedForm, app: app)
@@ -85,9 +85,9 @@ final class ThemePickerTests: XCTestCase {
 
     @MainActor
     private func reveal(_ element: XCUIElement, in list: XCUIElement, app: XCUIApplication) {
-        for _ in 0..<5 where !element.isHittable {
-            if list.exists { list.swipeUp() } else { app.swipeUp() }
-        }
+        let scroll = list.exists ? list : app
+        for _ in 0..<4 where !element.isHittable { scroll.swipeUp() }
+        for _ in 0..<4 where !element.isHittable { scroll.swipeDown() }
         XCTAssertTrue(element.isHittable, app.debugDescription)
     }
 

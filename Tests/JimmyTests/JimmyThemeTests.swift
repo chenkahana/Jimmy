@@ -5,13 +5,13 @@ import XCTest
 final class JimmyThemeTests: XCTestCase {
     func testBundledCatalogMatchesPinnedSuiteDataAndContrast() throws {
         let catalog = try XCTUnwrap(JimmyThemeCatalog.load())
-        XCTAssertEqual(catalog.catalogVersion, "0.1.0-proposal.2")
+        XCTAssertEqual(catalog.catalogVersion, "0.1.0-proposal.3")
         XCTAssertEqual(catalog.sourceSHA256, JimmyThemeCatalog.sourceDigest)
         XCTAssertEqual(catalog.presets.map(\.id), ["noir", "bright", "nightshade", "neon", "linen", "tide"])
         let inspired = try XCTUnwrap(catalog.presets.first { $0.id == "nightshade" })
-        XCTAssertEqual(inspired.name, "Dracula-inspired")
-        XCTAssertEqual(inspired.palette.rgb(.accent)?.string, "#FA8BCB")
-        XCTAssertEqual(inspired.palette.rgb(.accentFill)?.string, "#BD9AFF")
+        XCTAssertEqual(inspired.name, "Darcula (IntelliJ)")
+        XCTAssertEqual(inspired.palette.rgb(.accent)?.string, "#FFC66D")
+        XCTAssertEqual(inspired.palette.rgb(.accentFill)?.string, "#CC7832")
         for preset in catalog.presets {
             XCTAssertTrue(JimmyThemeValidation.isReadable(preset.palette, scheme: preset.scheme), preset.id)
         }

@@ -6,6 +6,10 @@ on:
       - .github/workflows/theme-ui.yml
       - Jimmy/Views/Components/JimmyTheme.swift
       - Jimmy/Views/JimmyThemePicker.swift
+      - Jimmy/Views/JimmyCustomThemeEditor.swift
+      - Jimmy/Models/JimmyThemeData.swift
+      - Jimmy/Models/JimmyThemeStore.swift
+      - Jimmy/Resources/catalog.generated.json
       - Jimmy/Views/SettingsView.swift
       - Jimmy/Views/AppShell.swift
       - Jimmy/App/ThemePreviewFixture.swift

@@ -133,7 +133,7 @@ scale them by the display's refresh rate.
 ## Themed appearance
 
 System stays the existing Jimmy appearance. Optional named palettes read the shared suite role values from
-`Jimmy/Resources/catalog.generated.json` (private design review #21, source `6c7055e`, catalog `0.1.0-proposal.2`). The
+`Jimmy/Resources/catalog.generated.json` (private design review #21, source `ac78072`, catalog `0.1.0-proposal.3`). The
 bundle is generated, not an independently authored Jimmy palette. Change the canonical catalog first, regenerate all app
 copies together, and check byte parity before release. Save and preview local custom themes without changing podcast artwork
 or writing settings until the listener explicitly saves or applies. Native surfaces still own playback controls, artwork, layout,
