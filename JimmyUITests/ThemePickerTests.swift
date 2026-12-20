@@ -5,7 +5,8 @@ final class ThemePickerTests: XCTestCase {
     @MainActor
     func testPresetsAndCustomThemeOnNativeScreens() throws {
         continueAfterFailure = false
-        let app = launch()
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "suite-theme-correctness", withExtension: "json"))
+        let app = launch(syntheticCatalog: try Data(contentsOf: url))
         openTheme(in: app)
         let themedForm = app.collectionViews.firstMatch
         XCTAssertTrue(app.buttons["theme.system"].isSelected, "A fresh install defaults to System")
@@ -15,19 +16,19 @@ final class ThemePickerTests: XCTestCase {
         reveal(dracula, in: themedForm, app: app)
         dracula.tap()
         XCTAssertTrue(dracula.isSelected)
-        try assertCanvas(0x212122, in: capture("02-Darcula (IntelliJ)-picker", app))
+        try assertCanvas(0x171C24, in: capture("02-Synthetic-dark-picker", app))
         app.buttons["theme.apply"].tap()
         closeTheme(in: app)
-        try assertCanvas(0x212122, in: capture("03-Darcula (IntelliJ)-Library", app))
+        try assertCanvas(0x171C24, in: capture("03-Synthetic-dark-Library", app))
 
         openTheme(in: app)
         let linen = app.buttons["theme.linen"]
         reveal(linen, in: themedForm, app: app)
         linen.tap()
-        try assertCanvas(0xF4EEE5, in: capture("04-Linen-preview", app))
+        try assertCanvas(0xF4F0E9, in: capture("04-Synthetic-light-preview", app))
         app.buttons["theme.cancel"].tap()
         closeTheme(in: app)
-        try assertCanvas(0x212122, in: app.screenshot())
+        try assertCanvas(0x171C24, in: app.screenshot())
 
         openTheme(in: app)
         reveal(dracula, in: themedForm, app: app)
@@ -44,13 +45,13 @@ final class ThemePickerTests: XCTestCase {
         name.typeText("Plum Paper\n")
         let hex = app.textFields["theme.editor.accent"]
         reveal(hex, in: app.collectionViews.firstMatch, app: app)
-        replace(hex, with: "#212122")
+        replace(hex, with: "#171C24")
         XCTAssertFalse(app.buttons["theme.editor.save"].isEnabled, "Unreadable Accent must not be saved")
         replace(hex, with: "#D6BBFF")
         let preview = app.buttons["theme.editor.preview"]
         reveal(preview, in: app.collectionViews.firstMatch, app: app)
         preview.tap()
-        try assertCanvas(0x212122, in: capture("05-Custom-editor-preview", app))
+        try assertCanvas(0x171C24, in: capture("05-Custom-editor-preview", app))
         app.buttons["theme.editor.save"].tap()
 
         let option = app.buttons["theme.custom-options"]
@@ -67,7 +68,7 @@ final class ThemePickerTests: XCTestCase {
         app.terminate()
         app.launch()
         waitForLibrary(in: app)
-        try assertCanvas(0x212122, in: app.screenshot())
+        try assertCanvas(0x171C24, in: app.screenshot())
         openTheme(in: app)
         let custom = app.buttons.matching(NSPredicate(format: "label == %@", "Violet Signal")).firstMatch
         reveal(custom, in: themedForm, app: app)
@@ -102,6 +103,23 @@ final class ThemePickerTests: XCTestCase {
     }
 
     @MainActor
+    func testActualBundledStockListRenders() throws {
+        struct Catalog: Decodable {
+            struct Preset: Decodable { let id: String }
+            let presets: [Preset]
+        }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "catalog.generated", withExtension: "json"))
+        let catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: url))
+        XCTAssertGreaterThanOrEqual(catalog.presets.count, 6)
+        let app = launch()
+        openTheme(in: app)
+        XCTAssertTrue(app.buttons["theme.system"].isSelected)
+        for preset in catalog.presets {
+            reveal(app.buttons["theme.\(preset.id)"], in: app.collectionViews.firstMatch, app: app)
+        }
+    }
+
+    @MainActor
     private func reveal(_ element: XCUIElement, in list: XCUIElement, app: XCUIApplication) {
         let scroll = list.exists ? list : app
         for _ in 0..<4 where !element.isHittable { scroll.swipeUp() }
@@ -117,7 +135,7 @@ final class ThemePickerTests: XCTestCase {
     }
 
     @MainActor
-    private func launch(arguments: [String] = []) -> XCUIApplication {
+    private func launch(arguments: [String] = [], syntheticCatalog: Data? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demoLibrary", "-AppleLanguages", "(en)"] + arguments
         app.launchEnvironment = [
@@ -126,6 +144,9 @@ final class ThemePickerTests: XCTestCase {
             "JIMMY_DEMO_THEME_PERSISTENCE_ID": UUID().uuidString,
             "JIMMY_SCREENSHOT_ROUTE": "jimmy://library"
         ]
+        if let syntheticCatalog {
+            app.launchEnvironment["JIMMY_THEME_CORRECTNESS_FIXTURE"] = syntheticCatalog.base64EncodedString()
+        }
         app.launch()
         waitForLibrary(in: app)
         return app
