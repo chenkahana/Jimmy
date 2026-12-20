@@ -2,6 +2,7 @@ import Foundation
 import JimmyKit
 #if DEBUG
 import AVFoundation
+import UIKit
 #endif
 
 /// Seeds a throwaway library for `-demoLibrary` screenshots: a handful of public feeds with real
@@ -80,8 +81,12 @@ enum DemoLibrary {
         #if DEBUG
         if let fixture = ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"],
            fixture == "playback-queue" || fixture == "playback-queue-active" {
-            do { try await seedPlaybackQueue(in: store, playable: fixture == "playback-queue-active") }
-            catch { assertionFailure("Queue fixture could not seed: \(error)") }
+            do {
+                let first = try await seedPlaybackQueue(in: store, playable: fixture == "playback-queue-active")
+                if ProcessInfo.processInfo.environment["JIMMY_DEMO_QUEUE_PLAY_ON_LAUNCH"] == "1", let first {
+                    await model.play(first)
+                }
+            } catch { assertionFailure("Queue fixture could not seed: \(error)") }
             return
         }
         #endif
@@ -130,22 +135,54 @@ enum DemoLibrary {
 
     #if DEBUG
     /// Offline playback Queue UI fixture. Reusing its disposable database proves that a drop made it to disk.
-    private static func seedPlaybackQueue(in store: Store, playable: Bool) async throws {
-        guard try await store.podcasts().isEmpty else { return }
+    private static func seedPlaybackQueue(in store: Store, playable: Bool) async throws -> JimmyKit.Episode? {
+        guard try await store.podcasts().isEmpty else { return nil }
         let podcast = JimmyKit.Podcast(title: "Field Notes", cleanTitle: "Field Notes", author: "Jimmy QA",
                                        feedURL: URL(string: "https://example.invalid/fixture.xml")!)
         let audio = playable ? try makeFixtureAudio() : nil
-        for (index, title) in ["The first light", "Under the canopy", "Across the ridgeline", "The river below",
-                               "A warmer current", "Distant weather", "Overnight watch", "The long way home"].enumerated() {
+        // Public CI uses original artwork and invented titles, not anyone's listening history.
+        let titles = playable
+            ? ["מסע בעקבות האור הראשון | סיפורים מהדרך", "לילה במדבר | קולות ורגעים מתחת לכוכבים"]
+            : ["The first light", "Under the canopy"]
+        let covers = playable ? try [makeFixtureCover(index: 0), makeFixtureCover(index: 1)] : []
+        let episodes = titles + ["Across the ridgeline", "The river below", "A warmer current",
+                                 "Distant weather", "Overnight watch", "The long way home"]
+        var firstPlayable: JimmyKit.Episode?
+        for (index, title) in episodes.enumerated() {
             let episode = JimmyKit.Episode(podcastID: podcast.id, title: title, audioURL: index == 0 ? audio : nil,
+                                           publishedDate: playable ? .now : nil,
                                            duration: index == 0 && playable ? 300 : 1800 + TimeInterval(index) * 180,
+                                           artworkURL: covers.indices.contains(index) ? covers[index] : nil,
                                            isNew: false)
             try await store.addLocalEpisode(episode, to: podcast)
             try await store.enqueue(episode.id, at: index + 1)
             if index == 0, playable {
                 try await store.saveProgress(JimmyKit.Progress(episodeID: episode.id, position: 65))
+                firstPlayable = episode
             }
         }
+        return firstPlayable
+    }
+
+    /// Generate square geometric covers offline for the layout fixture.
+    private static func makeFixtureCover(index: Int) throws -> URL {
+        let size = CGSize(width: 128, height: 128)
+        let art = UIGraphicsImageRenderer(size: size).image { context in
+            let palette: [UIColor] = index == 0
+                ? [UIColor(red: 0.98, green: 0.67, blue: 0.30, alpha: 1), UIColor(red: 0.63, green: 0.22, blue: 0.12, alpha: 1)]
+                : [UIColor(red: 0.26, green: 0.71, blue: 0.69, alpha: 1), UIColor(red: 0.06, green: 0.34, blue: 0.43, alpha: 1)]
+            palette[0].setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            palette[1].setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 15, y: 22, width: 98, height: 98))
+            UIColor(white: 1, alpha: 0.86).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 47, y: 22, width: 34, height: 34))
+        }
+        let url = URL(fileURLWithPath: makeDatabasePath()).deletingLastPathComponent()
+            .appendingPathComponent("queue-cover-\(index).png")
+        guard let png = art.pngData() else { throw CocoaError(.fileWriteUnknown) }
+        try png.write(to: url, options: .atomic)
+        return url
     }
 
     /// Exercise AVPlayer and the real time/progress callbacks without using another publisher's audio.
