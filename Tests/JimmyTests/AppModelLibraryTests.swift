@@ -184,6 +184,21 @@ final class AppModelLibraryTests: XCTestCase {
         XCTAssertNil(model.lastRefreshErrors[fast.id])
     }
 
+    func testBackgroundHandlerCommitsNewlyPublishedEpisode() async throws {
+        let url = URL(string: "https://example.com/background.xml")!
+        let model = makeModel { _ in .ok(Self.feedXML(episodeCount: 1)) }
+        let podcast = try await model.subscribe(feedURL: url)
+        LibraryStubURLProtocol.handler = { _ in .ok(Self.feedXML(episodeCount: 2)) }
+
+        let completed = await BackgroundTaskManager.shared.performImmediateRefresh(model: model)
+
+        let store = try XCTUnwrap(model.readyStore)
+        let titles = try await store.episodes(podcastID: podcast.id).map(\.title)
+        XCTAssertTrue(completed)
+        XCTAssertEqual(titles, ["Episode 2", "Episode 1"])
+        print("BACKGROUND_HANDLER_FIXTURE completed=\(completed) stored_newest_first=\(titles == ["Episode 2", "Episode 1"])")
+    }
+
     func testRefreshAllAutoAddsNewEpisodesToQueueWhenEnabled() async throws {
         let feedURL = URL(string: "https://example.com/auto-add.xml")!
         let model = makeModel { _ in .ok(Self.feedXML(episodeCount: 1)) }

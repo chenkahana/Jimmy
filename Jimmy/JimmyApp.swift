@@ -104,7 +104,6 @@ struct JimmyApp: App {
 
         if !isRunningUnitTests && !DemoLibrary.isRequested() {
             Task { await model.restoreLastEpisodeIfEnabled() }
-            Task { await model.refreshAll() }
         }
     }
 
@@ -131,8 +130,8 @@ struct JimmyApp: App {
             .font(.jimmy(.body))
             .environment(appModel)
         }
-        .onChange(of: scenePhase) { oldPhase, newPhase in
-            handleScenePhaseChange(from: oldPhase, to: newPhase)
+        .onChange(of: scenePhase) { _, newPhase in
+            handleScenePhaseChange(to: newPhase)
         }
     }
 
@@ -156,6 +155,9 @@ struct JimmyApp: App {
         }
         .onOpenURL { url in
             handleURL(url)
+        }
+        .task(id: scenePhase) {
+            await refreshWhileActive()
         }
     }
     
@@ -200,31 +202,38 @@ struct JimmyApp: App {
     
     // MARK: - Scene Phase Handling
 
-    private final class RefreshClock: @unchecked Sendable { var value = Date() }
-    private static let lastForegroundRefresh = RefreshClock()
+    @MainActor
+    private final class ForegroundRefreshClock {
+        static let shared = ForegroundRefreshClock()
+        var next: ContinuousClock.Instant?
+    }
 
-    private func handleScenePhaseChange(from oldPhase: ScenePhase, to newPhase: ScenePhase) {
-        guard !isRunningUnitTests else {
-            return
-        }
-
-        switch newPhase {
-        case .active:
-            // Coming back to Jimmy after a while: pick up new episodes, so the Library is current
-            // without a pull to refresh.
-            let now = Date()
-            if oldPhase != .active, now.timeIntervalSince(Self.lastForegroundRefresh.value) > 600 {
-                Self.lastForegroundRefresh.value = now
-                Task { await appModel.refreshAll() }
+    @MainActor
+    private func refreshWhileActive() async {
+        guard scenePhase == .active, !isRunningUnitTests, !DemoLibrary.isRequested() else { return }
+        let clock = ContinuousClock()
+        let schedule = ForegroundRefreshClock.shared
+        while !Task.isCancelled {
+            if let next = schedule.next, next > clock.now {
+                do { try await clock.sleep(until: next) } catch { return }
             }
+            guard !Task.isCancelled else { return }
+            _ = await appModel.refreshAll()
+            guard !Task.isCancelled else { return }
+            schedule.next = clock.now.advanced(by: .seconds(5 * 60))
+        }
+    }
+
+    private func handleScenePhaseChange(to newPhase: ScenePhase) {
+        guard !isRunningUnitTests else { return }
+        switch newPhase {
         case .background:
             appModel.flushPlaybackForBackground()
             // Hand fresh-episode fetching to the system: a frequent app-refresh task plus a
             // deeper processing pass. Scheduled only here (and re-scheduled by the handlers)
             // so foregrounding never pushes the pending dates out.
             Task(priority: .background) {
-                await BackgroundTaskManager.shared.scheduleBackgroundRefresh()
-                await BackgroundTaskManager.shared.scheduleLibraryProcessingRefresh()
+                await BackgroundTaskManager.shared.scheduleMissingRequests()
             }
             #if DEBUG
             // CI proof hook (.github/workflows/background-refresh-proof.yml): BGTaskScheduler is
