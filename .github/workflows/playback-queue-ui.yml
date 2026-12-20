@@ -9,6 +9,7 @@ on:
       - Jimmy/Views/Components/EpisodeRow.swift
       - Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift
       - Jimmy/App/DemoLibrary.swift
+      - Jimmy/JimmyApp.swift
       - JimmyUITests/QueueInteractionTests.swift
       - project.yml
   workflow_dispatch:
@@ -57,7 +58,6 @@ jobs:
         shell: bash
         run: |
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
-          xcrun simctl ui "$SIMULATOR_ID" appearance dark
       - name: Exercise the actual Queue with touches and record the screen
         shell: bash
         run: |

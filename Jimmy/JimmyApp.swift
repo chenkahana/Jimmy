@@ -129,6 +129,11 @@ struct JimmyApp: App {
             }
             .font(.jimmy(.body))
             .environment(appModel)
+            #if DEBUG
+            // Match the reference in an isolated demo without changing simulator-wide appearance.
+            .preferredColorScheme(DemoLibrary.isRequested() &&
+                ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"] == "playback-queue-active" ? .dark : nil)
+            #endif
         }
         .onChange(of: scenePhase) { _, newPhase in
             handleScenePhaseChange(to: newPhase)
