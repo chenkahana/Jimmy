@@ -106,12 +106,11 @@ extension AppModel {
         let requests = subscribedPodcasts.map {
             FeedRefreshRequest(podcastID: $0.id, feedURL: $0.feedURL, etag: $0.etag)
         }
-        let outcomes = await FeedRefresher.refresh(requests, fetcher: feedFetcher)
         let autoAddPodcastIDs = Set(subscribedPodcasts.filter(\.autoAddToQueue).map(\.id))
 
         var errors: [UUID: String] = [:]
         var autoAddedCount = 0
-        for outcome in outcomes {
+        for await outcome in FeedRefresher.outcomes(requests, fetcher: feedFetcher) {
             await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: autoAddPodcastIDs, autoAddedCount: &autoAddedCount, errors: &errors)
         }
         lastRefreshErrors = errors
