@@ -100,6 +100,27 @@ final class AppModelLibraryTests: XCTestCase {
 
     // MARK: - refreshAll
 
+    func testColdRefreshReadsSavedShowsBeforeObservationLoads() async throws {
+        let path = makeTempDatabasePath()
+        let feedURL = URL(string: "https://example.com/cold-refresh.xml")!
+        let store = try Store(path: path)
+        let seed = try FeedParser.parse(data: Self.feedXML(episodeCount: 1),
+                                        podcastID: FeedIDs.generatePodcastID(from: feedURL), feedURL: feedURL)
+        let podcast = try await store.subscribe(feedURL: feedURL, parsed: seed)
+
+        LibraryStubURLProtocol.handler = { _ in .ok(Self.feedXML(episodeCount: 2)) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LibraryStubURLProtocol.self]
+        let fetcher = FeedFetcher(session: URLSession(configuration: configuration))
+        let model = AppModel(databasePath: path, feedFetcher: fetcher)
+
+        XCTAssertFalse(model.hasLoadedPodcasts)
+        await model.refreshAll()
+
+        let episodes = try await store.episodes(podcastID: podcast.id)
+        XCTAssertEqual(episodes.map(\.title), ["Episode 2", "Episode 1"])
+    }
+
     func testRefreshAllAppliesNewEpisodesAndRecordsErrorsSeparately() async throws {
         let workingFeedURL = URL(string: "https://example.com/working.xml")!
         let brokenFeedURL = URL(string: "https://example.com/broken.xml")!
