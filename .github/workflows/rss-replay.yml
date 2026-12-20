@@ -1,0 +1,65 @@
+name: Disposable simulator replay
+on:
+  push:
+    branches: ['qa/rss-manual-refresh-replay']
+permissions:
+  contents: read
+concurrency:
+  group: jimmy-exact-rss-replay-once
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.repository == 'chenkahana/Jimmy' && github.run_attempt == 1
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Confirm disposable hosted Xcode 27 runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' | sort | tail -1)
+          [[ -n "$xcode" ]]
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+      - name: Fetch the known public source revisions and verify unchanged RSS
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          source="$RUNNER_TEMP/jimmy-source"
+          git init --quiet "$source"
+          git -C "$source" fetch --quiet --depth 1 https://github.com/chenkahana/Jimmy.git c6ba4dd9bfe6f19c5185f6b66e919ffecb502e4d 7a6ef50e8c2bd51811be34801e9fa7e0125d5118
+          curl --fail --silent --show-error --max-time 18 --max-filesize 1250000 --proto '=https' 'https://feeds.megaphone.fm/POLTD2316968013' -o "$RUNNER_TEMP/publisher.xml"
+          echo "e555234daaa112e89729c3e4c90d2953884555b306fb7c872ebf477f4747bbbd  $RUNNER_TEMP/publisher.xml" | shasum -a 256 -c
+      - name: Compare the shipping Library path to the proposed build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          source="$RUNNER_TEMP/jimmy-source"
+          guid='4691ad18-fbfa-11f1-9b34-fb410f763195'
+          report() {
+            local phase=$1 status=$2
+            local proof_dir="$RUNNER_TEMP/$phase-proof"
+            printf '%s_XCODEBUILD_STATUS=%s\n' "$phase" "$status"
+            cat "$proof_dir/product-head.txt" "$proof_dir/fixture.json" "$proof_dir/simulator-runtime.txt"
+            if [[ -s "$proof_dir/summary.json" ]]; then jq -c . "$proof_dir/summary.json"; fi
+            if [[ -f "$proof_dir/xcodebuild.log" ]]; then tail -40 "$proof_dir/xcodebuild.log"; fi
+            if [[ -d "$proof_dir/screenshots" ]]; then
+              python3 ./log-fixture-screenshots.py "$phase" "$proof_dir/screenshots"
+            fi
+          }
+          git -C "$source" -c advice.detachedHead=false checkout --quiet --detach c6ba4dd9bfe6f19c5185f6b66e919ffecb502e4d
+          status=0
+          bash ./run-proof.sh "$source" "$RUNNER_TEMP/publisher.xml" "$guid" "$RUNNER_TEMP/stock-proof" stock || status=$?
+          report stock "$status"
+          git -C "$source" -c advice.detachedHead=false checkout --quiet --detach 7a6ef50e8c2bd51811be34801e9fa7e0125d5118
+          status=0
+          bash ./run-proof.sh "$source" "$RUNNER_TEMP/publisher.xml" "$guid" "$RUNNER_TEMP/candidate-proof" candidate || status=$?
+          report candidate "$status"
+          [[ "$status" == 0 ]]
