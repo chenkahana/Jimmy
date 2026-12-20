@@ -1,0 +1,14 @@
+{
+  "pins" : [
+    {
+      "identity" : "suite-theme-catalog",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/chenkahana/suite-theme-catalog.git",
+      "state" : {
+        "revision" : "29497c6b841f33e28ee46cc88222f0dada34a98b",
+        "version" : "1.0.0"
+      }
+    }
+  ],
+  "version" : 2
+}

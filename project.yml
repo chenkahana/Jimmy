@@ -38,7 +38,10 @@ targets:
           - Info.plist
           - "*.entitlements"
           - Resources/catalog.generated.json
+          - Resources/catalog.receipt.json
       - path: Jimmy/Resources/catalog.generated.json
+        buildPhase: resources
+      - path: Jimmy/Resources/catalog.receipt.json
         buildPhase: resources
       - path: Shared/Typography/JimmyTypography.swift
       - path: Shared/Typography/JimmyUnavailableView.swift

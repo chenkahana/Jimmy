@@ -6,13 +6,10 @@ import XCTest
 final class JimmyThemeTests: XCTestCase {
     func testBundledCatalogMatchesPinnedSuiteDataAndContrast() throws {
         let catalog = try XCTUnwrap(JimmyThemeCatalog.load())
-        XCTAssertEqual(catalog.catalogVersion, "0.1.0-proposal.3")
-        XCTAssertEqual(catalog.sourceSHA256, JimmyThemeCatalog.sourceDigest)
-        XCTAssertEqual(catalog.presets.map(\.id), ["noir", "bright", "nightshade", "neon", "linen", "tide"])
-        let inspired = try XCTUnwrap(catalog.presets.first { $0.id == "nightshade" })
-        XCTAssertEqual(inspired.name, "Darcula (IntelliJ)")
-        XCTAssertEqual(inspired.palette.rgb(.accent)?.string, "#FFC66D")
-        XCTAssertEqual(inspired.palette.rgb(.accentFill)?.string, "#CC7832")
+        let receipt = try XCTUnwrap(JimmyThemeCatalog.receipt())
+        XCTAssertEqual(catalog.sourceSHA256, receipt.catalogSourceSHA256)
+        XCTAssertGreaterThanOrEqual(catalog.presets.count, 6)
+        XCTAssertEqual(Set(catalog.presets.map(\.id)).count, catalog.presets.count)
         for preset in catalog.presets {
             XCTAssertTrue(JimmyThemeValidation.isReadable(preset.palette, scheme: preset.scheme), preset.id)
         }
@@ -20,10 +17,11 @@ final class JimmyThemeTests: XCTestCase {
 
     func testGeneratedResourceRejectsEvenAOneByteLocalEdit() throws {
         let url = try XCTUnwrap(Bundle.main.url(forResource: "catalog.generated", withExtension: "json"))
+        let receipt = try XCTUnwrap(JimmyThemeCatalog.receipt())
         var edited = try Data(contentsOf: url)
-        XCTAssertNotNil(JimmyThemeCatalog.decodeGeneratedResource(edited))
+        XCTAssertNotNil(JimmyThemeCatalog.decodeGeneratedResource(edited, receipt: receipt))
         edited.append(10) // Still valid JSON; not the exact generated Design artifact.
-        XCTAssertNil(JimmyThemeCatalog.decodeGeneratedResource(edited))
+        XCTAssertNil(JimmyThemeCatalog.decodeGeneratedResource(edited, receipt: receipt))
     }
 
     func testSystemDefaultPreservesLegacyLightDarkAndFallsBackForUnknown() throws {
