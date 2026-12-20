@@ -360,14 +360,23 @@ struct EpisodeRow<Trailing: View>: View {
 
 /// The More menu at the end of a show-page row: the row's commands, reachable without a swipe.
 struct EpisodeMoreMenu<Content: View>: View {
+    var glyphTint: Color? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         Menu(content: content) {
-            Image(systemName: "ellipsis")
-                .font(.jimmy(.body, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .hitTarget()
+            Group {
+                if let glyphTint {
+                    Image(systemName: "ellipsis")
+                        .symbolRenderingMode(.monochrome)
+                        .foregroundStyle(glyphTint)
+                } else {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.jimmy(.body, weight: .semibold))
+            .hitTarget()
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)

@@ -514,7 +514,7 @@ extension QueueView {
         if !editMode.isEditing {
             VStack(spacing: 0) {
                 playPauseButton(episode, model: model)
-                EpisodeMoreMenu {
+                EpisodeMoreMenu(glyphTint: palette.muted) {
                     episodeActions(episode, model: model)
                 }
                 .tint(palette.muted)
