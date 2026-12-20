@@ -18,6 +18,14 @@ enum ThemePreviewFixture {
         isRequested && ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PICKER"] == "1"
     }
 
+    /// Gives the capture script an app-owned readiness signal, rather than guessing from a launch delay.
+    static func reportReady(screen: String) {
+        guard isRequested, let token = ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_CAPTURE_TOKEN"],
+              UUID(uuidString: token) != nil else { return }
+        let ready = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("theme-\(token).ready")
+        try? Data(screen.utf8).write(to: ready, options: .atomic)
+    }
+
     static func seed(into model: AppModel) async throws {
         guard let store = model.readyStore, try await store.podcasts().isEmpty else { return }
         let directory = URL(fileURLWithPath: DemoLibrary.makeDatabasePath()).deletingLastPathComponent()

@@ -101,7 +101,7 @@ struct AppShell: View {
     @ViewBuilder
     private var settingsRoot: some View {
         #if DEBUG
-        if ThemePreviewFixture.opensPicker { JimmyThemePicker() }
+        if ThemePreviewFixture.opensPicker { JimmyThemePicker(initialChoice: ThemePreviewFixture.launchPreview) }
         else { SettingsView().toolbar { doneButton } }
         #else
         SettingsView().toolbar { doneButton }

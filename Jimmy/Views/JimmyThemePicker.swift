@@ -9,6 +9,10 @@ struct JimmyThemePicker: View {
     @State private var deleting: JimmyCustomTheme?
     @State private var failed = false
 
+    init(initialChoice: JimmyThemeChoice? = nil) {
+        _selected = State(initialValue: initialChoice)
+    }
+
     private var choice: JimmyThemeChoice { selected ?? store.committed }
 
     var body: some View {
@@ -93,6 +97,9 @@ struct JimmyThemePicker: View {
         } message: { profile in
             Text("Delete \(profile.name)? If it’s in use, Jimmy returns to System.")
         }
+        #if DEBUG
+        .task { ThemePreviewFixture.reportReady(screen: "settings") }
+        #endif
         .onDisappear { store.clearPreview() }
     }
 

@@ -34,6 +34,11 @@ struct LibraryView: View {
     var body: some View {
         mainContentView
             .jimmyThemeCanvas(scrolls: true)
+            #if DEBUG
+            .task(id: jimmyKitPodcasts.count) {
+                if jimmyKitPodcasts.count >= 3 { ThemePreviewFixture.reportReady(screen: "library") }
+            }
+            #endif
             .navigationTitle("Library")
             .navigationBarTitleDisplayMode(.large)
             .searchable(
