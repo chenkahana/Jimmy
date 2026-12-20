@@ -158,7 +158,8 @@ struct JimmyApp: App {
     #if DEBUG
     private var queueFixtureColorScheme: ColorScheme? {
         let environment = ProcessInfo.processInfo.environment
-        guard DemoLibrary.isRequested(), environment["JIMMY_DEMO_FIXTURE"] == "playback-queue-active" else { return nil }
+        guard DemoLibrary.isRequested(), let fixture = environment["JIMMY_DEMO_FIXTURE"],
+              ["playback-queue-active", "playback-queue-layout"].contains(fixture) else { return nil }
         return environment["JIMMY_DEMO_COLOR_SCHEME"] == "light" ? .light : .dark
     }
     #endif

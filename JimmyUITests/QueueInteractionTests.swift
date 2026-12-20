@@ -129,6 +129,43 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
+    func testShortLongAndHebrewTitlesKeepTheSameQueueGeometry() throws {
+        continueAfterFailure = false
+        let app = openQueue(fixture: "playback-queue-layout")
+        let rtl = row("מסע בעקבות האור הראשון", in: app)
+        let short = row("Hi", in: app)
+        let long = row("The very long Queue title", in: app)
+        XCTAssertTrue(rtl.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(short.isHittable && long.isHittable)
+        XCTAssertTrue(rtl.label.contains("פרק 108"), "The full title must remain available to VoiceOver")
+        XCTAssertTrue(long.label.contains("still keeps everything centered"))
+        XCTAssertEqual(rtl.frame.height, short.frame.height, accuracy: 1)
+        XCTAssertEqual(long.frame.height, short.frame.height, accuracy: 1)
+        for card in [rtl, short, long] {
+            let id = try XCTUnwrap(card.identifier.split(separator: ".").last.map(String.init))
+            let play = app.buttons["queue.play.\(id)"]
+            let more = app.buttons["queue.more.\(id)"]
+            assertStack(play: play, more: more, beside: card)
+            XCTAssertEqual(play.frame.union(more.frame).midY, card.frame.midY, accuracy: 1)
+        }
+        let initialRTL = rtl.frame, initialLong = long.frame
+        capture("09-Queue fixed rows, start of titles", in: app)
+        XCTAssertTrue(rtl.waitForExistence(timeout: 1))
+        awaitTitleMotion()
+        XCTAssertEqual(rtl.frame, initialRTL, "Moving RTL glyphs must not alter the card layout")
+        XCTAssertEqual(long.frame, initialLong, "Moving LTR glyphs must not alter the card layout")
+        capture("10-Queue fixed rows, sliding titles", in: app)
+    }
+
+    @MainActor
+    private func awaitTitleMotion() {
+        // Let the real simulator animation advance past its initial reading pause without a touch.
+        let elapsed = expectation(description: "Queue title advanced past the reading pause")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { elapsed.fulfill() }
+        wait(for: [elapsed], timeout: 5)
+    }
+
+    @MainActor
     private func openQueue(fixture: String, colorScheme: String = "dark") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demoLibrary"]
