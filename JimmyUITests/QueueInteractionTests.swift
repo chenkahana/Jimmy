@@ -82,7 +82,7 @@ final class QueueInteractionTests: XCTestCase {
         assertOrder(active, second, third)
         capture("05-Hebrew Now Playing and Up Next", in: app)
 
-        let before = try elapsedTime(in: app)
+        let before = try elapsedTime(in: app, nowPlayingStill: "Dark expanded Now Playing")
         XCTAssertGreaterThanOrEqual(before, 65, "The fixture resumed from saved progress")
 
         let start = active.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
@@ -127,6 +127,7 @@ final class QueueInteractionTests: XCTestCase {
         assertStack(play: play, more: more, beside: active)
         XCTAssertEqual(play.label, "Pause")
         capture("08-Hebrew light Now Playing and Up Next", in: app)
+        _ = try elapsedTime(in: app, nowPlayingStill: "Light expanded Now Playing")
     }
 
     @MainActor
@@ -267,10 +268,11 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
-    private func elapsedTime(in app: XCUIApplication) throws -> Int {
+    private func elapsedTime(in app: XCUIApplication, nowPlayingStill: String? = nil) throws -> Int {
         app.buttons["now-playing.open"].tap()
         let slider = app.sliders["Playback position"]
         XCTAssertTrue(slider.waitForExistence(timeout: 8), app.debugDescription)
+        if let nowPlayingStill { capture(nowPlayingStill, in: app) }
         let value = try XCTUnwrap(slider.value as? String)
         let units = try XCTUnwrap(value.components(separatedBy: " of ").first).split(separator: ":")
         let elapsed = try units.reduce(0) { try $0 * 60 + XCTUnwrap(Int($1)) }

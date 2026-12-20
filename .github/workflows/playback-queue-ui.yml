@@ -59,39 +59,6 @@ jobs:
         shell: bash
         run: |
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
-      - name: Capture Queue and Now Playing directly on the simulator
-        timeout-minutes: 4
-        shell: bash
-        run: |
-          set -euo pipefail
-          app="$PWD/build/QueueUI/Build/Products/Debug-iphonesimulator/Jimmy.app"
-          bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
-          xcrun simctl install "$SIMULATOR_ID" "$app"
-          mkdir -p native-design-stills
-          capture() {
-            local appearance="$1" route="$2" output="$3"
-            SIMCTL_CHILD_JIMMY_DEMO_DB_ID="$(uuidgen)" \
-              SIMCTL_CHILD_JIMMY_DEMO_FIXTURE=playback-queue-active \
-              SIMCTL_CHILD_JIMMY_DEMO_QUEUE_PLAY_ON_LAUNCH=1 \
-              SIMCTL_CHILD_JIMMY_DEMO_COLOR_SCHEME="$appearance" \
-              SIMCTL_CHILD_JIMMY_SCREENSHOT_ROUTE="jimmy://$route" \
-              xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" "$bundle" -demoLibrary
-            sleep 10
-            xcrun simctl io "$SIMULATOR_ID" screenshot "native-design-stills/$output.png"
-            sips -g pixelWidth -g pixelHeight "native-design-stills/$output.png"
-            test -s "native-design-stills/$output.png"
-          }
-          capture light queue 01-Queue-light
-          capture light nowplaying 02-NowPlaying-light
-          capture dark nowplaying 03-NowPlaying-dark
-          capture dark queue 04-Queue-dark
-          xcrun simctl terminate "$SIMULATOR_ID" "$bundle"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: native-design-stills
-          path: native-design-stills/*.png
-          retention-days: 7
-          if-no-files-found: error
       - name: Check the Queue to Now Playing path without video
         if: ${{ !cancelled() }}
         timeout-minutes: 7
