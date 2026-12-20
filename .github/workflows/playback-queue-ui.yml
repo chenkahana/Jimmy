@@ -21,7 +21,6 @@ jobs:
           - variant: candidate
             app_commit: 82b5724eeb7a04334fea8eccc9853324c1a132ca
     env:
-      HOST: ${{ runner.environment }}
       APP_COMMIT: ${{ matrix.app_commit }}
       VARIANT: ${{ matrix.variant }}
     defaults:
@@ -33,11 +32,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Pin the source and select the same device class
+        env:
+          HOST: ${{ runner.environment }}
         run: |
           set -euo pipefail
           test "$HOST" = github-hosted
           test "$(uname -sm)" = 'Darwin arm64'
-          test "$(git rev-parse HEAD^)" = 82b5724eeb7a04334fea8eccc9853324c1a132ca
+          test "$(git rev-parse HEAD^^)" = 82b5724eeb7a04334fea8eccc9853324c1a132ca
           mkdir -p "$RUNNER_TEMP/rtl-proof"
           git worktree add --detach "$RUNNER_TEMP/rtl-source" "$APP_COMMIT"
           cp Tools/QA/JimmyRTLTitleComparisonTests.swift "$RUNNER_TEMP/rtl-source/JimmyUITests/QueueInteractionTests.swift"
