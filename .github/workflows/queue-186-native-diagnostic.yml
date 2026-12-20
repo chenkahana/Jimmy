@@ -11,7 +11,17 @@ jobs:
   queue-touch-diagnostic:
     runs-on: xcode-27
     timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case_name: testLightQueueCardAppearance
+            receipt: light-appearance-and-play
+          - case_name: testNowPlayingCardReordersWithoutInterruptingPlayback
+            receipt: active-playback-reorder-and-menu
+    name: ${{ matrix.receipt }}
     env:
+      QUEUE186_CASE: ${{ matrix.case_name }}
       REVIEWED_HEAD: 6a998bfc61d2ca2a1b18042783072ca7d40b8003
       REVIEWED_TREE: 174d8ee13228872a5a5136e2efdf5766f9c33970
     steps:
@@ -38,7 +48,7 @@ jobs:
               | {name, udid, runtime: $runtime}] | first // error("No available iPhone 18 Pro")')
           printf '%s\n' "$sim" | tee -a queue186-evidence/source.txt
           echo "QUEUE186_SIM=$(jq -er .udid <<< "$sim")" >> "$GITHUB_ENV"
-      - name: Run only the three Queue tests directly, no prelaunch or recording
+      - name: Run one remaining Queue test directly, no prelaunch or recording
         timeout-minutes: 17
         shell: bash
         run: |
@@ -49,18 +59,16 @@ jobs:
           from threading import Timer
 
           output = Path('queue186-evidence')
-          tests = (
-              'testHoldDragAndEllipsisStaySeparate',
-              'testLightQueueCardAppearance',
-              'testNowPlayingCardReordersWithoutInterruptingPlayback',
-          )
+          test = os.environ['QUEUE186_CASE']
+          if test not in {'testLightQueueCardAppearance', 'testNowPlayingCardReordersWithoutInterruptingPlayback'}:
+              raise SystemExit('Unexpected Queue diagnostic case')
           arguments = [
               'xcodebuild', '-project', 'Jimmy.xcodeproj', '-scheme', 'JimmyQueueUI',
               '-derivedDataPath', 'build/Queue186', '-destination',
               'platform=iOS Simulator,id=' + os.environ['QUEUE186_SIM'],
               '-parallel-testing-enabled', 'NO', '-resultBundlePath', 'queue186.xcresult',
               'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO',
-              *['-only-testing:JimmyQueueUITests/QueueInteractionTests/' + test for test in tests],
+              '-only-testing:JimmyQueueUITests/QueueInteractionTests/' + test,
               'test',
           ]
           deadline = []
@@ -87,12 +95,11 @@ jobs:
                   timer.cancel()
 
           text = (output / 'xcodebuild.log').read_text()
-          results = {test: bool(re.search(r'Test Case .*\b' + test + r'\b.* passed \(', text)) for test in tests}
-          summary = f'xcodebuild exit: {status}; deadline: {bool(deadline)}\n' + ''.join(
-              f'{test}: {"passed" if passed else "not proven"}\n' for test, passed in results.items())
+          passed = bool(re.search(r'Test Case .*\b' + test + r'\b.* passed \(', text))
+          summary = f'xcodebuild exit: {status}; deadline: {bool(deadline)}\n{test}: {"passed" if passed else "not proven"}\n'
           (output / 'named-tests.txt').write_text(summary)
           print(summary, flush=True)
-          sys.exit(0 if status == 0 and not deadline and all(results.values()) else 1)
+          sys.exit(0 if status == 0 and not deadline and passed else 1)
           PYTHON
       - name: Save the independent xcresult summary when available
         if: always()
@@ -105,6 +112,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: queue-186-exact-named-touch-receipt
+          name: queue-186-${{ matrix.receipt }}
           path: queue186-evidence/
           retention-days: 7
