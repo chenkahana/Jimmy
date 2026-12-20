@@ -69,6 +69,8 @@ nonisolated extension Store {
                 try Self.removeFromQueue(uuid, db: db)
                 _ = try Episode.deleteOne(db, key: id)
             }
+            try db.execute(sql: "DELETE FROM feed_refresh_attempts WHERE podcastID = ?",
+                           arguments: [podcastID.uuidString])
             if try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM episodes WHERE podcastID = ?)",
                                  arguments: [podcastID.uuidString]) == true {
                 podcast.autoAddToQueue = false

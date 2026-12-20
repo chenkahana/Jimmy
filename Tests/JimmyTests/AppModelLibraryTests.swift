@@ -199,6 +199,43 @@ final class AppModelLibraryTests: XCTestCase {
         print("BACKGROUND_HANDLER_FIXTURE completed=\(completed) stored_newest_first=\(titles == ["Episode 2", "Episode 1"])")
     }
 
+    func testRSSRefreshDoesNotWaitForInFlightPriorityModel() async throws {
+        let model = makeModel { _ in .ok(Self.feedXML(episodeCount: 1)) }
+        let url = URL(string: "https://example.invalid/independent-refresh.xml")!
+        let podcast = try await model.subscribe(feedURL: url)
+        let other = try await model.subscribe(feedURL: URL(string: "https://example.invalid/second-fixture.xml")!)
+        let store = try XCTUnwrap(model.readyStore)
+        let gate = HintTestGate()
+        let facts = FeedRefreshEvidence(queuedEpisodes: 1)
+        let snapshot = Store.FeedPrioritySnapshot(evidence: [podcast.id: facts, other.id: facts])
+        let inference = Task { @MainActor in
+            await model.feedPriorityHintUpdater.updateIfDue(now: Date(), load: { snapshot }, save: { _ in },
+                                                            isAvailable: { true }, infer: { _ in
+                await gate.hold()
+                return [0]
+            })
+        }
+        defer { inference.cancel(); gate.release() }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while !gate.started, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(gate.started)
+        LibraryStubURLProtocol.handler = { _ in .ok(Self.feedXML(episodeCount: 2)) }
+        let refreshing = Task { await model.refreshAll() }
+        defer { refreshing.cancel() }
+        let fetchDeadline = ContinuousClock.now.advanced(by: .seconds(4))
+        var titles = [String]()
+        while ContinuousClock.now < fetchDeadline {
+            titles = try await store.episodes(podcastID: podcast.id).map(\.title)
+            if titles.count == 2 { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        // The fake model is still held at this assertion; only the feed can produce Episode 2.
+        XCTAssertEqual(titles, ["Episode 2", "Episode 1"])
+        gate.release()
+        await inference.value
+        _ = await refreshing.value
+    }
+
     func testRefreshAllAutoAddsNewEpisodesToQueueWhenEnabled() async throws {
         let feedURL = URL(string: "https://example.com/auto-add.xml")!
         let model = makeModel { _ in .ok(Self.feedXML(episodeCount: 1)) }

@@ -70,9 +70,9 @@ nonisolated extension Store {
     }
 
     /// "yyyy-MM-dd" in the user's local calendar — matches `ListeningStat.date`'s documented format.
-    public static func dayString(_ date: Date) -> String {
+    public static func dayString(_ date: Date, timeZone: TimeZone = .current) -> String {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
+        calendar.timeZone = timeZone
         let components = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", components.year ?? 1970, components.month ?? 1, components.day ?? 1)
     }

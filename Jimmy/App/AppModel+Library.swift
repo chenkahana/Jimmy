@@ -116,16 +116,40 @@ extension AppModel {
         }
         guard !Task.isCancelled else { return false }
 
-        let requests = subscribedPodcasts.map {
+        let fetchable = subscribedPodcasts.filter { ["http", "https"].contains($0.feedURL.scheme?.lowercased() ?? "") }
+        let ordered: [JimmyKit.Podcast]
+        if scope == .library, fetchable.count > 1 {
+            // This reads local aggregates and an already-produced hint snapshot. It never calls a model.
+            let facts = try? await readyStore.feedPrioritySnapshot()
+            let playingID = playback.flatMap { $0.isPlaying && !$0.isStandalone ? $0.currentEpisode?.podcastID : nil }
+            let byID = Dictionary(uniqueKeysWithValues: fetchable.map { ($0.id, $0) })
+            let candidates = fetchable.map { podcast in
+                FeedRefreshCandidate(id: podcast.id, lastAttempt: facts?.lastDispatch[podcast.id] ?? podcast.lastFetched,
+                                     isPlaying: podcast.id == playingID, autoAddsToQueue: podcast.autoAddToQueue,
+                                     evidence: facts?.evidence[podcast.id] ?? .init())
+            }
+            let hints = facts?.hintCache?.hints(matching: facts?.evidence ?? [:]) ?? []
+            ordered = FeedRefreshCandidate.order(candidates, hintedIDs: hints).compactMap { byID[$0] }
+        } else {
+            ordered = fetchable
+        }
+        guard !Task.isCancelled else { return false }
+        let requests = ordered.map {
             FeedRefreshRequest(podcastID: $0.id, feedURL: $0.feedURL, etag: $0.etag)
         }
-        let queueEnabled = Set(subscribedPodcasts.filter(\.autoAddToQueue).map(\.id))
+        let queueEnabled = Set(ordered.filter(\.autoAddToQueue).map(\.id))
         var errors: [UUID: String] = scope == .library ? [:] : lastRefreshErrors
         var autoAddedCount = 0
-        for await outcome in FeedRefresher.outcomes(requests, fetcher: feedFetcher) {
+        for await event in FeedRefresher.events(requests, fetcher: feedFetcher) {
             guard !Task.isCancelled else { return false }
-            await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: queueEnabled,
-                        autoAddedCount: &autoAddedCount, errors: &errors)
+            switch event {
+            case .dispatched(let ids):
+                // A ledger error never cancels network work or prevents saving a response.
+                try? await readyStore.recordFeedDispatch(ids)
+            case .outcome(let outcome):
+                await apply(outcome, readyStore: readyStore, autoAddPodcastIDs: queueEnabled,
+                            autoAddedCount: &autoAddedCount, errors: &errors)
+            }
         }
         guard !Task.isCancelled else { return false }
         lastRefreshErrors = errors

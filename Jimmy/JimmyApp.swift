@@ -159,6 +159,9 @@ struct JimmyApp: App {
         .task(id: scenePhase) {
             await refreshWhileActive()
         }
+        .task(id: scenePhase, priority: .utility) {
+            await updateFeedPriorityHintsWhileActive()
+        }
     }
     
     // MARK: - Initialization
@@ -221,6 +224,20 @@ struct JimmyApp: App {
             _ = await appModel.refreshAll()
             guard !Task.isCancelled else { return }
             schedule.next = clock.now.advanced(by: .seconds(5 * 60))
+        }
+    }
+
+    /// Separate scene task. Fetch can launch concurrently or finish before this task starts.
+    @MainActor
+    private func updateFeedPriorityHintsWhileActive() async {
+        guard scenePhase == .active, !isRunningUnitTests, !DemoLibrary.isRequested() else { return }
+        // Avoid contending with first launch, screen setup, or the first refresh.
+        do { try await Task.sleep(for: .seconds(15)) } catch { return }
+        while !Task.isCancelled {
+            if let store = appModel.readyStore {
+                await appModel.feedPriorityHintUpdater.updateIfDue(store: store)
+            }
+            do { try await Task.sleep(for: .seconds(60 * 60)) } catch { return }
         }
     }
 

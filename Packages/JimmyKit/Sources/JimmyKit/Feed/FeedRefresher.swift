@@ -40,6 +40,12 @@ nonisolated public struct FeedRefreshOutcome: Sendable {
     }
 }
 
+/// A batch accepted by the existing concurrent workers, or a completed feed.
+nonisolated public enum FeedRefreshEvent: Sendable {
+    case dispatched([UUID])
+    case outcome(FeedRefreshOutcome)
+}
+
 /// Refreshes many feeds concurrently, capped at a fixed number of fetches in flight,
 /// so one slow or huge feed can't starve the rest and a user with hundreds of
 /// subscriptions doesn't open hundreds of sockets at once. One feed failing (network
@@ -63,24 +69,47 @@ nonisolated public enum FeedRefresher {
         _ requests: [FeedRefreshRequest],
         fetcher: FeedFetcher = FeedFetcher()
     ) -> AsyncStream<FeedRefreshOutcome> {
+        stream(requests, fetcher: fetcher) { event in
+            guard case .outcome(let outcome) = event else { return nil }
+            return outcome
+        }
+    }
+
+    public static func events(
+        _ requests: [FeedRefreshRequest],
+        fetcher: FeedFetcher = FeedFetcher()
+    ) -> AsyncStream<FeedRefreshEvent> {
+        stream(requests, fetcher: fetcher) { $0 }
+    }
+
+    private static func stream<Element: Sendable>(
+        _ requests: [FeedRefreshRequest], fetcher: FeedFetcher,
+        transform: @escaping @Sendable (FeedRefreshEvent) -> Element?
+    ) -> AsyncStream<Element> {
         AsyncStream { continuation in
             let worker = Task {
                 defer { continuation.finish() }
                 await withTaskGroup(of: FeedRefreshOutcome.self) { group in
                     var remaining = requests[...]
-
-                    func startNext() {
-                        guard let next = remaining.first, !Task.isCancelled else { return }
-                        remaining = remaining.dropFirst()
-                        group.addTask { await refreshOne(next, fetcher: fetcher) }
+                    func emit(_ event: FeedRefreshEvent) {
+                        if let element = transform(event) { continuation.yield(element) }
                     }
 
-                    for _ in 0..<min(maxConcurrentFetches, requests.count) { startNext() }
+                    func dispatch(upTo count: Int) {
+                        guard !remaining.isEmpty, !Task.isCancelled else { return }
+                        let batch = remaining.prefix(count)
+                        remaining = remaining.dropFirst(batch.count)
+                        for next in batch {
+                            group.addTask { await refreshOne(next, fetcher: fetcher) }
+                        }
+                        emit(.dispatched(batch.map(\.podcastID)))
+                    }
 
+                    dispatch(upTo: maxConcurrentFetches)
                     while let outcome = await group.next() {
                         if Task.isCancelled { break }
-                        continuation.yield(outcome)
-                        startNext()
+                        emit(.outcome(outcome))
+                        dispatch(upTo: 1)
                     }
                 }
             }

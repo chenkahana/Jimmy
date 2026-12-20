@@ -54,6 +54,8 @@ final class AppModel: Sendable {
     /// type-scoped) — every other `AppModel+*.swift` extension can set it too, by convention only.
     var lastRefreshErrors: [UUID: String] = [:]
 
+    @ObservationIgnored let feedPriorityHintUpdater = FeedPriorityHintUpdater()
+
     private let databasePath: String
     private let legacyInput: () -> LegacyInput?
 
