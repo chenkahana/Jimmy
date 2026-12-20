@@ -1,106 +1,109 @@
 name: Playback Queue interaction
-
 on:
-  pull_request:
-    paths:
-      - .github/workflows/playback-queue-ui.yml
-      - Jimmy/Views/QueueView.swift
-      - Jimmy/Views/Components/QueueReorder.swift
-      - Jimmy/Views/Components/EpisodeRow.swift
-      - Jimmy/Views/Components/DesignSystem.swift
-      - Jimmy/Views/Components/NowPlaying/NativeMiniPlayerView.swift
-      - Jimmy/App/DemoLibrary.swift
-      - Jimmy/JimmyApp.swift
-      - JimmyUITests/QueueInteractionTests.swift
-      - project.yml
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: queue-ui-${{ github.ref }}
-  cancel-in-progress: true
-
+  group: jimmy-190-same-fixture-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  queue-ui:
+  rtl-native-comparison:
+    if: github.repository == 'chenkahana/Jimmy' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/jimmy-190-rtl-comparison' && github.run_attempt == 1
+    name: Exact ${{ matrix.variant }} Hebrew title visual
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: main
+            app_commit: be5d755fcb6cec3407c1c134823627121af8ea6d
+          - variant: candidate
+            app_commit: 82b5724eeb7a04334fea8eccc9853324c1a132ca
+    env:
+      HOST: ${{ runner.environment }}
+      APP_COMMIT: ${{ matrix.app_commit }}
+      VARIANT: ${{ matrix.variant }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Prepare Xcode and select the fixture simulator
-        shell: bash
+          fetch-depth: 0
+      - name: Pin the source and select the same device class
         run: |
           set -euo pipefail
+          test "$HOST" = github-hosted
+          test "$(uname -sm)" = 'Darwin arm64'
+          test "$(git rev-parse HEAD^)" = 82b5724eeb7a04334fea8eccc9853324c1a132ca
+          mkdir -p "$RUNNER_TEMP/rtl-proof"
+          git worktree add --detach "$RUNNER_TEMP/rtl-source" "$APP_COMMIT"
+          cp Tools/QA/JimmyRTLTitleComparisonTests.swift "$RUNNER_TEMP/rtl-source/JimmyUITests/QueueInteractionTests.swift"
+          test "$(git -C "$RUNNER_TEMP/rtl-source" rev-parse HEAD)" = "$APP_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/rtl-source" diff --name-only)" = JimmyUITests/QueueInteractionTests.swift
           xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
-          xcodebuild -version
+          xcodebuild -version | tee "$RUNNER_TEMP/rtl-proof/xcode.txt"
           command -v xcodegen || brew install xcodegen
-          make project
-          # Hosted images may register device-specific runtimes. Use a compatible bundled iPhone
-          # instead of combining the last listed runtime with an unrelated device type.
           simulator=$(xcrun simctl list devices available --json | jq -cer '
             [.devices | to_entries[] | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-"))
-              | .key as $runtime | .value[] | select(.isAvailable and (.name | startswith("iPhone")))
-              | {name, udid, runtime: $runtime}]
-            | sort_by((.name != "iPhone 18 Pro"), (.name != "iPhone 17 Pro"), (.name != "iPhone 17"))
-            | first // error("No bundled iPhone on an available iOS 27 runtime")')
-          printf '%s\n' "$simulator"
+              | .key as $runtime | .value[] | select(.isAvailable and (.name == "iPhone 18 Pro" or .name == "iPhone 17 Pro"))
+              | {name, udid, runtime: $runtime}] | sort_by((.name != "iPhone 18 Pro"), .runtime) | first // error("iPhone comparison device not available")')
           echo "SIMULATOR_ID=$(jq -er .udid <<< "$simulator")" >> "$GITHUB_ENV"
-      - name: Build the app and interaction test (unsigned)
-        run: >-
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI
-          -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO
-          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build-for-testing
-      - name: Boot the fixture simulator
-        timeout-minutes: 5
-        shell: bash
+          jq -n --arg variant "$VARIANT" --arg source "$APP_COMMIT" --arg tree "$(git rev-parse "$APP_COMMIT^{tree}")" \
+            --arg script "$(shasum -a 256 Tools/QA/JimmyRTLTitleComparisonTests.swift | awk '{print $1}')" \
+            --argjson device "$simulator" '{variant:$variant,source:$source,tree:$tree,testSHA256:$script,device:$device}' \
+            > "$RUNNER_TEMP/rtl-proof/source.json"
+      - name: Build app and identical single test unsigned
+        timeout-minutes: 9
         run: |
+          cd "$RUNNER_TEMP/rtl-source"
+          make project
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath "$RUNNER_TEMP/rtl-build" \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build-for-testing
+      - name: Boot and use only the native one-case touch path
+        timeout-minutes: 9
+        run: |
+          set -euo pipefail
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
-      - name: Check the Queue to Now Playing path without video
+          cd "$RUNNER_TEMP/rtl-source"
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath "$RUNNER_TEMP/rtl-build" \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
+            -only-testing:JimmyQueueUITests/JimmyRTLTitleComparisonTests/testSafeTitleViewport \
+            -resultBundlePath "$RUNNER_TEMP/rtl-case.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building \
+            | tee "$RUNNER_TEMP/rtl-proof/xctest.log"
+      - name: Copy native PNGs straight out of the XCTest sandbox
         if: ${{ !cancelled() }}
-        timeout-minutes: 7
-        shell: bash
+        timeout-minutes: 3
         run: |
           set -euo pipefail
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
-            -only-testing:JimmyQueueUITests/QueueInteractionTests/testDesignLanguageKeepsNowPlayingControlsUsable \
-            -resultBundlePath "$PWD/now-playing-design.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building
-      - name: Exercise the actual Queue with touches and record the screen
-        if: ${{ !cancelled() }}
-        timeout-minutes: 12
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p queue-proof
-          xcrun simctl io "$SIMULATOR_ID" recordVideo --codec=h264 --force queue-proof/queue-gesture.mp4 &
-          recorder=$!
-          stop_recording() {
-            kill -INT "$recorder" || true
-            wait "$recorder" || true
-          }
-          trap stop_recording EXIT
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
-            -skip-testing:JimmyQueueUITests/QueueInteractionTests/testDesignLanguageKeepsNowPlayingControlsUsable \
-            -resultBundlePath "$PWD/queue-ui.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building
-      - name: Export simulator screenshots
-        if: always()
-        timeout-minutes: 2
-        continue-on-error: true
-        shell: bash
-        run: |
-          if [ -d queue-ui.xcresult ]; then
-            xcrun xcresulttool export attachments --path queue-ui.xcresult --output-path queue-proof/stills
+          runner=$(find "$RUNNER_TEMP/rtl-build/Build/Products" -type d -name 'JimmyQueueUITests-Runner.app' -print -quit)
+          test -n "$runner"
+          runner_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$runner/Info.plist")
+          container=$(xcrun simctl get_app_container "$SIMULATOR_ID" "$runner_id" data || true)
+          proof="$RUNNER_TEMP/rtl-proof"
+          shots="$container/tmp/jimmy-rtl-comparison"
+          if [[ -n "$container" && -s "$shots/03-expanded-after-pan.png" ]]; then
+            for name in 01-queue 02-expanded-opening 03-expanded-after-pan; do
+              sips -g pixelWidth -g pixelHeight "$shots/$name.png"
+              cp "$shots/$name.png" "$proof/$name.png"
+            done
+          else
+            # Optional short fallback from this one-case result only; never record or upload a movie.
+            python3 - "$RUNNER_TEMP/rtl-case.xcresult" "$proof/attachments" <<'PYTHON'
+          import subprocess, sys
+          subprocess.run(['xcrun', 'xcresulttool', 'export', 'attachments', '--path', sys.argv[1], '--output-path', sys.argv[2]], check=True, timeout=65)
+          PYTHON
+            test -n "$(find "$proof/attachments" -name '*.png' -print -quit)"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+        if: ${{ !cancelled() }}
         with:
-          name: playback-queue-interaction
-          path: queue-proof/
-          retention-days: 7
+          name: jimmy-190-rtl-${{ matrix.variant }}
+          path: ${{ runner.temp }}/rtl-proof
+          retention-days: 3
+          if-no-files-found: error
