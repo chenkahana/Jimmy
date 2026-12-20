@@ -16,6 +16,16 @@ jobs:
       pull-requests: write
     steps:
       - run: |
+          set -euo pipefail
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          if [[ -z "$files" ]]; then
+            echo "Can't verify the dependency paths; not enabling auto-merge." >&2
+            exit 1
+          fi
+          if grep -q '^Dependencies/SuiteThemeCatalog/' <<< "$files"; then
+            echo 'Theme catalog version bumps require the normal product review path.'
+            exit 0
+          fi
           gh pr review "$PR" --approve --body "Dependency update from Dependabot; merges automatically once CI is green."
           gh pr merge "$PR" --auto --squash
         env:
