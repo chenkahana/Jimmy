@@ -201,6 +201,8 @@ struct EpisodeRow<Trailing: View>: View {
 
     private func horizontal(_ snippet: String?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
+            // The complete text block, including progress, shares one center line with the
+            // artwork and the Play/More stack; title animation never changes the proposed height.
             HStack(alignment: rowAlignment, spacing: JimmyDesign.Spacing.md) {
                 openButton(snippet) {
                     HStack(alignment: rowAlignment, spacing: JimmyDesign.Spacing.md) {
@@ -258,16 +260,23 @@ struct EpisodeRow<Trailing: View>: View {
 
     private func textColumn(_ snippet: String?) -> some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.xs) {
-            Text(model.title)
-                .font(.jimmy(.headline))
-                .foregroundStyle(model.isPlayed ? (style == .queue ? queuePalette.muted : .secondary) : .primary)
-                .lineLimit(isStacked ? nil : style.titleLineLimit)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
-                .modifier(EpisodeSeenVisibility(
-                    episodeID: model.id, podcastID: model.podcastID, enabled: marksSeenWhenVisible && model.isNew
-                ))
+            Group {
+                if style == .queue {
+                    QueueSlidingTitle(title: model.title)
+                        .foregroundStyle(model.isPlayed ? queuePalette.muted : .primary)
+                } else {
+                    Text(model.title)
+                        .foregroundStyle(model.isPlayed ? .secondary : .primary)
+                        .lineLimit(isStacked ? nil : style.titleLineLimit)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(.jimmy(.headline))
+            .layoutPriority(1)
+            .modifier(EpisodeSeenVisibility(
+                episodeID: model.id, podcastID: model.podcastID, enabled: marksSeenWhenVisible && model.isNew
+            ))
 
             if let snippet {
                 Text(snippet)
@@ -405,5 +414,80 @@ struct EpisodePlaceholderRows: View {
             .disabled(true)
             .accessibilityHidden(true)
         }
+    }
+}
+
+
+/// A fixed-height, noninteractive viewport. VoiceOver reads the full title from the row button;
+/// no horizontal gesture competes with the Queue's long-press, reordering, or scrolling.
+private struct QueueSlidingTitle: View {
+    let title: String
+    @Environment(\.layoutDirection) private var uiDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var textWidth: CGFloat = 0
+    @State private var epoch = Date()
+
+    private var label: Text { Text(verbatim: title.split(whereSeparator: \.isNewline).joined(separator: " ")) }
+
+    private var isRightToLeft: Bool {
+        for scalar in title.unicodeScalars where CharacterSet.letters.contains(scalar) {
+            switch scalar.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1E800...0x1EEFF: return true
+            default: return false
+            }
+        }
+        return uiDirection == .rightToLeft
+    }
+
+    var body: some View {
+        // Use a constant one-line typographic box, regardless of the true title's script or length.
+        Text(verbatim: "Ag").lineLimit(1).hidden()
+            .frame(maxWidth: .infinity)
+            .overlay {
+                GeometryReader { viewport in
+                    let width = viewport.size.width
+                    let height = viewport.size.height
+                    let excess = max(0, textWidth - width)
+                    if excess > 1, !reduceMotion, scenePhase == .active {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                            let offset = travel(excess: excess, time: context.date.timeIntervalSince(epoch))
+                            label.lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                                .position(x: isRightToLeft ? width - textWidth / 2 + offset : textWidth / 2 - offset,
+                                          y: height / 2)
+                        }
+                    } else {
+                        label.lineLimit(1).truncationMode(.tail)
+                            .frame(width: width, height: height, alignment: isRightToLeft != (uiDirection == .rightToLeft) ? .trailing : .leading)
+                    }
+                }
+                .clipped()
+            }
+            .overlay {
+                label.lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { value in
+                        textWidth = value
+                        epoch = .now
+                    }
+            }
+            .onChange(of: title) { epoch = .now }
+            .onChange(of: scenePhase) { epoch = .now }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
+
+    private func travel(excess: CGFloat, time: TimeInterval) -> CGFloat {
+        let pause: TimeInterval = 1.25
+        let duration = max(0.5, Double(excess) / 28)
+        let phase = max(0, time).truncatingRemainder(dividingBy: 2 * (pause + duration))
+        let fraction: Double
+        switch phase {
+        case ..<pause: fraction = 0
+        case ..<(pause + duration): fraction = (phase - pause) / duration
+        case ..<(2 * pause + duration): fraction = 1
+        default: fraction = 1 - (phase - 2 * pause - duration) / duration
+        }
+        return excess * CGFloat(fraction)
     }
 }
