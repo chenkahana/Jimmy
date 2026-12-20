@@ -1,0 +1,54 @@
+name: Manual RSS refresh with an unrelated stalled request
+on:
+  push:
+    branches: ['qa/rss-held-feed-comparison']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: github.repository == 'chenkahana/Jimmy' && github.run_attempt == 1
+    runs-on: xcode-27
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: stock
+            source: c6ba4dd9bfe6f19c5185f6b66e919ffecb502e4d
+          - leg: candidate
+            source: 7a6ef50e8c2bd51811be34801e9fa7e0125d5118
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch pinned product revision and the unchanged public publisher fixture
+        shell: bash
+        env:
+          PRODUCT_SHA: ${{ matrix.source }}
+          TEST_LEG: ${{ matrix.leg }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' | sort | tail -1)
+          [[ -n "$xcode" ]]
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          product="$RUNNER_TEMP/product"
+          git init --quiet "$product"
+          git -C "$product" fetch --quiet --depth 1 https://github.com/chenkahana/Jimmy.git "$PRODUCT_SHA"
+          git -C "$product" -c advice.detachedHead=false checkout --quiet --detach "$PRODUCT_SHA"
+          test "$(git -C "$product" rev-parse HEAD)" == "$PRODUCT_SHA"
+          curl --fail --silent --show-error --max-time 18 --max-filesize 1250000 --proto '=https' 'https://feeds.megaphone.fm/POLTD2316968013' -o "$RUNNER_TEMP/publisher.xml"
+          echo "e555234daaa112e89729c3e4c90d2953884555b306fb7c872ebf477f4747bbbd  $RUNNER_TEMP/publisher.xml" | shasum -a 256 -c
+          python3 ./materialize-held.py "$product" "$PWD" "$RUNNER_TEMP/publisher.xml" '4691ad18-fbfa-11f1-9b34-fb410f763195' "$TEST_LEG"
+      - name: Exercise manual refresh with the unrelated response held
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/product"
+          xcodegen generate --quiet
+          sim=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(i["udid"] for k,v in d.items() if ".iOS-27" in k for i in v if i["name"].startswith("iPhone") and i["isAvailable"]))')
+          test -n "$sim"
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Debug -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:JimmyTests/ExactRSSHeldFeedTests/testPublishedEpisodeWhileAnUnrelatedFeedIsHeld CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
