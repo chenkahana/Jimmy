@@ -1,0 +1,30 @@
+name: Native background refresh policy fixture
+on:
+  push:
+    branches: ['qa/jimmy-simulator-scheduler-proof']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: github.repository == 'chenkahana/Jimmy' && github.run_attempt == 1
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run the exact native scheduler and newly published episode tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' | sort | tail -1)
+          [[ -n "$xcode" ]]
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          printf 'Test source: %s\n' "$(git rev-parse HEAD)"
+          xcodegen generate --quiet
+          sim=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(i["udid"] for k,v in d.items() if ".iOS-27" in k for i in v if i["name"].startswith("iPhone") and i["isAvailable"]))')
+          test -n "$sim"
+          xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -configuration Debug -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:JimmyTests/BackgroundSchedulerPolicyTests -only-testing:JimmyTests/FeedRefreshGateTests -only-testing:JimmyTests/AppModelLibraryTests/testBackgroundHandlerCommitsNewlyPublishedEpisode CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test

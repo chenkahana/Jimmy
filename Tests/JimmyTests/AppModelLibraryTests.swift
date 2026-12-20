@@ -196,6 +196,7 @@ final class AppModelLibraryTests: XCTestCase {
         let titles = try await store.episodes(podcastID: podcast.id).map(\.title)
         XCTAssertTrue(completed)
         XCTAssertEqual(titles, ["Episode 2", "Episode 1"])
+        print("BACKGROUND_HANDLER_FIXTURE completed=\(completed) stored_newest_first=\(titles == ["Episode 2", "Episode 1"])")
     }
 
     func testRefreshAllAutoAddsNewEpisodesToQueueWhenEnabled() async throws {
