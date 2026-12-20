@@ -85,7 +85,32 @@ jobs:
           name: playback-queue-appearance
           path: queue-appearance/
           retention-days: 7
+      - name: Check the Queue to Now Playing path without video
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
+            -only-testing:JimmyQueueUITests/QueueInteractionTests/testDesignLanguageKeepsNowPlayingControlsUsable \
+            -resultBundlePath "$PWD/now-playing-design.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building
+      - name: Export the Now Playing simulator screenshots
+        if: always()
+        shell: bash
+        run: |
+          if [ -d now-playing-design.xcresult ]; then
+            xcrun xcresulttool export attachments --path now-playing-design.xcresult --output-path now-playing-stills
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: now-playing-design-stills
+          path: now-playing-stills/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Exercise the actual Queue with touches and record the screen
+        if: ${{ !cancelled() }}
         timeout-minutes: 12
         shell: bash
         run: |
@@ -100,6 +125,7 @@ jobs:
           trap stop_recording EXIT
           xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
+            -skip-testing:JimmyQueueUITests/QueueInteractionTests/testDesignLanguageKeepsNowPlayingControlsUsable \
             -resultBundlePath "$PWD/queue-ui.xcresult" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building
       - name: Export simulator screenshots

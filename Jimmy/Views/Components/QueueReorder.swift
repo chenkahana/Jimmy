@@ -284,6 +284,12 @@ struct QueueScrollViewProbe: UIViewRepresentable {
 struct QueueReorderGhost<Row: View>: View {
     let reorder: QueueReorder
     @ViewBuilder let row: (UUID) -> Row
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.jimmyTheme) private var theme
+
+    private var shadowTint: Color {
+        JimmyDesign.QueuePalette(scheme: scheme, theme: theme.palette).canvas
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -294,8 +300,9 @@ struct QueueReorderGhost<Row: View>: View {
                     .frame(width: frame.width, height: frame.height)
                     .scaleEffect(reorder.lifted ? 1.025 : 1, anchor: reorder.anchor)
                     .rotationEffect(.degrees(reorder.tilt), anchor: reorder.anchor)
+                    .compositingGroup()
                     .shadow(
-                        color: .black.opacity(reorder.lifted ? 0.26 : 0),
+                        color: JimmyDesign.Shadow.tinted(by: shadowTint, opacity: reorder.lifted ? 0.26 : 0),
                         radius: reorder.lifted ? 22 : 0,
                         x: 0,
                         y: reorder.lifted ? 14 : 0

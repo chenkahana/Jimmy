@@ -74,6 +74,7 @@ nonisolated struct PlayerCoverShape: Shape {
 struct PlayerCoverLight: ViewModifier {
     let expanded: Bool
     let playing: Bool
+    var shadowTint: Color? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.speakingLevel) private var level
@@ -99,7 +100,8 @@ struct PlayerCoverLight: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
-            .shadow(color: .black.opacity(0.24), radius: 2 + 15 * lift, y: 1 + 12 * lift)
+            .shadow(color: JimmyDesign.Shadow.tinted(by: shadowTint, opacity: 0.24),
+                    radius: 2 + 15 * lift, y: 1 + 12 * lift)
             .rotation3DEffect(.degrees(expanded && !raised ? 7 : 0), axis: (x: 1, y: -0.4, z: 0))
             .onAppear {
                 guard expanded, !arrived else { return }
