@@ -80,9 +80,10 @@ enum DemoLibrary {
         guard let store = model.readyStore else { return }
         #if DEBUG
         if let fixture = ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"],
-           fixture == "playback-queue" || fixture == "playback-queue-active" {
+           ["playback-queue", "playback-queue-active", "playback-queue-layout"].contains(fixture) {
             do {
-                let first = try await seedPlaybackQueue(in: store, playable: fixture == "playback-queue-active")
+                let layout = fixture == "playback-queue-layout"
+                let first = try await seedPlaybackQueue(in: store, playable: fixture != "playback-queue", layout: layout)
                 if ProcessInfo.processInfo.environment["JIMMY_DEMO_QUEUE_PLAY_ON_LAUNCH"] == "1", let first {
                     await model.play(first)
                 }
@@ -135,16 +136,25 @@ enum DemoLibrary {
 
     #if DEBUG
     /// Offline playback Queue UI fixture. Reusing its disposable database proves that a drop made it to disk.
-    private static func seedPlaybackQueue(in store: Store, playable: Bool) async throws -> JimmyKit.Episode? {
+    private static func seedPlaybackQueue(in store: Store, playable: Bool, layout: Bool) async throws -> JimmyKit.Episode? {
         guard try await store.podcasts().isEmpty else { return nil }
         let podcast = JimmyKit.Podcast(title: "Field Notes", cleanTitle: "Field Notes", author: "Jimmy QA",
                                        feedURL: URL(string: "https://example.invalid/fixture.xml")!)
         let audio = playable ? try makeFixtureAudio() : nil
         // Public CI uses original artwork and invented titles, not anyone's listening history.
-        let titles = playable
-            ? ["מסע בעקבות האור הראשון | סיפורים מהדרך", "לילה במדבר | קולות ורגעים מתחת לכוכבים"]
-            : ["The first light", "Under the canopy"]
-        let covers = playable ? try [makeFixtureCover(index: 0), makeFixtureCover(index: 1)] : []
+        let titles: [String]
+        if layout {
+            // A local Debug-only override reproduces a reported title without adding listening data to CI.
+            let localTitle = ProcessInfo.processInfo.environment["JIMMY_QA_LOCAL_QUEUE_TITLE"]
+                .map { String($0.prefix(500)) }.flatMap { $0.isEmpty ? nil : $0 }
+            titles = [localTitle ?? "מסע בעקבות האור הראשון | סיפורים מהדרך, פרק 108", "Hi",
+                      "The very long Queue title that otherwise needs several lines in this card and still keeps everything centered"]
+        } else {
+            titles = playable
+                ? ["מסע בעקבות האור הראשון | סיפורים מהדרך", "לילה במדבר | קולות ורגעים מתחת לכוכבים"]
+                : ["The first light", "Under the canopy"]
+        }
+        let covers = playable ? try (0..<titles.count).map(makeFixtureCover(index:)) : []
         let episodes = titles + ["Across the ridgeline", "The river below", "A warmer current",
                                  "Distant weather", "Overnight watch", "The long way home"]
         var firstPlayable: JimmyKit.Episode?
