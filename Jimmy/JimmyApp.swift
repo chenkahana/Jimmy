@@ -37,7 +37,7 @@ struct JimmyApp: App {
     @UIApplicationDelegateAdaptor(JimmyAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var appModel: AppModel
-    @State private var themeStore = JimmyThemeStore()
+    @State private var themeStore: JimmyThemeStore
     private let showsPerformanceHUD = ProcessInfo.processInfo.environment["JIMMY_SHOW_PERF_HUD"] == "1"
     private let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
@@ -45,6 +45,11 @@ struct JimmyApp: App {
     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "JimmyApp")
 
     init() {
+        let initialThemeStore = JimmyThemeStore()
+        #if DEBUG
+        if let choice = ThemePreviewFixture.launchPreview { initialThemeStore.showPreview(choice) }
+        #endif
+        _themeStore = State(initialValue: initialThemeStore)
         let isDemoLibrary = DemoLibrary.isRequested()
         let databasePath = AppModel.launchDatabasePath(isRunningUnitTests: isRunningUnitTests)
         let model = AppModel(

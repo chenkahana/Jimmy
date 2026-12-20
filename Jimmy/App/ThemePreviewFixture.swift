@@ -8,6 +8,16 @@ enum ThemePreviewFixture {
         DemoLibrary.isRequested() && ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"] == "theme-preview"
     }
 
+    /// Independent screenshot lane, deliberately preview-only and available only with the disposable fixture.
+    static var launchPreview: JimmyThemeChoice? {
+        guard isRequested, let key = ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PREVIEW"] else { return nil }
+        return JimmyThemeChoice(key: key)
+    }
+
+    static var opensPicker: Bool {
+        isRequested && ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PICKER"] == "1"
+    }
+
     static func seed(into model: AppModel) async throws {
         guard let store = model.readyStore, try await store.podcasts().isEmpty else { return }
         let directory = URL(fileURLWithPath: DemoLibrary.makeDatabasePath()).deletingLastPathComponent()

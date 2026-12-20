@@ -73,7 +73,7 @@ struct AppShell: View {
         .sheet(item: $shell.sheet) { sheet in
             switch sheet {
             case .settings:
-                NavigationStack { SettingsView().toolbar { doneButton } }
+                NavigationStack { settingsRoot }
                     .jimmyThemeScope(theme)
             case .addByURL:
                 ManualImportView()
@@ -96,6 +96,16 @@ struct AppShell: View {
                 .presentationDetents([.medium, .large])
             }
         }
+    }
+
+    @ViewBuilder
+    private var settingsRoot: some View {
+        #if DEBUG
+        if ThemePreviewFixture.opensPicker { JimmyThemePicker() }
+        else { SettingsView().toolbar { doneButton } }
+        #else
+        SettingsView().toolbar { doneButton }
+        #endif
     }
 
     private var doneButton: some ToolbarContent {
