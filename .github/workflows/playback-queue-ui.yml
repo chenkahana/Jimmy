@@ -4,16 +4,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: jimmy-190-named-ui-preflight-${{ github.ref }}
+  group: jimmy-190-named-paired-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  queue-27-2-preflight:
-    name: One native Queue case on named iOS 27.2
+  queue-27-2-paired:
+    name: Matching native Hebrew title phases on iOS 27.2
     if: github.repository == 'chenkahana/Jimmy' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/jimmy-190-rtl-comparison' && github.run_attempt == 1
     runs-on: xcode-27
-    timeout-minutes: 34
+    timeout-minutes: 58
     env:
-      APP_COMMIT: 82b5724eeb7a04334fea8eccc9853324c1a132ca
+      CANDIDATE: 82b5724eeb7a04334fea8eccc9853324c1a132ca
+      BASELINE: 130b6eb8f9df7d930262f14faa5f174750bbe338
     defaults:
       run:
         shell: bash
@@ -22,48 +23,40 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Require disposable host and exact unmodified candidate source
+      - name: Pin the hosted Mac, exact app sources and common diagnostics
         env:
           HOST: ${{ runner.environment }}
         run: |
           set -euo pipefail
           test "$HOST" = github-hosted
           test "$(uname -sm)" = 'Darwin arm64'
-          test "$(git rev-parse HEAD^^^^^)" = "$APP_COMMIT"
-          mkdir -p "$RUNNER_TEMP/queue-preflight"
-          git worktree add --detach "$RUNNER_TEMP/queue-source" "$APP_COMMIT"
-          test -z "$(git -C "$RUNNER_TEMP/queue-source" status --porcelain --untracked-files=all)"
-          git -C "$RUNNER_TEMP/queue-source" log -1 --format='%H %T' > "$RUNNER_TEMP/queue-preflight/source.txt"
+          test "$(git rev-parse HEAD^)" = 57936d939e2774d9e3987f61c7db60403a6ebe9b
+          test "$(git rev-parse "$BASELINE^{tree}")" = 070037ef81000561c3cc9c1b7fea772fc846b9ea
+          test "$(git rev-parse "$CANDIDATE^{tree}")" = 1d505a9536205e89bb2fc49987fc4d23de55514c
           xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
-          { sw_vers; xcodebuild -version; } > "$RUNNER_TEMP/queue-preflight/host.txt"
+          mkdir -p "$RUNNER_TEMP/rtl-shared"
+          { sw_vers; xcodebuild -version; shasum -a 256 Tools/QA/JimmyRTLTitleComparisonTests.swift; } > "$RUNNER_TEMP/rtl-shared/host.txt"
           command -v xcodegen || brew install xcodegen
-      - name: Verify Xcode can see the exact named simulator family
-        timeout-minutes: 6
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/queue-source"
-          make project
-          xcrun simctl list devices available > "$RUNNER_TEMP/queue-preflight/core-simulator.txt"
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -showdestinations 2>&1 \
-            | tee "$RUNNER_TEMP/queue-preflight/xcode-destinations.txt"
-          awk '/[Aa]vailable destinations|Destinations compatible/{ok=1;next} /[Ii]neligible destinations|Destinations incompatible/{ok=0} ok && /platform:iOS Simulator/ && /OS:27[.]2([,} ])+/ && /name:[ \t]*iPhone 18 Pro[ \t]*([,}]|$)/ {print;matched=1} END{exit !matched}' \
-            "$RUNNER_TEMP/queue-preflight/xcode-destinations.txt" | tee "$RUNNER_TEMP/queue-preflight/destination.txt"
-      - name: Let one Xcode test invocation build and boot, then run the existing touch case
-        timeout-minutes: 20
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/queue-source"
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath "$RUNNER_TEMP/queue-derived" \
-            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
-            -only-testing:JimmyQueueUITests/QueueInteractionTests/testDesignLanguageKeepsNowPlayingControlsUsable \
-            -resultBundlePath "$RUNNER_TEMP/one-case.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test \
-            | tee "$RUNNER_TEMP/queue-preflight/test.log"
-          grep -E "Test Case .+testDesignLanguageKeepsNowPlayingControlsUsable.+passed" "$RUNNER_TEMP/queue-preflight/test.log"
+      - name: Current main, one real native touch and evidence captured while running
+        id: baseline
+        timeout-minutes: 25
+        run: bash Tools/QA/jimmy-rtl-paired-side.sh main "$BASELINE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+        if: ${{ !cancelled() }}
         with:
-          name: jimmy-27-2-queue-one-case
-          path: ${{ runner.temp }}/queue-preflight/
+          name: jimmy-rtl-27-2-main
+          path: ${{ runner.temp }}/rtl-proof-main/
+          retention-days: 3
+          if-no-files-found: error
+      - name: Candidate, repeat the same real native touch on the same Mac and destination
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        timeout-minutes: 25
+        run: bash Tools/QA/jimmy-rtl-paired-side.sh candidate "$CANDIDATE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        with:
+          name: jimmy-rtl-27-2-candidate
+          path: ${{ runner.temp }}/rtl-proof-candidate/
           retention-days: 3
           if-no-files-found: error

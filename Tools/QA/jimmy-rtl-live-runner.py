@@ -100,8 +100,8 @@ with log.open('wb') as stdout, log.open('rb') as reader:
                 'App launch and automation returned' in (proof / 'progress.txt').read_text(errors='replace')) and time_of_launch is None:
             time_of_launch = now
             print('App automation returned; separate interaction budget begins.', flush=True)
-        if selected is None and now-launch > 540:
-            stop = 'XCTest runner bootstrap exceeded 9 minutes after simulator boot'
+        if selected is None and now-launch > 780:
+            stop = 'Xcode build and XCTest bootstrap exceeded 13 minutes before the named test'
         elif selected is not None and time_of_launch is None and now-selected > 600:
             stop = 'App automation startup exceeded 10 minutes after the test began'
         elif time_of_launch is not None and now-time_of_launch > 165:
