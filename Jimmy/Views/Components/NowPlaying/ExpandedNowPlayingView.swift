@@ -353,6 +353,7 @@ struct ExpandedNowPlayingView: View {
             .modifier(PlayerCoverLight(expanded: true, playing: playing, shadowTint: reduceTransparency ? nil : washTint ?? baseColor))
             .background { artworkGlow(image) }
             .modifier(SpeakingArtwork(playback: appModel.playback))
+            .nowPlayingCoverAnchor(.expanded, image: image)
             .scaleEffect(reduceMotion || playing ? 1 : 0.93)
             .animation(reduceMotion ? nil : .smooth(duration: 0.48), value: playing)
             .frame(maxWidth: maxSide)

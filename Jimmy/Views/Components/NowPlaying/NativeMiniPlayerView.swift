@@ -165,6 +165,7 @@ struct NativeMiniPlayerView: View {
                 .frame(width: side, height: side)
                 .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
                 .accessibilityHidden(true)
+                .nowPlayingCoverAnchor(.mini, image: image)
         } else {
             // The live reference falls back to the show's cover when the episode's fails; a held
             // outgoing one keeps the cover last drawn for it.
@@ -180,6 +181,7 @@ struct NativeMiniPlayerView: View {
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: side * 0.18, style: .continuous))
             .accessibilityHidden(true)
+            .nowPlayingCoverAnchor(.mini, image: image)
         }
     }
 
