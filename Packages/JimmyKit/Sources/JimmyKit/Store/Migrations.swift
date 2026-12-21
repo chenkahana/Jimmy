@@ -118,6 +118,22 @@ nonisolated enum Migrations {
                     ON listening_stats (date) WHERE podcastID IS NOT NULL;
                 """)
         }
+        migrator.registerMigration("v30_episode_feed_extras") { db in
+            try db.execute(sql: """
+                CREATE TABLE episode_feed_extras (
+                    episodeID TEXT NOT NULL PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
+                    transcriptURL TEXT,
+                    transcriptFormat TEXT,
+                    transcriptJSON TEXT,
+                    chaptersURL TEXT,
+                    chaptersJSON TEXT
+                );
+                UPDATE podcasts SET etag = NULL WHERE etag IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id);
+                """)
+            // A one-time conditional-GET reset lets already-followed feeds fill in sources on
+            // their next ordinary refresh. Do not trigger a separate pass or change priorities.
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

@@ -65,12 +65,18 @@ struct AssistantView: View {
                                 onConfirm: { Task { await viewModel.confirmPending() } },
                                 onCancel: { viewModel.confirmations.dismissPending() }
                             )
+                            .id("assistant-confirmation")
                         }
                     }
                     .padding()
                 }
+                .onChange(of: viewModel.confirmations.pending) { _, pending in
+                    if pending != nil {
+                        Motion.animate { proxy.scrollTo("assistant-confirmation", anchor: .bottom) }
+                    }
+                }
                 .onChange(of: viewModel.messages.last?.text) { _, _ in
-                    guard let lastID = viewModel.messages.last?.id else { return }
+                    guard viewModel.confirmations.pending == nil, let lastID = viewModel.messages.last?.id else { return }
                     Motion.animate { proxy.scrollTo(lastID, anchor: .bottom) }
                 }
             }

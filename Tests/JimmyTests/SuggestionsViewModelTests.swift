@@ -107,18 +107,41 @@ final class SuggestionsViewModelTests: XCTestCase {
         XCTAssertFalse(session.prompts.isEmpty)
     }
 
+    func testZeroFinishedSuggestionsKeepLibraryAndResumeReasonsWithoutUsingTheModel() async {
+        let actions = FakeSuggestionsActions()
+        let show = JimmyKit.Podcast.fixture(title: "Planet Money")
+        let fresh = JimmyKit.Episode.fixture(title: "Fresh", podcastID: show.id)
+        let started = JimmyKit.Episode.fixture(title: "Started", podcastID: show.id)
+        actions.podcastsToReturn = [show]
+        actions.episodesToReturn = [fresh, started]
+        actions.progressToReturn = [JimmyKit.Progress(episodeID: started.id, position: 15, isFinished: false)]
+        let session = FakeSuggestionsModelSession()
+        session.reasonToReturn = "Because you finished 0 episodes."
+
+        let model = SuggestionsViewModel(actions: actions, availability: .available, session: session)
+        await model.load()
+
+        let reasons = Dictionary(uniqueKeysWithValues: model.upNext.map { ($0.id, $0.reason) })
+        XCTAssertEqual(reasons["episode-\(fresh.id.uuidString)"], "From Planet Money, in your library.")
+        XCTAssertEqual(reasons["episode-\(started.id.uuidString)"], "Picking up where you left off in Planet Money.")
+        XCTAssertFalse(session.prompts.contains { $0.hasPrefix("Episode:") })
+    }
+
     func testAModelErrorLeavesThePlainReasonInPlace() async {
         let actions = FakeSuggestionsActions()
         let show = JimmyKit.Podcast.fixture(title: "Show")
         let candidate = JimmyKit.Episode.fixture(title: "Candidate", podcastID: show.id)
         actions.podcastsToReturn = [show]
-        actions.episodesToReturn = [candidate]
+        let finished = JimmyKit.Episode.fixture(title: "Finished", podcastID: show.id)
+        actions.episodesToReturn = [candidate, finished]
+        actions.progressToReturn = [JimmyKit.Progress(episodeID: finished.id, position: 100, isFinished: true)]
         let session = FakeSuggestionsModelSession()
         session.errorToThrow = FakeSuggestionsError()
 
         let viewModel = SuggestionsViewModel(actions: actions, availability: .available, session: session)
         await viewModel.load()
 
+        XCTAssertFalse(session.prompts.isEmpty)
         XCTAssertFalse(viewModel.upNext.first?.reason.isEmpty ?? true)
         XCTAssertNotEqual(viewModel.upNext.first?.reason, "Model-written reason")
     }

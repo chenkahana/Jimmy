@@ -53,6 +53,25 @@ final class AssistantToolsTests: XCTestCase {
         XCTAssertEqual(actions.queuedEpisodes.first?.playNext, false)
     }
 
+    func testQueueEpisodeToolAddsNewestFromTheRequestedShowWithoutChangingPlayback() async throws {
+        let actions = FakeAssistantActions()
+        let money = JimmyKit.Podcast.fixture(title: "Planet Money")
+        let older = JimmyKit.Episode.fixture(title: "Older", podcastID: money.id, publishedDate: Date(timeIntervalSince1970: 100))
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: money.id, publishedDate: Date(timeIntervalSince1970: 200))
+        let playing = JimmyKit.Episode.fixture(title: "From another show", publishedDate: Date(timeIntervalSince1970: 300))
+        actions.podcastsToReturn = [money]
+        actions.episodesToReturn = [older, playing, newest]
+        actions.nowPlayingToReturn = playing
+        let tool = QueueEpisodeTool(actions: actions)
+
+        let receipt = try await tool.call(arguments: QueueEpisodeArguments(query: "the newest Planet Money episode", playNext: false))
+
+        XCTAssertEqual(actions.queuedEpisodes.first?.episode, newest)
+        XCTAssertTrue(actions.playedEpisodes.isEmpty)
+        XCTAssertEqual(actions.nowPlayingEpisode(), playing)
+        XCTAssertEqual(receipt, "Added \"Newest\" to the end of the queue.")
+    }
+
     func testSearchPodcastsToolListsTheResults() async throws {
         let actions = FakeAssistantActions()
         actions.searchResultsToReturn = [
@@ -90,13 +109,15 @@ final class AssistantToolsTests: XCTestCase {
         let actions = FakeAssistantActions()
         let feedURL = URL(string: "https://example.com/feed")!
         actions.searchResultsToReturn = [AssistantPodcastResult(title: "Radiolab", author: "WNYC", feedURL: feedURL)]
-        actions.subscribeError = FakeAssistantError()
+        actions.subscribeError = NSError(domain: "InternalSyntheticError", code: 73,
+                                         userInfo: [NSLocalizedDescriptionKey: "private raw detail"])
         let tool = SubscribeTool(actions: actions)
 
         let result = try await tool.call(arguments: SubscribeArguments(show: "Radiolab"))
 
         XCTAssertTrue(actions.subscribedFeedURLs.isEmpty)
         XCTAssertTrue(result.lowercased().contains("couldn't subscribe"))
+        XCTAssertFalse(result.contains("private raw detail"))
     }
 
     func testUnsubscribeToolRequestsConfirmationAndDoesNotActUntilConfirmed() async throws {
