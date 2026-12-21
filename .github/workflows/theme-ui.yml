@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/theme-ui.yml
+      - Tools/QA/theme-ui-receipt.py
       - Dependencies/SuiteThemeCatalog/**
       - Tools/materialize-suite-theme.py
       - Tools/stage-suite-theme
@@ -42,107 +43,66 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Prepare Xcode and select the fixture simulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
-          sudo xcode-select -s "$xcode"
-          xcodebuild -version
-          command -v xcodegen || brew install xcodegen
-          make project
-          # Hosted images may register device-specific runtimes. Use a compatible bundled iPhone
-          # instead of combining the last listed runtime with an unrelated device type.
-          simulator=$(xcrun simctl list devices available --json | jq -cer '
-            [.devices | to_entries[] | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-"))
-              | .key as $runtime | .value[] | select(.isAvailable and (.name | startswith("iPhone")))
-              | {name, udid, runtime: $runtime}]
-            | sort_by((.name != "iPhone 17 Pro"), (.name != "iPhone 17"), (.name != "iPhone 18 Pro"))
-            | first // error("No bundled iPhone on an available iOS 27 runtime")')
-          printf '%s\n' "$simulator"
-          echo "SIMULATOR_ID=$(jq -er .udid <<< "$simulator")" >> "$GITHUB_ENV"
-      - name: Build the app and interaction test (unsigned)
-        run: >-
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyThemeUI -derivedDataPath build/ThemeUI
-          -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO
-          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build-for-testing
-      - name: Boot the fixture simulator
-        timeout-minutes: 5
-        shell: bash
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR_ID" -b
-      - name: Exercise the theme picker with real touches
-        timeout-minutes: 26
+      - name: Pin exact source and verify the named iOS 27.2 simulator
+        timeout-minutes: 8
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p theme-proof
-          python3 - <<'PY'
-          import os, signal, subprocess, time
-          from pathlib import Path
-
-          result = str(Path.cwd() / 'theme-ui.xcresult')
-          destination = 'platform=iOS Simulator,id=' + os.environ['SIMULATOR_ID']
-          invocation = ['xcodebuild', '-project', 'Jimmy.xcodeproj', '-scheme', 'JimmyThemeUI',
-                        '-derivedDataPath', 'build/ThemeUI', '-destination', destination,
-                        '-parallel-testing-enabled', 'NO', '-test-timeouts-enabled', 'YES',
-                        '-default-test-execution-time-allowance', '540', '-maximum-test-execution-time-allowance', '600',
-                        '-resultBundlePath', result, 'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO',
-                        'test-without-building']
-          log = Path('theme-proof/interaction.log')
-          # This runner previously spent over seven minutes before XCTest began. Budget
-          # bootstrapping separately from interactions and give XCTest time to finalize.
-          waiting_for_test = True
-          deadline = time.monotonic() + 720
-          marker = b"testPresetsAndCustomThemeOnNativeScreens]' started"
-          reason = None
-          with log.open('wb') as output, log.open('rb') as reader:
-              child = subprocess.Popen(invocation, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
-              tail = b''
-              while child.poll() is None:
-                  tail = tail[-len(marker):] + reader.read()
-                  if waiting_for_test and marker in tail:
-                      waiting_for_test = False
-                      deadline = time.monotonic() + 720
-                      print('Named XCTest started; interaction and result-finalization window now active.', flush=True)
-                  if time.monotonic() >= deadline:
-                      reason = 'runner setup' if waiting_for_test else 'interaction or result finalization'
-                      print(f'Native {reason} exceeded 12 minutes; preserving the partial result.', flush=True)
-                      try:
-                          os.killpg(child.pid, signal.SIGINT)
-                      except ProcessLookupError:
-                          pass
-                      try:
-                          child.wait(timeout=25)
-                      except subprocess.TimeoutExpired:
-                          os.killpg(child.pid, signal.SIGKILL)
-                          child.wait(timeout=8)
-                      break
-                  time.sleep(1)
-              status = 124 if reason else child.returncode
-          print('\n'.join(log.read_text(encoding='utf-8', errors='replace').splitlines()[-65:]))
-          raise SystemExit(status)
-          PY
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git log -1 --format='%H %T %P' | tee theme-proof/source.txt
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          { sw_vers; xcodebuild -version; } > theme-proof/host.txt
+          command -v xcodegen || brew install xcodegen
+          make project
+          xcrun simctl list devices available > theme-proof/core-simulator.txt
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyThemeUI -showdestinations 2>&1 | tee theme-proof/xcode-destinations.txt
+          awk '/[Aa]vailable destinations|Destinations compatible/{ok=1;next} /[Ii]neligible destinations|Destinations incompatible/{ok=0} ok && /platform:iOS Simulator/ && /OS:27[.]2([,} ])+/ && /name:[ \t]*iPhone 18 Pro[ \t]*([,}]|$)/ {print;count++} END{exit count!=1}' \
+            theme-proof/xcode-destinations.txt | tee theme-proof/destination.txt
+          id=$(sed -nE 's/.*id:([0-9A-Fa-f-]+)[,} ].*/\1/p' theme-proof/destination.txt)
+          [[ "$id" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]
+          echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
+      - name: Exercise both native theme tests with real touches
+        timeout-minutes: 28
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Match the proven Queue invocation: one class, one worker, one named runtime.
+          # Xcode handles build and boot in one invocation; no preboot or forced serial mode.
+          python3 Tools/QA/theme-ui-receipt.py theme-proof 1500 \
+            xcodebuild -project Jimmy.xcodeproj -scheme JimmyThemeUI -derivedDataPath build/ThemeUI \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -parallel-testing-worker-count 1 \
+            -only-testing:JimmyThemeUITests/ThemePickerTests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 540 -maximum-test-execution-time-allowance 600 \
+            -resultBundlePath "$PWD/theme-ui.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: jimmy-theme-test-log
-          path: theme-proof/interaction.log
+          path: theme-proof/
           retention-days: 7
-      - name: Export simulator screenshots
+          if-no-files-found: error
+      - name: Export the full result summary and simulator stills independently
         if: always()
         timeout-minutes: 2
+        continue-on-error: true
         shell: bash
         run: |
           if [ -d theme-ui.xcresult ]; then
+            mkdir -p theme-proof/stills
+            xcrun xcresulttool get test-results summary --path theme-ui.xcresult > theme-proof/summary.json
             xcrun xcresulttool export attachments --path theme-ui.xcresult --output-path theme-proof/stills
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: jimmy-theme-previews
-          path: theme-proof/
+          path: |
+            theme-proof/summary.json
+            theme-proof/stills/
           retention-days: 7
+          if-no-files-found: ignore
       # These optional debug-launch stills are not a dependency of the native touch proof.
       - name: Capture extra debug-launch stills
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.fixture_screenshots }}
@@ -151,6 +111,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p theme-screens
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
           xcrun simctl install "$SIMULATOR_ID" build/ThemeUI/Build/Products/Debug-iphonesimulator/Jimmy.app
           fixture=$(base64 < Tests/Fixtures/suite-theme-correctness.json | tr -d "\n")
           container=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.chenkahana.Jimmy data)
