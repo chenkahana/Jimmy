@@ -321,6 +321,7 @@ private struct PodcastPage<Rows: View>: View {
     @State private var isTitleVisible = true
     @State private var pageWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var title: String { podcast.cleanTitle.isEmpty ? podcast.title : podcast.cleanTitle }
 
@@ -358,11 +359,27 @@ private struct PodcastPage<Rows: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         // The hero starts behind the status and navigation bars; the cover beside the text starts below them.
         .ignoresSafeArea(.container, edges: wideArtworkSide == nil ? .top : [])
-        .navigationTitle(isTitleVisible ? "" : title)
+        // Keep one stable bar layout. Only its principal title moves; buttons and the shell
+        // don't reparent or change size when the hero heading crosses the top of the list.
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         // No bar background over the hero; once the title scrolls away the bar takes over.
         .toolbarBackgroundVisibility(isTitleVisible ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(title)
+                    .font(.jimmy(.headline, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .opacity(isTitleVisible ? 0 : 1)
+                    .offset(y: isTitleVisible && !reduceMotion ? 8 : 0)
+                    .clipped()
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: isTitleVisible)
+                    .accessibilityHidden(isTitleVisible)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("podcast.title.compact")
+                    .allowsHitTesting(false)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Filter and Sort", systemImage: "line.3.horizontal.decrease") {
                     Picker("Filter", selection: $filterOption) {
