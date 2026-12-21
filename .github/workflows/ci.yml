@@ -58,6 +58,15 @@ jobs:
       - name: Build
         run: make build
 
+      - name: Check the native build bundled the staged theme bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=build/DerivedData/Build/Products/Debug-iphonesimulator/Jimmy.app
+          for name in catalog.generated.json catalog.receipt.json; do
+            [[ -f "$app/$name" && ! -L "$app/$name" ]]
+            cmp -s "Jimmy/Resources/$name" "$app/$name"
+          done
       - name: Test
         id: jimmy_tests
         run: |
