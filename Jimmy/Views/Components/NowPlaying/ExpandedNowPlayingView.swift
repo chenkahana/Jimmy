@@ -67,19 +67,26 @@ struct ExpandedNowPlayingView: View {
             background
 
             if let episode = viewModel.currentPlayingEpisode {
+                let request = backdropRequest(for: episode)
+                let image = cover(for: episode)
                 playerLayout(for: episode)
                     .accessibilityHidden(panel != nil)
-                    .task(id: coverCandidates(for: episode)) {
-                        await coverLoader.resolve(coverCandidates(for: episode))
-                        // No cover at all: drop the last episode's color. While one loads, that color stays.
-                        if cover(for: episode) == nil { sample = nil }
+                    .task(id: request) {
+                        // Preserve the previous tint while a cover loads. Resolve first; only a
+                        // current request with no current cover may clear it.
+                        await request.publishAfter(expect: nil, current: currentBackdropInput) {
+                            await coverLoader.resolve(request.candidates)
+                        } publish: { _ in
+                            sample = nil
+                        }
                     }
-                    .task(id: cover(for: episode).map(ObjectIdentifier.init)) {
-                        guard let image = cover(for: episode) else { return }
-                        let color = await ArtworkColorExtractor.dominantColor(of: image)
-                        // A result for a cover that is no longer current never lands.
-                        guard !Task.isCancelled else { return }
-                        sample = color.flatMap { ArtworkContrast($0.resolve(in: EnvironmentValues())).usable }
+                    .task(id: request.sampleKey(for: image)) {
+                        guard let image else { return }
+                        await request.publishAfter(expect: image, current: currentBackdropInput) {
+                            await ArtworkColorExtractor.dominantColor(of: image)
+                        } publish: { color in
+                            sample = color.flatMap { ArtworkContrast($0.resolve(in: EnvironmentValues())).usable }
+                        }
                     }
                     .task(id: episode.id) {
                         chapters = []
@@ -614,6 +621,15 @@ struct ExpandedNowPlayingView: View {
                                         show: viewModel.getPodcast(for: episode)?.artworkURL)
     }
 
+    private func backdropRequest(for episode: Episode) -> NowPlayingBackdropRequest {
+        NowPlayingBackdropRequest(episodeID: episode.id, candidates: coverCandidates(for: episode))
+    }
+
+    private func currentBackdropInput() -> (NowPlayingBackdropRequest, UIImage?)? {
+        guard let current = viewModel.currentPlayingEpisode else { return nil }
+        return (backdropRequest(for: current), cover(for: current))
+    }
+
     private func cover(for episode: Episode) -> UIImage? {
         coverLoader.displayImage(for: coverCandidates(for: episode))
     }
@@ -647,6 +663,34 @@ struct ExpandedNowPlayingView: View {
         } else {
             return String(format: "%d:%02d", minutes, seconds)
         }
+    }
+}
+
+/// Identifies the episode and its art candidates, even when two episodes share the same show cover.
+struct NowPlayingBackdropRequest: Hashable {
+    let episodeID: UUID
+    let candidates: [URL]
+
+    struct SampleKey: Hashable {
+        let request: NowPlayingBackdropRequest
+        let image: ObjectIdentifier?
+    }
+
+    func sampleKey(for image: UIImage?) -> SampleKey {
+        SampleKey(request: self, image: image.map(ObjectIdentifier.init))
+    }
+
+    @MainActor
+    func publishAfter<Value>(
+        expect image: UIImage?,
+        current: @MainActor () -> (NowPlayingBackdropRequest, UIImage?)?,
+        operation: @MainActor () async -> Value,
+        publish: @MainActor (Value) -> Void
+    ) async {
+        let value = await operation()
+        guard !Task.isCancelled, let (request, liveImage) = current(),
+              request == self, liveImage === image else { return }
+        publish(value)
     }
 }
 
