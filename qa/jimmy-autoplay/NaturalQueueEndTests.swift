@@ -11,6 +11,10 @@ final class NaturalQueueEndTests: XCTestCase {
         try verifyLockedHandoff(fixture: "natural-queue-end-no-media")
     }
 
+    @MainActor func testStreamedNaturalEndWithVerifiablyLockedSimulator() throws {
+        try verifyLockedHandoff(fixture: "natural-queue-end-stream")
+    }
+
     @MainActor private func verifyLockedHandoff(fixture: String) throws {
 #if targetEnvironment(simulator)
         continueAfterFailure = false
@@ -31,8 +35,11 @@ final class NaturalQueueEndTests: XCTestCase {
         waitForExpectations(timeout: 7)
         try pressSimulatorLockButton()
         try waitForSpringBoardLockValue(locked: true)
+        let lockedFor: TimeInterval = fixture.hasSuffix("-stream") ? 42 : 29
+        let lockedAt = Date().timeIntervalSince1970
+        print("JIMMY_PROOF_LOCKED_AT \(lockedAt)")
         var readings = 0
-        let until = Date().addingTimeInterval(29)
+        let until = Date().addingTimeInterval(lockedFor)
         while Date() < until {
             XCTAssertNotEqual(try springBoardState("com.apple.springboard.lockstate"), 0,
                               "SpringBoard must remain locked across the natural end")
@@ -40,7 +47,7 @@ final class NaturalQueueEndTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         }
         XCTAssertGreaterThanOrEqual(readings, 30)
-        print("JIMMY_LOCK_PROOF fixture=\(fixture) checked=\(readings) remained_locked_29_seconds=true")
+        print("JIMMY_LOCK_PROOF fixture=\(fixture) checked=\(readings) remained_locked_seconds=\(lockedFor)")
         if try springBoardState("com.apple.springboard.hasBlankedScreen") != 0 {
             try pressSimulatorLockButton()
         }
@@ -52,6 +59,7 @@ final class NaturalQueueEndTests: XCTestCase {
         }
         try waitForSpringBoardLockValue(locked: false)
         let unlockedAt = Date()
+        print("JIMMY_PROOF_UNLOCKED_AT \(unlockedAt.timeIntervalSince1970)")
         app.activate()
         expectation(for: NSPredicate(format: "label == %@", "Pause"), evaluatedWith: secondPlay)
         waitForExpectations(timeout: 6)

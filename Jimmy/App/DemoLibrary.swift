@@ -80,7 +80,7 @@ enum DemoLibrary {
         guard let store = model.readyStore else { return }
         #if DEBUG
         if let fixture = ProcessInfo.processInfo.environment["JIMMY_DEMO_FIXTURE"], fixture.hasPrefix("natural-queue-end") {
-            do { try await seedNaturalQueueEnd(in: store, hasNoMedia: fixture.hasSuffix("-no-media")) }
+            do { try await seedNaturalQueueEnd(in: store, hasNoMedia: fixture.hasSuffix("-no-media"), streamed: fixture.hasSuffix("-stream")) }
             catch { assertionFailure("Natural Queue fixture could not seed: \(error)") }
             return
         }
@@ -201,7 +201,7 @@ enum DemoLibrary {
     }
 
     /// Exercise AVPlayer and the real time/progress callbacks without using another publisher's audio.
-    private static func seedNaturalQueueEnd(in store: Store, hasNoMedia: Bool) async throws {
+    private static func seedNaturalQueueEnd(in store: Store, hasNoMedia: Bool, streamed: Bool) async throws {
         guard try await store.podcasts().isEmpty else { return }
         let podcast = JimmyKit.Podcast(title: "Native Queue Proof", cleanTitle: "Native Queue Proof", author: "Jimmy QA",
                                        feedURL: URL(string: "https://example.invalid/queue-proof.xml")!)
@@ -210,6 +210,14 @@ enum DemoLibrary {
             ("Second playable episode", try naturalTone(name: "eof-second", seconds: 55, frequency: 508), 55),
             ("Third playable episode", try naturalTone(name: "eof-third", seconds: 55, frequency: 625), 55),
         ]
+        if streamed {
+            let root = URL(string: "https://127.0.0.1:18759")!
+            fixtures = [
+                ("First finite episode", root.appendingPathComponent("first.m4a"), 26),
+                ("Second playable episode", root.appendingPathComponent("second.m4a"), 75),
+                ("Third playable episode", root.appendingPathComponent("third.m4a"), 75),
+            ]
+        }
         if hasNoMedia { fixtures.insert(("Feed entry without audio", nil, 12), at: 1) }
         for (index, row) in fixtures.enumerated() {
             let episode = JimmyKit.Episode(podcastID: podcast.id, title: row.0, audioURL: row.1, duration: row.2)
