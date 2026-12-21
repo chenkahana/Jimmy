@@ -1,130 +1,60 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 permissions:
   contents: read
-
 jobs:
-  build:
+  swift-phase-one-baseline:
+    if: github.repository == 'chenkahana/Jimmy' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/jimmy-196-swift-baseline' && github.run_attempt == '1'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 2
           persist-credentials: false
-
-      - name: Record the exact source under test
+      - name: Verify exact baseline and select the Apple toolchain
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          tested_tree=$(git rev-parse 'HEAD^{tree}')
-          printf 'Tested source: %s\nTested tree: %s\n' "$GITHUB_SHA" "$tested_tree" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -n --arg repo "$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF" \
-            --arg event "$GITHUB_EVENT_NAME" --arg workflow_ref "$GITHUB_WORKFLOW_REF" \
-            --arg workflow_sha "$GITHUB_WORKFLOW_SHA" --arg sha "$GITHUB_SHA" --arg tree "$tested_tree" \
-            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg job "$GITHUB_JOB" \
-            '{schema:1,repo:$repo,ref:$ref,event:$event,workflow_ref:$workflow_ref,workflow_sha:$workflow_sha,tested_sha:$sha,tested_tree:$tree,run_id:$run,run_attempt:$attempt,job_key:$job}' \
-            > "$RUNNER_TEMP/jimmy-exact-source.json"
-
-      - name: Select the newest Xcode 27
-        run: |
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
-          xcodebuild -version
-
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
-
-      - name: Cache Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/DerivedData/SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
-
-      - name: JimmyKit tests
-        run: make kit
-
-      - name: Build
-        run: make build
-
-      - name: Test
-        id: jimmy_tests
-        run: |
-          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
-          echo "Using simulator: $SIM"
-          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make test SIM="$SIM" XCB="xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet -resultBundlePath $RUNNER_TEMP/jimmy-ci.xcresult"
-
-      - name: Preserve named Discover failure details
-        if: ${{ failure() && steps.jimmy_tests.outcome == 'failure' }}
+          mkdir -p perf-proof
+          base=412e6d195138448c10beeb3d42c13af3f9b9bcab
+          test "$(git rev-parse HEAD^)" = "$base"
+          printf '%s\n' "baseline=$base" "tree=$(git rev-parse "$base^{tree}")" "wrapper=$GITHUB_SHA" | tee perf-proof/source.txt
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          { sw_vers; uname -m; xcodebuild -version; swift --version; sysctl -n machdep.cpu.brand_string; sysctl -n hw.ncpu; } | tee perf-proof/host.txt
+      - name: Generate a fixed offline PCM fixture
         shell: bash
         run: |
           set -euo pipefail
-          result="$RUNNER_TEMP/jimmy-ci.xcresult"
-          output="$RUNNER_TEMP/jimmy-discover-diagnostics"
-          mkdir -p "$output"
-          if [[ -d "$result" ]] && xcrun xcresulttool get test-results summary --path "$result" > "$RUNNER_TEMP/jimmy-ci-summary.json"; then
-            jq '{discoverFailures: [.testFailures[]? | select((.testIdentifierString // .testIdentifier // "") | tostring | contains("DiscoverFeatureRenderTests"))]}' \
-              "$RUNNER_TEMP/jimmy-ci-summary.json" > "$output/summary.json"
-            for method in testEmptyCompact testMultipleCompactHebrewAX5ReduceMotion; do
-              if xcrun xcresulttool get test-results test-details --path "$result" \
-                --test-id "DiscoverFeatureRenderTests/$method()" > "$RUNNER_TEMP/$method.json"; then
-                cp "$RUNNER_TEMP/$method.json" "$output/$method.json"
-              fi
-            done
-          else
-            printf '%s\n' 'XCTest did not produce a readable result bundle.' > "$output/status.txt"
-          fi
+          python3 - "$RUNNER_TEMP/jimmy-phase-one.wav" <<'PY'
+          import array, math, sys, wave
+          period=array.array('h')
+          for i in range(48000):
+              t=i/48000
+              carrier=math.sin(2*math.pi*121*t)+0.45*math.sin(2*math.pi*483*t)
+              envelope=0.55+0.40*math.sin(2*math.pi*3*t)
+              period.extend((int(4400*envelope*carrier),int(3400*envelope*carrier)))
+          if sys.byteorder!='little':period.byteswap()
+          tone=period.tobytes(); silence=b'\0'*len(tone)
+          with wave.open(sys.argv[1],'wb') as output:
+              output.setparams((2,2,48000,0,'NONE','not compressed'))
+              for i in range(120): output.writeframesraw(silence if i%12==11 else tone)
+          PY
+          shasum -a 256 "$RUNNER_TEMP/jimmy-phase-one.wav" | tee perf-proof/pcm.sha256
+          echo "JIMMY_BENCH_PCM=$RUNNER_TEMP/jimmy-phase-one.wav" >> "$GITHUB_ENV"
+      - name: Run the serial benchmark against optimized Swift
+        timeout-minutes: 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test --package-path Packages/JimmyKit --configuration release -Xswiftc -enable-testing --filter PhaseOnePerformance 2>&1 | tee perf-proof/swift.log
+          sed -n 's/^.*JIMMY_SWIFT_BASELINE \({.*}\)$/\1/p' perf-proof/swift.log | jq -s -e 'select(length==16)' > perf-proof/metrics.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ failure() && steps.jimmy_tests.outcome == 'failure' }}
+        if: always()
         with:
-          name: jimmy-discover-test-diagnostics
-          path: ${{ runner.temp }}/jimmy-discover-diagnostics/
+          name: jimmy-196-swift-release-baseline
+          path: perf-proof/
           retention-days: 7
-
-      - name: Record the named Queue artwork retry test
-        if: ${{ !cancelled() && (steps.jimmy_tests.outcome == 'success' || steps.jimmy_tests.outcome == 'failure') }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          result="$RUNNER_TEMP/jimmy-ci.xcresult"
-          output="$RUNNER_TEMP/jimmy-queue-retry-evidence"
-          mkdir -p "$output"
-          test_id='QueueArtworkRegressionTests/testRetriesStopWhenTheRowLeavesOrChangesEpisode()'
-          if xcrun xcresulttool get test-results test-details --path "$result" --test-id "$test_id" > "$output/test.json"; then
-            jq -c '{testIdentifier,testResult}' "$output/test.json"
-            if xcrun xcresulttool get test-results summary --path "$result" > "$output/full-summary.tmp"; then
-              jq -c --arg id "${test_id%()}" \
-                '{failures: [.testFailures[]? |
-                  select((.testIdentifierString // .testIdentifier // "") | startswith($id))]}' \
-                "$output/full-summary.tmp" > "$output/failed-assertions.json"
-            fi
-            rm -f "$output/full-summary.tmp"
-          else
-            rm -f "$output/test.json"
-            printf '%s\n' 'No result for the named Queue retry test.' | tee "$output/status.txt"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() && (steps.jimmy_tests.outcome == 'success' || steps.jimmy_tests.outcome == 'failure') }}
-        with:
-          name: jimmy-queue-retry-evidence
-          path: ${{ runner.temp }}/jimmy-queue-retry-evidence/
-          retention-days: 7
-
-      - name: Record successful exact test receipt
-        shell: bash
-        run: |
-          set -euo pipefail
-          receipt=$(jq -ce . "$RUNNER_TEMP/jimmy-exact-source.json")
-          printf 'JIMMY_EXACT_CI_RECEIPT %s\n' "$receipt"
+          if-no-files-found: error
