@@ -1,0 +1,57 @@
+name: Native Queue end-of-episode proof
+on:
+  push:
+    branches: [qa/jimmy-natural-queue-end]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Pin source and verify app source matches the PR
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          git log -1 --format='%H %T %P' | tee evidence/source.txt
+          git diff --quiet HEAD^ HEAD -- Packages Shared project.yml Jimmy/Views Jimmy/App/AppModel.swift Jimmy/App/AppModel+Playback.swift
+          test "$(git diff --name-only HEAD^ HEAD -- Jimmy)" = Jimmy/App/DemoLibrary.swift
+          test "$(git rev-parse HEAD^)" = 20dd6deae0bfc4a886349bf9c278bde0c0618347
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          { sw_vers; xcodebuild -version; } | tee evidence/host.txt
+          command -v xcodegen || brew install xcodegen
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('project.yml')
+          text = p.read_text()
+          source = '      - path: JimmyUITests/QueueInteractionTests.swift\n'
+          assert text.count(source) == 1
+          p.write_text(text.replace(source, source + '      - path: qa/jimmy-autoplay/NaturalQueueEndTests.swift\n'))
+          PY
+          make project
+      - name: Run native natural ends with and without background audio
+        run: |
+          set -euo pipefail
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
+            -parallel-testing-enabled NO -only-testing:JimmyQueueUITests/NaturalQueueEndTests \
+            -resultBundlePath "$PWD/NaturalQueueEnd.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test \
+            2>&1 | tee evidence/xcodebuild.log
+      - name: Export simulator stills and test summary
+        if: always()
+        run: |
+          if [ -d NaturalQueueEnd.xcresult ]; then
+            xcrun xcresulttool get test-results summary --path NaturalQueueEnd.xcresult > evidence/summary.json
+            xcrun xcresulttool export attachments --path NaturalQueueEnd.xcresult --output-path evidence/stills
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-natural-queue-end-proof
+          path: evidence/
+          retention-days: 7
