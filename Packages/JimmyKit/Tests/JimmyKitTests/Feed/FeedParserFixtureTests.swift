@@ -195,23 +195,32 @@ struct FeedParserFixtureTests {
 
     // MARK: - Performance
 
-    @Test func largeFeedParsesWellUnderTwoSeconds() throws {
+    @Test func largeFeedParsesUnderTwoSecondsOfThreadCPUTime() throws {
         let data = try FeedFixtures.data("25_large_feed_2000_items.xml")
 
-        let start = threadCPUTime()
+        let wallClock = ContinuousClock()
+        let wallStart = wallClock.now
+        let cpuStart = try threadCPUTime()
         let parsed = try FeedParser.parse(data: data, podcastID: FeedFixtures.samplePodcastID, feedURL: FeedFixtures.sampleFeedURL)
-        let elapsed = threadCPUTime() - start
+        let cpuEnd = try threadCPUTime()
+        let wallElapsed = wallStart.duration(to: wallClock.now)
 
+        try #require(cpuEnd >= cpuStart, "current-thread CPU clock moved backwards")
+        let cpuElapsed = cpuEnd - cpuStart
+        print("Large-feed fixture parse: current-thread CPU \(cpuElapsed); elapsed wall clock \(wallElapsed)")
         #expect(parsed.episodes.count == 2000)
-        #expect(elapsed < .seconds(2))
+        #expect(cpuElapsed < .seconds(2), "current-thread CPU time, not elapsed wall time")
     }
 }
 
-/// CPU time spent on this thread. Wall-clock time also counts the tests running in parallel with this one,
-/// which on a small CI runner made a 0.4 s parse read as 12 s.
-private func threadCPUTime() -> Duration {
+/// CPU time spent on this thread. The two-second threshold excludes time
+/// waiting for other work on the runner; elapsed wall time is reported separately.
+private func threadCPUTime() throws -> Duration {
     var time = timespec()
-    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+    let status = clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+    try #require(status == 0, "clock_gettime(CLOCK_THREAD_CPUTIME_ID) failed")
+    try #require(time.tv_sec >= 0, "current-thread CPU clock returned negative seconds")
+    try #require((0..<1_000_000_000).contains(time.tv_nsec), "current-thread CPU clock returned invalid nanoseconds")
     return .seconds(time.tv_sec) + .nanoseconds(time.tv_nsec)
 }
 
