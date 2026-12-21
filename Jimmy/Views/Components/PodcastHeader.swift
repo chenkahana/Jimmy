@@ -60,7 +60,11 @@ struct PodcastHeader: View {
             Text(title)
                 .font(.jimmy(.title, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
-                .onScrollVisibilityChange { isTitleVisible = $0 }
+                .accessibilityIdentifier("podcast.title.hero")
+                .accessibilityHidden(!isTitleVisible)
+                // Keep the hero title as the one accessible heading until it has mostly
+                // crossed the top edge. The compact title then takes over.
+                .onScrollVisibilityChange(threshold: 0.25) { isTitleVisible = $0 }
             if !podcast.author.isEmpty {
                 Text(podcast.author)
                     .font(.jimmy(.body))
