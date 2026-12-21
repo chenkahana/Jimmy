@@ -1,16 +1,22 @@
+import AVFoundation
+import AudioToolbox
+import CoreMedia
 import Foundation
 import JimmyKit
 import os
 
 enum LocalAudioImportError: Error, LocalizedError {
     case unsupportedFormat
+    case unsupportedOpus
     case fileAccessDenied
     case storeNotReady
 
     var errorDescription: String? {
         switch self {
         case .unsupportedFormat:
-            return "This file format isn't supported for audio import."
+            return String(localized: "This file format isn't supported. Share an M4A or MP3 copy instead.")
+        case .unsupportedOpus:
+            return String(localized: "Jimmy can't play this Opus file on this device. Share an M4A or MP3 copy instead.")
         case .fileAccessDenied:
             return "Couldn't access the audio file."
         case .storeNotReady:
@@ -43,19 +49,31 @@ final class LocalAudioImporter: ObservableObject {
     /// `AppShell`'s `LocalAudioImportView` sheet).
     @Published var pendingURL: URL?
     @Published var isImporting = false
+    @Published var sharedFileFailure: LocalAudioImportError?
 
     private let fileManager = FileManager.default
+    private let canDecodeOpus: @Sendable (URL) async -> Bool
+    private var latestShare = UUID()
 
-    private init() {}
+    init(canDecodeOpus: @escaping @Sendable (URL) async -> Bool = LocalOpusProbe.canDecode) {
+        self.canDecodeOpus = canDecodeOpus
+    }
 
-    /// Shows the naming sheet for a file shared to or opened by the app. A no-op for a format
-    /// `importFile` wouldn't accept anyway.
-    func handleSharedFile(from url: URL) {
-        guard Self.supportedExtensions.contains(url.pathExtension.lowercased()) else {
-            Self.logger.error("Ignoring unsupported shared file: \(url.lastPathComponent, privacy: .public)")
-            return
-        }
-        pendingURL = url
+    /// Present the naming sheet or explain why the file cannot be imported. Check actual sample
+    /// decoding for Opus rather than relying on its extension or on a blanket platform claim.
+    func handleSharedFile(from url: URL) async {
+        let request = UUID()
+        latestShare = request
+        let failure = await admissionFailure(for: url)
+        guard latestShare == request, !Task.isCancelled else { return }
+        sharedFileFailure = failure
+        if failure == nil { pendingURL = url }
+    }
+
+    private func admissionFailure(for url: URL) async -> LocalAudioImportError? {
+        let ext = url.pathExtension.lowercased()
+        if ext == "opus" { return await canDecodeOpus(url) ? nil : .unsupportedOpus }
+        return Self.supportedExtensions.contains(ext) ? nil : .unsupportedFormat
     }
 
     /// Copies `url` into the app container under the "Imported audio" show and inserts it into
@@ -72,6 +90,7 @@ final class LocalAudioImporter: ObservableObject {
         defer { isImporting = false }
 
         do {
+            if let failure = await admissionFailure(for: url) { throw failure }
             let audioURL = try copyIntoContainer(url, title: title)
             let podcast = JimmyKit.Podcast(
                 id: Self.importedAudioPodcastID,
@@ -95,7 +114,7 @@ final class LocalAudioImporter: ObservableObject {
             pendingURL = nil
             return episode
         } catch {
-            Self.logger.error("Failed to import local audio file: \(error.localizedDescription, privacy: .public)")
+            Self.logger.error("Failed to import local audio file: \(error.localizedDescription, privacy: .private)")
             return nil
         }
     }
@@ -139,5 +158,28 @@ final class LocalAudioImporter: ObservableObject {
             .components(separatedBy: invalidCharacters)
             .joined(separator: "_")
         return cleaned.isEmpty ? "Imported Audio" : cleaned
+    }
+}
+
+private enum LocalOpusProbe {
+    @concurrent static func canDecode(_ url: URL) async -> Bool {
+        let accessible = url.startAccessingSecurityScopedResource()
+        defer { if accessible { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let asset = AVURLAsset(url: url)
+            guard try await asset.load(.isPlayable),
+                  let track = try await asset.loadTracks(withMediaType: .audio).first,
+                  !Task.isCancelled else { return false }
+            let reader = try AVAssetReader(asset: asset)
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+            guard reader.canAdd(output) else { return false }
+            reader.add(output)
+            guard reader.startReading() else { return false }
+            defer { if reader.status == .reading { reader.cancelReading() } }
+            guard let samples = output.copyNextSampleBuffer() else { return false }
+            return CMSampleBufferGetNumSamples(samples) > 0 && reader.status != .failed
+        } catch {
+            return false
+        }
     }
 }
