@@ -99,12 +99,8 @@ struct PodcastHeader: View {
             .clipped()
             .mask {
                 LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.25), location: 0),
-                        .init(color: .black, location: 0.22),
-                        .init(color: .black, location: 0.6),
-                        .init(color: .clear, location: 1)
-                    ],
+                    stops: JimmyDesign.Fade.stops(0...0.22, from: 0.25, to: 1)
+                        + JimmyDesign.Fade.stops(0.6...1, from: 1, to: 0),
                     startPoint: .top,
                     endPoint: .bottom
                 )

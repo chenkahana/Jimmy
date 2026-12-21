@@ -73,11 +73,27 @@ enum JimmyDesign {
         static let download = Color.orange
     }
 
-    /// The only shadow: under artwork that floats, such as the Now Playing art.
+    /// Existing elevated objects borrow color from the surface they float above. Neutral surfaces retain black.
     enum Shadow {
+        static func tinted(by surface: Color?, opacity: Double) -> Color {
+            (surface?.mix(with: .black, by: 0.62) ?? .black).opacity(opacity)
+        }
         static let artworkColor = Color.black.opacity(0.18)
         static let artworkRadius: CGFloat = 20
         static let artworkY: CGFloat = 8
+    }
+
+    /// One fade curve across image masks and washes: flat at both ends, no hard opacity edge.
+    enum Fade {
+        static func stops(_ range: ClosedRange<CGFloat> = 0...1, tint: Color = .black,
+                          from: Double, to: Double) -> [Gradient.Stop] {
+            (0...8).map { index in
+                let progress = Double(index) / 8
+                let eased = JimmyDesignFalloff.opacity(at: progress)
+                let position = range.lowerBound + (range.upperBound - range.lowerBound) * CGFloat(progress)
+                return .init(color: tint.opacity(from + (to - from) * eased), location: position)
+            }
+        }
     }
 
     /// The blurred copy of the cover behind Now Playing artwork (craft rule 23).
@@ -177,6 +193,7 @@ struct JimmyPrimaryButton: View {
     let systemImage: String
     var isLoading: Bool = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
@@ -185,13 +202,19 @@ struct JimmyPrimaryButton: View {
                     ProgressView()
                     Text(title)
                 }
-            } else {
+            } else if typeSize.isAccessibilitySize {
                 Label(title, systemImage: systemImage)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    Label(title, systemImage: systemImage).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                    Text(title).lineLimit(1).minimumScaleFactor(0.85)
+                }
             }
         }
         .buttonStyle(.glassProminent)
         .jimmyProminentTint()
         .controlSize(.large)
         .disabled(isLoading)
+        .accessibilityLabel(Text(title))
     }
 }

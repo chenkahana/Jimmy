@@ -136,7 +136,7 @@ struct ExpandedNowPlayingView: View {
                 baseColor
                 if let washTint, side > 0 {
                     RadialGradient(
-                        colors: [washTint.opacity(0.35), washTint.opacity(0)],
+                        stops: JimmyDesign.Fade.stops(tint: washTint, from: 0.35, to: 0),
                         center: UnitPoint(x: (artworkFrame.midX - origin.x) / max(proxy.size.width, 1),
                                           y: (artworkFrame.midY - side * 0.1 - origin.y) / max(proxy.size.height, 1)),
                         startRadius: 0,
@@ -145,6 +145,7 @@ struct ExpandedNowPlayingView: View {
                 }
             }
         }
+        .compositingGroup()
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.4), value: sample)
         .allowsHitTesting(false)
@@ -349,7 +350,7 @@ struct ExpandedNowPlayingView: View {
                 }
             }
             .clipShape(PlayerCoverShape())
-            .modifier(PlayerCoverLight(expanded: true, playing: playing))
+            .modifier(PlayerCoverLight(expanded: true, playing: playing, shadowTint: reduceTransparency ? nil : washTint ?? baseColor))
             .background { artworkGlow(image) }
             .modifier(SpeakingArtwork(playback: appModel.playback))
             .scaleEffect(reduceMotion || playing ? 1 : 0.93)
@@ -461,7 +462,7 @@ struct ExpandedNowPlayingView: View {
                     .frame(width: 76, height: 76)
                     .foregroundStyle(dark ? Color.black : Color.white)
                     .background(dark ? Color.white : Color.black, in: Circle())
-                    .shadow(color: .black.opacity(0.16), radius: 9, y: 5)
+                    .shadow(color: JimmyDesign.Shadow.tinted(by: reduceTransparency ? nil : baseColor, opacity: 0.16), radius: 9, y: 5)
             }
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
 

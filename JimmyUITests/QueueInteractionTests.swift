@@ -82,7 +82,7 @@ final class QueueInteractionTests: XCTestCase {
         assertOrder(active, second, third)
         capture("05-Hebrew Now Playing and Up Next", in: app)
 
-        let before = try elapsedTime(in: app)
+        let before = try elapsedTime(in: app, nowPlayingStill: "Dark expanded Now Playing")
         XCTAssertGreaterThanOrEqual(before, 65, "The fixture resumed from saved progress")
 
         let start = active.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
@@ -127,6 +127,7 @@ final class QueueInteractionTests: XCTestCase {
         assertStack(play: play, more: more, beside: active)
         XCTAssertEqual(play.label, "Pause")
         capture("08-Hebrew light Now Playing and Up Next", in: app)
+        _ = try elapsedTime(in: app, nowPlayingStill: "Light expanded Now Playing")
     }
 
     @MainActor
@@ -199,6 +200,30 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
+    func testDesignLanguageKeepsNowPlayingControlsUsable() throws {
+        continueAfterFailure = false
+        let app = openQueue(fixture: "playback-queue-active", colorScheme: "light")
+        let first = row(hebrewFirst, in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        let id = try XCTUnwrap(first.identifier.split(separator: ".").last.map(String.init))
+        app.buttons["queue.play.\(id)"].tap()
+        let open = app.buttons["now-playing.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        capture("Design language 01 Queue and clipped mini-player title", in: app)
+        open.tap()
+        let close = app.buttons["Close Now Playing"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        let seek = app.sliders["Playback position"]
+        XCTAssertTrue(seek.exists)
+        let forward = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Skip forward ")).firstMatch
+        XCTAssertTrue(forward.isHittable)
+        XCTAssertTrue(app.frame.contains(forward.frame))
+        capture("Design language 02 Now Playing artwork and controls", in: app)
+        close.tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 8))
+    }
+
+    @MainActor
     private func assertPaint(_ hex: UInt32, in screenshot: XCUIScreenshot, minimum: Int) throws {
         let source = try XCTUnwrap(UIImage(data: screenshot.pngRepresentation)?.cgImage)
         let side = 120
@@ -243,10 +268,11 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
-    private func elapsedTime(in app: XCUIApplication) throws -> Int {
+    private func elapsedTime(in app: XCUIApplication, nowPlayingStill: String? = nil) throws -> Int {
         app.buttons["now-playing.open"].tap()
         let slider = app.sliders["Playback position"]
         XCTAssertTrue(slider.waitForExistence(timeout: 8), app.debugDescription)
+        if let nowPlayingStill { capture(nowPlayingStill, in: app) }
         let value = try XCTUnwrap(slider.value as? String)
         let units = try XCTUnwrap(value.components(separatedBy: " of ").first).split(separator: ":")
         let elapsed = try units.reduce(0) { try $0 * 60 + XCTUnwrap(Int($1)) }

@@ -20,10 +20,12 @@ struct ScrollingEpisodeTitle: View {
             .padding(.horizontal, edgeFade)
             .mask {
                 HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(stops: JimmyDesign.Fade.stops(from: 0, to: 1),
+                                   startPoint: .leading, endPoint: .trailing)
                         .frame(width: edgeFade)
                     Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(stops: JimmyDesign.Fade.stops(from: 1, to: 0),
+                                   startPoint: .leading, endPoint: .trailing)
                         .frame(width: edgeFade)
                 }
             }
