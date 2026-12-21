@@ -93,6 +93,35 @@ jobs:
           path: ${{ runner.temp }}/jimmy-discover-diagnostics/
           retention-days: 7
 
+      - name: Record the named Queue artwork retry test
+        if: ${{ !cancelled() && (steps.jimmy_tests.outcome == 'success' || steps.jimmy_tests.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/jimmy-ci.xcresult"
+          output="$RUNNER_TEMP/jimmy-queue-retry-evidence"
+          mkdir -p "$output"
+          test_id='QueueArtworkRegressionTests/testRetriesStopWhenTheRowLeavesOrChangesEpisode()'
+          if xcrun xcresulttool get test-results test-details --path "$result" --test-id "$test_id" > "$output/test.json"; then
+            jq -c '{testIdentifier,testResult}' "$output/test.json"
+            if xcrun xcresulttool get test-results summary --path "$result" > "$output/full-summary.tmp"; then
+              jq -c --arg id "${test_id%()}" \
+                '{failures: [.testFailures[]? |
+                  select((.testIdentifierString // .testIdentifier // "") | startswith($id))]}' \
+                "$output/full-summary.tmp" > "$output/failed-assertions.json"
+            fi
+            rm -f "$output/full-summary.tmp"
+          else
+            rm -f "$output/test.json"
+            printf '%s\n' 'No result for the named Queue retry test.' | tee "$output/status.txt"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && (steps.jimmy_tests.outcome == 'success' || steps.jimmy_tests.outcome == 'failure') }}
+        with:
+          name: jimmy-queue-retry-evidence
+          path: ${{ runner.temp }}/jimmy-queue-retry-evidence/
+          retention-days: 7
+
       - name: Record successful exact test receipt
         shell: bash
         run: |
