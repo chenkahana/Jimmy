@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/playback-queue-ui.yml
+      - Tools/QA/queue-ui-receipt.py
       - Jimmy/Views/QueueView.swift
       - Jimmy/Views/Components/QueueReorder.swift
       - Jimmy/Views/Components/EpisodeRow.swift
@@ -25,82 +26,63 @@ concurrency:
 jobs:
   queue-ui:
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Prepare Xcode and select the fixture simulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
-          sudo xcode-select -s "$xcode"
-          xcodebuild -version
-          command -v xcodegen || brew install xcodegen
-          make project
-          # Hosted images may register device-specific runtimes. Use a compatible bundled iPhone
-          # instead of combining the last listed runtime with an unrelated device type.
-          simulator=$(xcrun simctl list devices available --json | jq -cer '
-            [.devices | to_entries[] | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-"))
-              | .key as $runtime | .value[] | select(.isAvailable and (.name | startswith("iPhone")))
-              | {name, udid, runtime: $runtime}]
-            | sort_by((.name != "iPhone 18 Pro"), (.name != "iPhone 17 Pro"), (.name != "iPhone 17"))
-            | first // error("No bundled iPhone on an available iOS 27 runtime")')
-          printf '%s\n' "$simulator"
-          echo "SIMULATOR_ID=$(jq -er .udid <<< "$simulator")" >> "$GITHUB_ENV"
-      - name: Build the app and interaction test (unsigned)
-        run: >-
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI
-          -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO
-          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet build-for-testing
-      - name: Boot the fixture simulator
-        timeout-minutes: 5
-        shell: bash
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR_ID" -b
-      - name: Check the Queue to Now Playing path without video
-        if: ${{ !cancelled() }}
-        timeout-minutes: 7
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
-            -only-testing:JimmyQueueUITests/QueueInteractionTests/testDesignLanguageKeepsNowPlayingControlsUsable \
-            -resultBundlePath "$PWD/now-playing-design.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building
-      - name: Exercise the actual Queue with touches and record the screen
-        if: ${{ !cancelled() }}
-        timeout-minutes: 12
+      - name: Pin exact source and verify the named iOS 27.2 simulator
+        timeout-minutes: 8
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p queue-proof
-          xcrun simctl io "$SIMULATOR_ID" recordVideo --codec=h264 --force queue-proof/queue-gesture.mp4 &
-          recorder=$!
-          stop_recording() {
-            kill -INT "$recorder" || true
-            wait "$recorder" || true
-          }
-          trap stop_recording EXIT
-          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
-            -skip-testing:JimmyQueueUITests/QueueInteractionTests/testDesignLanguageKeepsNowPlayingControlsUsable \
-            -resultBundlePath "$PWD/queue-ui.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building
-      - name: Export simulator screenshots
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git log -1 --format='%H %T %P' | tee queue-proof/source.txt
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          { sw_vers; xcodebuild -version; } > queue-proof/host.txt
+          command -v xcodegen || brew install xcodegen
+          make project
+          xcrun simctl list devices available > queue-proof/core-simulator.txt
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -showdestinations 2>&1 | tee queue-proof/xcode-destinations.txt
+          awk '/[Aa]vailable destinations|Destinations compatible/{ok=1;next} /[Ii]neligible destinations|Destinations incompatible/{ok=0} ok && /platform:iOS Simulator/ && /OS:27[.]2([,} ])+/ && /name:[ \t]*iPhone 18 Pro[ \t]*([,}]|$)/ {print;count++} END{exit count!=1}' \
+            queue-proof/xcode-destinations.txt | tee queue-proof/destination.txt
+      - name: Run the full native Queue interaction suite unsigned
+        timeout-minutes: 28
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Let Xcode build and boot the verified destination in one invocation. The full suite is
+          # unchanged, including the Queue-to-Now-Playing case. Do not couple the gate to video recording.
+          python3 Tools/QA/queue-ui-receipt.py queue-proof JimmyUITests/QueueInteractionTests.swift \
+            xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -parallel-testing-enabled NO \
+            -resultBundlePath "$PWD/queue-ui.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: playback-queue-test-log
+          path: queue-proof/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Export the full result summary and simulator stills independently
         if: always()
         timeout-minutes: 2
         continue-on-error: true
         shell: bash
         run: |
           if [ -d queue-ui.xcresult ]; then
+            mkdir -p queue-proof/stills
+            xcrun xcresulttool get test-results summary --path queue-ui.xcresult > queue-proof/summary.json
             xcrun xcresulttool export attachments --path queue-ui.xcresult --output-path queue-proof/stills
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: playback-queue-interaction
-          path: queue-proof/
+          path: |
+            queue-proof/summary.json
+            queue-proof/stills/
           retention-days: 7
+          if-no-files-found: ignore
