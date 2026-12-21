@@ -24,7 +24,17 @@ nonisolated extension Store {
     public func subscribe(feedURL: URL, parsed: ParsedFeed, etag: String? = nil) async throws -> Podcast {
         try await pool.write { db in
             let existing = try Self.podcastForFeed(feedURL, db: db)
-            if let existing, try !Self.isQueueOnlySource(existing.id, db: db) { return existing }
+            if let existing, try !Self.isQueueOnlySource(existing.id, db: db) {
+                // A repeated Follow is not a subscription change, but the freshly fetched feed can
+                // supply metadata missing from episodes kept under the existing IDs.
+                for episode in parsed.episodes where parsed.transcripts[episode.id] != nil || parsed.chaptersURLs[episode.id] != nil {
+                    let resolved = try Self.resolveFeedEpisode(
+                        episode, podcastID: existing.id, feedURL: feedURL, preferScopedID: false, db: db
+                    )
+                    if !resolved.isNew { try Self.recordFeedExtras(from: parsed, parsedID: episode.id, for: resolved.episode.id, db: db) }
+                }
+                return existing
+            }
 
             let title = parsed.podcast.title ?? existing?.title ?? feedURL.absoluteString
             var podcast = existing ?? Podcast(
@@ -47,6 +57,7 @@ nonisolated extension Store {
                     episode, podcastID: podcast.id, feedURL: feedURL, preferScopedID: false, db: db
                 )
                 if resolved.isNew { try resolved.episode.insert(db) }
+                try Self.recordFeedExtras(from: parsed, parsedID: episode.id, for: resolved.episode.id, db: db)
             }
             try db.execute(sql: "DELETE FROM queue_only_sources WHERE podcastID = ?",
                            arguments: [podcast.id.uuidString])
@@ -90,7 +101,8 @@ nonisolated extension Store {
     /// here (the caller, `AppModel.refreshAll`, surfaces a failure itself). `.updated` upserts any
     /// new episodes — an episode already on file is left exactly as it is, with its progress,
     /// played state, and every other legacy column untouched — and updates the podcast's own
-    /// metadata and conditional-GET validator.
+    /// metadata and conditional-GET validator. Feed attachment sources are updated separately
+    /// from the core episode record.
     ///
     /// - Returns: The ids of episodes this call actually inserted (i.e. that weren't already in
     ///   the store), for callers that auto-add new episodes to the queue.
@@ -107,9 +119,11 @@ nonisolated extension Store {
                 let resolved = try Self.resolveFeedEpisode(
                     episode, podcastID: podcast.id, feedURL: podcast.feedURL, preferScopedID: false, db: db
                 )
-                guard resolved.isNew else { continue }
-                try resolved.episode.insert(db)
-                insertedIDs.append(resolved.episode.id)
+                if resolved.isNew {
+                    try resolved.episode.insert(db)
+                    insertedIDs.append(resolved.episode.id)
+                }
+                try Self.recordFeedExtras(from: parsed, parsedID: episode.id, for: resolved.episode.id, db: db)
             }
 
             let latestEpisodeDate = try Date.fetchOne(

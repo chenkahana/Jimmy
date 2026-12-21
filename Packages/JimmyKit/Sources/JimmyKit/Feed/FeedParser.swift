@@ -90,7 +90,7 @@ nonisolated public enum FeedParser: Sendable {
     ///   - data: The raw feed document.
     ///   - podcastID: The id to stamp onto every parsed `Episode.podcastID`.
     ///   - feedURL: The feed's own URL — used as an input to episode/podcast ID
-    ///     generation and nowhere else.
+    ///     generation and as the base for relative chapter/transcript links.
     /// - Throws: ``FeedError/malformed(reason:)`` if the XML cannot be parsed.
     public static nonisolated func parse(data: Data, podcastID: UUID, feedURL: URL) throws -> ParsedFeed {
         let handler = FeedXMLHandler(podcastID: podcastID, feedURL: feedURL)
@@ -378,12 +378,12 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
         episodes.append(episode)
         publisherItemGUIDs.append(guid.isEmpty ? nil : guid)
 
-        if let transcriptURLString, let transcriptURL = URL(string: transcriptURLString) {
+        if let transcriptURLString, let transcriptURL = URL(string: transcriptURLString, relativeTo: feedURL)?.absoluteURL {
             let format = FeedTranscriptFormat.format(forMIMEType: transcriptTypeString, url: transcriptURL)
             transcripts[episodeID] = Transcript(episodeID: episodeID, url: transcriptURL, format: format)
         }
 
-        if let chaptersURLString, let chaptersURL = URL(string: chaptersURLString) {
+        if let chaptersURLString, let chaptersURL = URL(string: chaptersURLString, relativeTo: feedURL)?.absoluteURL {
             chaptersURLs[episodeID] = chaptersURL
         }
 
