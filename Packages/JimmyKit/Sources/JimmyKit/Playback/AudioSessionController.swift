@@ -1,18 +1,24 @@
 #if os(iOS)
 import Foundation
 import AVFoundation
+import OSLog
 
 /// Configures the audio session for spoken-word playback and translates `AVAudioSession`
 /// notifications into `AudioSessionLogic` events, applying the resulting action to a `Playback`.
 /// The decision logic itself lives in `AudioSessionLogic`, which has no `AVAudioSession`
 /// dependency and is tested directly.
 public final class AudioSessionController {
+    private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "AudioSession")
     private weak var playback: Playback?
     private var interruptionObserver: NSObjectProtocol?
     private var routeChangeObserver: NSObjectProtocol?
+    private var hasActivatedForPlayback = false
 
     public init(playback: Playback) {
         self.playback = playback
+        playback.activateAudioSessionForPlayback = { [weak self] in
+            self?.activateForPlayback() ?? false
+        }
         observe()
     }
 
@@ -25,11 +31,19 @@ public final class AudioSessionController {
         }
     }
 
-    /// Activate the audio session for podcast playback. Call once, e.g. at app launch.
-    public func activate() throws {
+    /// Leave the shared session inactive while opening or restoring a paused episode. Activate
+    /// synchronously just before playback, for the same spoken-audio policy on every route.
+    private func activateForPlayback() -> Bool {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .spokenAudio)
-        try session.setActive(true)
+        do {
+            try session.setCategory(.playback, mode: .spokenAudio)
+            try session.setActive(true)
+            hasActivatedForPlayback = true
+            return true
+        } catch {
+            Self.logger.error("Could not activate playback audio: \(error.localizedDescription)")
+            return false
+        }
     }
 
     private func observe() {
@@ -61,7 +75,9 @@ public final class AudioSessionController {
     private func apply(_ action: AudioSessionLogic.Action) async {
         switch action {
         case .pause: await playback?.pause()
-        case .resume: playback?.play()
+        case .resume:
+            guard hasActivatedForPlayback else { return }
+            playback?.play()
         case .none: break
         }
     }
