@@ -65,10 +65,9 @@ nonisolated public enum FeedError: Error, Sendable, Equatable {
 
 /// Streaming RSS 2.0 / Atom parser.
 ///
-/// This replaces `ConcreteRSSParser`, `AdvancedRSSParser`, `MemoryEfficientStreamingParser`
-/// and `EpisodeParser` with a single implementation. It is built on Foundation's
-/// `XMLParser` (SAX-style — not fully loaded into a DOM), so it stays memory-efficient
-/// on very large feeds.
+/// One Foundation `XMLParser` implementation for both formats. It uses SAX-style
+/// callbacks rather than loading a DOM, so large feeds can be read without retaining
+/// a second in-memory copy as an XML tree.
 ///
 /// ## Policy decisions (see Feed/ README / PR description for detail)
 /// - **Malformed XML**: today's real refresh path (`FetchWorker` → `ConcreteRSSParser`)
