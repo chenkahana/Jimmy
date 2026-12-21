@@ -65,7 +65,12 @@ struct LibraryView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShellMenu()
+                    ShellMenu {
+                        Button("Smart Playlists", systemImage: "music.note.list") {
+                            selectedDestination = .smartPlaylists
+                        }
+                        .accessibilityIdentifier("library.smart-playlists")
+                    }
                 }
             }
             .onAppear {
@@ -101,6 +106,8 @@ struct LibraryView: View {
                         sourceID: sourceID,
                         namespace: libraryNamespace
                     )
+                case .smartPlaylists:
+                    SmartPlaylistsView()
                 }
             }
             .alert(
