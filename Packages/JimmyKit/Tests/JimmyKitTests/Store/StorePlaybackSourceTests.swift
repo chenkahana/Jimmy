@@ -91,6 +91,16 @@ struct StorePlaybackSourceTests {
         #expect(await source.episode(after: ids[0])?.id == ids[1])
     }
 
+    @Test func upcomingSnapshotRespectsQueueOrderBeforeAndAfterTheCurrentRowIsRemoved() async throws {
+        let (store, ids) = try await makeStoreWithEpisodes(count: 3)
+        for (i, id) in ids.enumerated() { try await store.enqueue(id, at: i + 1) }
+        let source = StorePlaybackSource(store: store)
+        #expect(await source.upcomingEpisodes(after: ids[0]).map(\.id) == Array(ids.dropFirst()))
+        #expect(await source.upcomingEpisodes(after: ids[2]).isEmpty)
+        await source.removeFinished(ids[0])
+        #expect(await source.upcomingEpisodes(after: ids[0]).map(\.id) == Array(ids.dropFirst()))
+    }
+
     @Test func removeFinishedDequeuesTheEpisode() async throws {
         let (store, ids) = try await makeStoreWithEpisodes(count: 2)
         try await store.enqueue(ids[0], at: 1)

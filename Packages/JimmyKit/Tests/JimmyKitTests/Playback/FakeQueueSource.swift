@@ -2,7 +2,7 @@ import Foundation
 @testable import JimmyKit
 
 final class FakeQueueSource: QueueSource {
-    /// Episodes up next, in order. `episode(after:)` always returns `queue.first`.
+    /// Episodes up next, in the same order and cursor semantics as the store.
     var queue: [Episode] = []
     private(set) var removedIDs: [UUID] = []
     /// When set, `episode(after:)` waits until `releaseLookup()`.
@@ -13,7 +13,9 @@ final class FakeQueueSource: QueueSource {
         if holdsLookup {
             await withCheckedContinuation { heldLookup = $0 }
         }
-        return queue.first
+        guard let episodeID, let index = queue.firstIndex(where: { $0.id == episodeID }) else { return queue.first }
+        let next = queue.index(after: index)
+        return next < queue.endIndex ? queue[next] : nil
     }
 
     func waitUntilHoldingLookup() async {

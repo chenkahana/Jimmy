@@ -33,6 +33,12 @@ public nonisolated struct StorePlaybackSource: ProgressStore, QueueSource, Senda
         return nextIndex < episodes.count ? episodes[nextIndex] : nil
     }
 
+    public func upcomingEpisodes(after episodeID: UUID?) async -> [Episode] {
+        guard let queue = try? await store.queue() else { return [] }
+        guard let episodeID, let index = queue.firstIndex(where: { $0.id == episodeID }) else { return queue }
+        return Array(queue[queue.index(after: index)...])
+    }
+
     public func removeFinished(_ episodeID: UUID) async {
         try? await store.dequeue(episodeID)
     }
