@@ -1,0 +1,56 @@
+name: Smart Playlists issue proof
+on:
+  push:
+    branches: [qa/jimmy-smart-playlists-native]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Pin source and verify app source matches the PR
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          git log -1 --format='%H %T %P' | tee evidence/source.txt
+          git diff --quiet HEAD^ HEAD -- Jimmy Packages Shared project.yml
+          test "$(git rev-parse HEAD^)" = 83e1fda7c96a7d410805a46c34a48c5eff230146
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          { sw_vers; xcodebuild -version; } | tee evidence/host.txt
+          command -v xcodegen || brew install xcodegen
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('project.yml')
+          text = p.read_text()
+          source = '      - path: JimmyUITests/QueueInteractionTests.swift\n'
+          assert text.count(source) == 1
+          p.write_text(text.replace(source, source + '      - path: qa/jimmy-119/SmartPlaylistsNavigationTests.swift\n'))
+          PY
+          make project
+      - name: Run the native Library Smart Playlists path and capture screenshots
+        run: |
+          set -euo pipefail
+          xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
+            -parallel-testing-enabled NO -only-testing:JimmyQueueUITests/SmartPlaylistsNavigationTests \
+            -resultBundlePath "$PWD/SmartPlaylists.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test \
+            2>&1 | tee evidence/xcodebuild.log
+      - name: Export simulator stills and test summary
+        if: always()
+        run: |
+          if [ -d SmartPlaylists.xcresult ]; then
+            xcrun xcresulttool get test-results summary --path SmartPlaylists.xcresult > evidence/summary.json
+            xcrun xcresulttool export attachments --path SmartPlaylists.xcresult --output-path evidence/stills
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-119-smart-playlists-proof
+          path: evidence/
+          retention-days: 7
