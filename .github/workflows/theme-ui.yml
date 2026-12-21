@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/theme-ui.yml
+      - Dependencies/SuiteThemeCatalog/**
+      - Tools/materialize-suite-theme.py
+      - Tools/stage-suite-theme
       - Tests/Fixtures/suite-theme-correctness.json
       - Jimmy/Views/Components/JimmyTheme.swift
       - Jimmy/Views/JimmyThemePicker.swift
