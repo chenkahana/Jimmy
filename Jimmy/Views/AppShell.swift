@@ -10,6 +10,7 @@ struct AppShell: View {
     /// The last tab open, so a relaunch comes back to it even after the app was quit.
     @State private var queueArtworkHandoff = QueueArtworkHandoff()
     @State private var miniPlayerArtwork = MiniPlayerArtwork()
+    @State private var coverCollapse = NowPlayingCoverCollapse()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("selectedTab") private var savedTab = ShellTab.queue.rawValue
@@ -56,11 +57,13 @@ struct AppShell: View {
                 .environment(ShellStore.shared)
                 .environment(InteractionLatencyTracker.shared)
                 .environment(appModel)
+                .environment(\.nowPlayingCoverCollapse, coverCollapse)
                 // UIKit hosts Now Playing, outside the scene's environment, so it needs the phase handed down.
                 .environment(\.scenePhase, scenePhase)
                 .jimmyThemeScope(theme)
             }
         )
+        .environment(\.nowPlayingCoverCollapse, coverCollapse)
         .onAppear {
             // Demo screenshots always start on Queue.
             guard !DemoLibrary.isRequested(), let tab = ShellTab(rawValue: savedTab), tab != shell.selectedTab else { return }
