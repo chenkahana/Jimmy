@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           test "$HOST" = github-hosted
           test "$(uname -sm)" = 'Darwin arm64'
-          test "$(git rev-parse HEAD^^^^)" = "$APP_COMMIT"
+          test "$(git rev-parse HEAD^^^^^)" = "$APP_COMMIT"
           mkdir -p "$RUNNER_TEMP/queue-preflight"
           git worktree add --detach "$RUNNER_TEMP/queue-source" "$APP_COMMIT"
           test -z "$(git -C "$RUNNER_TEMP/queue-source" status --porcelain --untracked-files=all)"
@@ -47,7 +47,7 @@ jobs:
           xcrun simctl list devices available > "$RUNNER_TEMP/queue-preflight/core-simulator.txt"
           xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -showdestinations 2>&1 \
             | tee "$RUNNER_TEMP/queue-preflight/xcode-destinations.txt"
-          awk '/Available destinations/{ok=1;next} /Ineligible destinations/{ok=0} ok && /platform:iOS Simulator/ && /OS:27[.]2([,} ])+/ && /name:iPhone 18 Pro([,} ])+/ {print;matched=1} END{exit !matched}' \
+          awk '/[Aa]vailable destinations|Destinations compatible/{ok=1;next} /[Ii]neligible destinations|Destinations incompatible/{ok=0} ok && /platform:iOS Simulator/ && /OS:27[.]2([,} ])+/ && /name:[ \t]*iPhone 18 Pro[ \t]*([,}]|$)/ {print;matched=1} END{exit !matched}' \
             "$RUNNER_TEMP/queue-preflight/xcode-destinations.txt" | tee "$RUNNER_TEMP/queue-preflight/destination.txt"
       - name: Let one Xcode test invocation build and boot, then run the existing touch case
         timeout-minutes: 20
