@@ -90,7 +90,7 @@ nonisolated public enum FeedParser: Sendable {
     ///   - data: The raw feed document.
     ///   - podcastID: The id to stamp onto every parsed `Episode.podcastID`.
     ///   - feedURL: The feed's own URL — used as an input to episode/podcast ID
-    ///     generation and nowhere else.
+    ///     generation and as the base for relative chapter/transcript links.
     /// - Throws: ``FeedError/malformed(reason:)`` if the XML cannot be parsed.
     public static nonisolated func parse(data: Data, podcastID: UUID, feedURL: URL) throws -> ParsedFeed {
         let handler = FeedXMLHandler(podcastID: podcastID, feedURL: feedURL)
@@ -130,6 +130,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private var descriptionText = ""
     private var contentEncodedText = ""
     private var pubDateText = ""
+    private let dateParser = FeedDateParser()
     private var durationText = ""
     private var audioURLString: String?
     private var artworkURLString: String?
@@ -353,7 +354,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .flatMap { $0.isEmpty ? nil : URL(string: $0) }
 
-        let publishedDate = FeedDateParser.date(from: pubDateText)
+        let publishedDate = dateParser.date(from: pubDateText)
 
         let episodeID = FeedIDs.generateEpisodeID(
             feedURL: feedURL,
@@ -377,12 +378,12 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
         episodes.append(episode)
         publisherItemGUIDs.append(guid.isEmpty ? nil : guid)
 
-        if let transcriptURLString, let transcriptURL = URL(string: transcriptURLString) {
+        if let transcriptURLString, let transcriptURL = URL(string: transcriptURLString, relativeTo: feedURL)?.absoluteURL {
             let format = FeedTranscriptFormat.format(forMIMEType: transcriptTypeString, url: transcriptURL)
             transcripts[episodeID] = Transcript(episodeID: episodeID, url: transcriptURL, format: format)
         }
 
-        if let chaptersURLString, let chaptersURL = URL(string: chaptersURLString) {
+        if let chaptersURLString, let chaptersURL = URL(string: chaptersURLString, relativeTo: feedURL)?.absoluteURL {
             chaptersURLs[episodeID] = chaptersURL
         }
 
@@ -421,7 +422,7 @@ nonisolated enum FeedDurationParser {
 
 // MARK: - Date parsing
 
-nonisolated enum FeedDateParser {
+private nonisolated final class FeedDateParser {
     /// RFC 822 formats (numeric and named timezones), plus the non-RFC formats the
     /// legacy parsers (`ConcreteRSSParser` / `EpisodeService` / `AdvancedRSSParser`)
     /// accept, plus ISO 8601 (RSS `content:encoded`-adjacent feeds and Atom `<updated>`).
@@ -436,19 +437,26 @@ nonisolated enum FeedDateParser {
         "yyyy-MM-dd",
     ]
 
-    static func date(from string: String) -> Date? {
+    /// One document owns the cache, so parallel feed refreshes never share mutable formatters.
+    private var formatters: [Int: DateFormatter] = [:]
+
+    func date(from string: String) -> Date? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        // Formats without an explicit zone designator (date-only, long-form, short-form)
-        // are interpreted as UTC so parsing is deterministic regardless of the host's
-        // local timezone; formats that do carry a zone/offset still honor it.
-        formatter.timeZone = TimeZone(identifier: "UTC")
-
-        for format in formats {
-            formatter.dateFormat = format
+        // Keep the existing format order. Lazily create only the formats this feed needs.
+        for (index, format) in Self.formats.enumerated() {
+            let formatter: DateFormatter
+            if let existing = formatters[index] {
+                formatter = existing
+            } else {
+                formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                // No-zone formats read as UTC; explicit offsets remain authoritative.
+                formatter.timeZone = TimeZone(identifier: "UTC")
+                formatter.dateFormat = format
+                formatters[index] = formatter
+            }
             if let date = formatter.date(from: trimmed) {
                 return date
             }
