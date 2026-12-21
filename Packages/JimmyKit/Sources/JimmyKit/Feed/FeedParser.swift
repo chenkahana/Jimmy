@@ -130,6 +130,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private var descriptionText = ""
     private var contentEncodedText = ""
     private var pubDateText = ""
+    private let dateParser = FeedDateParser()
     private var durationText = ""
     private var audioURLString: String?
     private var artworkURLString: String?
@@ -353,7 +354,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .flatMap { $0.isEmpty ? nil : URL(string: $0) }
 
-        let publishedDate = FeedDateParser.date(from: pubDateText)
+        let publishedDate = dateParser.date(from: pubDateText)
 
         let episodeID = FeedIDs.generateEpisodeID(
             feedURL: feedURL,
@@ -421,7 +422,7 @@ nonisolated enum FeedDurationParser {
 
 // MARK: - Date parsing
 
-nonisolated enum FeedDateParser {
+private nonisolated final class FeedDateParser {
     /// RFC 822 formats (numeric and named timezones), plus the non-RFC formats the
     /// legacy parsers (`ConcreteRSSParser` / `EpisodeService` / `AdvancedRSSParser`)
     /// accept, plus ISO 8601 (RSS `content:encoded`-adjacent feeds and Atom `<updated>`).
@@ -436,19 +437,26 @@ nonisolated enum FeedDateParser {
         "yyyy-MM-dd",
     ]
 
-    static func date(from string: String) -> Date? {
+    /// One document owns the cache, so parallel feed refreshes never share mutable formatters.
+    private var formatters: [Int: DateFormatter] = [:]
+
+    func date(from string: String) -> Date? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        // Formats without an explicit zone designator (date-only, long-form, short-form)
-        // are interpreted as UTC so parsing is deterministic regardless of the host's
-        // local timezone; formats that do carry a zone/offset still honor it.
-        formatter.timeZone = TimeZone(identifier: "UTC")
-
-        for format in formats {
-            formatter.dateFormat = format
+        // Keep the existing format order. Lazily create only the formats this feed needs.
+        for (index, format) in Self.formats.enumerated() {
+            let formatter: DateFormatter
+            if let existing = formatters[index] {
+                formatter = existing
+            } else {
+                formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                // No-zone formats read as UTC; explicit offsets remain authoritative.
+                formatter.timeZone = TimeZone(identifier: "UTC")
+                formatter.dateFormat = format
+                formatters[index] = formatter
+            }
             if let date = formatter.date(from: trimmed) {
                 return date
             }
