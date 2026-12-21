@@ -5,8 +5,8 @@ import UIKit
 ///
 /// SwiftUI's `matchedTransitionSource` reads the tab bar accessory's frame in the wrong place (36 pt off with the
 /// tab bar at full size, far more once it minimizes), so the zoom landed beside the pill and then jumped. This
-/// presents through UIKit's zoom transition instead, with the pill's own view as the source: UIKit reads its frame
-/// at the start of every open and close, wherever the tab bar has put it, and runs the interactive, cancellable
+/// presents through UIKit's zoom transition instead, with the mini and expanded artwork as the two aligned
+/// rectangles. UIKit reads their frames for each transition and runs the interactive, cancellable
 /// swipe-down dismiss. Under Reduce Motion, and on iPad, Now Playing opens as a standard sheet.
 extension View {
     /// `onDismiss` runs once a swipe-down has closed it. Read `isPresented` in `body`, so SwiftUI tracks it.
@@ -18,9 +18,14 @@ extension View {
         background(NowPlayingZoomPresenter(isPresented: isPresented, onDismiss: onDismiss, content: content))
     }
 
-    /// Marks this view as the shape Now Playing zooms out of and back into. Put it on the mini player.
+    /// Marks the artwork in the mini player, not the surrounding pill.
     func nowPlayingZoomSource() -> some View {
         background(NowPlayingZoomSourceAnchor().accessibilityHidden(true))
+    }
+
+    /// Gives UIKit the matching artwork rectangle inside the expanded presentation.
+    func nowPlayingZoomAlignment() -> some View {
+        background(NowPlayingZoomDestinationAnchor().accessibilityHidden(true))
     }
 }
 
@@ -43,7 +48,7 @@ private struct NowPlayingZoomSourceAnchor: UIViewRepresentable {
     func makeUIView(context: Context) -> AnchorView { AnchorView() }
     func updateUIView(_ uiView: AnchorView, context: Context) {}
 
-    /// Empty and pill-shaped: UIKit takes the zoom's start and end corners from the source view's.
+    /// UIKit takes the zoom's start and end corners from the source artwork's view.
     final class AnchorView: UIView {
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -61,8 +66,37 @@ private struct NowPlayingZoomSourceAnchor: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            layer.cornerRadius = bounds.height / 2
+            layer.cornerRadius = bounds.height * 0.18
         }
+    }
+}
+
+private struct NowPlayingZoomDestinationAnchor: UIViewRepresentable {
+    func makeUIView(context: Context) -> AnchorView { AnchorView() }
+    func updateUIView(_ uiView: AnchorView, context: Context) {}
+
+    final class AnchorView: UIView {
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+    }
+
+    // Find only the anchor in the current presentation's own tree. The mini player and any
+    // other windows can never supply this rect, even if they are updating during a gesture.
+    static func rect(in root: UIView) -> CGRect? {
+        func anchor(in view: UIView) -> AnchorView? {
+            if let candidate = view as? AnchorView, !candidate.bounds.isEmpty { return candidate }
+            for child in view.subviews {
+                if let result = anchor(in: child) { return result }
+            }
+            return nil
+        }
+        guard let artwork = anchor(in: root) else { return nil }
+        return artwork.convert(artwork.bounds, to: root)
     }
 }
 
@@ -99,6 +133,9 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
             controller.modalPresentationStyle = .overFullScreen
             let options = UIViewController.Transition.ZoomOptions()
             options.interactiveDismissShouldBegin = { _ in !NowPlayingZoomDismiss.isBlocked }
+            options.alignmentRectProvider = { context in
+                NowPlayingZoomDestinationAnchor.rect(in: context.zoomedViewController.view)
+            }
             controller.preferredTransition = .zoom(options: options) { _ in
                 guard let source = NowPlayingZoomSource.view, source.window != nil else { return nil }
                 return source

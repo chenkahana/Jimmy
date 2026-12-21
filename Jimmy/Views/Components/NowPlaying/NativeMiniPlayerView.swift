@@ -39,6 +39,7 @@ struct NativeMiniPlayerView: View {
                 Button(action: onTap) {
                     HStack(spacing: JimmyDesign.Spacing.md) {
                         artworkSlot(presentation, live: (candidates, liveImage), side: isExpanded ? 36 : 28)
+                            .nowPlayingZoomSource()
                             .modifier(PlayerCoverLight(expanded: false, playing: playback.isPlaying))
                             .scaleEffect(reduceMotion || playback.isPlaying ? 1 : 0.9)
                             .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: playback.isPlaying)
@@ -129,7 +130,6 @@ struct NativeMiniPlayerView: View {
             // The skip target's own inset makes up the rest of the trailing margin.
             .padding(.trailing, JimmyDesign.Spacing.xs)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .nowPlayingZoomSource()
             .popoverTip(MiniPlayerTip(), arrowEdge: .bottom)
         }
     }

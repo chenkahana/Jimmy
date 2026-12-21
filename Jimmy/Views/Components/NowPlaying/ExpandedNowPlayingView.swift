@@ -350,6 +350,7 @@ struct ExpandedNowPlayingView: View {
                 }
             }
             .clipShape(PlayerCoverShape())
+            .nowPlayingZoomAlignment()
             .modifier(PlayerCoverLight(expanded: true, playing: playing, shadowTint: reduceTransparency ? nil : washTint ?? baseColor))
             .background { artworkGlow(image) }
             .modifier(SpeakingArtwork(playback: appModel.playback))
