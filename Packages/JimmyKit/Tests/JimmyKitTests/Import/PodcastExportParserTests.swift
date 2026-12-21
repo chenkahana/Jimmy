@@ -88,6 +88,30 @@ struct PodcastExportParserTests {
         #expect(halfway.isQueued)
     }
 
+    @Test func dateFastPathKeepsLegacyResultsForOtherFormats() throws {
+        let formats = [
+            "2026-07-13T19:19:47Z", "2024-02-29T01:02:03Z", "2025-02-29T01:02:03Z",
+            "2026-07-13T19:19:60Z", "1969-12-31T23:59:59Z", "1970-01-01T00:00:00Z",
+            "2026-07-13T19:19:47+03:00", "2026-07-13T19:19:47.352Z", "2026-07-13t19:19:47z",
+            " 2026-07-13T19:19:47Z", "2026-07-13T19:19:47Z ", "tomorrow", "", "2022-12-31",
+        ]
+        let legacy = ISO8601DateFormatter()
+        legacy.formatOptions = [.withInternetDateTime]
+        let expected = formats.map { legacy.date(from: $0) }
+        let rows = formats.enumerated().map { index, text -> [String: Any] in
+            ["podcast_id": "a", "title": "Episode \(index)", "published": text, "last_played": text,
+             "position_seconds": 15, "finished": false, "saved": false]
+        }
+        let payload: [String: Any] = [
+            "format": "podcast-export history 1",
+            "shows": [["id": "a", "title": "Fixture show", "following": true]],
+            "episodes": rows,
+        ]
+        let result = try ImportFile.parse(data: JSONSerialization.data(withJSONObject: payload))
+        #expect(result.history.map(\.publishedDate) == expected)
+        #expect(result.history.map(\.updatedAt) == expected)
+    }
+
     @Test func episodeOfUnknownShowIsSkipped() throws {
         let result = try PodcastExportParser.parse(data: fixture())
         #expect(!result.history.contains { $0.title == "Ghost episode" })
