@@ -1,0 +1,39 @@
+name: Jimmy Podcast Export history date A/B
+on:
+  push:
+    branches: [qa/jimmy-196-history-date-ab]
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact base and prepare unmodified production and experimental inputs
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(git rev-parse HEAD^)" = e7887c976629be04d62f3ba0cc497b6392a88d50
+          git diff --quiet HEAD^ HEAD -- Jimmy Packages Shared
+          git log -1 --format='%H %T %P' | tee evidence/source.txt
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          { sw_vers; swift --version; sysctl -n machdep.cpu.brand_string; } | tee evidence/host.txt
+          python3 qa/jimmy-196/history-candidate.py
+          cp qa/jimmy-196/HistoryDateAB.swift Packages/JimmyKit/Tests/JimmyKitTests/
+      - name: Compare per-row results and optimized parse CPU in the same process
+        run: |
+          set -euo pipefail
+          JIMMY_HISTORY_AB="$PWD/evidence/history-ab.json" swift test --package-path Packages/JimmyKit \
+            --configuration release -Xswiftc -enable-testing --filter 'HistoryDateAB/compareImportResultsAndTiming' 2>&1 | tee evidence/run.log
+          test -s evidence/history-ab.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-196-history-ab-results
+          path: evidence/
+          retention-days: 7
