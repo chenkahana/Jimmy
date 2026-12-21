@@ -99,6 +99,24 @@ final class SubscriptionImporterTests: XCTestCase {
         await waitForPodcastCount(model, toEqual: 2)
     }
 
+    func testBulkImportDeduplicatesAndCountsInvalidRows() async throws {
+        let model = makeModel()
+        AppModel.current = model
+        let json = Data("""
+            [
+              {"title":"Show","feedUrl":"https://example.com/one.xml"},
+              {"title":"Duplicate","feedUrl":"https://example.com/one.xml"},
+              {"title":"Invalid","feedUrl":"not a feed"}
+            ]
+            """.utf8)
+
+        let outcome = try await SubscriptionImporter.importSubscriptions(from: json, format: .appleBulkJSON)
+
+        XCTAssertEqual(outcome.importedCount, 1)
+        XCTAssertEqual(outcome.skippedCount, 2)
+        await waitForPodcastCount(model, toEqual: 1)
+    }
+
     func testAlreadySubscribedFeedIsSkippedRatherThanDuplicated() async throws {
         let model = makeModel()
         AppModel.current = model
