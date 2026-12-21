@@ -76,17 +76,37 @@ final class QueueArtworkRegressionTests: XCTestCase {
     func testRetriesStopWhenTheRowLeavesOrChangesEpisode() async {
         let fixture = RowFixture()
         let loader = fixture.loader()
+        let leaving = RetrySleepGate()
+        fixture.retrySleepGate = leaving
         let retrying = Task { await loader.keepResolving([fixture.episode]) }
-        while fixture.sleeps.isEmpty { await Task.yield() }
+        defer {
+            retrying.cancel()
+            leaving.release()
+        }
+        guard await leaving.waitUntilEntered() else {
+            XCTFail("the first retry never entered its controlled sleep")
+            return
+        }
         retrying.cancel()
+        leaving.release()
         await retrying.value
         XCTAssertEqual(fixture.counts[fixture.episode], 1)
 
+        let replacing = RetrySleepGate()
+        fixture.retrySleepGate = replacing
         fixture.onSleep = { _ in fixture.images[fixture.episode] = fixture.episodeImage }
         let other = URL(string: "https://fixture.invalid/other.png")!
         let reused = Task { await loader.keepResolving([fixture.episode]) }
-        while fixture.sleeps.count < 2 { await Task.yield() }
+        defer {
+            reused.cancel()
+            replacing.release()
+        }
+        guard await replacing.waitUntilEntered() else {
+            XCTFail("the reused row's retry never entered its controlled sleep")
+            return
+        }
         await loader.resolve([other])
+        replacing.release()
         await reused.value
         XCTAssertNil(loader.image, "a retry for the old episode never lands on the new one")
         XCTAssertEqual(fixture.counts[fixture.episode], 1)
@@ -174,6 +194,7 @@ private final class RowFixture {
     var counts: [URL: Int] = [:]
     var sleeps: [Duration] = []
     var onSleep: (Duration) -> Void = { _ in }
+    var retrySleepGate: RetrySleepGate?
 
     func loader() -> EpisodeArtworkLoader {
         EpisodeArtworkLoader(load: { url in self.counts[url, default: 0] += 1; return self.images[url] },
@@ -182,9 +203,40 @@ private final class RowFixture {
                                  self.sleeps.append(duration)
                                  self.onSleep(duration)
                                  try Task.checkCancellation()
-                                 await Task.yield()
+                                 if let gate = self.retrySleepGate {
+                                     await gate.park()
+                                 } else {
+                                     await Task.yield()
+                                 }
                                  try Task.checkCancellation()
                                  self.time += duration
                              })
+    }
+}
+
+/// `Task.yield()` does not guarantee that the test controller runs before the retry worker.
+/// This gate keeps the worker suspended until cancellation or the next episode is installed.
+@MainActor
+private final class RetrySleepGate {
+    private var sleeper: CheckedContinuation<Void, Never>?
+    private var released = false
+
+    func park() async {
+        guard !released else { return }
+        await withCheckedContinuation { sleeper = $0 }
+    }
+
+    func waitUntilEntered() async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while sleeper == nil && !released && ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
+        }
+        return sleeper != nil
+    }
+
+    func release() {
+        released = true
+        sleeper?.resume()
+        sleeper = nil
     }
 }
