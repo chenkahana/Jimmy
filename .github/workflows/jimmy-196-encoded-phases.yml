@@ -1,0 +1,43 @@
+name: Jimmy encoded episode CPU phases
+on:
+  push:
+    branches: [qa/jimmy-196-encoded-phases]
+permissions:
+  contents: read
+jobs:
+  encoded-episode:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Pin unmodified analyzer and generate synthetic 30-minute PCM and AAC files
+        run: |
+          set -euo pipefail
+          mkdir -p perf-encoded
+          test "$(git rev-parse HEAD^)" = e7887c976629be04d62f3ba0cc497b6392a88d50
+          git diff --quiet HEAD^ HEAD -- Jimmy Packages Shared
+          git log -1 --format='%H %T %P' | tee perf-encoded/source.txt
+          git rev-parse HEAD:Packages/JimmyKit/Sources/JimmyKit/Playback/AudioAnalyzer.swift | tee perf-encoded/analyzer-blob.txt
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          { sw_vers; swift --version; sysctl -n machdep.cpu.brand_string; } | tee perf-encoded/host.txt
+          python3 qa/jimmy-196/make-audio.py "$RUNNER_TEMP"
+          afconvert -f m4af -d aac -b 96000 "$RUNNER_TEMP/fixture.wav" "$RUNNER_TEMP/fixture.m4a"
+          for f in "$RUNNER_TEMP"/fixture.{wav,m4a}; do afinfo "$f"; done | tee perf-encoded/fixtures.txt
+          python3 qa/jimmy-196/instrument-audio.py
+          cp qa/jimmy-196/EncodedAudioPhases.swift Packages/JimmyKit/Tests/JimmyKitTests/
+      - name: Run native, optimized AVFoundation analysis with and without phase clocks
+        run: |
+          set -euo pipefail
+          JIMMY_ENCODED_AUDIO_ROOT="$RUNNER_TEMP" swift test --package-path Packages/JimmyKit --configuration release -Xswiftc -enable-testing \
+            --filter 'EncodedAudioPhases/separateReadCopiesAndMeters' 2>&1 | tee perf-encoded/benchmark.log
+          cp "$RUNNER_TEMP"/fixture.{wav,m4a}.json perf-encoded/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-196-encoded-phase-results
+          path: perf-encoded/
+          retention-days: 7
