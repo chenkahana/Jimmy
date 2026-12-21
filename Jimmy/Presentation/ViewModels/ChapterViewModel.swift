@@ -2,15 +2,10 @@ import Foundation
 import JimmyKit
 import Combine
 import Observation
-import os
 
-/// ViewModel that tracks chapters and determines the current chapter based on playback position.
-/// Read and written through `AppModel`/`Store` directly; fetching the Podcasting 2.0 JSON
-/// Chapters file from its URL is this view model's own job — the store only persists the
-/// already-parsed result.
+/// Shows the episode chapters and tracks the current chapter as playback moves.
 @MainActor
 class ChapterViewModel: ObservableObject {
-    private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "ChapterViewModel")
     @Published var chapters: [Chapter] = []
     @Published var currentChapter: Chapter?
     @Published var isLoading = false

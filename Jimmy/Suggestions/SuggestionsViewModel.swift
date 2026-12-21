@@ -112,10 +112,10 @@ final class SuggestionsViewModel {
         if let session {
             for index in upNextItems.indices.prefix(Self.reasonedItemCount) {
                 let candidate = upNextCandidates[index]
-                // With nothing finished or started there's no signal to explain; the plain
-                // "From <show>, in your library." reads better than a model-written stretch.
+                // A zero finished count is never a useful reason. For those shows, the plain
+                // library or resume reason is already factual, including partially played episodes.
                 guard case .episode(let episode, let showTitle) = upNextItems[index].kind,
-                      candidate.finishedCountForShow > 0 || candidate.isInProgress else { continue }
+                      candidate.finishedCountForShow > 0 else { continue }
                 let prompt = Self.prompt(forEpisode: episode, showTitle: showTitle, candidate: candidate)
                 if let reason = try? await session.reason(for: prompt) {
                     upNextItems[index].reason = reason

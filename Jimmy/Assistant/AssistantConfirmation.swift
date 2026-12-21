@@ -41,13 +41,15 @@ final class AssistantConfirmationBroker: Sendable {
     /// Runs `pending` through `actions` and clears it. Call only from the UI's confirm button.
     func confirmPending(using actions: AssistantActions) async {
         guard let action = pending else { return }
+        // Claim the prompt before awaiting Store work. Rapid taps can't execute it twice,
+        // and completion must not dismiss a different prompt registered while we awaited.
+        pending = nil
         switch action {
         case .clearQueue:
             await actions.clearQueue()
         case .unsubscribe(let podcastID, _):
             await actions.unsubscribe(podcastID)
         }
-        pending = nil
     }
 
     func dismissPending() {

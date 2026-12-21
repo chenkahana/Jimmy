@@ -12,6 +12,7 @@ final class FakeAssistantActions: AssistantActions {
     var queueToReturn: [JimmyKit.Episode] = []
     var nowPlayingToReturn: JimmyKit.Episode?
     var subscribeError: Error?
+    var onClearQueue: (() async -> Void)?
 
     private(set) var playedEpisodes: [JimmyKit.Episode] = []
     private(set) var queuedEpisodes: [(episode: JimmyKit.Episode, playNext: Bool)] = []
@@ -33,6 +34,7 @@ final class FakeAssistantActions: AssistantActions {
 
     func clearQueue() async {
         clearQueueCallCount += 1
+        await onClearQueue?()
     }
 
     func currentQueue() -> [JimmyKit.Episode] { queueToReturn }

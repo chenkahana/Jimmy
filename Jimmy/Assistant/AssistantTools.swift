@@ -1,3 +1,4 @@
+import OSLog
 import FoundationModels
 import Foundation
 import JimmyKit
@@ -94,6 +95,7 @@ struct SubscribeArguments {
 }
 
 struct SubscribeTool: FoundationModels.Tool {
+    private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "Assistant")
     let actions: any AssistantActions
     let name = "subscribe"
     let description = "Finds a show on Apple Podcasts by name and subscribes to it."
@@ -106,7 +108,8 @@ struct SubscribeTool: FoundationModels.Tool {
             _ = try await actions.subscribe(feedURL: match.feedURL)
             return "Subscribed to \(match.title)."
         } catch {
-            return "I couldn't subscribe to \(match.title): \(error.localizedDescription)"
+            Self.logger.error("Assistant subscribe failed: \(String(describing: error), privacy: .private)")
+            return "I couldn't subscribe to \(match.title). Try again in a moment."
         }
     }
 }

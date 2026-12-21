@@ -13,11 +13,11 @@ enum SmartPlaylistType: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .recentlyAdded: return "Recently Added"
-        case .inProgress: return "In Progress"
-        case .downloaded: return "Downloaded"
-        case .unplayed: return "Unplayed"
-        case .starred: return "Starred"
+        case .recentlyAdded: return String(localized: "Recently Added")
+        case .inProgress: return String(localized: "In Progress")
+        case .downloaded: return String(localized: "Downloaded")
+        case .unplayed: return String(localized: "Unplayed")
+        case .starred: return String(localized: "Starred")
         }
     }
 
