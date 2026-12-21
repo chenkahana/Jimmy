@@ -108,6 +108,15 @@ public final class Playback {
         let savePosition: (TimeInterval) -> Void
     }
 
+    private struct PreparedSuccessor {
+        let episode: Episode
+        let url: URL
+        let analysis: AudioAnalysis?
+        let ranges: [SilenceRange]
+    }
+
+    @ObservationIgnored private var prepareSuccessorTask: Task<Void, Never>?
+    @ObservationIgnored private var preparedSuccessor: PreparedSuccessor?
     private var standalone: Standalone?
     private var hasLoadedPlayableItem = false
     private var lastSaveAt: Date?
@@ -204,8 +213,14 @@ public final class Playback {
     ) async -> Bool {
         loadCount += 1
         let load = loadCount
+        clearPreparedSuccessor()
         newestLoadPending = true
-        defer { if load == loadCount { newestLoadPending = false } }
+        defer {
+            if load == loadCount {
+                newestLoadPending = false
+                queueDidChange()
+            }
+        }
         let seeksBefore = seekCount
         await flush()
 
@@ -291,11 +306,71 @@ public final class Playback {
         engine.rate = rate
         engine.play()
         isPlaying = true
+        queueDidChange()
+    }
+
+    /// Call when the Store publishes a new ordered Queue. Invalidate a successor immediately so a
+    /// removed or moved item cannot play at EOF while fresh preparation is pending.
+    public func queueDidChange(_ episodes: [Episode]? = nil) {
+        guard engine.supportsNativeContinuation else { return }
+        guard isPlaying, !newestLoadPending, !isStandalone, hasLoadedPlayableItem,
+              sleepTimerMode != .endOfEpisode, let episodeID = currentEpisode?.id else {
+            clearPreparedSuccessor()
+            return
+        }
+        let knownNext = episodes.flatMap { episodes -> (Episode, URL)? in
+            let upcoming = episodes.firstIndex { $0.id == episodeID }
+                .map { episodes.suffix(from: $0 + 1) } ?? episodes[...]
+            return firstPlayableSuccessor(upcoming, after: episodeID)
+        }
+        if let knownNext, let preparedSuccessor,
+           knownNext.0.id == preparedSuccessor.episode.id, knownNext.1 == preparedSuccessor.url {
+            return
+        }
+        clearPreparedSuccessor()
+        if episodes != nil && knownNext == nil { return }
+        let load = installedLoad
+        prepareSuccessorTask = Task { [weak self] in
+            guard let self else { return }
+            let selected: (Episode, URL)?
+            if let knownNext { selected = knownNext }
+            else {
+                let upcoming = await queueSource.upcomingEpisodes(after: episodeID)
+                selected = firstPlayableSuccessor(upcoming[...], after: episodeID)
+            }
+            guard !Task.isCancelled, let (next, url) = selected else { return }
+            let progress = await progressStore.loadProgress(for: next.id)
+            // Preserve the existing restore seek for episodes that were already in progress.
+            guard !Task.isCancelled, (progress?.position ?? 0) == 0 else { return }
+            let analysis = await audioAnalysisProvider(next.id)
+            let ranges: [SilenceRange]
+            if let analysis { ranges = analysis.silenceRanges }
+            else { ranges = await silenceRangesProvider(next.id) }
+            guard !Task.isCancelled, installedLoad == load, isPlaying, !newestLoadPending,
+                  sleepTimerMode != .endOfEpisode, resolveAudioURL(next) == url else { return }
+            preparedSuccessor = PreparedSuccessor(episode: next, url: url, analysis: analysis, ranges: ranges)
+            engine.stageNextEpisode(next.id, url: url)
+        }
+    }
+
+    private func firstPlayableSuccessor(_ episodes: ArraySlice<Episode>, after episodeID: UUID) -> (Episode, URL)? {
+        for candidate in episodes where candidate.id != episodeID {
+            if let url = resolveAudioURL(candidate) { return (candidate, url) }
+        }
+        return nil
+    }
+
+    private func clearPreparedSuccessor() {
+        prepareSuccessorTask?.cancel()
+        prepareSuccessorTask = nil
+        preparedSuccessor = nil
+        engine.stageNextEpisode(nil, url: nil)
     }
 
     public func pause() async {
         clearPendingSkip()
         engine.pause()
+        clearPreparedSuccessor()
         isPlaying = false
         await flush()
     }
@@ -315,6 +390,7 @@ public final class Playback {
     public func stop() async {
         loadCount += 1
         newestLoadPending = false
+        clearPreparedSuccessor()
         await flush()
         engine.pause()
         isPlaying = false
@@ -448,14 +524,17 @@ public final class Playback {
         case .endOfEpisode:
             sleepTimerEndDate = nil
             sleepTimerRemaining = nil
+            clearPreparedSuccessor()
         }
     }
 
     public func cancelSleepTimer() {
+        let wasEpisodeTimer = sleepTimerMode == .endOfEpisode
         sleepTimerMode = nil
         sleepTimerEndDate = nil
         sleepTimerRemaining = nil
         engine.volume = 1.0
+        if wasEpisodeTimer { queueDidChange() }
     }
 
     /// Push a running `.duration` timer's end date back by `seconds`. A no-op without an active
@@ -523,15 +602,60 @@ public final class Playback {
     private func handleEndOfItem() async {
         guard currentEpisode != nil else { return }
 
-        isPlaying = false
-        if sleepTimerMode == .endOfEpisode {
+        if sleepTimerMode == .endOfEpisode || sleepTimerEndDate.map({ $0 <= clock.now() }) == true {
+            isPlaying = false
+            clearPreparedSuccessor()
             cancelSleepTimer()
             engine.pause()
             await finishCurrentEpisode(thenAdvance: false)
             return
         }
 
+        if await finishWithNativeContinuation() { return }
+        isPlaying = false
+        clearPreparedSuccessor()
         await finishCurrentEpisode(thenAdvance: true)
+    }
+
+    /// Native transport has already crossed EOF. Publish its exact next item without opening a
+    /// new player or activating the audio session; old-episode persistence must not delay audio.
+    private func finishWithNativeContinuation() async -> Bool {
+        guard isPlaying, !newestLoadPending, let endedEpisode = currentEpisode,
+              let next = preparedSuccessor, resolveAudioURL(next.episode) == next.url else { return false }
+        let endedDuration = duration
+        let learned = !hasCompleteAnalysis && engine.measuredLUFS == nil ? engine.learnedLUFS : nil
+        let persisted = lastPersistedLearnedLUFS
+        guard engine.adoptAutoAdvancedEpisode(next.episode.id) else { return false }
+        prepareSuccessorTask?.cancel()
+        prepareSuccessorTask = nil
+        preparedSuccessor = nil
+
+        loadCount += 1
+        installedLoad = loadCount
+        currentEpisode = next.episode
+        let nativeTime = engine.currentTime
+        position = nativeTime.isFinite ? max(0, nativeTime) : 0
+        duration = next.episode.duration
+        chapters = []
+        currentChapter = nil
+        lastSaveAt = nil
+        finished = nil
+        silenceRanges = next.ranges
+        hasCompleteAnalysis = next.analysis.map { !$0.isStreamEstimate } ?? false
+        lastPersistedLearnedLUFS = nil
+        clearPendingSkip()
+        engine.measuredLUFS = next.analysis?.integratedLUFS
+        engine.setSilenceRanges(next.ranges, enabled: skipSilenceEnabled)
+        let progress = Progress(episodeID: endedEpisode.id, position: 0, duration: endedDuration,
+                                isFinished: true, updatedAt: clock.now())
+        onEpisodeFinished(endedEpisode.id)
+        queueDidChange()
+        if let learned, learned.isFinite, learned != persisted {
+            await saveLearnedLoudness(endedEpisode.id, learned)
+        }
+        await progressStore.saveProgress(progress)
+        await queueSource.removeFinished(endedEpisode.id)
+        return true
     }
 
     // MARK: - Helpers

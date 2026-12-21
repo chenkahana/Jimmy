@@ -39,6 +39,25 @@ struct AVPlayerEngineSeekTests {
         #expect(abs(engine.currentTime - 5) <= 0.2)
     }
 
+    @Test func naturalEOFAdoptsNextNativeItemWithoutAnotherPlayCall() async throws {
+        let first = try makeFixture(seconds: 3)
+        let second = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: first); try? FileManager.default.removeItem(at: second) }
+        let engine = AVPlayerEngine()
+        defer { engine.pause() }
+        engine.volumeBoost = .off
+        let nextID = UUID()
+        var adopted = false
+        var elapsedOnSecond: TimeInterval = 0
+        engine.onEndOfItem = { [weak engine] in adopted = engine?.adoptAutoAdvancedEpisode(nextID) == true }
+        engine.onTimeUpdate = { if adopted { elapsedOnSecond = $0 } }
+        engine.load(url: first, startPosition: 0)
+        engine.stageNextEpisode(nextID, url: second)
+        engine.play()
+        try await waitFor { adopted && elapsedOnSecond >= 1 }
+        #expect(elapsedOnSecond < 10)
+    }
+
     private func waitFor(_ predicate: () -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(12))
         while !predicate(), ContinuousClock.now < deadline {
@@ -47,10 +66,10 @@ struct AVPlayerEngineSeekTests {
         try #require(predicate(), "AVPlayer did not settle at the requested playback state")
     }
 
-    private func makeFixture() throws -> URL {
+    private func makeFixture(seconds: Int = 20) throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("wav")
-        let frames = 8_000 * 20
+        let frames = 8_000 * seconds
         let dataByteCount = frames * 2
         var data = Data()
         func text(_ field: String) { data.append(contentsOf: field.utf8) }

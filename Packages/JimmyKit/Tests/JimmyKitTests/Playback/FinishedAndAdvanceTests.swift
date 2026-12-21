@@ -48,6 +48,58 @@ struct FinishedAndAdvanceTests {
         #expect(engine.loadedURLs.last == episodeB.audioURL)
     }
 
+    @Test func nativeEOFAdoptsPreparedSuccessorWithoutRestartingTransport() async {
+        let engine = FakePlayerEngine()
+        engine.supportsNativeContinuation = true
+        engine.simulateNativeAdvance = true
+        let store = FakeProgressStore()
+        let queue = FakeQueueSource()
+        let first = makeEpisode(title: "First")
+        let second = makeEpisode(title: "Second")
+        let missing = Episode(title: "No audio", audioURL: nil)
+        queue.queue = [first, missing, second]
+        let playback = Playback(engine: engine, progressStore: store, queueSource: queue)
+        var sessionActivations = 0
+        playback.activateAudioSessionForPlayback = { sessionActivations += 1; return true }
+        await playback.load(episode: first, startPlaying: true)
+        for _ in 0..<100 where engine.stagedEpisodeID != second.id { await Task.yield() }
+        #expect(engine.stagedEpisodeID == second.id)
+        #expect(engine.stagedURL == second.audioURL)
+
+        await engine.simulateEndOfItem()
+
+        #expect(engine.adoptedEpisodeIDs == [second.id])
+        #expect(engine.loadedURLs == [first.audioURL].compactMap { $0 })
+        #expect(engine.playCallCount == 1)
+        #expect(sessionActivations == 1)
+        #expect(playback.currentEpisode == second)
+        #expect(playback.isPlaying)
+        #expect(playback.position == 2)
+        #expect(queue.queue == [missing, second])
+        #expect(store.savedProgresses.filter(\.isFinished).map(\.episodeID) == [first.id])
+    }
+
+    @Test func endOfEpisodeSleepTimerDisarmsNativeSuccessorImmediately() async {
+        let engine = FakePlayerEngine()
+        engine.supportsNativeContinuation = true
+        engine.simulateNativeAdvance = true
+        let first = makeEpisode(title: "First")
+        let second = makeEpisode(title: "Second")
+        let queue = FakeQueueSource()
+        queue.queue = [first, second]
+        let playback = Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: queue)
+        await playback.load(episode: first, startPlaying: true)
+        for _ in 0..<100 where engine.stagedEpisodeID != second.id { await Task.yield() }
+        #expect(engine.stagedEpisodeID == second.id)
+
+        playback.startSleepTimer(.endOfEpisode)
+        #expect(engine.stagedEpisodeID == nil)
+        await engine.simulateEndOfItem()
+        #expect(engine.adoptedEpisodeIDs.isEmpty)
+        #expect(!playback.isPlaying)
+        #expect(queue.queue == [second])
+    }
+
     @Test func aNaturalEndSkipsQueueEntriesWithNoMediaWithoutMarkingThemPlayed() async {
         let engine = FakePlayerEngine()
         let progressStore = FakeProgressStore()

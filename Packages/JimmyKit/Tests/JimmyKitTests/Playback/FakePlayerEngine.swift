@@ -43,6 +43,24 @@ final class FakePlayerEngine: PlayerEngine {
     /// taking effect (and bumping `playCallCount`) immediately.
     private var pendingPlayRequested = false
 
+    var supportsNativeContinuation = false
+    private(set) var stagedEpisodeID: UUID?
+    private(set) var stagedURL: URL?
+    private(set) var adoptedEpisodeIDs: [UUID] = []
+    var simulateNativeAdvance = false
+
+    func stageNextEpisode(_ id: UUID?, url: URL?) {
+        stagedEpisodeID = id
+        stagedURL = url
+    }
+
+    func adoptAutoAdvancedEpisode(_ id: UUID) -> Bool {
+        guard simulateNativeAdvance, stagedEpisodeID == id else { return false }
+        adoptedEpisodeIDs.append(id)
+        currentTime = 2
+        return true
+    }
+
     func load(url: URL, startPosition: TimeInterval) {
         loadedURLs.append(url)
         loadedStartPositions.append(startPosition)

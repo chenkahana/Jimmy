@@ -50,6 +50,14 @@ public protocol PlayerEngine: AnyObject {
     /// the item is ready to play, instead of a seek issued too early silently dropping.
     func load(url: URL, startPosition: TimeInterval)
 
+    var supportsNativeContinuation: Bool { get }
+
+    /// Prepare one successor on the same native transport. Nil clears the staged item.
+    func stageNextEpisode(_ id: UUID?, url: URL?)
+
+    /// Adopt the exact item that native playback already advanced to, without restarting sound.
+    func adoptAutoAdvancedEpisode(_ id: UUID) -> Bool
+
     /// Start/resume playback of the loaded item.
     func play()
 
@@ -60,4 +68,10 @@ public protocol PlayerEngine: AnyObject {
     func seek(to time: TimeInterval)
 
     func setSilenceRanges(_ ranges: [SilenceRange], enabled: Bool)
+}
+
+public extension PlayerEngine {
+    var supportsNativeContinuation: Bool { false }
+    func stageNextEpisode(_ id: UUID?, url: URL?) {}
+    func adoptAutoAdvancedEpisode(_ id: UUID) -> Bool { false }
 }

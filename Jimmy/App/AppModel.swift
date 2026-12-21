@@ -132,6 +132,7 @@ final class AppModel: Sendable {
                 for try await episodes in store.observeQueue() {
                     guard let self, !Task.isCancelled else { return }
                     self.queue = episodes
+                    self.playback?.queueDidChange(episodes)
                     self.pushWatchState()
                 }
             } catch {

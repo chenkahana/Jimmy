@@ -79,7 +79,8 @@ public final class AVPlayerEngine: PlayerEngine {
 
     public private(set) var duration: TimeInterval?
 
-    private var player: AVPlayer?
+    private var player: AVQueuePlayer?
+    private var staged: (id: UUID, url: URL, item: AVPlayerItem)?
     /// The item `player` currently plays, kept to identity-check every callback (duration load,
     /// end-of-item, periodic time) against — closures below capture the `item`/`player` that were
     /// current when they were installed, so a stale callback from a since-replaced item (e.g. a
@@ -130,22 +131,66 @@ public final class AVPlayerEngine: PlayerEngine {
 
     public func load(url: URL, startPosition: TimeInterval) {
         tearDownCurrentItem()
-        duration = nil
         isPlayingFlag = false
-        pendingStartPosition = startPosition
-        isItemReady = false
-
-        let item = AVPlayerItem(url: url)
-        item.audioTimePitchAlgorithm = PlaybackQuality.pitchAlgorithm(
-            rate: rate,
-            cheapProcessing: PlaybackQuality.prefersCheapProcessing
-        )
-        let newPlayer = AVPlayer(playerItem: item)
+        let item = makeItem(url)
+        let newPlayer = AVQueuePlayer(items: [item])
+        newPlayer.actionAtItemEnd = .pause
         newPlayer.volume = volume
         newPlayer.defaultRate = rate
         player = newPlayer
-        currentItem = item
+        installObservers(item, on: newPlayer, startPosition: startPosition)
+    }
 
+    public var supportsNativeContinuation: Bool { true }
+
+    public func stageNextEpisode(_ id: UUID?, url: URL?) {
+        guard let player, let currentItem else { return }
+        guard player.currentItem === currentItem else {
+            // A queue edit or explicit load may invalidate the successor just as it becomes
+            // current. Never let that now-unowned item keep playing while metadata catches up.
+            if id == nil, staged?.item === player.currentItem {
+                player.pause()
+                isPlayingFlag = false
+                staged = nil
+                player.actionAtItemEnd = .pause
+            }
+            return
+        }
+        if let staged, let id, let url, staged.id == id, staged.url == url { return }
+        if let staged { player.remove(staged.item) }
+        staged = nil
+        player.actionAtItemEnd = .pause
+        guard let id, let url else { return }
+        let item = makeItem(url)
+        guard player.canInsert(item, after: currentItem) else { return }
+        player.insert(item, after: currentItem)
+        staged = (id, url, item)
+        player.actionAtItemEnd = .advance
+    }
+
+    public func adoptAutoAdvancedEpisode(_ id: UUID) -> Bool {
+        guard let player, let staged, staged.id == id, player.currentItem === staged.item else { return false }
+        disconnectItemObservers()
+        self.staged = nil
+        player.actionAtItemEnd = .pause
+        installObservers(staged.item, on: player, startPosition: 0, continuing: true)
+        return true
+    }
+
+    private func makeItem(_ url: URL) -> AVPlayerItem {
+        let item = AVPlayerItem(url: url)
+        item.audioTimePitchAlgorithm = PlaybackQuality.pitchAlgorithm(
+            rate: rate, cheapProcessing: PlaybackQuality.prefersCheapProcessing
+        )
+        return item
+    }
+
+    private func installObservers(_ item: AVPlayerItem, on newPlayer: AVQueuePlayer,
+                                  startPosition: TimeInterval, continuing: Bool = false) {
+        duration = nil
+        pendingStartPosition = startPosition
+        isItemReady = false
+        currentItem = item
         applyVolumeBoost()
         updateSilenceBoundaryObserver()
 
@@ -171,7 +216,7 @@ public final class AVPlayerEngine: PlayerEngine {
                 self.statusObserver = nil
                 if restorePosition > 0 {
                     self.performSeek(to: restorePosition)
-                } else {
+                } else if !continuing {
                     self.resumeIfRequested()
                 }
             }
@@ -192,7 +237,8 @@ public final class AVPlayerEngine: PlayerEngine {
         let interval = CMTime(seconds: 1, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
         timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: nil) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.currentItem === item, self.isItemReady, !self.isSeeking,
+                guard let self, self.currentItem === item, self.player?.currentItem === item,
+                      self.isItemReady, !self.isSeeking,
                       let seconds = self.player?.currentTime().seconds, seconds.isFinite else { return }
                 // Read current time after the actor hop: a queued callback can otherwise carry a
                 // pre-seek timestamp even after the latest seek completion already ran.
@@ -239,7 +285,8 @@ public final class AVPlayerEngine: PlayerEngine {
                 // Retain the user's current intent, including Pause during a pending seek.
                 self.resumeIfRequested()
                 // Confirm the actual native position promptly even if playback remains paused.
-                if let seconds = self.player?.currentTime().seconds, seconds.isFinite {
+                if self.player?.currentItem === self.currentItem,
+                   let seconds = self.player?.currentTime().seconds, seconds.isFinite {
                     await self.onTimeUpdate?(seconds)
                 }
             }
@@ -276,7 +323,8 @@ public final class AVPlayerEngine: PlayerEngine {
         guard !times.isEmpty else { return }
         boundaryObserver = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.currentItem === item, self.isItemReady, !self.isSeeking, self.isPlayingFlag,
+                guard let self, self.currentItem === item, self.player?.currentItem === item,
+                      self.isItemReady, !self.isSeeking, self.isPlayingFlag,
                       let seconds = self.player?.currentTime().seconds, seconds.isFinite else { return }
                 self.onSilenceBoundary?(seconds)
             }
@@ -329,13 +377,20 @@ public final class AVPlayerEngine: PlayerEngine {
     /// Keeps the pitch algorithm in step with the speed: a speed change re-picks it for the item
     /// that is already loaded.
     private func applyPitchAlgorithm() {
-        currentItem?.audioTimePitchAlgorithm = PlaybackQuality.pitchAlgorithm(
-            rate: rate,
-            cheapProcessing: PlaybackQuality.prefersCheapProcessing
-        )
+        let algorithm = PlaybackQuality.pitchAlgorithm(rate: rate, cheapProcessing: PlaybackQuality.prefersCheapProcessing)
+        currentItem?.audioTimePitchAlgorithm = algorithm
+        staged?.item.audioTimePitchAlgorithm = algorithm
     }
 
     private func tearDownCurrentItem() {
+        disconnectItemObservers()
+        player?.pause()
+        player?.removeAllItems()
+        staged = nil
+        player = nil
+    }
+
+    private func disconnectItemObservers() {
         seekGeneration &+= 1
         isSeeking = false
         durationLoadTask?.cancel()
@@ -358,7 +413,5 @@ public final class AVPlayerEngine: PlayerEngine {
         statusObserver = nil
         currentItem = nil
         isItemReady = false
-        player?.pause()
-        player = nil
     }
 }
