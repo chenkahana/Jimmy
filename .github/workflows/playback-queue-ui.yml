@@ -57,7 +57,8 @@ jobs:
           # unchanged, including the Queue-to-Now-Playing case. Do not couple the gate to video recording.
           python3 Tools/QA/queue-ui-receipt.py queue-proof JimmyUITests/QueueInteractionTests.swift \
             xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \
-            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -parallel-testing-enabled NO \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -parallel-testing-worker-count 1 \
+            -only-testing:JimmyQueueUITests/QueueInteractionTests \
             -resultBundlePath "$PWD/queue-ui.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
