@@ -46,6 +46,46 @@ struct PlaybackTests {
         #expect(playback.isPlaying == false)
     }
 
+    @Test func restoringPausedAudioDoesNotActivateTheSessionAndPlayActivatesBeforeTheEngine() async {
+        let (playback, engine) = makeSUT()
+        var activations = 0
+        playback.activateAudioSessionForPlayback = {
+            #expect(engine.playCallCount == activations)
+            activations += 1
+            return true
+        }
+        playback.play()
+        await playback.load(episode: makeEpisode(), startPlaying: false)
+        #expect(activations == 0)
+        #expect(engine.playCallCount == 0)
+        #expect(!playback.isPlaying)
+
+        await playback.togglePlayPause()
+        #expect(activations == 1)
+        #expect(engine.playCallCount == 1)
+        #expect(playback.isPlaying)
+
+        await playback.pause()
+        await playback.load(episode: makeEpisode(), startPlaying: true)
+        #expect(activations == 2)
+        #expect(engine.playCallCount == 2)
+        #expect(playback.isPlaying)
+    }
+
+    @Test func unavailableMediaAndFailedSessionActivationDoNotStartPlayback() async {
+        let (playback, engine) = makeSUT()
+        var activations = 0
+        playback.activateAudioSessionForPlayback = { activations += 1; return false }
+        await playback.load(episode: Episode(title: "No audio"), startPlaying: true)
+        playback.play()
+        #expect(activations == 0)
+
+        await playback.load(episode: makeEpisode(), startPlaying: true)
+        #expect(activations == 1)
+        #expect(engine.playCallCount == 0)
+        #expect(!playback.isPlaying)
+    }
+
     /// `resolveAudioURL` is how `AppModel` substitutes a downloaded episode's local file URL for
     /// its remote one, without `Playback` itself knowing anything about downloads. It's a closure
     /// `Playback` consults on every `load`, not a one-off parameter, so it also applies to loads

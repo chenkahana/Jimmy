@@ -55,6 +55,9 @@ public final class Playback {
     public var skipForwardInterval: TimeInterval
     public var skipBackwardInterval: TimeInterval
 
+    /// Installed by the iOS audio session controller. A failed activation leaves playback paused.
+    @ObservationIgnored var activateAudioSessionForPlayback: () -> Bool = { true }
+
     /// Resolves the URL to actually play for an episode — e.g. substituting a downloaded file's
     /// local URL for its remote one. Defaults to the episode's own `audioURL`. Applied on every
     /// `load()`, including auto-advance and the remote "next track" command, not just a caller's
@@ -106,6 +109,7 @@ public final class Playback {
     }
 
     private var standalone: Standalone?
+    private var hasLoadedPlayableItem = false
     private var lastSaveAt: Date?
     private var sleepTimerEndDate: Date?
     private var hasCompleteAnalysis = false
@@ -255,8 +259,10 @@ public final class Playback {
         engine.measuredLUFS = analysis?.integratedLUFS
         engine.setSilenceRanges([], enabled: skipSilenceEnabled)
 
+        isPlaying = false
+        hasLoadedPlayableItem = url != nil
         guard let url else {
-            isPlaying = false
+            engine.pause()
             return false
         }
 
@@ -268,18 +274,14 @@ public final class Playback {
         engine.rate = rate
         engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
 
-        if startPlaying {
-            play()
-        } else {
-            isPlaying = false
-        }
+        if startPlaying { play() }
         return true
     }
 
     // MARK: - Transport
 
     public func play() {
-        guard currentEpisode != nil else { return }
+        guard hasLoadedPlayableItem, activateAudioSessionForPlayback() else { return }
         // A `.duration` timer that elapsed while paused shouldn't immediately re-pause what the
         // user just explicitly resumed; quietly drop it instead; the end-of-episode variant has no
         // end date to go stale this way.
@@ -317,6 +319,7 @@ public final class Playback {
         engine.pause()
         isPlaying = false
         currentEpisode = nil
+        hasLoadedPlayableItem = false
         standalone = nil
         position = 0
         duration = nil

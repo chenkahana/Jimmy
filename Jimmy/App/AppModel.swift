@@ -208,11 +208,6 @@ final class AppModel: Sendable {
                 return downloads.fileURL(for: episode.id) ?? episode.audioURL
             }
             let audioSession = AudioSessionController(playback: playback)
-            // Activated once, here, rather than reactively the first time `playback.isPlaying`
-            // flips: that happens after the engine has already started playing, so the very first
-            // play right after launch (or one CarPlay/background initiates) could begin under
-            // whatever category the session defaulted to.
-            try? audioSession.activate()
             return .ready(Ready(
                 store: store,
                 playback: playback,
