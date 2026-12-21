@@ -1,0 +1,68 @@
+name: Jimmy optimized Swift RSS representative profile
+on:
+  push:
+    branches: [qa/jimmy-196-representative-rss]
+permissions:
+  contents: read
+jobs:
+  rss:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify production candidate and snapshot its public demo feeds once
+        run: |
+          set -euo pipefail
+          mkdir -p evidence "$RUNNER_TEMP/public-feeds"
+          test "$(git rev-parse HEAD^)" = ff953dd71a4f13b60623da7a68520e4b6d2e0bd7
+          git diff --quiet HEAD^ HEAD -- Jimmy Packages Shared
+          git log -1 --format='%H %T %P' | tee evidence/source.txt
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          { sw_vers; swift --version; sysctl -n machdep.cpu.brand_string; } | tee evidence/host.txt
+          feed() {
+            if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --max-time 16 --max-filesize 10000000 --output "$RUNNER_TEMP/public-feeds/$1.xml" "$2" ; then
+              printf '%s\t%s\n' "$1" "$2" >> "$RUNNER_TEMP/public-feeds/feed-index.tsv"
+              shasum -a 256 "$RUNNER_TEMP/public-feeds/$1.xml" >> evidence/fixture-checksums.txt
+            else
+              printf '%s\t%s\n' "$1" "$2" >> evidence/download-failures.tsv
+            fi
+          }
+          feed planet-money 'https://feeds.npr.org/510289/podcast.xml'
+          feed this-american-life 'https://www.thisamericanlife.org/podcast/rss.xml'
+          feed radiolab 'https://feeds.simplecast.com/EmVW7VGp'
+          feed ninety-nine-percent-invisible 'https://feeds.simplecast.com/BqbsxVfO'
+          feed hard-fork 'https://feeds.simplecast.com/6HKOhNgS'
+          feed search-engine 'https://rss.amperwave.net/v2/feed/audacynetwork/search-engine'
+          cp "$RUNNER_TEMP/public-feeds/feed-index.tsv" evidence/
+          cp qa/jimmy-196/RealFeedRefreshProfile.swift Packages/JimmyKit/Tests/JimmyKitTests/Feed/
+      - name: Time exact full episode models and store application, then sample the remaining parser work
+        run: |
+          set -euo pipefail
+          export JIMMY_REAL_FEEDS="$RUNNER_TEMP/public-feeds"
+          swift test --package-path Packages/JimmyKit --configuration release -Xswiftc -enable-testing \
+            --filter 'RealFeedRefreshProfile/profilePublicFeedCPUAndStore' 2>&1 | tee evidence/measurement.log
+          cp "$JIMMY_REAL_FEEDS/measurements.json" evidence/
+          JIMMY_REAL_PROFILE_PID="$RUNNER_TEMP/pid" swift test --package-path Packages/JimmyKit --configuration release -Xswiftc -enable-testing \
+            --skip-build --filter 'RealFeedRefreshProfile/profilePublicFeedCPUAndStore' > evidence/profile.log 2>&1 &
+          process=$!
+          for t in {1..25}; do if [[ -s "$RUNNER_TEMP/pid" ]]; then break; fi; if ! kill -0 "$process" 2>/dev/null; then break; fi; sleep 1; done
+          if [[ -s "$RUNNER_TEMP/pid" ]]; then sample "$(cat "$RUNNER_TEMP/pid")" 7 1 -file evidence/optimized-profile.txt >> evidence/profile.log 2>&1; fi
+          wait "$process"
+          test -s evidence/optimized-profile.txt
+      - name: Preserve per-feed parse rejections
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/public-feeds/rejected-feeds.json" ]; then
+            cp "$RUNNER_TEMP/public-feeds/rejected-feeds.json" evidence/
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-196-representative-rss-results
+          path: evidence/
+          retention-days: 7
