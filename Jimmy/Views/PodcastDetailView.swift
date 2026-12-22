@@ -322,6 +322,13 @@ private struct PodcastPage<Rows: View>: View {
     @State private var pageWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.shellTab) private var shellTab
+    @State private var bottomBarPinID = UUID()
+
+    private func setBottomBarPinned(_ pinned: Bool) {
+        guard let shellTab else { return }
+        ShellStore.shared.setShowPageBottomBarPinned(pinned, tab: shellTab, id: bottomBarPinID)
+    }
 
     private var title: String { podcast.cleanTitle.isEmpty ? podcast.title : podcast.cleanTitle }
 
@@ -355,6 +362,8 @@ private struct PodcastPage<Rows: View>: View {
             .headerProminence(.increased)
         }
         .listStyle(.plain)
+        .onAppear { setBottomBarPinned(true) }
+        .onDisappear { setBottomBarPinned(false) }
         .jimmyThemeCanvas(scrolls: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         // The hero starts behind the status and navigation bars; the cover beside the text starts below them.

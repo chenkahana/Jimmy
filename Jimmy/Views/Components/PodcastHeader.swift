@@ -59,11 +59,14 @@ struct PodcastHeader: View {
         VStack(alignment: alignment, spacing: JimmyDesign.Spacing.xs) {
             Text(title)
                 .font(.jimmy(.title, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("podcast.title.hero")
-                .accessibilityHidden(!isTitleVisible)
-                // Keep the hero title as the one accessible heading until it has mostly
-                // crossed the top edge. The compact title then takes over.
+                // Keep the measured title in layout, but mount its accessible heading only in the expanded state.
+                .accessibilityRepresentation {
+                    if isTitleVisible {
+                        Text(title)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("podcast.title.hero")
+                    }
+                }
                 .onScrollVisibilityChange(threshold: 0.25) { isTitleVisible = $0 }
             if !podcast.author.isEmpty {
                 Text(podcast.author)
