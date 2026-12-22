@@ -83,7 +83,7 @@ final class AssistantToolsTests: XCTestCase {
 
         for query in [
             "the latest episode of Planet Money", "newest episode from Planet Money",
-            "latest from Planet Money", "latest from Planet Money episode", "latest episode of Money",
+            "latest from Planet Money", "latest from Planet Money episode",
             "the latest Planet Money episode"
         ] {
             let match = AssistantEpisodeMatcher.bestMatch(
@@ -114,13 +114,18 @@ final class AssistantToolsTests: XCTestCase {
         )
     }
 
-    func testLatestFromDoesNotMatchPartOfAWordInAnotherShow() {
-        let other = JimmyKit.Podcast.fixture(title: "All the Topics")
-        let episode = JimmyKit.Episode.fixture(title: "Newest", podcastID: other.id, publishedDate: Date(timeIntervalSince1970: 200))
+    func testLatestFromNeedsTheShowsWholeName() {
+        let episodes = ["All the Topics", "Over the Top", "The Daily"].map { title in
+            let show = JimmyKit.Podcast.fixture(title: title)
+            return (show, JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id))
+        }
+        func match(_ query: String) -> JimmyKit.Episode? {
+            AssistantEpisodeMatcher.bestMatch(for: query, episodes: episodes.map(\.1), podcasts: episodes.map(\.0))
+        }
 
-        XCTAssertNil(
-            AssistantEpisodeMatcher.bestMatch(for: "latest episode from the top", episodes: [episode], podcasts: [other])
-        )
+        XCTAssertNil(match("latest episode from the top"))
+        XCTAssertEqual(match("latest episode of Daily"), episodes[2].1)
+        XCTAssertEqual(match("latest from over the top"), episodes[1].1)
     }
 
     func testSearchPodcastsToolListsTheResults() async throws {

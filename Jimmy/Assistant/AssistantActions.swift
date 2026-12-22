@@ -77,9 +77,10 @@ nonisolated enum AssistantEpisodeMatcher {
         }
 
         // "latest episode of X". Tried after the words as given, since a show or an episode can
-        // have "From" in its own name, and only as whole words: "from the top" isn't "All the Topics".
+        // have "From" in its own name, and only for a show called exactly that, give or take "The":
+        // playing another show's episode is worse than finding none.
         if let showAfterLead, let podcast = podcasts.first(where: {
-            containsWords(showAfterLead, in: $0.title) || containsWords(showAfterLead, in: $0.cleanTitle)
+            [$0.title, $0.cleanTitle].contains { withoutThe($0) == withoutThe(showAfterLead) }
         }) {
             return newestEpisode(of: podcast, in: episodes)
         }
@@ -88,9 +89,9 @@ nonisolated enum AssistantEpisodeMatcher {
         return newestEpisode(of: podcast, in: episodes)
     }
 
-    private static func containsWords(_ words: String, in title: String) -> Bool {
-        let pattern = "(?<!\\w)" + NSRegularExpression.escapedPattern(for: words) + "(?!\\w)"
-        return title.lowercased().range(of: pattern, options: .regularExpression) != nil
+    private static func withoutThe(_ title: String) -> String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return name.hasPrefix("the ") ? String(name.dropFirst(4)) : name
     }
 
     private static func newestEpisode(of podcast: JimmyKit.Podcast, in episodes: [JimmyKit.Episode]) -> JimmyKit.Episode? {
