@@ -9,6 +9,7 @@ public final class AVPlayerEngine: PlayerEngine {
     public var onSilenceBoundary: ((TimeInterval) -> Void)?
     public var onDurationAvailable: ((TimeInterval) -> Void)?
     public var onEndOfItem: (() async -> Void)?
+    public var onItemFailed: ((TimeInterval?) async -> Void)?
 
     public var rate: Float = 1.0 {
         didSet {
@@ -84,12 +85,13 @@ public final class AVPlayerEngine: PlayerEngine {
     /// end-of-item, periodic time) against — closures below capture the `item`/`player` that were
     /// current when they were installed, so a stale callback from a since-replaced item (e.g. a
     /// fast `load(next)` right after this one) can't leak a reading into the new item's state.
-    private var currentItem: AVPlayerItem?
+    private(set) var currentItem: AVPlayerItem?
     private var timeObserver: Any?
     private var boundaryObserver: Any?
     private var silenceRanges: [SilenceRange] = []
     private var skipSilenceEnabled = false
     private var endOfItemObserver: NSObjectProtocol?
+    private var failedToEndObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
     private var isPlayingFlag = false
     #if canImport(MediaToolbox)
@@ -120,6 +122,9 @@ public final class AVPlayerEngine: PlayerEngine {
         }
         if let endOfItemObserver {
             NotificationCenter.default.removeObserver(endOfItemObserver)
+        }
+        if let failedToEndObserver {
+            NotificationCenter.default.removeObserver(failedToEndObserver)
         }
         statusObserver?.invalidate()
         durationLoadTask?.cancel()
@@ -162,13 +167,17 @@ public final class AVPlayerEngine: PlayerEngine {
         // the way the old service's `seekWhenReady` did: seeking an item that isn't ready yet
         // silently drops the seek instead of queuing it.
         statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] observedItem, _ in
-            guard observedItem.status == .readyToPlay else { return }
+            let status = observedItem.status
+            guard status != .unknown else { return }
             Task { @MainActor [weak self] in
+                if status == .failed {
+                    await self?.handleFailure(of: observedItem)
+                    return
+                }
                 guard let self, self.currentItem === observedItem, !self.isItemReady else { return }
                 let restorePosition = self.pendingStartPosition
                 self.pendingStartPosition = 0
                 self.isItemReady = true
-                self.statusObserver = nil
                 if restorePosition > 0 {
                     self.performSeek(to: restorePosition)
                 } else {
@@ -188,6 +197,14 @@ public final class AVPlayerEngine: PlayerEngine {
             }
         }
 
+        failedToEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: item,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in await self?.handleFailure(of: item) }
+        }
+
         // Passing `queue: nil` delivers the block on the main queue.
         let interval = CMTime(seconds: 1, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
         timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: nil) { [weak self] _ in
@@ -199,6 +216,18 @@ public final class AVPlayerEngine: PlayerEngine {
                 await self.onTimeUpdate?(seconds)
             }
         }
+    }
+
+    /// Stops a failed item for good: AVPlayer never recovers one, so playing again needs a `load`.
+    private func handleFailure(of item: AVPlayerItem) async {
+        guard currentItem === item else { return }
+        let stoppedAt = isItemReady && !isSeeking ? player?.currentTime().seconds : nil
+        statusObserver = nil
+        isItemReady = false
+        seekGeneration &+= 1
+        isSeeking = false
+        pause()
+        await onItemFailed?(stoppedAt)
     }
 
     public func play() {
@@ -354,6 +383,10 @@ public final class AVPlayerEngine: PlayerEngine {
             NotificationCenter.default.removeObserver(endOfItemObserver)
         }
         endOfItemObserver = nil
+        if let failedToEndObserver {
+            NotificationCenter.default.removeObserver(failedToEndObserver)
+        }
+        failedToEndObserver = nil
         statusObserver?.invalidate()
         statusObserver = nil
         currentItem = nil
