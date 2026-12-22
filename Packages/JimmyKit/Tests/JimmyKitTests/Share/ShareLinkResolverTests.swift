@@ -176,6 +176,13 @@ extension StubbedNetworkTests {
         ]))
     }
 
+    @Test func aFeedNamedAsTheShowsWebsiteIsStillLabelledAFeed() async {
+        let item = item(links: .init(siteURL: URL(string: Self.feed + "/")), episode: .init())
+        #expect(await resolver().resolve(item, source: .rss).resolution == .unavailable(.noEpisodePage, alternatives: [
+            ShareAlternative(title: "Show RSS Feed", url: URL(string: Self.feed)!)
+        ]))
+    }
+
     @Test func aSpotifyShowLinkIsOfferedButNeverPassedOffAsTheEpisode() async {
         let show = URL(string: "https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL")!
         #expect(await resolver().resolve(item(links: .init(spotifyURL: show)), source: .spotify).resolution == .link(show))

@@ -178,7 +178,9 @@ public actor ShareLinkResolver {
         }
         if isEpisode || source != .spotify { add("Show on Spotify", item.showLinks.spotifyURL) }
         if let feed = item.publicFeedURL {
-            add("Show Website", PublicLink.page(item.showLinks.siteURL))
+            // Some feeds name themselves as the show's website.
+            let site = PublicLink.page(item.showLinks.siteURL)
+            if site.map(PublicLink.key) != PublicLink.key(feed) { add("Show Website", site) }
             if isEpisode || source != .rss { add("Show RSS Feed", feed) }
         }
         return found
