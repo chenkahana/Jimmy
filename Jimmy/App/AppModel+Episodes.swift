@@ -54,20 +54,37 @@ extension AppModel {
         try? await readyStore?.deleteBookmark(id)
     }
 
-    // MARK: - Transcript
+    // MARK: - Transcript and chapters
 
     func transcript(for episodeID: UUID) async -> JimmyKit.Transcript? {
-        try? await readyStore?.transcript(for: episodeID)
+        guard let store = readyStore else { return nil }
+        do {
+            if let source = try await store.feedExtras(for: episodeID)?.transcript {
+                if source.segments != nil { return source }
+                let resolved = try await FeedExtrasLoader().transcript(source)
+                if try await store.cacheFeedTranscript(resolved) { return resolved }
+                return try await store.feedExtras(for: episodeID)?.transcript
+            }
+        } catch { /* Keep readable legacy data available; retry the network on the next open. */ }
+        return try? await store.transcript(for: episodeID)
     }
 
+    // Legacy rows remain supported when writing outside the feed-backed cache.
     func saveTranscript(_ transcript: JimmyKit.Transcript) async {
         try? await readyStore?.saveTranscript(transcript)
     }
 
-    // MARK: - Chapters
-
     func chapters(for episodeID: UUID) async -> [JimmyKit.Chapter] {
-        (try? await readyStore?.chapters(for: episodeID)) ?? []
+        guard let store = readyStore else { return [] }
+        do {
+            if let extras = try await store.feedExtras(for: episodeID), let url = extras.chaptersURL {
+                if let chapters = extras.chapters { return chapters }
+                let chapters = try await FeedExtrasLoader().chapters(from: url)
+                if try await store.cacheFeedChapters(chapters, for: episodeID, from: url) { return chapters }
+                return try await store.feedExtras(for: episodeID)?.chapters ?? []
+            }
+        } catch { /* Keep readable legacy data available; retry the network on the next open. */ }
+        return (try? await store.chapters(for: episodeID)) ?? []
     }
 
     func saveChapters(_ chapters: [JimmyKit.Chapter], for episodeID: UUID) async {

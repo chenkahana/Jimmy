@@ -96,6 +96,17 @@ public nonisolated enum PodcastExportParser {
 
         let dates = ISO8601DateFormatter()
         dates.formatOptions = [.withInternetDateTime]
+        let iso = Date.ISO8601FormatStyle()
+        func parseDate(_ text: String) -> Date? {
+            // The exporter writes UTC whole seconds. Confirm an exact canonical round trip
+            // before accepting the fast path. Other formats retain the original semantics.
+            if text.utf8.count == 20 && text.hasSuffix("Z"),
+               let parsed = try? iso.parse(text), parsed.timeIntervalSince1970 >= 0,
+               iso.format(parsed) == text {
+                return parsed
+            }
+            return dates.date(from: text)
+        }
 
         var history: [ImportedEpisodeState] = []
         for episode in file.episodes {
@@ -109,10 +120,10 @@ public nonisolated enum PodcastExportParser {
                 feedURL: feedURL,
                 podcastTitle: episode.show ?? titleByShowID[episode.podcastID],
                 title: episode.title,
-                publishedDate: episode.published.flatMap { dates.date(from: $0) },
+                publishedDate: episode.published.flatMap(parseDate),
                 position: position,
                 isPlayed: episode.finished,
-                updatedAt: episode.lastPlayed.flatMap { dates.date(from: $0) },
+                updatedAt: episode.lastPlayed.flatMap(parseDate),
                 isQueued: episode.saved
             ))
         }

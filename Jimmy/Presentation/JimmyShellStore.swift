@@ -50,6 +50,21 @@ final class ShellStore {
     static let shared = ShellStore()
 
     private(set) var selectedTab: ShellTab = .queue
+    private var showPagePins: [ShellTab: Set<UUID>] = [:]
+
+    var pinsBottomBarForSelectedTab: Bool {
+        showPagePins[selectedTab]?.isEmpty == false
+    }
+
+    func setShowPageBottomBarPinned(_ pinned: Bool, tab: ShellTab, id: UUID) {
+        if pinned {
+            showPagePins[tab, default: []].insert(id)
+        } else {
+            showPagePins[tab]?.remove(id)
+            if showPagePins[tab]?.isEmpty == true { showPagePins.removeValue(forKey: tab) }
+        }
+    }
+
     private(set) var tabSelectionEventID = UUID()
     private(set) var discoverSearchQuery = ""
     private(set) var isDiscoverSearchFocused = false
