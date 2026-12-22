@@ -9,7 +9,7 @@ public final class AVPlayerEngine: PlayerEngine {
     public var onSilenceBoundary: ((TimeInterval) -> Void)?
     public var onDurationAvailable: ((TimeInterval) -> Void)?
     public var onEndOfItem: (() async -> Void)?
-    public var onItemFailed: (() async -> Void)?
+    public var onItemFailed: ((TimeInterval?) async -> Void)?
 
     public var rate: Float = 1.0 {
         didSet {
@@ -221,12 +221,13 @@ public final class AVPlayerEngine: PlayerEngine {
     /// Stops a failed item for good: AVPlayer never recovers one, so playing again needs a `load`.
     private func handleFailure(of item: AVPlayerItem) async {
         guard currentItem === item else { return }
+        let stoppedAt = isItemReady && !isSeeking ? player?.currentTime().seconds : nil
         statusObserver = nil
         isItemReady = false
         seekGeneration &+= 1
         isSeeking = false
         pause()
-        await onItemFailed?()
+        await onItemFailed?(stoppedAt)
     }
 
     public func play() {

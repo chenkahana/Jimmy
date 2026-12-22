@@ -75,6 +75,26 @@ struct FailedItemRecoveryTests {
         #expect(playback.isPlaying)
     }
 
+    @Test(arguments: [(30.8, 30.8), (0, 30), (nil, 30), (.nan, 30)] as [(TimeInterval?, TimeInterval)])
+    func aRetryStartsWhereTheItemStoppedNotAtTheLastTimeUpdate(stoppedAt: TimeInterval?, expected: TimeInterval) async {
+        let engine = FakePlayerEngine()
+        let progress = FakeProgressStore()
+        let playback = Playback(engine: engine, progressStore: progress, queueSource: FakeQueueSource())
+        let episode = Episode(title: "A", audioURL: URL(string: "https://example.com/a.mp3"), duration: 100)
+        await playback.load(episode: episode, startPlaying: true)
+        await engine.simulateTimeUpdate(30)
+        await engine.simulateItemFailed(at: stoppedAt)
+        #expect(await progress.loadProgress(for: episode.id)?.position == expected)
+
+        playback.play()
+        #expect(engine.loadedStartPositions.last == expected)
+
+        await engine.simulateItemFailed(at: stoppedAt)
+        await playback.seek(to: 12)
+        playback.play()
+        #expect(engine.loadedStartPositions.last == 12)
+    }
+
     @Test func anInterruptionEndingResumesAnOrdinaryItemButNotAFailedOne() async {
         let engine = FakePlayerEngine()
         let playback = Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: FakeQueueSource())

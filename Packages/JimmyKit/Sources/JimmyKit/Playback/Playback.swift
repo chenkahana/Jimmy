@@ -150,7 +150,7 @@ public final class Playback {
         engine.onSilenceBoundary = { [weak self] time in self?.handleSilenceBoundary(time) }
         engine.onDurationAvailable = { [weak self] newDuration in self?.handleDurationAvailable(newDuration) }
         engine.onEndOfItem = { [weak self] in await self?.handleEndOfItem() }
-        engine.onItemFailed = { [weak self] in await self?.handleItemFailed() }
+        engine.onItemFailed = { [weak self] stoppedAt in await self?.handleItemFailed(at: stoppedAt) }
     }
 
     // MARK: - Loading
@@ -553,8 +553,11 @@ public final class Playback {
     }
 
     /// Leaves the episode loaded and paused, so Play retries it.
-    private func handleItemFailed() async {
+    private func handleItemFailed(at stoppedAt: TimeInterval?) async {
         itemFailed = true
+        // Time updates come once a second, so the item can be a little past the last one. A failed
+        // item can also report 0, which must not lose the place.
+        if let stoppedAt, stoppedAt.isFinite, stoppedAt > position { position = clampedPosition(stoppedAt) }
         guard isPlaying else { return }
         clearPendingSkip()
         isPlaying = false
