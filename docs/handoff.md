@@ -36,7 +36,8 @@ Findings that shaped the fix:
 - **TestFlight builds**:
   - 202612030926: main 784b325, with #96 and #98.
   - 202612031146: main 0153df4, uploaded 2026-12-03 13:56 local. It has #96, #98, #99, #102, #103, #105 and #106: file import by name, Paste, Queue fixes, the Podcast Export real-file fix and the 7-day rule (#102).
-  - Neither is installed on Chen's iPhone or re-checked there yet. That needs Chen to lock the phone and leave the Mac idle: iPhone Mirroring and the Mac share the keyboard, so keep screen automation off while he's using it.
+  - These builds are out of date: `project.yml` is at 7.3.1. Test a current build instead (section 3).
+  - As of 2026-12-03 neither was installed on Chen's iPhone or re-checked there. That needs Chen to lock the phone and leave the Mac idle: iPhone Mirroring and the Mac share the keyboard, so keep screen automation off while he's using it.
 
 ### Podcast Export (Mac) findings, 2026-12-03
 
@@ -71,12 +72,15 @@ Findings that shaped the fix:
 
 ## 3. Next steps, in order
 
-1. When Chen is away from the Mac with the phone locked: install TestFlight build 202612031146 on the iPhone.
+This is the launch-gate device test, [#109](https://github.com/chenkahana/Jimmy/issues/109). Simulator fixtures cover the shortcut hand-off, a pasted link and a Podcast Export import with made-up data (#204). They don't replace this run on the phone.
+
+1. When Chen is away from the Mac with the phone locked: install the newest TestFlight build, version 7.3.1 or later, on the iPhone. Record its version and build number.
 2. Shortcut: delete the old "Move Podcasts to Jimmy", then in Jimmy go to Import Your Shows → Apple Podcasts → Add Shortcut. In the share sheet, Shortcuts is past Mail; scroll the app row with a scroll-wheel event, don't drag. Run it and allow sending. Expect at least 75 added, with the rest listed as No Public Feed and the screen staying up.
 3. Choose an Export File with the saved Get Podcasts from Library text file: expect the 14 name-only shows to be searched and the not-found count shown. Paste: the button is next to Add Shortcut.
 4. Progress: put Podcast Export's `Listening History.json` in iCloud Drive, import it with Choose an Export File, and report the played and in-progress counts and how the Library and Unplayed look. The file and screenshots stay out of repos.
 5. Shortcuts' "Get Details of Podcast Episode": list its properties (names only). Read them in the editor on the phone: add the action to a temporary shortcut, tap its Detail field, then delete the shortcut.
-6. If a step fails, note the exact on-screen text and step, then fix on a branch off main with a PR.
+6. Post the results on #109, counts only: the build, shows added and not found for steps 2 and 3, and for step 4 the played and in-progress counts in the file next to the ones in Jimmy. The gate passes when those match and the Library and Unplayed look right.
+7. If a step fails, note the exact on-screen text and step, then fix on a branch off main with a PR.
 
 ## 4. Open PRs and issues that matter
 
