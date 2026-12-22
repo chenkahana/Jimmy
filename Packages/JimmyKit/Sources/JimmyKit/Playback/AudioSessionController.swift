@@ -77,7 +77,7 @@ public final class AudioSessionController {
         case .pause: await playback?.pause()
         case .resume:
             guard hasActivatedForPlayback else { return }
-            playback?.play()
+            playback?.resumeAfterInterruption()
         case .none: break
         }
     }

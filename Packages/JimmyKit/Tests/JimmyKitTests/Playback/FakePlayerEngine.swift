@@ -8,6 +8,7 @@ final class FakePlayerEngine: PlayerEngine {
     var onSilenceBoundary: ((TimeInterval) -> Void)?
     var onDurationAvailable: ((TimeInterval) -> Void)?
     var onEndOfItem: (() async -> Void)?
+    var onItemFailed: ((TimeInterval?) async -> Void)?
 
     var rate: Float = 1.0
     var volume: Float = 1.0
@@ -120,6 +121,11 @@ final class FakePlayerEngine: PlayerEngine {
     func simulateDurationAvailable(_ duration: TimeInterval) {
         self.duration = duration
         onDurationAvailable?(duration)
+    }
+
+    func simulateItemFailed(at time: TimeInterval? = nil) async {
+        isPlaying = false
+        await onItemFailed?(time)
     }
 
     func simulateEndOfItem() async {
