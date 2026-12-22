@@ -59,15 +59,26 @@ nonisolated enum AssistantEpisodeMatcher {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !needle.isEmpty else { return nil }
 
+        let words = needle.hasPrefix("the ") ? String(needle.dropFirst(4)) : needle
+        if let prefix = ["latest ", "newest "].first(where: { words.hasPrefix($0) }) {
+            let rest = String(words.dropFirst(prefix.count))
+            let show = rest.hasSuffix(" episode") ? String(rest.dropLast(" episode".count)) : rest
+            if !show.isEmpty, let podcast = bestMatchingPodcast(for: show, podcasts: podcasts) {
+                return newestEpisode(of: podcast, in: episodes)
+            }
+        }
+
         if let titleMatch = episodes.first(where: { $0.title.lowercased().contains(needle) }) {
             return titleMatch
         }
 
         guard let podcast = bestMatchingPodcast(for: needle, podcasts: podcasts) else { return nil }
-        return episodes
-            .filter { $0.podcastID == podcast.id }
-            .sorted { ($0.publishedDate ?? .distantPast) > ($1.publishedDate ?? .distantPast) }
-            .first
+        return newestEpisode(of: podcast, in: episodes)
+    }
+
+    private static func newestEpisode(of podcast: JimmyKit.Podcast, in episodes: [JimmyKit.Episode]) -> JimmyKit.Episode? {
+        episodes.filter { $0.podcastID == podcast.id }
+            .max { ($0.publishedDate ?? .distantPast) < ($1.publishedDate ?? .distantPast) }
     }
 
     static func bestMatchingPodcast(for query: String, podcasts: [JimmyKit.Podcast]) -> JimmyKit.Podcast? {

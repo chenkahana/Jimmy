@@ -2,15 +2,10 @@ import Foundation
 import JimmyKit
 import Combine
 import Observation
-import os
 
-/// Syncs current transcript segment to playback position, supports search. Read and written
-/// through `AppModel`/`Store` directly; fetching and parsing a transcript file from its URL
-/// (SRT/VTT/Podcasting 2.0 JSON) is this view model's own job — the store only persists the
-/// already-parsed result.
+/// Shows the episode transcript and tracks its current line as playback moves.
 @MainActor
 class TranscriptViewModel: ObservableObject {
-    private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "TranscriptViewModel")
     @Published var segments: [TranscriptSegment] = []
     @Published var currentSegment: TranscriptSegment?
     @Published var searchText: String = ""

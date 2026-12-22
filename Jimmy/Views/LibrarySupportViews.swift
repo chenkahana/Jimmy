@@ -4,6 +4,7 @@ import JimmyKit
 enum LibraryNavigationDestination: Identifiable, Equatable, Hashable {
     case podcast(id: UUID, cachedPodcast: Podcast?, sourceID: String)
     case episode(id: UUID, cachedEpisode: EpisodeWithPlaybackState?, sourceID: String)
+    case smartPlaylists
 
     var id: String {
         switch self {
@@ -11,6 +12,8 @@ enum LibraryNavigationDestination: Identifiable, Equatable, Hashable {
             return "podcast-\(podcastID.uuidString)"
         case .episode(let episodeID, _, _):
             return "episode-\(episodeID.uuidString)"
+        case .smartPlaylists:
+            return "smart-playlists"
         }
     }
 
@@ -22,6 +25,8 @@ enum LibraryNavigationDestination: Identifiable, Equatable, Hashable {
         case .episode(let episodeID, _, _):
             hasher.combine(1)
             hasher.combine(episodeID)
+        case .smartPlaylists:
+            hasher.combine(2)
         }
     }
 
@@ -31,6 +36,8 @@ enum LibraryNavigationDestination: Identifiable, Equatable, Hashable {
             return lhsID == rhsID
         case (.episode(let lhsID, _, _), .episode(let rhsID, _, _)):
             return lhsID == rhsID
+        case (.smartPlaylists, .smartPlaylists):
+            return true
         default:
             return false
         }

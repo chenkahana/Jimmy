@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// One message in the chat transcript.
 struct AssistantMessage: Identifiable, Equatable {
@@ -19,6 +20,7 @@ struct AssistantMessage: Identifiable, Equatable {
 @MainActor
 @Observable
 final class AssistantViewModel {
+    private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "Assistant")
     private(set) var messages: [AssistantMessage] = []
     private(set) var isResponding = false
     let availability: AssistantAvailability
@@ -47,6 +49,10 @@ final class AssistantViewModel {
         guard !trimmed.isEmpty, !isResponding, let session else { return }
 
         messages.append(AssistantMessage(role: .user, text: trimmed))
+        if Self.isDirectClearQueue(trimmed) {
+            _ = confirmations.requestConfirmation(.clearQueue)
+            return
+        }
         let replyIndex = messages.count
         messages.append(AssistantMessage(role: .assistant, text: ""))
 
@@ -58,7 +64,22 @@ final class AssistantViewModel {
                 messages[replyIndex].text = partial
             }
         } catch {
-            messages[replyIndex].text = "Something went wrong: \(error.localizedDescription)"
+            Self.logger.error("Assistant response failed: \(String(describing: error), privacy: .private)")
+            messages[replyIndex].text = String(localized: "The assistant isn't ready yet. Try again in a moment.")
+        }
+    }
+
+    /// A small exact allowlist, not fuzzy keyword matching: questions, quoted text, negations,
+    /// and compound requests still go through the normal tools. This path only registers a prompt.
+    private static func isDirectClearQueue(_ text: String) -> Bool {
+        let words = text.lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        return switch words {
+        case "clear my queue", "clear the queue", "clear queue",
+             "please clear my queue", "please clear the queue", "please clear queue": true
+        default: false
         }
     }
 

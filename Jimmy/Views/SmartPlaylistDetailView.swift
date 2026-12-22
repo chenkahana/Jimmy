@@ -1,5 +1,25 @@
 import SwiftUI
 
+/// These are the five rule-based playlists seeded in every library. Each row opens the live
+/// rule query rather than a saved copy of the episodes.
+struct SmartPlaylistsView: View {
+    var body: some View {
+        List(SmartPlaylistType.allCases) { playlist in
+            NavigationLink {
+                SmartPlaylistDetailView(playlistType: playlist)
+            } label: {
+                Label(playlist.title, systemImage: playlist.icon)
+                    .font(.jimmy(.body))
+            }
+            .accessibilityIdentifier("smart-playlist.\(playlist.id)")
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Smart Playlists")
+        .navigationBarTitleDisplayMode(.inline)
+        .jimmyThemeCanvas(scrolls: true)
+    }
+}
+
 /// Episode list for a selected smart playlist
 struct SmartPlaylistDetailView: View {
     @StateObject private var viewModel: SmartPlaylistViewModel
