@@ -193,6 +193,8 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
         private var flight: NowPlayingCoverCollapse.Flight?
         private var progress: CGFloat = 0
         private var settling = false
+        /// A close asked for while a cancelled swipe was still settling back.
+        private var closeAfterSettling = false
         private var reportedDismissal = false
         private lazy var collapsePan: UIPanGestureRecognizer = {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
@@ -202,7 +204,7 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
         }()
 
         func requestClose() {
-            guard !settling else { return }
+            guard !settling else { closeAfterSettling = true; return }
             if flight == nil { flight = modalPresentationStyle == .overFullScreen ? coverCollapse?.start(in: self) : nil }
             guard flight != nil else { dismiss(animated: true); return }
             completeCollapse(commit: true)
@@ -252,6 +254,10 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
                     }
                 } else {
                     self.clearFlight()
+                    if self.closeAfterSettling {
+                        self.closeAfterSettling = false
+                        self.requestClose()
+                    }
                 }
             }
         }
