@@ -62,7 +62,11 @@ nonisolated enum AssistantEpisodeMatcher {
         let words = needle.hasPrefix("the ") ? String(needle.dropFirst(4)) : needle
         if let prefix = ["latest ", "newest "].first(where: { words.hasPrefix($0) }) {
             let rest = String(words.dropFirst(prefix.count))
-            let show = rest.hasSuffix(" episode") ? String(rest.dropLast(" episode".count)) : rest
+            let show = if let lead = ["episode of ", "episode from ", "from "].first(where: { rest.hasPrefix($0) }) {
+                String(rest.dropFirst(lead.count))
+            } else {
+                rest.hasSuffix(" episode") ? String(rest.dropLast(" episode".count)) : rest
+            }
             if !show.isEmpty, let podcast = bestMatchingPodcast(for: show, podcasts: podcasts) {
                 return newestEpisode(of: podcast, in: episodes)
             }

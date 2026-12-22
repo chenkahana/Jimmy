@@ -72,6 +72,26 @@ final class AssistantToolsTests: XCTestCase {
         XCTAssertEqual(receipt, "Added \"Newest\" to the end of the queue.")
     }
 
+    func testLatestEpisodeOfAShowFindsThatShowsNewestEpisode() {
+        let money = JimmyKit.Podcast.fixture(title: "Planet Money")
+        let other = JimmyKit.Podcast.fixture(title: "Other Show")
+        let older = JimmyKit.Episode.fixture(title: "Older", podcastID: money.id, publishedDate: Date(timeIntervalSince1970: 100))
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: money.id, publishedDate: Date(timeIntervalSince1970: 200))
+        let unrelated = JimmyKit.Episode.fixture(
+            title: "With Planet Money", podcastID: other.id, publishedDate: Date(timeIntervalSince1970: 300)
+        )
+
+        for query in [
+            "the latest episode of Planet Money", "newest episode from Planet Money",
+            "latest from Planet Money", "the latest Planet Money episode"
+        ] {
+            let match = AssistantEpisodeMatcher.bestMatch(
+                for: query, episodes: [unrelated, older, newest], podcasts: [other, money]
+            )
+            XCTAssertEqual(match, newest, query)
+        }
+    }
+
     func testSearchPodcastsToolListsTheResults() async throws {
         let actions = FakeAssistantActions()
         actions.searchResultsToReturn = [
