@@ -1,0 +1,58 @@
+name: Jimmy native show title handoff proof
+on:
+  push:
+    branches: [qa/jimmy-show-title-ax-handoff]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: xcode-27
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact source and generate the unsigned simulator target
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(git rev-parse HEAD^)" = ff8cd12a9498b7155770816f549a585d94b558f5
+          git diff --quiet HEAD^ HEAD -- Jimmy Shared Packages project.yml
+          git log -2 --format='%H %T %P' | tee evidence/source.txt
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          command -v xcodegen || brew install xcodegen
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('project.yml')
+          text = p.read_text()
+          source = '      - path: JimmyUITests/QueueInteractionTests.swift\n'
+          assert text.count(source) == 1
+          p.write_text(text.replace(source, source + '      - path: qa/jimmy-show-title/ShowTitleHandoffTests.swift\n'))
+          PY
+          make project
+      - name: Film forward and reverse title handoff with the native test
+        run: |
+          set -euo pipefail
+          sim=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name=="iPhone 18 Pro")][0].udid')
+          xcrun simctl bootstatus "$sim" -b
+          args=(-project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/ShowTitle -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+          xcodebuild "${args[@]}" build-for-testing > evidence/build.log 2>&1
+          xcrun simctl io "$sim" recordVideo --codec h264 --force evidence/show-title-motion.mp4 > evidence/record.log 2>&1 &
+          recorder=$!
+          trap 'kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" || true' EXIT
+          xcodebuild "${args[@]}" -only-testing:JimmyQueueUITests/ShowTitleHandoffTests -resultBundlePath "$PWD/ShowTitle.xcresult" test-without-building 2>&1 | tee evidence/xcode.log
+      - name: Export real simulator screenshots
+        if: always()
+        run: |
+          if [ -d ShowTitle.xcresult ]; then
+            xcrun xcresulttool get test-results summary --path ShowTitle.xcresult > evidence/summary.json
+            xcrun xcresulttool export attachments --path ShowTitle.xcresult --output-path evidence/stills
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: jimmy-show-title-native-proof
+          path: evidence/
+          retention-days: 7
