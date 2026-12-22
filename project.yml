@@ -122,6 +122,9 @@ targets:
     platform: iOS
     sources:
       - path: Tests/JimmyTests
+        excludes: [AudioFixtures]
+      - path: Tests/JimmyTests/AudioFixtures
+        buildPhase: resources
     dependencies:
       - target: Jimmy
     settings:
