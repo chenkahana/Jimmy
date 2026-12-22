@@ -1,0 +1,101 @@
+name: Jimmy Cloud scheme preflight
+on:
+  push:
+    branches: [qa/jimmy-cloud-preflight-5466249e]
+    paths: [.github/workflows/jimmy-cloud-scheme-preflight.yml]
+permissions:
+  contents: read
+concurrency:
+  group: jimmy-cloud-scheme-preflight-5466249e
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: xcode-27
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: chenkahana/Jimmy
+          ref: 5466249eb54a65bfc8dff9a2028a19be77c20556
+          persist-credentials: false
+      - name: Verify the exact Jimmy project's shared Archive scheme
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = chenkahana/Jimmy
+          test "$GITHUB_REF" = refs/heads/qa/jimmy-cloud-preflight-5466249e
+          cat > "$RUNNER_TEMP/jimmy-scheme-preflight.sh" <<'JIMMY_MAC_SCRIPT'
+          #!/usr/bin/env bash
+          # Read-only Jimmy Cloud preparation. Run on an authorized Mac with an existing active Jimmy clone.
+          # This creates two detached local worktrees and temp files, not any branch, commit, workflow or build.
+          set -euo pipefail
+          if [[ "$(uname -s)" != Darwin ]] || ! command -v xcodebuild >/dev/null; then
+            printf '%s\n' 'Requires Xcode on an authorized Mac. Do not substitute a hosted dispatch.' >&2
+            exit 2
+          fi
+          repo=${1:?Pass the path to the active chenkahana/Jimmy clone}
+          origin=$(git -C "$repo" remote get-url origin)
+          case "$origin" in
+            https://github.com/chenkahana/Jimmy|https://github.com/chenkahana/Jimmy.git|git@github.com:chenkahana/Jimmy.git|ssh://git@github.com/chenkahana/Jimmy.git) ;;
+            *) printf '%s\n' 'Origin is not the active Jimmy repo. Do not use Jimmy-archive.' >&2; exit 2 ;;
+          esac
+          source_sha=5466249eb54a65bfc8dff9a2028a19be77c20556
+          source_tree=4cfd097c80faf2d6ce8b037836d31475e8ff2979
+          [[ "$(git -C "$repo" rev-parse "$source_sha^{tree}")" == "$source_tree" ]]
+          root=$(mktemp -d "${TMPDIR:-/tmp}/jimmy-cloud-preflight.XXXXXXXX")
+          printf 'Detached working copies and receipts: %s\n' "$root"
+          xcodebuild -version
+          url=https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.artifactbundle.zip
+          curl --proto '=https' --tlsv1.2 -fSL "$url" -o "$root/xcodegen.zip"
+          (cd "$root"; printf '%s\n' 'ff0f326038509375ba0406181d6c3c395250c0a451e0a4cf4e7f918a6ee27529  xcodegen.zip' | shasum -a 256 -c -)
+          /usr/bin/ditto -x -k "$root/xcodegen.zip" "$root/generator"
+          gen=$(find "$root/generator" -type f -path '*/bin/xcodegen' -print)
+          [[ -n "$gen" && -x "$gen" ]]
+          "$gen" --version
+          for id in a b; do
+            git -C "$repo" worktree add --detach "$root/$id" "$source_sha"
+            (
+              cd "$root/$id"
+              Tools/stage-suite-theme > "$root/catalog-$id.json"
+              printf '%s\n' 'a0c29f0d180b745860131c9525739399e7f51ea4e640e755f516cf70630d8e63  Jimmy/Resources/catalog.generated.json' \
+                'f749c9d57006f916d5205f705a83cb7e2f9ef35a90c17e484391e6560b5f76f8  Jimmy/Resources/catalog.receipt.json' | shasum -a 256 -c -
+              "$gen" generate --quiet
+              test -f Jimmy.xcodeproj/project.pbxproj
+              test -f Jimmy.xcodeproj/xcshareddata/xcschemes/Jimmy.xcscheme
+              git diff --exit-code
+              git diff --cached --exit-code
+            )
+          done
+          for file in project.pbxproj xcshareddata/xcschemes/Jimmy.xcscheme; do
+            cmp "$root/a/Jimmy.xcodeproj/$file" "$root/b/Jimmy.xcodeproj/$file"
+            shasum -a 256 "$root/a/Jimmy.xcodeproj/$file"
+          done
+          python3 - "$root/a/Jimmy.xcodeproj/xcshareddata/xcschemes/Jimmy.xcscheme" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          archive = root.find('ArchiveAction')
+          assert archive is not None and archive.get('buildConfiguration') == 'Release', 'Expected a Release Archive action'
+          entries = root.findall('./BuildAction/BuildActionEntries/BuildActionEntry')
+          archive_targets = [e.find('BuildableReference').get('BlueprintName') for e in entries
+                             if e.get('buildForArchiving') == 'YES' and e.find('BuildableReference') is not None]
+          assert 'Jimmy' in archive_targets, 'Jimmy is missing from the scheme Archive action'
+          print('Archive targets:', ', '.join(archive_targets))
+          PY
+          xcodebuild -list -json -project "$root/a/Jimmy.xcodeproj" \
+            -clonedSourcePackagesDirPath "$root/packages" > "$root/xcode-list.json"
+          python3 - "$root/xcode-list.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as stream:
+              value = json.load(stream)
+          schemes = value.get('project', value.get('workspace', {})).get('schemes', [])
+          assert 'Jimmy' in schemes, 'Xcode does not see Jimmy as a shared project scheme'
+          print('Xcode sees Jimmy; listed schemes:', ', '.join(schemes))
+          PY
+          JIMMY_MAC_SCRIPT
+          # Match the previously verified Apple Xcode Cloud environment; do not select the RC.
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          [[ $(xcodebuild -version | head -1) == 'Xcode 27.2' ]]
+          bash "$RUNNER_TEMP/jimmy-scheme-preflight.sh" "$GITHUB_WORKSPACE"
