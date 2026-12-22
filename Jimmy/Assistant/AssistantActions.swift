@@ -47,8 +47,8 @@ struct AssistantPodcastResult: Sendable, Equatable {
 }
 
 /// Matches a person's spoken query ("the latest Daily", "Radiolab") against the library's
-/// episodes, preferring an episode whose own title contains the query, then falling back to the
-/// newest episode of a podcast whose name contains it. Pure and synchronous so it's trivially
+/// episodes: the newest episode of a show called exactly that, then an episode whose own title
+/// contains the query, then the newest episode of a podcast whose name contains it. Pure and synchronous so it's trivially
 /// testable without touching `AssistantActions`.
 nonisolated enum AssistantEpisodeMatcher {
     static func bestMatch(
@@ -58,6 +58,12 @@ nonisolated enum AssistantEpisodeMatcher {
     ) -> JimmyKit.Episode? {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !needle.isEmpty else { return nil }
+
+        // A show's own name means its newest episode, even when an old episode has that name in
+        // its title: asked for "the latest episode of Planet Money", the model passes "Planet Money".
+        if let podcast = podcast(named: needle, in: podcasts) {
+            return newestEpisode(of: podcast, in: episodes)
+        }
 
         let words = needle.hasPrefix("the ") ? String(needle.dropFirst(4)) : needle
         var showAfterLead: String?
@@ -79,14 +85,16 @@ nonisolated enum AssistantEpisodeMatcher {
         // "latest episode of X". Tried after the words as given, since a show or an episode can
         // have "From" in its own name, and only for a show called exactly that, give or take "The":
         // playing another show's episode is worse than finding none.
-        if let showAfterLead, let podcast = podcasts.first(where: {
-            [$0.title, $0.cleanTitle].contains { withoutThe($0) == withoutThe(showAfterLead) }
-        }) {
+        if let showAfterLead, let podcast = podcast(named: showAfterLead, in: podcasts) {
             return newestEpisode(of: podcast, in: episodes)
         }
 
         guard let podcast = bestMatchingPodcast(for: needle, podcasts: podcasts) else { return nil }
         return newestEpisode(of: podcast, in: episodes)
+    }
+
+    private static func podcast(named name: String, in podcasts: [JimmyKit.Podcast]) -> JimmyKit.Podcast? {
+        podcasts.first { [$0.title, $0.cleanTitle].contains { withoutThe($0) == withoutThe(name) } }
     }
 
     private static func withoutThe(_ title: String) -> String {
@@ -102,7 +110,7 @@ nonisolated enum AssistantEpisodeMatcher {
     static func bestMatchingPodcast(for query: String, podcasts: [JimmyKit.Podcast]) -> JimmyKit.Podcast? {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !needle.isEmpty else { return nil }
-        return podcasts.first {
+        return podcast(named: needle, in: podcasts) ?? podcasts.first {
             $0.title.lowercased().contains(needle) || $0.cleanTitle.lowercased().contains(needle)
         }
     }

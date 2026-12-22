@@ -93,6 +93,18 @@ final class AssistantToolsTests: XCTestCase {
         }
     }
 
+    func testAShowsNameMeansItsNewestEpisodeNotAnOldOneWithThatNameInItsTitle() {
+        let radiolab = JimmyKit.Podcast.fixture(title: "Radiolab")
+        let extra = JimmyKit.Podcast.fixture(title: "Radiolab Extra")
+        let old = JimmyKit.Episode.fixture(title: "Made Up x Radiolab", podcastID: extra.id, publishedDate: Date(timeIntervalSince1970: 100))
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: radiolab.id, publishedDate: Date(timeIntervalSince1970: 200))
+
+        for query in ["Radiolab", "the latest Radiolab episode"] {
+            let match = AssistantEpisodeMatcher.bestMatch(for: query, episodes: [old, newest], podcasts: [extra, radiolab])
+            XCTAssertEqual(match, newest, query)
+        }
+    }
+
     func testLatestEpisodeKeepsAShowNameThatStartsWithFrom() {
         let show = JimmyKit.Podcast.fixture(title: "From the Top")
         let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
