@@ -121,6 +121,8 @@ public final class Playback {
     @ObservationIgnored private var naturalHandoff: NaturalHandoff?
     private var standalone: Standalone?
     private var hasLoadedPlayableItem = false
+    /// The engine's item failed, so playing again needs a fresh one.
+    private var itemFailed = false
     private var lastSaveAt: Date?
     private var sleepTimerEndDate: Date?
     private var hasCompleteAnalysis = false
@@ -159,6 +161,7 @@ public final class Playback {
         engine.onSilenceBoundary = { [weak self] time in self?.handleSilenceBoundary(time) }
         engine.onDurationAvailable = { [weak self] newDuration in self?.handleDurationAvailable(newDuration) }
         engine.onEndOfItem = { [weak self] in await self?.handleEndOfItem() }
+        engine.onItemFailed = { [weak self] stoppedAt in await self?.handleItemFailed(at: stoppedAt) }
     }
 
     // MARK: - Loading
@@ -273,6 +276,7 @@ public final class Playback {
         engine.setSilenceRanges([], enabled: skipSilenceEnabled)
 
         isPlaying = false
+        itemFailed = false
         hasLoadedPlayableItem = url != nil
         guard let url else {
             engine.pause()
@@ -304,9 +308,23 @@ public final class Playback {
         if let sleepTimerEndDate, sleepTimerEndDate <= clock.now() {
             cancelSleepTimer()
         }
+        if itemFailed {
+            // Resolved again, so an episode downloaded since its stream failed plays from disk.
+            guard let url = standalone?.file ?? currentEpisode.flatMap(resolveAudioURL) else { return }
+            itemFailed = false
+            engine.load(url: url, startPosition: position)
+            engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
+        }
         engine.rate = rate
         engine.play()
         isPlaying = true
+    }
+
+    /// Resumes when the system says an interruption, such as a phone call, is over. A failed item
+    /// stays paused: only the listener's own Play retries it.
+    func resumeAfterInterruption() {
+        guard !itemFailed else { return }
+        play()
     }
 
     public func pause() async {
@@ -572,6 +590,18 @@ public final class Playback {
             }
         }
         await finishCurrentEpisode(thenAdvance: true, handoffID: handoffID)
+    }
+
+    /// Leaves the episode loaded and paused, so Play retries it.
+    private func handleItemFailed(at stoppedAt: TimeInterval?) async {
+        itemFailed = true
+        // Time updates come once a second, so the item can be a little past the last one. A failed
+        // item can also report 0, which must not lose the place.
+        if let stoppedAt, stoppedAt.isFinite, stoppedAt > position { position = clampedPosition(stoppedAt) }
+        guard isPlaying else { return }
+        clearPendingSkip()
+        isPlaying = false
+        await flush()
     }
 
     // MARK: - Helpers
