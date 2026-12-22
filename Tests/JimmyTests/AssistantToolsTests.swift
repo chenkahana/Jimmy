@@ -124,6 +124,21 @@ final class AssistantToolsTests: XCTestCase {
         }
     }
 
+    func testLatestEpisodeKeepsAShowNameThatEndsWithEpisode() {
+        let show = JimmyKit.Podcast.fixture(title: "The Next Episode")
+        let other = JimmyKit.Podcast.fixture(title: "The Next Big Thing")
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
+        let unrelated = JimmyKit.Episode.fixture(title: "Unrelated", podcastID: other.id, publishedDate: Date(timeIntervalSince1970: 300))
+
+        for query in [
+            "The Next Episode", "the latest The Next Episode", "latest episode of The Next Episode",
+            "latest episode of Next Episode", "latest from The Next Episode episode"
+        ] {
+            let match = AssistantEpisodeMatcher.bestMatch(for: query, episodes: [unrelated, newest], podcasts: [other, show])
+            XCTAssertEqual(match, newest, query)
+        }
+    }
+
     func testLatestEpisodeKeepsAShowNameThatStartsWithFrom() {
         let show = JimmyKit.Podcast.fixture(title: "From the Top")
         let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
@@ -155,6 +170,7 @@ final class AssistantToolsTests: XCTestCase {
         }
 
         XCTAssertNil(match("latest episode from the top"))
+        XCTAssertNil(match("latest from episode"))
         XCTAssertEqual(match("latest episode of Daily"), episodes[2].1)
         XCTAssertEqual(match("latest from over the top"), episodes[1].1)
     }

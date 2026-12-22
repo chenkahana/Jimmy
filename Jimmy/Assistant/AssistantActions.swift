@@ -66,15 +66,17 @@ nonisolated enum AssistantEpisodeMatcher {
         }
 
         let words = needle.hasPrefix("the ") ? String(needle.dropFirst(4)) : needle
-        var showAfterLead: String?
+        var showsAfterLead: [String] = []
         if let prefix = ["latest ", "newest "].first(where: { words.hasPrefix($0) }) {
             let rest = String(words.dropFirst(prefix.count))
             let show = rest.hasSuffix(" episode") ? String(rest.dropLast(" episode".count)) : rest
-            if !show.isEmpty, let podcast = bestMatchingPodcast(for: show, podcasts: podcasts) {
+            // The words as given come first: "episode" can be part of the show's own name.
+            if !show.isEmpty, let podcast = podcast(named: rest, in: podcasts)
+                ?? bestMatchingPodcast(for: show, podcasts: podcasts) {
                 return newestEpisode(of: podcast, in: episodes)
             }
-            if let lead = ["episode of ", "episode from ", "from "].first(where: { show.hasPrefix($0) }) {
-                showAfterLead = String(show.dropFirst(lead.count))
+            if let lead = ["episode of ", "episode from ", "from "].first(where: { rest.hasPrefix($0) }) {
+                showsAfterLead = [rest, show].map { String($0.dropFirst(lead.count)) }
             }
         }
 
@@ -85,7 +87,7 @@ nonisolated enum AssistantEpisodeMatcher {
         // "latest episode of X". Tried after the words as given, since a show or an episode can
         // have "From" in its own name, and only for a show called exactly that, give or take "The":
         // playing another show's episode is worse than finding none.
-        if let showAfterLead, let podcast = podcast(named: showAfterLead, in: podcasts) {
+        if let podcast = showsAfterLead.lazy.compactMap({ podcast(named: $0, in: podcasts) }).first {
             return newestEpisode(of: podcast, in: episodes)
         }
 
@@ -96,7 +98,8 @@ nonisolated enum AssistantEpisodeMatcher {
     /// The show called exactly `name`, else one that differs only by a leading "The": with both
     /// "Daily" and "The Daily" in the library, each name finds its own show.
     private static func podcast(named name: String, in podcasts: [JimmyKit.Podcast]) -> JimmyKit.Podcast? {
-        podcasts.first { [$0.title, $0.cleanTitle].contains { normalized($0) == normalized(name) } }
+        guard !withoutThe(name).isEmpty else { return nil }
+        return podcasts.first { [$0.title, $0.cleanTitle].contains { normalized($0) == normalized(name) } }
             ?? podcasts.first { [$0.title, $0.cleanTitle].contains { withoutThe($0) == withoutThe(name) } }
     }
 
