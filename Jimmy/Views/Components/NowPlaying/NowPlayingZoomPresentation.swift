@@ -6,8 +6,8 @@ import UIKit
 /// SwiftUI's `matchedTransitionSource` reads the tab bar accessory's frame in the wrong place (36 pt off with the
 /// tab bar at full size, far more once it minimizes), so the zoom landed beside the pill and then jumped. This
 /// presents through UIKit's zoom transition instead, with the pill's own view as the source: UIKit reads its frame
-/// at the start of every open and close, wherever the tab bar has put it, and runs the interactive, cancellable
-/// swipe-down dismiss. Under Reduce Motion, and on iPad, Now Playing opens as a standard sheet.
+/// when opening, wherever the tab bar has put it. Closing uses a single artwork view that follows the finger
+/// into the mini player. Under Reduce Motion, and on iPad, Now Playing opens as a standard sheet.
 extension View {
     /// `onDismiss` runs once a swipe-down has closed it. Read `isPresented` in `body`, so SwiftUI tracks it.
     func nowPlayingZoomPresentation<Content: View>(
@@ -67,6 +67,7 @@ private struct NowPlayingZoomSourceAnchor: UIViewRepresentable {
 }
 
 struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
+    @Environment(\.nowPlayingCoverCollapse) private var collapse
     let isPresented: Bool
     let onDismiss: () -> Void
     let content: () -> Content
@@ -82,13 +83,14 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
     func updateUIViewController(_ presenter: UIViewController, context: Context) {
         let coordinator = context.coordinator
         coordinator.onDismissed = onDismiss
-        coordinator.makeController = { [content] in Self.makeController(content: content) }
+        coordinator.makeController = { [content, collapse] in Self.makeController(content: content, collapse: collapse) }
         coordinator.presented?.rootView = AnyView(content().font(.jimmy(.body)))
         coordinator.update(isPresented: isPresented, from: presenter)
     }
 
-    private static func makeController(content: () -> Content) -> HostingController {
+    private static func makeController(content: () -> Content, collapse: NowPlayingCoverCollapse?) -> HostingController {
         let controller = HostingController(rootView: AnyView(content().font(.jimmy(.body))))
+        controller.coverCollapse = collapse
         // Jimmy runs on iPad as an iPhone app (idiom .phone), where full screen puts the close button under the
         // window controls, so iPad keeps the sheet.
         if UIAccessibility.isReduceMotionEnabled || UIDevice.current.model.hasPrefix("iPad") {
@@ -98,7 +100,7 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
             // button's state change reaches this presenter) and the pill is laid out where it will be on close.
             controller.modalPresentationStyle = .overFullScreen
             let options = UIViewController.Transition.ZoomOptions()
-            options.interactiveDismissShouldBegin = { _ in !NowPlayingZoomDismiss.isBlocked }
+            options.interactiveDismissShouldBegin = { _ in collapse == nil && !NowPlayingZoomDismiss.isBlocked }
             controller.preferredTransition = .zoom(options: options) { _ in
                 guard let source = NowPlayingZoomSource.view, source.window != nil else { return nil }
                 return source
@@ -124,7 +126,7 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
             if let presented {
                 if !isPresented {
                     closeRequested = true
-                    if !presented.isBeingDismissed { presented.dismiss(animated: true) }
+                    if !presented.isBeingDismissed { presented.requestClose() }
                 }
             } else if isPresented {
                 present(newController(), from: presenter)
@@ -157,7 +159,7 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
             // UIKit sometimes shows a controller it first refused, once the sheet in its way has gone.
             if controller.presentingViewController != nil {
                 presented = controller
-                if !wantsPresentation { controller.dismiss(animated: true) }
+                if !wantsPresentation { controller.requestClose() }
                 return
             }
             // Over whatever is already up (Settings, say, when a deep link opens Now Playing).
@@ -182,15 +184,107 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
         }
     }
 
-    final class HostingController: UIHostingController<AnyView>, UIAdaptivePresentationControllerDelegate {
+    final class HostingController: UIHostingController<AnyView>, UIAdaptivePresentationControllerDelegate,
+        UIGestureRecognizerDelegate {
         var onDisappearAfterDismissal: (() -> Void)?
         /// Presented over the tab view, which stays in the window, so VoiceOver must be kept out of it by hand.
         private weak var coveredView: UIView?
+        var coverCollapse: NowPlayingCoverCollapse?
+        private var flight: NowPlayingCoverCollapse.Flight?
+        private var progress: CGFloat = 0
+        private var settling = false
+        /// A close asked for while a cancelled swipe was still settling back.
+        private var closeAfterSettling = false
+        private var reportedDismissal = false
+        private lazy var collapsePan: UIPanGestureRecognizer = {
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+            pan.maximumNumberOfTouches = 1
+            pan.delegate = self
+            return pan
+        }()
+
+        func requestClose() {
+            guard !settling else { closeAfterSettling = true; return }
+            if flight == nil { flight = modalPresentationStyle == .overFullScreen ? coverCollapse?.start(in: self) : nil }
+            guard flight != nil else { dismiss(animated: true); return }
+            completeCollapse(commit: true)
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === collapsePan, !settling, !NowPlayingZoomDismiss.isBlocked else { return false }
+            let v = collapsePan.velocity(in: view)
+            let y = collapsePan.location(in: view).y
+            // Allow the cover and header to start the gesture, leaving player controls and the
+            // horizontal scrubber below them to their own gestures.
+            return v.y > abs(v.x) && y < view.bounds.height * 0.50
+        }
+
+        @objc private func panned(_ pan: UIPanGestureRecognizer) {
+            switch pan.state {
+            case .began:
+                flight = coverCollapse?.start(in: self)
+                progress = 0
+            case .changed:
+                progress = min(1, max(0, pan.translation(in: view).y / (flight?.fingerTravel ?? 360)))
+                flight?.apply(progress, content: view)
+            case .ended:
+                let commit = progress > 0.35 || (progress > 0.08 && pan.velocity(in: view).y > 650)
+                if flight == nil, commit { dismiss(animated: true) }
+                else { completeCollapse(commit: commit) }
+            case .cancelled, .failed:
+                completeCollapse(commit: false)
+            default:
+                break
+            }
+        }
+
+        private func completeCollapse(commit: Bool) {
+            guard let flight, !settling else { return }
+            settling = true
+            let target: CGFloat = commit ? 1 : 0
+            let duration = max(0.12, 0.26 * Double(abs(target - progress)))
+            UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+                flight.apply(target, content: self.view)
+            } completion: { [weak self] _ in
+                guard let self else { flight.hero.removeFromSuperview(); return }
+                if commit {
+                    self.dismiss(animated: false) {
+                        self.clearFlight()
+                        self.reportDismissal()
+                    }
+                } else {
+                    self.clearFlight()
+                    if self.closeAfterSettling {
+                        self.closeAfterSettling = false
+                        self.requestClose()
+                    }
+                }
+            }
+        }
+
+        private func clearFlight() {
+            flight?.hero.removeFromSuperview()
+            flight = nil
+            progress = 0
+            settling = false
+            view.alpha = 1
+            coverCollapse?.restore()
+        }
+
+        private func reportDismissal() {
+            guard !reportedDismissal else { return }
+            reportedDismissal = true
+            onDisappearAfterDismissal?()
+        }
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
-            // The sheet (Reduce Motion, iPad) gets the same guard as the zoom's swipe-down.
-            if modalPresentationStyle == .pageSheet { presentationController?.delegate = self }
+            if modalPresentationStyle == .pageSheet {
+                // Reduce Motion and iPad retain the native sheet gesture.
+                presentationController?.delegate = self
+            } else if coverCollapse != nil, collapsePan.view == nil {
+                view.addGestureRecognizer(collapsePan)
+            }
         }
 
         func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool {
@@ -213,7 +307,7 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
             // A swipe-down let go early cancels before this (and `viewDidAppear` hides the tab view again).
-            if isBeingDismissed { onDisappearAfterDismissal?() }
+            if isBeingDismissed && !settling { reportDismissal() }
         }
     }
 }
