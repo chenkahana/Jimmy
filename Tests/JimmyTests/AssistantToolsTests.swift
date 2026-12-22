@@ -92,6 +92,15 @@ final class AssistantToolsTests: XCTestCase {
         }
     }
 
+    func testLatestEpisodeKeepsAShowNameThatStartsWithFrom() {
+        let show = JimmyKit.Podcast.fixture(title: "From the Top")
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
+
+        for query in ["the latest From the Top episode", "latest episode of From the Top"] {
+            XCTAssertEqual(AssistantEpisodeMatcher.bestMatch(for: query, episodes: [newest], podcasts: [show]), newest, query)
+        }
+    }
+
     func testSearchPodcastsToolListsTheResults() async throws {
         let actions = FakeAssistantActions()
         actions.searchResultsToReturn = [
