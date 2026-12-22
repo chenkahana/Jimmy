@@ -1,3 +1,4 @@
+import AVFoundation
 import GRDB
 import JimmyKit
 import XCTest
@@ -60,6 +61,16 @@ final class WatchCommandTests: XCTestCase {
         return (model, episodes)
     }
 
+    private func makeSilentAudioFile() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("WatchCommandTests-\(UUID().uuidString).wav")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8_000, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 80_000))
+        buffer.frameLength = buffer.frameCapacity
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        return url
+    }
+
     /// `model.queue` is kept current by `store.observeQueue()` asynchronously, so assertions
     /// against it poll briefly rather than racing the observation.
     private func waitForQueue(_ model: AppModel, toEqual ids: [UUID], timeout: TimeInterval = 2) async {
@@ -75,7 +86,10 @@ final class WatchCommandTests: XCTestCase {
 
     func testPauseCommandPausesPlayback() async throws {
         let (model, episodes) = try await makeModelWithEpisodes(1)
-        await model.play(episodes[0])
+        // A file that can't load pauses itself, so this needs one that plays.
+        var episode = episodes[0]
+        episode.audioURL = try makeSilentAudioFile()
+        await model.play(episode)
         XCTAssertEqual(model.playback?.isPlaying, true)
 
         await model.apply(.pause)
