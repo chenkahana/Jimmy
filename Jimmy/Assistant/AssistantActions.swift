@@ -88,8 +88,9 @@ nonisolated enum AssistantEpisodeMatcher {
         if let exactTitle = episodes.first(where: { normalized($0.title) == needle }) {
             return exactTitle
         }
-        if let podcast = showsAfterLead.lazy.compactMap({ podcast(named: $0, in: podcasts) }).first {
-            return newestEpisode(of: podcast, in: episodes)
+        if !showsAfterLead.isEmpty {
+            return showsAfterLead.lazy.compactMap { podcast(named: $0, in: podcasts) }.first
+                .flatMap { newestEpisode(of: $0, in: episodes) }
         }
 
         if let titleMatch = episodes.first(where: { $0.title.lowercased().contains(needle) }) {

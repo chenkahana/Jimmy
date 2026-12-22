@@ -170,6 +170,8 @@ final class AssistantToolsTests: XCTestCase {
         XCTAssertEqual(
             AssistantEpisodeMatcher.bestMatch(for: "latest from Planet Money", episodes: [recap, newest], podcasts: [show]), newest
         )
+        // Without that show there is nothing to play.
+        XCTAssertNil(AssistantEpisodeMatcher.bestMatch(for: "latest from Planet Money", episodes: [recap], podcasts: []))
     }
 
     func testLatestFromDoesNotMatchAShowThatOnlyContainsFrom() {
