@@ -207,6 +207,7 @@ final class AppModel: Sendable {
                 }
                 return downloads.fileURL(for: episode.id) ?? episode.audioURL
             }
+            playback.beginNaturalQueueHandoff = { QueueHandoffBackgroundTime.begin() }
             let audioSession = AudioSessionController(playback: playback)
             return .ready(Ready(
                 store: store,

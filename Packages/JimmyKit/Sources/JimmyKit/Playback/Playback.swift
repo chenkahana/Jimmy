@@ -58,6 +58,10 @@ public final class Playback {
     /// Installed by the iOS audio session controller. A failed activation leaves playback paused.
     @ObservationIgnored var activateAudioSessionForPlayback: () -> Bool = { true }
 
+    /// Optional host assertion around natural Queue continuation. Return an idempotent release
+    /// callback. The host must also enforce an expiry in case the next stream never starts.
+    @ObservationIgnored public var beginNaturalQueueHandoff: @MainActor () -> (@MainActor () -> Void)? = { nil }
+
     /// Resolves the URL to actually play for an episode — e.g. substituting a downloaded file's
     /// local URL for its remote one. Defaults to the episode's own `audioURL`. Applied on every
     /// `load()`, including auto-advance and the remote "next track" command, not just a caller's
@@ -108,6 +112,13 @@ public final class Playback {
         let savePosition: (TimeInterval) -> Void
     }
 
+    private struct NaturalHandoff {
+        let id: UUID
+        let release: @MainActor () -> Void
+        var successor: (load: Int, resumePosition: TimeInterval)?
+    }
+
+    @ObservationIgnored private var naturalHandoff: NaturalHandoff?
     private var standalone: Standalone?
     private var hasLoadedPlayableItem = false
     /// The engine's item failed, so playing again needs a fresh one.
@@ -203,8 +214,10 @@ public final class Playback {
     @discardableResult
     private func loadConfigured(
         episode: Episode, chapters: [Chapter], startPlaying: Bool,
-        standalone newStandalone: Standalone? = nil, canCommit: () -> Bool = { true }
+        standalone newStandalone: Standalone? = nil, handoffID: UUID? = nil,
+        canCommit: () -> Bool = { true }
     ) async -> Bool {
+        if let handoff = naturalHandoff, handoff.id != handoffID { endNaturalHandoff() }
         loadCount += 1
         let load = loadCount
         newestLoadPending = true
@@ -279,6 +292,9 @@ public final class Playback {
         engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
 
         if startPlaying { play() }
+        if let handoffID, naturalHandoff?.id == handoffID, isPlaying {
+            naturalHandoff?.successor = (load, position)
+        }
         return true
     }
 
@@ -312,6 +328,7 @@ public final class Playback {
     }
 
     public func pause() async {
+        endNaturalHandoff()
         clearPendingSkip()
         engine.pause()
         isPlaying = false
@@ -331,6 +348,7 @@ public final class Playback {
     /// playing is no longer available (e.g. its podcast was unsubscribed) — unlike `pause()`,
     /// which keeps `currentEpisode` so playback can resume.
     public func stop() async {
+        endNaturalHandoff()
         loadCount += 1
         newestLoadPending = false
         await flush()
@@ -521,6 +539,12 @@ public final class Playback {
 
     private func handleTimeUpdate(_ time: TimeInterval) async {
         if shouldIgnoreDuringPendingSkip(at: time) { return }
+        if let successor = naturalHandoff?.successor, successor.load == installedLoad,
+           time > successor.resumePosition + 0.25 {
+            // The restore seek reports position too. Don't release on that report; wait for
+            // progress beyond AVPlayer's seek tolerance on the installed successor instead.
+            endNaturalHandoff()
+        }
         position = time
         skipSilenceIfNeeded(at: time, tolerance: 0)
         updateCurrentChapter()
@@ -540,7 +564,8 @@ public final class Playback {
 
     private func handleEndOfItem() async {
         guard currentEpisode != nil else { return }
-
+        let wasPlaying = isPlaying
+        endNaturalHandoff()
         isPlaying = false
         if sleepTimerMode == .endOfEpisode {
             cancelSleepTimer()
@@ -549,7 +574,22 @@ public final class Playback {
             return
         }
 
-        await finishCurrentEpisode(thenAdvance: true)
+        // Ask before the first await: there can be a gap after EOF while the finished item is
+        // saved and the next stream loads and restores its position. Don't change audio policy.
+        let handoffID: UUID?
+        if wasPlaying, !isStandalone, !newestLoadPending, let release = beginNaturalQueueHandoff() {
+            let id = UUID()
+            naturalHandoff = NaturalHandoff(id: id, release: release)
+            handoffID = id
+        } else {
+            handoffID = nil
+        }
+        defer {
+            if let handoffID, naturalHandoff?.id == handoffID, naturalHandoff?.successor == nil {
+                endNaturalHandoff()
+            }
+        }
+        await finishCurrentEpisode(thenAdvance: true, handoffID: handoffID)
     }
 
     /// Leaves the episode loaded and paused, so Play retries it.
@@ -566,7 +606,13 @@ public final class Playback {
 
     // MARK: - Helpers
 
-    private func finishCurrentEpisode(thenAdvance advance: Bool) async {
+    private func endNaturalHandoff() {
+        let release = naturalHandoff?.release
+        naturalHandoff = nil
+        release?()
+    }
+
+    private func finishCurrentEpisode(thenAdvance advance: Bool, handoffID: UUID? = nil) async {
         guard let episode = currentEpisode else { return }
         // Any load newer than this end, or still pending from before it, decides what plays next.
         let owner = newestLoadPending ? nil : loadCount
@@ -615,7 +661,7 @@ public final class Playback {
         // isn't known, or `position` hadn't caught up to it yet (as in the common case here, where
         // the end-of-item position is still whatever it was before this method zeroed it).
         currentEpisode = nil
-        await load(episode: next, startPlaying: true)
+        await loadConfigured(episode: next, chapters: [], startPlaying: true, handoffID: handoffID)
     }
 
     private func clampedPosition(_ time: TimeInterval) -> TimeInterval {
