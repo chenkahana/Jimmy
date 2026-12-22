@@ -75,12 +75,17 @@ Findings that shaped the fix:
 This is the launch-gate device test, [#109](https://github.com/chenkahana/Jimmy/issues/109). Simulator fixtures cover the shortcut hand-off, a pasted link and a Podcast Export import with made-up data (#204). They don't replace this run on the phone.
 
 1. When Chen is away from the Mac with the phone locked: install the newest TestFlight build, version 7.3.1 or later, on the iPhone. Record its version and build number.
-2. Shortcut: delete the old "Move Podcasts to Jimmy", then in Jimmy go to Import Your Shows → Apple Podcasts → Add Shortcut. In the share sheet, Shortcuts is past Mail; scroll the app row with a scroll-wheel event, don't drag. Run it and allow sending. Expect at least 75 added, with the rest listed as No Public Feed and the screen staying up.
-3. Choose an Export File with the saved Get Podcasts from Library text file: expect the 14 name-only shows to be searched and the not-found count shown. Paste: the button is next to Add Shortcut.
-4. Progress: put Podcast Export's `Listening History.json` in iCloud Drive, import it with Choose an Export File, and report the played and in-progress counts and how the Library and Unplayed look. The file and screenshots stay out of repos.
-5. Shortcuts' "Get Details of Podcast Episode": list its properties (names only). Read them in the editor on the phone: add the action to a temporary shortcut, tap its Detail field, then delete the shortcut.
-6. Post the results on #109, counts only: the build, shows added and not found for steps 2 and 3, and for step 4 the played and in-progress counts in the file next to the ones in Jimmy. The gate passes when those match and the Library and Unplayed look right.
-7. If a step fails, note the exact on-screen text and step, then fix on a branch off main with a PR.
+2. **Shortcut.** Delete the old "Move Podcasts to Jimmy", then in Jimmy go to Import Your Shows → Apple Podcasts → Add Shortcut. In the share sheet, Shortcuts is past Mail; scroll the app row with a scroll-wheel event, don't drag. Run it and allow sending.
+   - Pass: Jimmy opens on the result screen and it stays up. The added shows plus the ones marked No Public Feed equal the Found number shown while it imports, and the added shows are in the Library.
+3. **File import.** Choose an Export File with the saved Get Podcasts from Library text file.
+   - Pass: shows with only a name are searched too, not skipped, and the result screen counts the ones not found.
+4. **Paste.** Copy the text of that same file, then tap Paste next to Add Shortcut.
+   - Pass: Jimmy reads the same shows as in step 3 and shows a result screen. Shows already in the Library are not added twice.
+5. **Podcast Export history.** Put Podcast Export's `Listening History.json` in iCloud Drive and import it with Choose an Export File.
+   - Pass: the played and in-progress counts in Jimmy match the file, and the Library and Unplayed look right.
+6. Record the results. Library counts, show names and screenshots go only in a private test receipt, never in the repo, a PR or an issue. On #109, post the app version and build, plus pass or fail for each of steps 2 to 5. The gate passes when all four pass.
+7. If a step fails, write the exact on-screen text and step in the private receipt, then fix on a branch off main with a PR that uses made-up data.
+8. Separate from the gate: list the properties of Shortcuts' "Get Details of Podcast Episode" (names only). Read them in the editor on the phone: add the action to a temporary shortcut, tap its Detail field, then delete the shortcut.
 
 ## 4. Open PRs and issues that matter
 
