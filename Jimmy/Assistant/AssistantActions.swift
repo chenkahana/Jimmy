@@ -93,12 +93,19 @@ nonisolated enum AssistantEpisodeMatcher {
         return newestEpisode(of: podcast, in: episodes)
     }
 
+    /// The show called exactly `name`, else one that differs only by a leading "The": with both
+    /// "Daily" and "The Daily" in the library, each name finds its own show.
     private static func podcast(named name: String, in podcasts: [JimmyKit.Podcast]) -> JimmyKit.Podcast? {
-        podcasts.first { [$0.title, $0.cleanTitle].contains { withoutThe($0) == withoutThe(name) } }
+        podcasts.first { [$0.title, $0.cleanTitle].contains { normalized($0) == normalized(name) } }
+            ?? podcasts.first { [$0.title, $0.cleanTitle].contains { withoutThe($0) == withoutThe(name) } }
+    }
+
+    private static func normalized(_ title: String) -> String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     private static func withoutThe(_ title: String) -> String {
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let name = normalized(title)
         return name.hasPrefix("the ") ? String(name.dropFirst(4)) : name
     }
 

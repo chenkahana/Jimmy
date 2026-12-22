@@ -105,6 +105,25 @@ final class AssistantToolsTests: XCTestCase {
         }
     }
 
+    func testAnExactShowNameWinsOverOneThatDiffersOnlyByThe() {
+        let daily = JimmyKit.Podcast.fixture(title: "Daily")
+        let theDaily = JimmyKit.Podcast.fixture(title: "The Daily")
+        let dailyNewest = JimmyKit.Episode.fixture(title: "One", podcastID: daily.id, publishedDate: Date(timeIntervalSince1970: 100))
+        let theDailyNewest = JimmyKit.Episode.fixture(title: "Two", podcastID: theDaily.id, publishedDate: Date(timeIntervalSince1970: 200))
+
+        for library in [[daily, theDaily], [theDaily, daily]] {
+            for (query, expected) in [
+                ("Daily", dailyNewest), ("latest episode of Daily", dailyNewest),
+                ("The Daily", theDailyNewest), ("latest episode of The Daily", theDailyNewest)
+            ] {
+                let match = AssistantEpisodeMatcher.bestMatch(
+                    for: query, episodes: [dailyNewest, theDailyNewest], podcasts: library
+                )
+                XCTAssertEqual(match, expected, "\(query), library order \(library.map(\.title))")
+            }
+        }
+    }
+
     func testLatestEpisodeKeepsAShowNameThatStartsWithFrom() {
         let show = JimmyKit.Podcast.fixture(title: "From the Top")
         let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
