@@ -48,6 +48,28 @@ struct FinishedAndAdvanceTests {
         #expect(engine.loadedURLs.last == episodeB.audioURL)
     }
 
+    @Test func aNaturalEndSkipsQueueEntriesWithNoMediaWithoutMarkingThemPlayed() async {
+        let engine = FakePlayerEngine()
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let first = makeEpisode(title: "First")
+        let noAudio = Episode(title: "Article only", audioURL: nil)
+        let noAudioEither = Episode(title: "Second article", audioURL: nil)
+        let next = makeEpisode(title: "Playable")
+        queueSource.queue = [first, noAudio, noAudioEither, next]
+        let playback = Playback(engine: engine, progressStore: progressStore, queueSource: queueSource)
+        await playback.load(episode: first, startPlaying: true)
+
+        await engine.simulateEndOfItem()
+
+        #expect(playback.currentEpisode == next)
+        #expect(playback.isPlaying)
+        #expect(engine.loadedURLs.last == next.audioURL)
+        #expect(queueSource.removedIDs == [first.id])
+        #expect(queueSource.queue == [noAudio, noAudioEither, next])
+        #expect(progressStore.savedProgresses.filter(\.isFinished).map(\.episodeID) == [first.id])
+    }
+
     /// F1: auto-advance must resolve the next episode's URL the same way a direct `load` does —
     /// not just the episode `AppModel.play` was called with directly.
     @Test func autoAdvanceOnFinishResolvesTheNextEpisodesURLToo() async {

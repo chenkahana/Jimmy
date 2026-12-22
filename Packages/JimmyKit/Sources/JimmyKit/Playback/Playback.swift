@@ -601,8 +601,12 @@ public final class Playback {
         await queueSource.removeFinished(episode.id)
         onEpisodeFinished(episode.id)
 
-        guard advance, let next = await queueSource.episode(after: episode.id) else { return }
+        guard advance, owner == loadCount else { return }
+        let upcoming = await queueSource.upcomingEpisodes(after: episode.id)
         guard owner == loadCount else { return }
+        // A valid feed item can have no enclosure. Keep the entry in the library and Queue, but
+        // don't install it and leave transport paused while a playable episode is still next up.
+        guard let next = upcoming.first(where: { $0.id != episode.id && resolveAudioURL($0) != nil }) else { return }
 
         // Clear `currentEpisode` before `load(next)`: its own initial `flush()` reads
         // `currentEpisode`, and if it still pointed at the episode that just finished, it would
