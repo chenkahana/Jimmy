@@ -70,25 +70,30 @@ nonisolated enum AssistantEpisodeMatcher {
         if let prefix = ["latest ", "newest "].first(where: { words.hasPrefix($0) }) {
             let rest = String(words.dropFirst(prefix.count))
             let show = rest.hasSuffix(" episode") ? String(rest.dropLast(" episode".count)) : rest
+            let lead = ["episode of ", "episode from ", "from "].first { rest.hasPrefix($0) }
             // The words as given come first: "episode" can be part of the show's own name.
-            if !show.isEmpty, let podcast = podcast(named: rest, in: podcasts)
-                ?? bestMatchingPodcast(for: show, podcasts: podcasts) {
+            if let podcast = podcast(named: rest, in: podcasts) ?? podcast(named: show, in: podcasts) {
                 return newestEpisode(of: podcast, in: episodes)
             }
-            if let lead = ["episode of ", "episode from ", "from "].first(where: { rest.hasPrefix($0) }) {
+            if let lead {
                 showsAfterLead = [rest, show].map { String($0.dropFirst(lead.count)) }
+            } else if let podcast = bestMatchingPodcast(for: show, podcasts: podcasts) {
+                return newestEpisode(of: podcast, in: episodes)
             }
+        }
+
+        // "latest episode of X". Tried after a show or an episode called exactly the words as given,
+        // since either can have "From" in its own name, and only for a show called exactly X, give
+        // or take "The": playing another show's episode is worse than finding none.
+        if let exactTitle = episodes.first(where: { normalized($0.title) == needle }) {
+            return exactTitle
+        }
+        if let podcast = showsAfterLead.lazy.compactMap({ podcast(named: $0, in: podcasts) }).first {
+            return newestEpisode(of: podcast, in: episodes)
         }
 
         if let titleMatch = episodes.first(where: { $0.title.lowercased().contains(needle) }) {
             return titleMatch
-        }
-
-        // "latest episode of X". Tried after the words as given, since a show or an episode can
-        // have "From" in its own name, and only for a show called exactly that, give or take "The":
-        // playing another show's episode is worse than finding none.
-        if let podcast = showsAfterLead.lazy.compactMap({ podcast(named: $0, in: podcasts) }).first {
-            return newestEpisode(of: podcast, in: episodes)
         }
 
         guard let podcast = bestMatchingPodcast(for: needle, podcasts: podcasts) else { return nil }

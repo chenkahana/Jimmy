@@ -160,6 +160,31 @@ final class AssistantToolsTests: XCTestCase {
         )
     }
 
+    func testLatestFromAShowWinsOverAnEpisodeThatOnlyMentionsThoseWords() {
+        let show = JimmyKit.Podcast.fixture(title: "Planet Money")
+        let recap = JimmyKit.Episode.fixture(
+            title: "Recap: latest from Planet Money", podcastID: UUID(), publishedDate: Date(timeIntervalSince1970: 100)
+        )
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
+
+        XCTAssertEqual(
+            AssistantEpisodeMatcher.bestMatch(for: "latest from Planet Money", episodes: [recap, newest], podcasts: [show]), newest
+        )
+    }
+
+    func testLatestFromDoesNotMatchAShowThatOnlyContainsFrom() {
+        let top = JimmyKit.Podcast.fixture(title: "From the Top")
+        let episode = JimmyKit.Podcast.fixture(title: "Episode")
+        let topNewest = JimmyKit.Episode.fixture(title: "One", podcastID: top.id)
+        let episodeNewest = JimmyKit.Episode.fixture(title: "Two", podcastID: episode.id)
+        func match(_ podcasts: [JimmyKit.Podcast]) -> JimmyKit.Episode? {
+            AssistantEpisodeMatcher.bestMatch(for: "latest from episode", episodes: [topNewest, episodeNewest], podcasts: podcasts)
+        }
+
+        XCTAssertEqual(match([top, episode]), episodeNewest)
+        XCTAssertNil(match([top]))
+    }
+
     func testLatestFromNeedsTheShowsWholeName() {
         let episodes = ["All the Topics", "Over the Top", "The Daily"].map { title in
             let show = JimmyKit.Podcast.fixture(title: title)
