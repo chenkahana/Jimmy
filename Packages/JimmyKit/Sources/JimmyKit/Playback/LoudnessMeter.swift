@@ -40,15 +40,29 @@ public nonisolated struct LoudnessMeter: Sendable {
     public mutating func process(channels: [[Float]]) {
         guard channels.count == channelCount, let frames = channels.first?.count else { return }
         for frame in 0..<frames {
-            for channel in 0..<channelCount {
-                let sample = channels[channel][frame]
-                samplePeak = max(samplePeak, abs(sample))
-                let weighted = filters[channel].process(Double(sample))
-                subBlockSums[channel] += weighted * weighted
-            }
-            subBlockFill += 1
-            if subBlockFill == subBlockLength { finishSubBlock() }
+            for channel in 0..<channelCount { add(channels[channel][frame], channel: channel) }
+            finishFrame()
         }
+    }
+
+    /// Adds interleaved audio in place, with no copy per channel. Extra samples that don't fill a
+    /// whole frame are ignored.
+    public mutating func process(interleaved samples: UnsafeBufferPointer<Float>) {
+        for frame in 0..<(samples.count / channelCount) {
+            for channel in 0..<channelCount { add(samples[frame * channelCount + channel], channel: channel) }
+            finishFrame()
+        }
+    }
+
+    private mutating func add(_ sample: Float, channel: Int) {
+        samplePeak = max(samplePeak, abs(sample))
+        let weighted = filters[channel].process(Double(sample))
+        subBlockSums[channel] += weighted * weighted
+    }
+
+    private mutating func finishFrame() {
+        subBlockFill += 1
+        if subBlockFill == subBlockLength { finishSubBlock() }
     }
 
     private mutating func finishSubBlock() {

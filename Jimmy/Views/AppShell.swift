@@ -90,6 +90,14 @@ struct AppShell: View {
                 FeedbackFormView()
             }
         }
+        .alert("Couldn't import audio", isPresented: Binding(
+            get: { audioImporter.sharedFileFailure != nil },
+            set: { if !$0 { audioImporter.sharedFileFailure = nil } }
+        )) {
+            Button("OK") { audioImporter.sharedFileFailure = nil }
+        } message: {
+            Text(audioImporter.sharedFileFailure?.localizedDescription ?? "")
+        }
         .sheet(isPresented: Binding(
             get: { audioImporter.pendingURL != nil },
             set: { if !$0 { audioImporter.pendingURL = nil } }

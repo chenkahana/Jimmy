@@ -29,6 +29,7 @@ public nonisolated struct SilenceDetector: Sendable {
     public let padding: TimeInterval
 
     private let windowLength: Int
+    private let silentPower: Double
     private var windowFill = 0
     private var windowSum = 0.0
     private var windowIndex = 0
@@ -47,22 +48,31 @@ public nonisolated struct SilenceDetector: Sendable {
         self.minimumDuration = minimumDuration
         self.padding = padding
         self.windowLength = max(1, Int((sampleRate * 0.01).rounded()))
+        self.silentPower = pow(10, thresholdDBFS / 10)
     }
 
     private var windowSeconds: Double { Double(windowLength) / sampleRate }
 
     public mutating func process(_ samples: [Float]) {
-        let limit = pow(10, thresholdDBFS / 10)
-        for sample in samples {
-            windowSum += Double(sample) * Double(sample)
-            windowFill += 1
-            if windowFill == windowLength {
-                let isSilent = windowSum / Double(windowLength) < limit
-                closeWindow(silent: isSilent)
-                windowFill = 0
-                windowSum = 0
-            }
+        for sample in samples { process(sample) }
+    }
+
+    /// Adds interleaved audio in place, judging each frame by its loudest channel.
+    mutating func process(interleaved samples: UnsafeBufferPointer<Float>, channelCount: Int) {
+        for frame in 0..<(samples.count / channelCount) {
+            var peak: Float = 0
+            for channel in 0..<channelCount { peak = max(peak, abs(samples[frame * channelCount + channel])) }
+            process(peak)
         }
+    }
+
+    private mutating func process(_ sample: Float) {
+        windowSum += Double(sample) * Double(sample)
+        windowFill += 1
+        guard windowFill == windowLength else { return }
+        closeWindow(silent: windowSum / Double(windowLength) < silentPower)
+        windowFill = 0
+        windowSum = 0
     }
 
     /// The ranges found, once all audio has been fed. A pause that runs to the end of the audio

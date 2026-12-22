@@ -73,6 +73,48 @@ final class LocalAudioImporterTests: XCTestCase {
         XCTAssertEqual(podcasts?.filter { $0.id == LocalAudioImporter.importedAudioPodcastID }.count, 1)
     }
 
+    func testUnsupportedSharedFileShowsActionableFeedback() async {
+        let importer = LocalAudioImporter()
+        let invalid = URL(fileURLWithPath: "/tmp/NotAudio.xyz")
+        await importer.handleSharedFile(from: invalid)
+        XCTAssertNil(importer.pendingURL)
+        XCTAssertTrue(importer.sharedFileFailure?.localizedDescription.contains("M4A or MP3") == true)
+    }
+
+    func testOpusOnlyEntersNamingFlowWhenItsDecodeProbeSucceeds() async {
+        let file = URL(fileURLWithPath: "/tmp/Sample.OPUS")
+        let supported = LocalAudioImporter(canDecodeOpus: { $0 == file })
+        let unsupported = LocalAudioImporter(canDecodeOpus: { _ in false })
+        await supported.handleSharedFile(from: file)
+        XCTAssertEqual(supported.pendingURL, file)
+        XCTAssertNil(supported.sharedFileFailure)
+        await unsupported.handleSharedFile(from: file)
+        XCTAssertNil(unsupported.pendingURL)
+        XCTAssertTrue(unsupported.sharedFileFailure?.localizedDescription.contains("Opus") == true)
+    }
+
+    func testRealOggOpusIsEitherDecodedAndStoredOrClearlyRejected() async throws {
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "whatsapp-layout-tone", withExtension: "opus"))
+        let importer = LocalAudioImporter()
+        await importer.handleSharedFile(from: file)
+        if importer.pendingURL == nil {
+            print("JIMMY_OPUS_FIXTURE_OUTCOME unsupported-with-conversion-guidance")
+            XCTAssertTrue(importer.sharedFileFailure?.localizedDescription.contains("M4A or MP3") == true)
+            return
+        }
+        XCTAssertEqual(importer.pendingURL, file)
+        XCTAssertNil(importer.sharedFileFailure)
+        let model = AppModel(databasePath: makeTempDatabasePath())
+        AppModel.current = model
+        let imported = await importer.importFile(from: file, title: "Opus fixture \(UUID().uuidString)")
+        let episode = try XCTUnwrap(imported)
+        let copied = resolvedAudioURL(for: episode)
+        defer { try? FileManager.default.removeItem(at: copied) }
+        XCTAssertEqual(copied.pathExtension.lowercased(), "opus")
+        XCTAssertEqual(try Data(contentsOf: copied), try Data(contentsOf: file))
+        print("JIMMY_OPUS_FIXTURE_OUTCOME native-decoded-and-stored")
+    }
+
     private func resolvedAudioURL(for episode: JimmyKit.Episode) -> URL {
         let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return documentsDirectory.appendingPathComponent(episode.audioURL?.path ?? "")
