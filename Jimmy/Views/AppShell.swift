@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var shellTab: ShellTab? = nil
+}
+
 /// Queue, Library and Search, with the mini player as the tab bar's bottom accessory.
 struct AppShell: View {
     @Environment(AppModel.self) private var appModel
@@ -17,17 +21,23 @@ struct AppShell: View {
     var body: some View {
         TabView(selection: Binding(get: { shell.selectedTab }, set: { shell.handleUserSelectedTab($0) })) {
             Tab("Queue", systemImage: "list.bullet", value: ShellTab.queue) {
-                NavigationStack { QueueView() }.shareLinkHost()
+                NavigationStack { QueueView() }
+                    .environment(\.shellTab, .queue)
+                    .shareLinkHost()
             }
             Tab("Library", systemImage: "music.note.list", value: ShellTab.library) {
-                NavigationStack { LibraryView() }.shareLinkHost()
+                NavigationStack { LibraryView() }
+                    .environment(\.shellTab, .library)
+                    .shareLinkHost()
             }
             Tab(value: ShellTab.search, role: .search) {
-                NavigationStack { DiscoverView() }.shareLinkHost()
+                NavigationStack { DiscoverView() }
+                    .environment(\.shellTab, .search)
+                    .shareLinkHost()
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(shell.pinsBottomBarForSelectedTab ? .never : .onScrollDown)
         .tabViewBottomAccessory(isEnabled: appModel.playback?.currentEpisode != nil) {
             NativeMiniPlayerView(artwork: miniPlayerArtwork) {
                 Task { await MiniPlayerTip.openedNowPlaying.donate() }

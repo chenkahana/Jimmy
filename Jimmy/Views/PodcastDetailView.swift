@@ -322,6 +322,14 @@ private struct PodcastPage<Rows: View>: View {
     @State private var isTitleVisible = true
     @State private var pageWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.shellTab) private var shellTab
+    @State private var bottomBarPinID = UUID()
+
+    private func setBottomBarPinned(_ pinned: Bool) {
+        guard let shellTab else { return }
+        ShellStore.shared.setShowPageBottomBarPinned(pinned, tab: shellTab, id: bottomBarPinID)
+    }
 
     private var title: String { podcast.cleanTitle.isEmpty ? podcast.title : podcast.cleanTitle }
 
@@ -355,15 +363,35 @@ private struct PodcastPage<Rows: View>: View {
             .headerProminence(.increased)
         }
         .listStyle(.plain)
+        .onAppear { setBottomBarPinned(true) }
+        .onDisappear { setBottomBarPinned(false) }
         .jimmyThemeCanvas(scrolls: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         // The hero starts behind the status and navigation bars; the cover beside the text starts below them.
         .ignoresSafeArea(.container, edges: wideArtworkSide == nil ? .top : [])
-        .navigationTitle(isTitleVisible ? "" : title)
+        // Keep one stable bar layout. Only its principal title moves; buttons and the shell
+        // don't reparent or change size when the hero heading crosses the top of the list.
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         // No bar background over the hero; once the title scrolls away the bar takes over.
         .toolbarBackgroundVisibility(isTitleVisible ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                ZStack {
+                    // Keep the toolbar item, but do not mount a second title while the hero is active.
+                    if !isTitleVisible {
+                        Text(title)
+                            .font(.jimmy(.headline, weight: .semibold))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("podcast.title.compact")
+                            .allowsHitTesting(false)
+                            .transition(.offset(x: 0, y: 8).combined(with: .opacity))
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: isTitleVisible)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Share Show", systemImage: "square.and.arrow.up") {
                     ShareLinkButtons(target: .show(podcast))
