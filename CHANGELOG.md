@@ -12,6 +12,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
+- On a show page, the Episodes heading scrolls away with the list instead of stopping on top of the clock.
 - Sharing an episode no longer sends its audio file address, and Copy Link no longer copies an Apple Podcasts search page.
 - An episode whose stream fails to load or breaks off no longer shows as playing in silence. It pauses where it was, and Play tries it again.
 

@@ -355,12 +355,14 @@ private struct PodcastPage<Rows: View>: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
 
-            Section {
-                rows
-            } header: {
-                Text("Episodes")
-            }
-            .headerProminence(.increased)
+            // A row, not a section header: the list runs behind the status bar, so a header would
+            // stick there, on top of the clock.
+            Text("Episodes")
+                .accessibilityAddTraits(.isHeader)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+
+            rows
         }
         .listStyle(.plain)
         .onAppear { setBottomBarPinned(true) }
