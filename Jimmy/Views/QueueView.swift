@@ -71,6 +71,7 @@ struct QueueView: View {
                 NavigationStack {
                     SuggestionsView()
                 }
+                .shareLinkHost()
             }
             .task {
                 guard let stream = appModel.observeQueueItems() else {
@@ -590,6 +591,7 @@ extension QueueView {
         }
         playedButton(episode)
         downloadButton(episode)
+        ShareLinkButtons(target: .episode(episode.asPlaybackEpisode()))
         Divider()
         removeButton(episode)
     }

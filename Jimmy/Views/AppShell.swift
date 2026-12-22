@@ -24,14 +24,17 @@ struct AppShell: View {
             Tab("Queue", systemImage: "list.bullet", value: ShellTab.queue) {
                 NavigationStack { QueueView() }
                     .environment(\.shellTab, .queue)
+                    .shareLinkHost()
             }
             Tab("Library", systemImage: "music.note.list", value: ShellTab.library) {
                 NavigationStack { LibraryView() }
                     .environment(\.shellTab, .library)
+                    .shareLinkHost()
             }
             Tab(value: ShellTab.search, role: .search) {
                 NavigationStack { DiscoverView() }
                     .environment(\.shellTab, .search)
+                    .shareLinkHost()
             }
         }
         .tabViewStyle(.sidebarAdaptable)

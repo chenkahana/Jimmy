@@ -96,16 +96,19 @@ final class AppModel: Sendable {
     /// `AppModel+Library.swift`. Injectable so tests can pass one built on a stubbed
     /// `URLSession` instead of hitting the network.
     let feedFetcher: FeedFetcher
+    @ObservationIgnored let shareLinkResolver: ShareLinkResolver
     @ObservationIgnored let feedRefreshGate = FeedRefreshGate()
 
     init(
         databasePath: String,
         legacyInput: @escaping () -> LegacyInput? = { nil },
-        feedFetcher: FeedFetcher = FeedFetcher()
+        feedFetcher: FeedFetcher = FeedFetcher(),
+        shareLinkResolver: ShareLinkResolver = ShareLinkResolver()
     ) {
         self.databasePath = databasePath
         self.legacyInput = legacyInput
         self.feedFetcher = feedFetcher
+        self.shareLinkResolver = shareLinkResolver
         self.launchState = Self.open(databasePath: databasePath, legacyInput: legacyInput())
         startObservingQueueIfReady()
         startObservingPodcastsIfReady()

@@ -134,12 +134,6 @@ public nonisolated struct Episode: Identifiable, Codable, Equatable, Sendable, F
         return "\(formatTime(remaining)) left"
     }
     
-    /// Share URL for the episode
-    public var shareURL: URL? {
-        // For now, return the audio URL if available, or create a placeholder
-        return audioURL ?? URL(string: "https://jimmy.app/episode/\(id.uuidString)")
-    }
-    
     /// Helper to format time intervals into human-readable strings
     private func formatTime(_ timeInterval: TimeInterval) -> String {
         let totalSeconds = Int(timeInterval)

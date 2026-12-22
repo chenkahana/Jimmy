@@ -69,8 +69,7 @@ struct PodcastEpisodeListView: View {
             },
             trailing: {
                 EpisodeMoreMenu {
-                    actions(item, legacyEpisode: legacyEpisode, isFinished: isFinished,
-                            toggleFinished: toggleFinished)
+                    actions(item, isFinished: isFinished, toggleFinished: toggleFinished)
                 }
             }
         )
@@ -84,8 +83,7 @@ struct PodcastEpisodeListView: View {
             EpisodeDownloadButton(episode: item.episode)
         }
         .contextMenu {
-            actions(item, legacyEpisode: legacyEpisode, isFinished: isFinished,
-                    toggleFinished: toggleFinished)
+            actions(item, isFinished: isFinished, toggleFinished: toggleFinished)
         }
     }
 
@@ -93,7 +91,6 @@ struct PodcastEpisodeListView: View {
     @ViewBuilder
     private func actions(
         _ item: EpisodeListItem,
-        legacyEpisode: Jimmy.Episode,
         isFinished: Bool,
         toggleFinished: @escaping () -> Void
     ) -> some View {
@@ -106,9 +103,7 @@ struct PodcastEpisodeListView: View {
             toggleFinished()
         }
         EpisodeDownloadButton(episode: item.episode)
-        if let audioURL = legacyEpisode.audioURL {
-            ShareLink(item: audioURL)
-        }
+        ShareLinkButtons(target: .episode(item.episode))
     }
 
     @ViewBuilder

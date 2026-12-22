@@ -27,11 +27,14 @@ nonisolated extension Store {
             if let existing, try !Self.isQueueOnlySource(existing.id, db: db) {
                 // A repeated Follow is not a subscription change, but the freshly fetched feed can
                 // supply metadata missing from episodes kept under the existing IDs.
-                for episode in parsed.episodes where parsed.transcripts[episode.id] != nil || parsed.chaptersURLs[episode.id] != nil {
+                try Self.recordShowLinks(parsed.podcast, for: existing.id, db: db)
+                for episode in parsed.episodes {
                     let resolved = try Self.resolveFeedEpisode(
                         episode, podcastID: existing.id, feedURL: feedURL, preferScopedID: false, db: db
                     )
-                    if !resolved.isNew { try Self.recordFeedExtras(from: parsed, parsedID: episode.id, for: resolved.episode.id, db: db) }
+                    guard !resolved.isNew else { continue }
+                    try Self.recordFeedExtras(from: parsed, parsedID: episode.id, for: resolved.episode.id, db: db)
+                    try Self.recordEpisodeLinks(parsed.links[episode.id], for: resolved.episode.id, db: db)
                 }
                 return existing
             }
@@ -51,6 +54,7 @@ nonisolated extension Store {
             podcast.lastFetched = Date()
             podcast.updatedAt = Date()
             if existing == nil { try podcast.insert(db) } else { try podcast.update(db) }
+            try Self.recordShowLinks(parsed.podcast, for: podcast.id, db: db)
 
             for episode in parsed.episodes {
                 let resolved = try Self.resolveFeedEpisode(
@@ -58,6 +62,7 @@ nonisolated extension Store {
                 )
                 if resolved.isNew { try resolved.episode.insert(db) }
                 try Self.recordFeedExtras(from: parsed, parsedID: episode.id, for: resolved.episode.id, db: db)
+                try Self.recordEpisodeLinks(parsed.links[episode.id], for: resolved.episode.id, db: db)
             }
             try db.execute(sql: "DELETE FROM queue_only_sources WHERE podcastID = ?",
                            arguments: [podcast.id.uuidString])
@@ -124,7 +129,9 @@ nonisolated extension Store {
                     insertedIDs.append(resolved.episode.id)
                 }
                 try Self.recordFeedExtras(from: parsed, parsedID: episode.id, for: resolved.episode.id, db: db)
+                try Self.recordEpisodeLinks(parsed.links[episode.id], for: resolved.episode.id, db: db)
             }
+            try Self.recordShowLinks(parsed.podcast, for: podcast.id, db: db)
 
             let latestEpisodeDate = try Date.fetchOne(
                 db,

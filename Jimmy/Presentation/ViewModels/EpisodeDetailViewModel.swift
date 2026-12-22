@@ -12,7 +12,6 @@ class EpisodeDetailViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var isPlaying: Bool = false
     @Published var errorMessage: String?
-    @Published var showingShareSheet: Bool = false
     @Published var playbackProgress: Double = 0.0
     @Published var isInQueue: Bool = false
     
@@ -113,10 +112,6 @@ class EpisodeDetailViewModel: ObservableObject {
     func removeFromQueue() async {
         guard isInQueue else { return }
         await AppModel.current?.dequeue(episode.id)
-    }
-    
-    func shareEpisode() {
-        showingShareSheet = true
     }
     
     func markAsPlayed() async {

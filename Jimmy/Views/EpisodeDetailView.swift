@@ -4,6 +4,8 @@ import JimmyKit
 struct EpisodeDetailView: View {
     let episodeWithState: EpisodeWithPlaybackState
     private let marksEpisodeSeen: Bool
+    /// The show, when this was opened from its page; a preview's isn't saved anywhere else.
+    private let show: Podcast?
     @StateObject private var viewModel: EpisodeDetailViewModel
     @StateObject private var chapterViewModel: ChapterViewModel
     @StateObject private var transcriptViewModel: TranscriptViewModel
@@ -16,8 +18,9 @@ struct EpisodeDetailView: View {
     private let readableWidth: CGFloat = 640
     static let seekScheme = "jimmy-seek"
 
-    init(episodeWithState: EpisodeWithPlaybackState, marksEpisodeSeen: Bool = false) {
+    init(episodeWithState: EpisodeWithPlaybackState, marksEpisodeSeen: Bool = false, show: Podcast? = nil) {
         self.episodeWithState = episodeWithState
+        self.show = show
         self.marksEpisodeSeen = marksEpisodeSeen
         self.showNotes = Self.showNotes(from: episodeWithState.episode.description)
         _viewModel = StateObject(wrappedValue: EpisodeDetailViewModel(
@@ -49,7 +52,9 @@ struct EpisodeDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Copy Apple Podcasts Link", systemImage: "square.and.arrow.up", action: copyApplePodcastsURL)
+                Menu("Share Episode", systemImage: "square.and.arrow.up") {
+                    ShareLinkButtons(target: .episode(episode.asPlaybackEpisode(), show: show))
+                }
             }
         }
     }
@@ -265,18 +270,6 @@ struct EpisodeDetailView: View {
         case .done: return "Remove Download"
         case .failed, nil: return "Download"
         }
-    }
-
-    private func copyApplePodcastsURL() {
-        // A search URL for the show and episode titles: the feed carries no Apple Podcasts ID.
-        let episodeTitle = episode.title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        if let podcast = viewModel.podcast {
-            let podcastTitle = podcast.title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-            UIPasteboard.general.string = "https://podcasts.apple.com/search?term=\(podcastTitle)+\(episodeTitle)"
-        } else {
-            UIPasteboard.general.string = "https://podcasts.apple.com/search?term=\(episodeTitle)"
-        }
-        ToastCenter.shared.show("Link copied")
     }
 }
 
