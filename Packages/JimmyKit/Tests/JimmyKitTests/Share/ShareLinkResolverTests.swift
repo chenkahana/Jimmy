@@ -110,12 +110,17 @@ extension StubbedNetworkTests {
         #expect(alternatives.first == ShareAlternative(title: "Show on Apple Podcasts", url: URL(string: "https://podcasts.apple.com/podcast/id7")!))
     }
 
-    @Test func withoutAGUIDTheTitleAndDateMustPickOneEpisode() async {
-        _ = stub(shows: Self.shows([(7, Self.feed)]), episodes: Self.episodes([(70, "pilot", nil), (71, "Other", nil)]))
-        #expect(await resolver().resolve(item(episode: .init()), source: .applePodcasts).resolution
-            == link("https://podcasts.apple.com/us/podcast/x/id7?i=70"))
+    @Test func titleAndDateAloneCannotPickAnAppleEpisode() async {
+        _ = stub(shows: Self.shows([(7, Self.feed)]), episodes: Self.episodes([(70, "pilot", nil)]))
+        #expect(reason(await resolver().resolve(item(episode: .init()), source: .applePodcasts).resolution) == .notFound)
+    }
+
+    @Test func withoutAGUIDOnlyTheExactEnclosureMatches() async throws {
         _ = stub(shows: Self.shows([(7, Self.feed)]), episodes: Self.episodes([(70, "Pilot", nil), (71, "Pilot", nil)]))
-        #expect(reason(await resolver().resolve(item(episode: .init()), source: .applePodcasts).resolution) == .ambiguous)
+        var request = item(episode: .init())
+        request.episode?.episode.audioURL = try #require(URL(string: "https://other.example.com/71.mp3"))
+        #expect(await resolver().resolve(request, source: .applePodcasts).resolution
+            == link("https://podcasts.apple.com/us/podcast/x/id7?i=71"))
     }
 
     @Test func savedAppleLinksNeedNoLookup() async {
@@ -125,6 +130,8 @@ extension StubbedNetworkTests {
             item(links: .init(appleID: 7), episode: .init(guid: "b", appleURL: saved)), source: .applePodcasts
         )
         #expect(result.resolution == .link(saved))
+        #expect(result.appleID == nil)
+        #expect(result.appleEpisodeURL == nil)
         #expect(asked.get().isEmpty)
     }
 
@@ -181,6 +188,21 @@ extension StubbedNetworkTests {
         #expect(await resolver().resolve(item, source: .rss).resolution == .unavailable(.noEpisodePage, alternatives: [
             ShareAlternative(title: "Show RSS Feed", url: URL(string: Self.feed)!)
         ]))
+    }
+
+    @Test func rssDoesNotSilentlySwitchToAProviderNamedInTheFeed() async throws {
+        let spotify = try #require(URL(string: "https://open.spotify.com/episode/2MAi0BvDc6GTFvKFPXnkCL"))
+        let apple = try #require(URL(string: "https://podcasts.apple.com./us/podcast/x/id7?i=70"))
+        for page in [spotify, apple] {
+            let request = item(episode: .init(pageURL: page, spotifyURL: spotify))
+            let resolution = await resolver().resolve(request, source: .rss).resolution
+            guard case .unavailable(.noEpisodePage, let alternatives) = resolution else {
+                Issue.record("expected explicit alternatives, got \(resolution)")
+                continue
+            }
+            #expect(alternatives.contains(ShareAlternative(title: "Episode on Spotify", url: spotify)))
+            #expect(await resolver().resolve(request, source: .spotify).resolution == .link(spotify))
+        }
     }
 
     @Test func aSpotifyShowLinkIsOfferedButNeverPassedOffAsTheEpisode() async {

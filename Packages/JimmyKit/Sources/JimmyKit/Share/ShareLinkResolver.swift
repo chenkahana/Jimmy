@@ -101,7 +101,7 @@ public nonisolated enum ShareResolution: Sendable, Equatable {
 /// Turns a show or episode into one public URL at the chosen source, or says why it can't.
 /// It never falls back to another source by itself, and never returns the audio URL.
 public actor ShareLinkResolver {
-    /// What a lookup proved, for the caller to save.
+    /// Any newly verified Apple metadata for the caller to save. A cache hit never renews it.
     public struct Result: Sendable {
         public var resolution: ShareResolution
         public var appleID: Int?
@@ -139,16 +139,26 @@ public actor ShareLinkResolver {
             reason = item.publicFeedURL == nil ? .notPublic : .noEpisodePage
         case .applePodcasts:
             do {
-                let showID = try await appleShowID(item)
-                item.showLinks.appleID = showID
-                result.appleID = showID
+                guard item.publicFeedURL != nil else { throw Failure(reason: .notPublic) }
+                let showID: Int
+                if let cached = item.showLinks.appleID {
+                    showID = cached
+                } else {
+                    showID = try await appleShowID(item)
+                    item.showLinks.appleID = showID
+                    result.appleID = showID
+                }
                 guard let episode = item.episode else {
                     result.resolution = .link(Self.appleShowURL(showID))
                     return result
                 }
-                let url = try await appleEpisodeURL(episode, showID: showID)
-                result.appleEpisodeURL = url
-                result.resolution = .link(url)
+                if let cached = episode.links.appleURL {
+                    result.resolution = .link(cached)
+                } else {
+                    let url = try await appleEpisodeURL(episode, showID: showID)
+                    result.appleEpisodeURL = url
+                    result.resolution = .link(url)
+                }
                 return result
             } catch {
                 reason = Self.reason(for: error)
@@ -179,7 +189,7 @@ public actor ShareLinkResolver {
         if isEpisode || source != .spotify { add("Show on Spotify", item.showLinks.spotifyURL) }
         if let feed = item.publicFeedURL {
             // Some feeds name themselves as the show's website.
-            let site = PublicLink.page(item.showLinks.siteURL)
+            let site = publisherPage(item.showLinks.siteURL)
             if site.map(PublicLink.key) != PublicLink.key(feed) { add("Show Website", site) }
             if isEpisode || source != .rss { add("Show RSS Feed", feed) }
         }
@@ -193,9 +203,19 @@ public actor ShareLinkResolver {
     /// The episode's own page. Some feeds point every item at the show's page; that isn't one.
     private static func episodePage(_ item: ShareItem) -> URL? {
         guard item.publicFeedURL != nil, let episode = item.episode,
-              let page = PublicLink.page(episode.links.pageURL, audioURL: episode.episode.audioURL) else { return nil }
+              let page = publisherPage(episode.links.pageURL, audioURL: episode.episode.audioURL) else { return nil }
         let showPages = [item.showLinks.siteURL, item.feedURL].compactMap { $0.map(PublicLink.key) }
         return showPages.contains(PublicLink.key(page)) ? nil : page
+    }
+
+    /// A provider URL belongs to its own source even when published as a feed item link.
+    private static func publisherPage(_ url: URL?, audioURL: URL? = nil) -> URL? {
+        guard let page = PublicLink.page(url, audioURL: audioURL),
+              let host = page.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")),
+              !["spotify.com", "podcasts.apple.com", "itunes.apple.com"].contains(where: {
+                  host == $0 || host.hasSuffix("." + $0)
+              }) else { return nil }
+        return page
     }
 
     static func appleShowURL(_ id: Int) -> URL {
@@ -207,7 +227,6 @@ public actor ShareLinkResolver {
     /// The listing whose feed is this show's feed. A matching title alone is never enough.
     private func appleShowID(_ item: ShareItem) async throws -> Int {
         guard let feed = item.publicFeedURL else { throw Failure(reason: .notPublic) }
-        if let known = item.showLinks.appleID { return known }
         return try await remembering("show " + PublicLink.key(feed)) {
             let feeds = Set([feed, item.showLinks.movedFeedURL].compactMap { $0.map(PublicLink.key) })
             let ids = Set(try await self.directory.search(query: item.showTitle)
@@ -218,10 +237,9 @@ public actor ShareLinkResolver {
         }
     }
 
-    /// The one listed episode with this publisher GUID. Only when either side has no GUID does the
-    /// same audio address, or the same title within a day, count instead.
+    /// The listed episode with this publisher GUID, or the exact enclosure if a GUID is missing.
+    /// Title and date cannot establish that two episodes are the same.
     private func appleEpisodeURL(_ item: ShareItem.EpisodeItem, showID: Int) async throws -> URL {
-        if let known = item.links.appleURL { return known }
         return try await remembering("episode \(showID) \(item.episode.id)") {
             let listed = try await self.directory.episodes(showID: showID)
             let matches = Self.matches(for: item, in: listed)
@@ -237,15 +255,8 @@ public actor ShareLinkResolver {
             if !exact.isEmpty { return exact }
         }
         let candidates = item.links.guid == nil ? listed : listed.filter { $0.guid == nil }
-        if let audioURL = item.episode.audioURL {
-            let sameAudio = candidates.filter { $0.audioURL == audioURL }
-            if !sameAudio.isEmpty { return sameAudio }
-        }
-        guard let date = item.episode.publishedDate else { return [] }
-        return candidates.filter {
-            $0.title.compare(item.episode.title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-                && $0.releaseDate.map { abs($0.timeIntervalSince(date)) < 86_400 } == true
-        }
+        guard let audioURL = item.episode.audioURL else { return [] }
+        return candidates.filter { $0.audioURL == audioURL }
     }
 
     /// Repeating a share right after a miss doesn't ask Apple again. Being offline isn't remembered.
