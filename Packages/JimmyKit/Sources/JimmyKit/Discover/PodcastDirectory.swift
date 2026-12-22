@@ -48,6 +48,18 @@ nonisolated public struct PodcastDirectoryChartEntry: Identifiable, Equatable, S
     }
 }
 
+/// One episode of a show, as Apple's Lookup API lists it.
+nonisolated public struct PodcastDirectoryEpisode: Identifiable, Equatable, Sendable {
+    public let id: Int
+    public let title: String
+    /// The publisher's own GUID from the feed.
+    public let guid: String?
+    public let audioURL: URL?
+    public let releaseDate: Date?
+    /// The episode's page on podcasts.apple.com.
+    public let url: URL
+}
+
 nonisolated public enum PodcastDirectoryError: Error, Sendable, Equatable {
     case invalidResponse
     case http(statusCode: Int)
@@ -208,6 +220,36 @@ nonisolated public struct PodcastDirectory: Sendable {
         return all
     }
 
+    /// The newest episodes Apple lists for a show: up to 200, the most the Lookup API returns.
+    public func episodes(showID: Int) async throws -> [PodcastDirectoryEpisode] {
+        guard let url = URL(string: "https://itunes.apple.com/lookup?id=\(showID)&entity=podcastEpisode&limit=200") else {
+            throw PodcastDirectoryError.invalidResponse
+        }
+        let (data, response) = try await fetch(url)
+        try Self.validate(response)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(ITunesEpisodeResponse.self, from: data).results.compactMap { result in
+            // The first result is the show itself.
+            guard result.kind == "podcast-episode", result.collectionId == showID,
+                  let id = result.trackId, let title = result.trackName,
+                  let page = result.trackViewUrl.flatMap(Self.episodePageURL) else { return nil }
+            return PodcastDirectoryEpisode(
+                id: id, title: title, guid: result.episodeGuid, audioURL: result.episodeUrl.flatMap { URL(string: $0) },
+                releaseDate: result.releaseDate, url: page
+            )
+        }
+    }
+
+    /// An episode page always carries `i=<episode id>`; without it the link opens the show.
+    private static func episodePageURL(_ string: String) -> URL? {
+        guard var components = URLComponents(string: string), components.scheme == "https",
+              components.host == "podcasts.apple.com",
+              let episode = components.queryItems?.first(where: { $0.name == "i" }) else { return nil }
+        components.queryItems = [episode]
+        return components.url
+    }
+
     // MARK: - Private
 
     private func fetchSearchResults(from url: URL) async throws -> [PodcastDirectoryResult] {
@@ -285,6 +327,20 @@ private nonisolated struct ITunesPodcastResult: Codable {
     let trackCount: Int
     let primaryGenreName: String
     let description: String?
+}
+
+private nonisolated struct ITunesEpisodeResponse: Decodable {
+    let results: [Item]
+    struct Item: Decodable {
+        let kind: String?
+        let collectionId: Int?
+        let trackId: Int?
+        let trackName: String?
+        let trackViewUrl: String?
+        let episodeGuid: String?
+        let episodeUrl: String?
+        let releaseDate: Date?
+    }
 }
 
 private nonisolated struct ITunesChartResponse: Decodable {

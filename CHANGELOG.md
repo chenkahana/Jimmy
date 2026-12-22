@@ -6,6 +6,14 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings has a Sharing section with a preferred source: Apple Podcasts, Spotify, or RSS / Publisher Site (the default). Show pages, episode menus and Episode Detail have Share and Copy Link, which send one web link from that source. If the source has no link, Jimmy says why and offers the other links it knows. Spotify needs a link you add yourself, unless the feed names one.
+
+### Fixed
+
+- Sharing an episode no longer sends its audio file address, and Copy Link no longer copies an Apple Podcasts search page.
+
 ## [7.3.1] - 2026-12-19
 
 ### Changed

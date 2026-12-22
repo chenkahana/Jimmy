@@ -382,6 +382,7 @@ struct LibraryView: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
+                    ShareLinkButtons(target: .show(podcast.asLegacyPodcast()))
                     Button("Unfollow", systemImage: "minus.circle", role: .destructive) {
                         podcastToUnsubscribe = podcast
                     }
@@ -452,6 +453,7 @@ extension LibraryView {
                 Button(playedLabel, systemImage: playedImage) {
                     toggleFinished(episode)
                 }
+                ShareLinkButtons(target: .episode(item.episode))
             }
         }
     }

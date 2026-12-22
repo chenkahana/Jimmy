@@ -157,6 +157,7 @@ struct PreviewPodcastDetailView: View {
             Task { await appModel.play(episode.asPlaybackEpisode()) }
         }
         if episode.audioURL != nil { addToQueueButton(episode) }
+        ShareLinkButtons(target: .episode(episode.asPlaybackEpisode(), show: podcast))
     }
 
     private func addToQueueButton(_ episode: Episode) -> some View {
@@ -364,6 +365,11 @@ private struct PodcastPage<Rows: View>: View {
         .toolbarBackgroundVisibility(isTitleVisible ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Menu("Share Show", systemImage: "square.and.arrow.up") {
+                    ShareLinkButtons(target: .show(podcast))
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu("Filter and Sort", systemImage: "line.3.horizontal.decrease") {
                     Picker("Filter", selection: $filterOption) {
                         ForEach([PodcastDetailViewModel.EpisodeFilter.all, .unplayed, .played]) { option in
@@ -383,7 +389,7 @@ private struct PodcastPage<Rows: View>: View {
             set: { if !$0 { selectedEpisode = nil } }
         )) {
             if let selectedEpisode {
-                EpisodeDetailView(episodeWithState: selectedEpisode, marksEpisodeSeen: marksEpisodeSeen)
+                EpisodeDetailView(episodeWithState: selectedEpisode, marksEpisodeSeen: marksEpisodeSeen, show: podcast)
             }
         }
     }

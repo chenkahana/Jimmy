@@ -166,6 +166,7 @@ private struct DownloadRow: View {
             Button("Play", systemImage: "play") {
                 Task { await appModel.play(item.episode) }
             }
+            ShareLinkButtons(target: .episode(item.episode))
             actions
         }
     }

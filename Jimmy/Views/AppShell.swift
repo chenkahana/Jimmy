@@ -17,13 +17,13 @@ struct AppShell: View {
     var body: some View {
         TabView(selection: Binding(get: { shell.selectedTab }, set: { shell.handleUserSelectedTab($0) })) {
             Tab("Queue", systemImage: "list.bullet", value: ShellTab.queue) {
-                NavigationStack { QueueView() }
+                NavigationStack { QueueView() }.shareLinkHost()
             }
             Tab("Library", systemImage: "music.note.list", value: ShellTab.library) {
-                NavigationStack { LibraryView() }
+                NavigationStack { LibraryView() }.shareLinkHost()
             }
             Tab(value: ShellTab.search, role: .search) {
-                NavigationStack { DiscoverView() }
+                NavigationStack { DiscoverView() }.shareLinkHost()
             }
         }
         .tabViewStyle(.sidebarAdaptable)

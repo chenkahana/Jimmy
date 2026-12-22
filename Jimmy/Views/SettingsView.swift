@@ -16,6 +16,7 @@ struct SettingsView: View {
     private let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "SettingsView")
     @StateObject private var viewModel = SettingsViewModel.shared
     @Environment(JimmyThemeStore.self) private var themeStore
+    @AppStorage(ShareSource.defaultsKey) private var shareSource = ShareSource.rss
     @State private var showingBackupImport = false
     @State private var importPill: ImportPillState?
     @State private var sharedFile: SharedFile?
@@ -39,6 +40,7 @@ struct SettingsView: View {
             appearanceSection
             playbackSection
             librarySection
+            sharingSection
             // One file importer per view: SwiftUI drops all but one when they share a view.
             syncSection
                 .fileImporter(
@@ -228,6 +230,24 @@ struct SettingsView: View {
             footer("Clearing badges removes the dot from show artwork in Library without marking anything played. "
                    + "Episodes published afterwards bring it back.")
         }
+    }
+
+    private var sharingSection: some View {
+        Section {
+            Picker("Preferred Source", selection: $shareSource) {
+                ForEach(ShareSource.allCases) { source in
+                    Text(source.title).tag(source)
+                }
+            }
+            .accessibilityIdentifier("settings.share-source")
+        } header: {
+            Text("Sharing")
+        } footer: {
+            footer("Share and Copy Link send one link to this source, for shows and episodes. "
+                   + "If it has no link, Jimmy asks before using another. "
+                   + "Apple Podcasts links are looked up by show title; private feeds are never looked up or shared.")
+        }
+        .pickerStyle(.menu)
     }
 
     private var syncSection: some View {

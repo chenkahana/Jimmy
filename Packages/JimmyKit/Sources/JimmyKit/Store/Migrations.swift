@@ -134,6 +134,28 @@ nonisolated enum Migrations {
             // A one-time conditional-GET reset lets already-followed feeds fill in sources on
             // their next ordinary refresh. Do not trigger a separate pass or change priorities.
         }
+        migrator.registerMigration("v31_share_links") { db in
+            // Filled by ordinary refreshes, or by one fetch of the feed when an item is first shared.
+            try db.execute(sql: """
+                CREATE TABLE show_share_links (
+                    podcastID TEXT NOT NULL PRIMARY KEY REFERENCES podcasts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+                    siteURL TEXT,
+                    movedFeedURL TEXT,
+                    isUnlisted BOOLEAN NOT NULL DEFAULT 0,
+                    appleID INTEGER,
+                    appleCheckedAt DATETIME,
+                    spotifyURL TEXT
+                );
+                CREATE TABLE episode_share_links (
+                    episodeID TEXT NOT NULL PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE ON UPDATE CASCADE,
+                    guid TEXT,
+                    pageURL TEXT,
+                    appleURL TEXT,
+                    appleCheckedAt DATETIME,
+                    spotifyURL TEXT
+                );
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

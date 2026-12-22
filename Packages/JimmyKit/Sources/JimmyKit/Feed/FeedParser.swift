@@ -10,19 +10,27 @@ nonisolated public struct ParsedFeed: Sendable {
         public var artworkURL: URL?
         /// `itunes:new-feed-url` — set when the publisher has migrated the feed elsewhere.
         public var newFeedURL: URL?
+        /// The show's website: RSS `<link>`, or an Atom alternate link.
+        public var siteURL: URL?
+        /// `itunes:block` is set, so the publisher doesn't want the feed listed.
+        public var isUnlisted = false
 
         public init(
             title: String? = nil,
             author: String? = nil,
             description: String? = nil,
             artworkURL: URL? = nil,
-            newFeedURL: URL? = nil
+            newFeedURL: URL? = nil,
+            siteURL: URL? = nil,
+            isUnlisted: Bool = false
         ) {
             self.title = title
             self.author = author
             self.description = description
             self.artworkURL = artworkURL
             self.newFeedURL = newFeedURL
+            self.siteURL = siteURL
+            self.isUnlisted = isUnlisted
         }
     }
 
@@ -38,6 +46,9 @@ nonisolated public struct ParsedFeed: Sendable {
     public var guids: [UUID: String]
     /// Publisher IDs in `episodes` order, before the enclosure-derived UUID map can alias items.
     public var publisherItemGUIDs: [String?]
+    /// Each episode's GUID and own public page, for sharing. Items that share an episode id but
+    /// disagree get neither, and a page several items point at isn't any one episode's.
+    public var links: [UUID: EpisodeShareLinks]
 
     public init(
         podcast: PodcastInfo,
@@ -45,7 +56,8 @@ nonisolated public struct ParsedFeed: Sendable {
         transcripts: [UUID: Transcript] = [:],
         chaptersURLs: [UUID: URL] = [:],
         guids: [UUID: String] = [:],
-        publisherItemGUIDs: [String?] = []
+        publisherItemGUIDs: [String?] = [],
+        links: [UUID: EpisodeShareLinks] = [:]
     ) {
         self.podcast = podcast
         self.episodes = episodes
@@ -53,6 +65,7 @@ nonisolated public struct ParsedFeed: Sendable {
         self.chaptersURLs = chaptersURLs
         self.guids = guids
         self.publisherItemGUIDs = publisherItemGUIDs
+        self.links = links
     }
 }
 
@@ -138,6 +151,8 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private var transcriptTypeString: String?
     private var chaptersURLString: String?
     private var guid = ""
+    private var isGUIDPermalink = false
+    private var pageURLString: String?
 
     // Channel/feed-level state.
     private var podcastTitle = ""
@@ -145,12 +160,15 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private var podcastDescription = ""
     private var podcastArtworkURLString: String?
     private var newFeedURLString: String?
+    private var siteURLString: String?
+    private var isUnlisted = false
 
     private var episodes: [Episode] = []
     private var transcripts: [UUID: Transcript] = [:]
     private var chaptersURLs: [UUID: URL] = [:]
     private var guids: [UUID: String] = [:]
     private var publisherItemGUIDs: [String?] = []
+    private var links: [UUID: EpisodeShareLinks] = [:]
 
     init(podcastID: UUID, feedURL: URL) {
         self.podcastID = podcastID
@@ -164,13 +182,30 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
                 author: podcastAuthor.isEmpty ? nil : podcastAuthor,
                 description: podcastDescription.isEmpty ? nil : podcastDescription,
                 artworkURL: podcastArtworkURLString.flatMap { URL(string: $0) },
-                newFeedURL: newFeedURLString.flatMap { URL(string: $0) }
+                newFeedURL: newFeedURLString.flatMap { URL(string: $0) },
+                siteURL: PublicLink.page(webURL(siteURLString)),
+                isUnlisted: isUnlisted
             ),
             episodes: episodes,
             transcripts: transcripts,
             chaptersURLs: chaptersURLs,
-            guids: guids, publisherItemGUIDs: publisherItemGUIDs
+            guids: guids, publisherItemGUIDs: publisherItemGUIDs,
+            links: linksWithoutSharedPages()
         )
+    }
+
+    private func linksWithoutSharedPages() -> [UUID: EpisodeShareLinks] {
+        let uses = Dictionary(links.values.compactMap(\.pageURL).map { ($0, 1) }, uniquingKeysWith: +)
+        return links.mapValues { link in
+            var link = link
+            if let page = link.pageURL, uses[page, default: 0] > 1 { link.pageURL = nil }
+            return link
+        }
+    }
+
+    private func webURL(_ string: String?) -> URL? {
+        guard let string = string?.trimmingCharacters(in: .whitespacesAndNewlines), !string.isEmpty else { return nil }
+        return URL(string: string, relativeTo: feedURL)?.absoluteURL
     }
 
     // MARK: XMLParserDelegate
@@ -203,11 +238,23 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
             }
 
         case "link":
-            // Atom represents the audio enclosure as <link rel="enclosure" href="...">.
-            guard isInItem, elementStack.count == itemDepth + 1 else { break }
-            if attributeDict["rel"] == "enclosure", let href = attributeDict["href"], !href.isEmpty {
-                audioURLString = href
+            // Atom represents the audio enclosure as <link rel="enclosure" href="...">, and the web
+            // page as a link that is "alternate" or has no rel.
+            guard let href = attributeDict["href"], !href.isEmpty else { break }
+            let isAlternate = ["alternate", nil].contains(attributeDict["rel"])
+            if isInItem, elementStack.count == itemDepth + 1 {
+                if attributeDict["rel"] == "enclosure" {
+                    audioURLString = href
+                } else if isAlternate, pageURLString == nil {
+                    pageURLString = href
+                }
+            } else if !isInItem, isAlternate, siteURLString == nil, channelDepth.map({ elementStack.count == $0 + 1 }) == true {
+                siteURLString = href
             }
+
+        case "guid":
+            guard isInItem, elementStack.count == itemDepth + 1 else { break }
+            isGUIDPermalink = attributeDict["isPermaLink"]?.lowercased() == "true"
 
         case "itunes:image":
             if let href = attributeDict["href"] {
@@ -293,6 +340,8 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
                 durationText = text
             case "guid", "id":
                 guid = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            case "link":
+                if !text.isEmpty { pageURLString = text }
             default:
                 break
             }
@@ -317,6 +366,10 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
                 podcastDescription = text
             case "itunes:new-feed-url":
                 newFeedURLString = text
+            case "link":
+                if !text.isEmpty { siteURLString = text }
+            case "itunes:block":
+                isUnlisted = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "yes"
             default:
                 break
             }
@@ -344,6 +397,8 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
         transcriptTypeString = nil
         chaptersURLString = nil
         guid = ""
+        isGUIDPermalink = false
+        pageURLString = nil
     }
 
     private func finishEpisode() {
@@ -390,6 +445,15 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
         if !guid.isEmpty {
             guids[episodeID] = guid
         }
+
+        let page = webURL(pageURLString)
+        let link = EpisodeShareLinks(
+            guid: guid.isEmpty ? nil : guid,
+            pageURL: PublicLink.page(page, audioURL: audioURL)
+                ?? (isGUIDPermalink ? PublicLink.page(URL(string: guid), audioURL: audioURL) : nil),
+            spotifyURL: SpotifyLink.url(page, kind: .episode)
+        )
+        links[episodeID] = links[episodeID].map { $0 == link ? link : EpisodeShareLinks() } ?? link
     }
 }
 
