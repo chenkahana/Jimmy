@@ -44,6 +44,10 @@ public protocol PlayerEngine: AnyObject {
     /// Called when playback reaches the end of the loaded item.
     var onEndOfItem: (() async -> Void)? { get set }
 
+    /// Called when the loaded item can't be loaded or stops partway, such as a stream whose
+    /// request failed. The item is stopped; the next `play()` loads it again where it left off.
+    var onItemFailed: (() async -> Void)? { get set }
+
     /// Load a new item for playback, replacing whatever was loaded before. Does not start playing.
     /// `startPosition` is where a resumed episode should pick up (0 for a fresh one); a real
     /// implementation defers actually seeking there, and reporting any `onTimeUpdate` ticks, until

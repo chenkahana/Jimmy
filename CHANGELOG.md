@@ -6,6 +6,10 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An episode whose stream fails to load or breaks off no longer shows as playing in silence. It pauses where it was, and Play tries it again.
+
 ## [7.3.1] - 2026-12-19
 
 ### Changed

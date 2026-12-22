@@ -148,6 +148,7 @@ public final class Playback {
         engine.onSilenceBoundary = { [weak self] time in self?.handleSilenceBoundary(time) }
         engine.onDurationAvailable = { [weak self] newDuration in self?.handleDurationAvailable(newDuration) }
         engine.onEndOfItem = { [weak self] in await self?.handleEndOfItem() }
+        engine.onItemFailed = { [weak self] in await self?.handleItemFailed() }
     }
 
     // MARK: - Loading
@@ -532,6 +533,14 @@ public final class Playback {
         }
 
         await finishCurrentEpisode(thenAdvance: true)
+    }
+
+    /// Leaves the episode loaded and paused, so Play retries it.
+    private func handleItemFailed() async {
+        guard isPlaying else { return }
+        clearPendingSkip()
+        isPlaying = false
+        await flush()
     }
 
     // MARK: - Helpers

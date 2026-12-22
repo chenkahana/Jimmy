@@ -8,6 +8,7 @@ final class FakePlayerEngine: PlayerEngine {
     var onSilenceBoundary: ((TimeInterval) -> Void)?
     var onDurationAvailable: ((TimeInterval) -> Void)?
     var onEndOfItem: (() async -> Void)?
+    var onItemFailed: (() async -> Void)?
 
     var rate: Float = 1.0
     var volume: Float = 1.0
