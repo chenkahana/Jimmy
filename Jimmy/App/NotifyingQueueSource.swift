@@ -17,6 +17,10 @@ struct NotifyingQueueSource: QueueSource {
         await inner.episode(after: episodeID)
     }
 
+    func upcomingEpisodes(after episodeID: UUID?) async -> [JimmyKit.Episode] {
+        await inner.upcomingEpisodes(after: episodeID)
+    }
+
     func removeFinished(_ episodeID: UUID) async {
         await inner.removeFinished(episodeID)
         NotificationCenter.default.post(name: .episodeRemovedFromQueue, object: episodeID)
