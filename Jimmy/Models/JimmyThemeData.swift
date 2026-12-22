@@ -111,10 +111,17 @@ nonisolated struct JimmyStockTheme: Codable, Identifiable, Equatable, Sendable {
 }
 
 nonisolated struct JimmyThemeCatalog: Decodable, Sendable {
-    // chenkahana/design #21. Treat a revision update as a suite change, not an independent Jimmy restyle.
-    static let sourceRevision = "ac78072c3d3355b4e9f00221e44cf53e9153381b"
-    static let sourceDigest = "6fffe97e399545cf2707ad8a0c068619effb830cea0c4d8f15ade093100da620"
-    static let bundledArtifactDigest = "a0c29f0d180b745860131c9525739399e7f51ea4e640e755f516cf70630d8e63"
+    struct Receipt: Decodable, Sendable {
+        let artifactSHA256: String
+        let catalogSourceSHA256: String
+    }
+
+    static func receipt(bundle: Bundle = .main) -> Receipt? {
+        guard let url = bundle.url(forResource: "catalog.receipt", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Receipt.self, from: data)
+    }
+
     let schemaVersion: Int
     let catalogVersion: String
     let colorSpace: String
@@ -123,16 +130,17 @@ nonisolated struct JimmyThemeCatalog: Decodable, Sendable {
 
     static func load(bundle: Bundle = .main) -> Self? {
         guard let url = bundle.url(forResource: "catalog.generated", withExtension: "json"),
-              let bytes = try? Data(contentsOf: url) else { return nil }
-        return decodeGeneratedResource(bytes)
+              let bytes = try? Data(contentsOf: url),
+              let receipt = receipt(bundle: bundle) else { return nil }
+        return decodeGeneratedResource(bytes, receipt: receipt)
     }
 
-    static func decodeGeneratedResource(_ bytes: Data) -> Self? {
+    static func decodeGeneratedResource(_ bytes: Data, receipt: Receipt) -> Self? {
         // Check the complete generated artifact, not a fingerprint that can be left stale inside edited JSON.
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        guard digest == bundledArtifactDigest,
+        guard digest == receipt.artifactSHA256,
               let value = try? JSONDecoder().decode(Self.self, from: bytes),
-              value.schemaVersion == 1, value.colorSpace == "sRGB", value.sourceSHA256 == sourceDigest,
+              value.schemaVersion == 1, value.colorSpace == "sRGB", value.sourceSHA256 == receipt.catalogSourceSHA256,
               value.presets.count >= 6, Set(value.presets.map(\.id)).count == value.presets.count,
               value.presets.allSatisfy({ $0.palette.hasAllRoles && JimmyThemeValidation.isReadable($0.palette, scheme: $0.scheme) })
         else { return nil }

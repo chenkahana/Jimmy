@@ -38,7 +38,10 @@ targets:
           - Info.plist
           - "*.entitlements"
           - Resources/catalog.generated.json
+          - Resources/catalog.receipt.json
       - path: Jimmy/Resources/catalog.generated.json
+        buildPhase: resources
+      - path: Jimmy/Resources/catalog.receipt.json
         buildPhase: resources
       - path: Shared/Typography/JimmyTypography.swift
       - path: Shared/Typography/JimmyUnavailableView.swift
@@ -140,6 +143,8 @@ targets:
     platform: iOS
     sources:
       - path: JimmyUITests/QueueInteractionTests.swift
+      - path: Tests/Fixtures/suite-theme-correctness.json
+        buildPhase: resources
     dependencies:
       - target: Jimmy
     settings:
@@ -153,6 +158,10 @@ targets:
     platform: iOS
     sources:
       - path: JimmyUITests/ThemePickerTests.swift
+      - path: Tests/Fixtures/suite-theme-correctness.json
+        buildPhase: resources
+      - path: Jimmy/Resources/catalog.generated.json
+        buildPhase: resources
     dependencies:
       - target: Jimmy
     settings:

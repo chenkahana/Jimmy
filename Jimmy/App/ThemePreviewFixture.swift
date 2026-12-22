@@ -28,6 +28,19 @@ enum ThemePreviewFixture {
         return .init(name: "Queue custom proof", scheme: base.scheme, palette: palette)
     }
 
+    /// Explicit debug-only correctness fixture. Normal app loads always use the bundled artifact receipt.
+    static func testCatalog() -> JimmyThemeCatalog? {
+        guard (isRequested || isQueuePaintProof), persistenceID != nil,
+              let encoded = ProcessInfo.processInfo.environment["JIMMY_THEME_CORRECTNESS_FIXTURE"],
+              let data = Data(base64Encoded: encoded), data.count <= 16_384,
+              let catalog = try? JSONDecoder().decode(JimmyThemeCatalog.self, from: data),
+              catalog.catalogVersion.hasPrefix("0.0.0-fixture."), catalog.schemaVersion == 1,
+              catalog.colorSpace == "sRGB", catalog.presets.count >= 6,
+              Set(catalog.presets.map(\.id)).count == catalog.presets.count,
+              catalog.presets.allSatisfy({ $0.palette.hasAllRoles && JimmyThemeValidation.isReadable($0.palette, scheme: $0.scheme) }) else { return nil }
+        return catalog
+    }
+
     static var persistenceID: UUID? {
         let value = ProcessInfo.processInfo.environment["JIMMY_DEMO_THEME_PERSISTENCE_ID"]
         return value.flatMap(UUID.init(uuidString:))

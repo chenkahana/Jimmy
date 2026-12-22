@@ -1,0 +1,158 @@
+{
+  "catalogVersion": "0.0.0-fixture.1",
+  "colorSpace": "sRGB",
+  "presets": [
+    {
+      "id": "noir",
+      "increased": {
+        "accent": "#F5C068",
+        "accentFill": "#F5C068",
+        "muted": "#D4DFEC",
+        "onAccent": "#161207",
+        "outline": "#92C5EE",
+        "text": "#F9FCFF"
+      },
+      "name": "Fixture Noir",
+      "normal": {
+        "accent": "#F5C068",
+        "accentFill": "#F5C068",
+        "background": "#171C24",
+        "main": "#1D232D",
+        "muted": "#D4DFEC",
+        "onAccent": "#161207",
+        "outline": "#92C5EE",
+        "surface": "#232B35",
+        "text": "#F9FCFF"
+      },
+      "note": "Synthetic test-only palette",
+      "scheme": "dark"
+    },
+    {
+      "id": "bright",
+      "increased": {
+        "accent": "#253969",
+        "accentFill": "#253969",
+        "muted": "#3F382D",
+        "onAccent": "#FAF9F5",
+        "outline": "#445677",
+        "text": "#26211B"
+      },
+      "name": "Fixture Bright",
+      "normal": {
+        "accent": "#253969",
+        "accentFill": "#253969",
+        "background": "#F4F0E9",
+        "main": "#EBE4D9",
+        "muted": "#3F382D",
+        "onAccent": "#FAF9F5",
+        "outline": "#445677",
+        "surface": "#FAF9F5",
+        "text": "#26211B"
+      },
+      "note": "Synthetic test-only palette",
+      "scheme": "light"
+    },
+    {
+      "id": "nightshade",
+      "increased": {
+        "accent": "#F5C068",
+        "accentFill": "#F5C068",
+        "muted": "#D4DFEC",
+        "onAccent": "#161207",
+        "outline": "#92C5EE",
+        "text": "#F9FCFF"
+      },
+      "name": "Fixture Nightshade",
+      "normal": {
+        "accent": "#F5C068",
+        "accentFill": "#F5C068",
+        "background": "#171C24",
+        "main": "#1D232D",
+        "muted": "#D4DFEC",
+        "onAccent": "#161207",
+        "outline": "#92C5EE",
+        "surface": "#232B35",
+        "text": "#F9FCFF"
+      },
+      "note": "Synthetic test-only palette",
+      "scheme": "dark"
+    },
+    {
+      "id": "neon",
+      "increased": {
+        "accent": "#F5C068",
+        "accentFill": "#F5C068",
+        "muted": "#D4DFEC",
+        "onAccent": "#161207",
+        "outline": "#92C5EE",
+        "text": "#F9FCFF"
+      },
+      "name": "Fixture Neon",
+      "normal": {
+        "accent": "#F5C068",
+        "accentFill": "#F5C068",
+        "background": "#171C24",
+        "main": "#1D232D",
+        "muted": "#D4DFEC",
+        "onAccent": "#161207",
+        "outline": "#92C5EE",
+        "surface": "#232B35",
+        "text": "#F9FCFF"
+      },
+      "note": "Synthetic test-only palette",
+      "scheme": "dark"
+    },
+    {
+      "id": "linen",
+      "increased": {
+        "accent": "#253969",
+        "accentFill": "#253969",
+        "muted": "#3F382D",
+        "onAccent": "#FAF9F5",
+        "outline": "#445677",
+        "text": "#26211B"
+      },
+      "name": "Fixture Linen",
+      "normal": {
+        "accent": "#253969",
+        "accentFill": "#253969",
+        "background": "#F4F0E9",
+        "main": "#EBE4D9",
+        "muted": "#3F382D",
+        "onAccent": "#FAF9F5",
+        "outline": "#445677",
+        "surface": "#FAF9F5",
+        "text": "#26211B"
+      },
+      "note": "Synthetic test-only palette",
+      "scheme": "light"
+    },
+    {
+      "id": "tide",
+      "increased": {
+        "accent": "#253969",
+        "accentFill": "#253969",
+        "muted": "#3F382D",
+        "onAccent": "#FAF9F5",
+        "outline": "#445677",
+        "text": "#26211B"
+      },
+      "name": "Fixture Tide",
+      "normal": {
+        "accent": "#253969",
+        "accentFill": "#253969",
+        "background": "#F4F0E9",
+        "main": "#EBE4D9",
+        "muted": "#3F382D",
+        "onAccent": "#FAF9F5",
+        "outline": "#445677",
+        "surface": "#FAF9F5",
+        "text": "#26211B"
+      },
+      "note": "Synthetic test-only palette",
+      "scheme": "light"
+    }
+  ],
+  "schemaVersion": 1,
+  "sourceSHA256": "15d10687f7532a2e0adb75bad5a2c757e14f7c66eb73aca1085951806513d839"
+}

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+exec python3 "$root/Tools/materialize-suite-theme.py" \
+  --lock "$root/Dependencies/SuiteThemeCatalog/Package.resolved" \
+  --resource "$root/Jimmy/Resources/catalog.generated.json" \
+  --receipt "$root/Jimmy/Resources/catalog.receipt.json"

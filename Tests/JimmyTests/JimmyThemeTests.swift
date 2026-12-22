@@ -6,13 +6,10 @@ import XCTest
 final class JimmyThemeTests: XCTestCase {
     func testBundledCatalogMatchesPinnedSuiteDataAndContrast() throws {
         let catalog = try XCTUnwrap(JimmyThemeCatalog.load())
-        XCTAssertEqual(catalog.catalogVersion, "0.1.0-proposal.3")
-        XCTAssertEqual(catalog.sourceSHA256, JimmyThemeCatalog.sourceDigest)
-        XCTAssertEqual(catalog.presets.map(\.id), ["noir", "bright", "nightshade", "neon", "linen", "tide"])
-        let inspired = try XCTUnwrap(catalog.presets.first { $0.id == "nightshade" })
-        XCTAssertEqual(inspired.name, "Darcula (IntelliJ)")
-        XCTAssertEqual(inspired.palette.rgb(.accent)?.string, "#FFC66D")
-        XCTAssertEqual(inspired.palette.rgb(.accentFill)?.string, "#CC7832")
+        let receipt = try XCTUnwrap(JimmyThemeCatalog.receipt())
+        XCTAssertEqual(catalog.sourceSHA256, receipt.catalogSourceSHA256)
+        XCTAssertGreaterThanOrEqual(catalog.presets.count, 6)
+        XCTAssertEqual(Set(catalog.presets.map(\.id)).count, catalog.presets.count)
         for preset in catalog.presets {
             XCTAssertTrue(JimmyThemeValidation.isReadable(preset.palette, scheme: preset.scheme), preset.id)
         }
@@ -20,10 +17,11 @@ final class JimmyThemeTests: XCTestCase {
 
     func testGeneratedResourceRejectsEvenAOneByteLocalEdit() throws {
         let url = try XCTUnwrap(Bundle.main.url(forResource: "catalog.generated", withExtension: "json"))
+        let receipt = try XCTUnwrap(JimmyThemeCatalog.receipt())
         var edited = try Data(contentsOf: url)
-        XCTAssertNotNil(JimmyThemeCatalog.decodeGeneratedResource(edited))
+        XCTAssertNotNil(JimmyThemeCatalog.decodeGeneratedResource(edited, receipt: receipt))
         edited.append(10) // Still valid JSON; not the exact generated Design artifact.
-        XCTAssertNil(JimmyThemeCatalog.decodeGeneratedResource(edited))
+        XCTAssertNil(JimmyThemeCatalog.decodeGeneratedResource(edited, receipt: receipt))
     }
 
     func testSystemDefaultPreservesLegacyLightDarkAndFallsBackForUnknown() throws {
@@ -50,13 +48,44 @@ final class JimmyThemeTests: XCTestCase {
         XCTAssertEqual(defaults.data(forKey: JimmyThemeStore.storageKey), future)
     }
 
+    private func correctnessCatalog() throws -> JimmyThemeCatalog {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/suite-theme-correctness.json")
+        return try JSONDecoder().decode(JimmyThemeCatalog.self, from: Data(contentsOf: file))
+    }
+
+    func testRemovedPresetFallsBackWithoutChangingCustomProfiles() throws {
+        let fixture = try correctnessCatalog()
+        let suite = "JimmyThemeRemoval-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("theme.json")
+        let store = JimmyThemeStore(catalog: fixture, defaults: defaults, storageURL: file)
+        let chosen = try XCTUnwrap(fixture.presets.first)
+        let custom = JimmyCustomTheme(id: UUID(), name: "Kept fixture theme", scheme: chosen.scheme, palette: chosen.palette)
+        XCTAssertTrue(store.saveProfile(custom))
+        XCTAssertTrue(store.apply(.preset(chosen.id)))
+        let original = try Data(contentsOf: file)
+        let changed = JimmyThemeCatalog(schemaVersion: fixture.schemaVersion, catalogVersion: fixture.catalogVersion,
+                                        colorSpace: fixture.colorSpace, sourceSHA256: fixture.sourceSHA256,
+                                        presets: fixture.presets.filter { $0.id != chosen.id })
+        let reopened = JimmyThemeStore(catalog: changed, defaults: defaults, storageURL: file)
+        XCTAssertEqual(reopened.committed, .system)
+        XCTAssertTrue(reopened.custom.contains { $0.id == custom.id })
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        let restored = JimmyThemeStore(catalog: fixture, defaults: defaults, storageURL: file)
+        XCTAssertEqual(restored.committed, .preset(chosen.id))
+    }
+
     func testCustomDraftAndSavedSelectionSurviveOnlyWhenCommitted() throws {
         let suite = "JimmyThemeTests-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(suite)/theme.json")
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        let catalog = try XCTUnwrap(JimmyThemeCatalog.load())
+        let catalog = try correctnessCatalog()
         let stock = try XCTUnwrap(catalog.presets.first { $0.id == "nightshade" })
         var draft = stock.palette.normal
         draft["accent"] = "#D6BBFF"

@@ -100,9 +100,11 @@ extension JimmyThemeAppearance {
     convenience init() {
         let manager = FileManager.default
         #if DEBUG
-        if ThemePreviewFixture.isRequested, let id = ThemePreviewFixture.persistenceID {
+        if (ThemePreviewFixture.isRequested || ThemePreviewFixture.isQueuePaintProof), let id = ThemePreviewFixture.persistenceID {
             let file = manager.temporaryDirectory.appendingPathComponent("JimmyThemeUITest-\(id.uuidString).json")
-            self.init(catalog: JimmyThemeCatalog.load(), defaults: .standard, storageURL: file, allowLegacy: false)
+            let wantsSynthetic = ProcessInfo.processInfo.environment["JIMMY_THEME_CORRECTNESS_FIXTURE"] != nil
+            let catalog = wantsSynthetic ? ThemePreviewFixture.testCatalog() : JimmyThemeCatalog.load()
+            self.init(catalog: catalog, defaults: .standard, storageURL: file, allowLegacy: false)
             return
         }
         #endif

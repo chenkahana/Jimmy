@@ -215,13 +215,15 @@ final class QueueInteractionTests: XCTestCase {
     @MainActor
     func testNamedAndCustomPaintQueueWithoutMovingItsControls() throws {
         continueAfterFailure = false
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "suite-theme-correctness", withExtension: "json"))
+        let synthetic = try Data(contentsOf: url)
         let cases: [(selection: String, label: String, canvas: UInt32, surface: UInt32, current: UInt32, control: UInt32)] = [
-            ("preset/nightshade", "Darcula", 0x212122, 0x2A2A2B, 0x1E1E1F, 0xCC7832),
-            ("preset/linen", "Linen", 0xF4EEE5, 0xFFFBF5, 0xEDE0CF, 0x7B4830),
-            ("queue-proof-custom", "Custom lilac", 0x212122, 0x2A2A2B, 0x1E1E1F, 0xD6BBFF)
+            ("preset/nightshade", "Synthetic dark", 0x171C24, 0x232B35, 0x1D232D, 0xF5C068),
+            ("preset/linen", "Synthetic light", 0xF4F0E9, 0xFAF9F5, 0xEBE4D9, 0x253969),
+            ("queue-proof-custom", "Custom lilac", 0x171C24, 0x232B35, 0x1D232D, 0xD6BBFF)
         ]
         for proof in cases {
-            let app = openQueue(fixture: "playback-queue-layout", themePreview: proof.selection)
+            let app = openQueue(fixture: "playback-queue-layout", themePreview: proof.selection, syntheticCatalog: synthetic)
             let rtl = row("מסע בעקבות האור הראשון", in: app)
             let short = row("Hi", in: app)
             let long = row("The very long Queue title", in: app)
@@ -305,7 +307,8 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
-    private func openQueue(fixture: String, colorScheme: String = "dark", themePreview: String? = nil) -> XCUIApplication {
+    private func openQueue(fixture: String, colorScheme: String = "dark", themePreview: String? = nil,
+                           syntheticCatalog: Data? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demoLibrary"]
         app.launchEnvironment = [
@@ -315,6 +318,10 @@ final class QueueInteractionTests: XCTestCase {
             "JIMMY_SCREENSHOT_ROUTE": "jimmy://queue"
         ]
         if let themePreview { app.launchEnvironment["JIMMY_DEMO_THEME_PREVIEW"] = themePreview }
+        if let syntheticCatalog {
+            app.launchEnvironment["JIMMY_DEMO_THEME_PERSISTENCE_ID"] = UUID().uuidString
+            app.launchEnvironment["JIMMY_THEME_CORRECTNESS_FIXTURE"] = syntheticCatalog.base64EncodedString()
+        }
         app.launch()
 
         return app

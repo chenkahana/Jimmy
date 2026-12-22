@@ -20,7 +20,10 @@ final class JimmyQueuePaintTests: XCTestCase {
 
     func testCatalogAndCustomQueueRolesAreExactAndReadable() throws {
         let catalog = try XCTUnwrap(JimmyThemeCatalog.load())
-        let base = try XCTUnwrap(catalog.presets.first { $0.id == "nightshade" })
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/suite-theme-correctness.json")
+        let fixture = try JSONDecoder().decode(JimmyThemeCatalog.self, from: Data(contentsOf: file))
+        let base = try XCTUnwrap(fixture.presets.first { $0.id == "nightshade" })
         var draft = base.palette.normal
         draft["accent"] = "#D6BBFF"
         let custom = try JimmyThemeValidation.build(from: draft, scheme: base.scheme).get()

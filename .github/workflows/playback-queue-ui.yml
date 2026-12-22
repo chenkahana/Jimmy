@@ -5,6 +5,13 @@ on:
     paths:
       - .github/workflows/playback-queue-ui.yml
       - Tools/QA/queue-ui-receipt.py
+      - Dependencies/SuiteThemeCatalog/**
+      - Tools/materialize-suite-theme.py
+      - Tools/stage-suite-theme
+      - Tests/Fixtures/suite-theme-correctness.json
+      - Jimmy/App/ThemePreviewFixture.swift
+      - Jimmy/Models/JimmyThemeData.swift
+      - Jimmy/Models/JimmyThemeStore.swift
       - Jimmy/Views/QueueView.swift
       - Jimmy/Views/Components/QueueReorder.swift
       - Jimmy/Views/Components/EpisodeRow.swift

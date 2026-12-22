@@ -21,6 +21,7 @@ bootstrap: ## Check the toolchain, install XcodeGen if missing, generate the pro
 	@$(MAKE) --no-print-directory project
 
 project: ## Generate Jimmy.xcodeproj from project.yml
+	Tools/stage-suite-theme
 	xcodegen generate --quiet
 
 kit: ## Run the JimmyKit package tests
