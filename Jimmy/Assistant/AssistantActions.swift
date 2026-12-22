@@ -60,15 +60,15 @@ nonisolated enum AssistantEpisodeMatcher {
         guard !needle.isEmpty else { return nil }
 
         let words = needle.hasPrefix("the ") ? String(needle.dropFirst(4)) : needle
+        var showAfterLead: String?
         if let prefix = ["latest ", "newest "].first(where: { words.hasPrefix($0) }) {
             let rest = String(words.dropFirst(prefix.count))
-            var shows = [rest.hasSuffix(" episode") ? String(rest.dropLast(" episode".count)) : rest]
-            // Only when the words as given name no show, since a show's own name can start with "From".
-            if let lead = ["episode of ", "episode from ", "from "].first(where: { rest.hasPrefix($0) }) {
-                shows.append(String(rest.dropFirst(lead.count)))
-            }
-            if let podcast = shows.lazy.compactMap({ bestMatchingPodcast(for: $0, podcasts: podcasts) }).first {
+            let show = rest.hasSuffix(" episode") ? String(rest.dropLast(" episode".count)) : rest
+            if !show.isEmpty, let podcast = bestMatchingPodcast(for: show, podcasts: podcasts) {
                 return newestEpisode(of: podcast, in: episodes)
+            }
+            if let lead = ["episode of ", "episode from ", "from "].first(where: { show.hasPrefix($0) }) {
+                showAfterLead = String(show.dropFirst(lead.count))
             }
         }
 
@@ -76,8 +76,21 @@ nonisolated enum AssistantEpisodeMatcher {
             return titleMatch
         }
 
+        // "latest episode of X". Tried after the words as given, since a show or an episode can
+        // have "From" in its own name, and only as whole words: "from the top" isn't "All the Topics".
+        if let showAfterLead, let podcast = podcasts.first(where: {
+            containsWords(showAfterLead, in: $0.title) || containsWords(showAfterLead, in: $0.cleanTitle)
+        }) {
+            return newestEpisode(of: podcast, in: episodes)
+        }
+
         guard let podcast = bestMatchingPodcast(for: needle, podcasts: podcasts) else { return nil }
         return newestEpisode(of: podcast, in: episodes)
+    }
+
+    private static func containsWords(_ words: String, in title: String) -> Bool {
+        let pattern = "(?<!\\w)" + NSRegularExpression.escapedPattern(for: words) + "(?!\\w)"
+        return title.lowercased().range(of: pattern, options: .regularExpression) != nil
     }
 
     private static func newestEpisode(of podcast: JimmyKit.Podcast, in episodes: [JimmyKit.Episode]) -> JimmyKit.Episode? {
