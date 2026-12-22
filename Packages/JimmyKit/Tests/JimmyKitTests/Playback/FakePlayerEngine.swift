@@ -123,6 +123,11 @@ final class FakePlayerEngine: PlayerEngine {
         onDurationAvailable?(duration)
     }
 
+    func simulateItemFailed() async {
+        isPlaying = false
+        await onItemFailed?()
+    }
+
     func simulateEndOfItem() async {
         await onEndOfItem?()
     }

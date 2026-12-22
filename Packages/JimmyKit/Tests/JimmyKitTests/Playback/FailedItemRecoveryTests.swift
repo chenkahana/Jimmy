@@ -31,6 +31,8 @@ struct FailedItemRecoveryTests {
 
         try writeSilence(seconds: 20, to: second)
         playback.play()
+        try await waitFor("the retried item to report its position") { playback.position != 5 }
+        #expect(playback.position > 4)
         try await waitFor("the retried item to play on") { playback.position > 6 }
         #expect(playback.isPlaying)
         #expect(playback.position < 15)
@@ -49,7 +51,51 @@ struct FailedItemRecoveryTests {
         await playback.seek(to: 10)
         try writeSilence(seconds: 20, to: url)
         playback.play()
+        try await waitFor("the retried item to report its position") { playback.position != 10 }
+        #expect(playback.position > 9)
         try await waitFor("the retried item to play on") { playback.position > 11 }
+    }
+
+    @Test func aRetryPlaysTheDownloadThatFinishedAfterTheStreamFailed() async {
+        let engine = FakePlayerEngine()
+        let playback = Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: FakeQueueSource())
+        let remote = URL(string: "https://example.com/a.mp3")
+        let downloaded = URL(fileURLWithPath: "/tmp/a.mp3")
+        var isDownloaded = false
+        playback.resolveAudioURL = { isDownloaded ? downloaded : $0.audioURL }
+        await playback.load(episode: Episode(title: "A", audioURL: remote, duration: 100), startPlaying: true)
+        await engine.simulateTimeUpdate(30)
+        await engine.simulateItemFailed()
+        #expect(!playback.isPlaying)
+
+        isDownloaded = true
+        playback.play()
+        #expect(engine.loadedURLs.last == downloaded)
+        #expect(engine.loadedStartPositions.last == 30)
+        #expect(playback.isPlaying)
+    }
+
+    @Test func anInterruptionEndingResumesAnOrdinaryItemButNotAFailedOne() async {
+        let engine = FakePlayerEngine()
+        let playback = Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: FakeQueueSource())
+        await playback.load(
+            episode: Episode(title: "A", audioURL: URL(string: "https://example.com/a.mp3"), duration: 100), startPlaying: true
+        )
+        await playback.pause()
+        playback.resumeAfterInterruption()
+        #expect(playback.isPlaying)
+        #expect(engine.loadedURLs.count == 1)
+
+        await playback.pause()
+        await engine.simulateItemFailed()
+        playback.resumeAfterInterruption()
+        #expect(!playback.isPlaying)
+        #expect(!engine.isPlaying)
+        #expect(engine.loadedURLs.count == 1)
+
+        playback.play()
+        #expect(playback.isPlaying)
+        #expect(engine.loadedURLs.count == 2)
     }
 
     @Test func aStreamThatBreaksPartwayStopsAndPlayResumesFromThere() async throws {
@@ -70,6 +116,8 @@ struct FailedItemRecoveryTests {
         let stoppedAt = playback.position
 
         playback.play()
+        try await waitFor("the retried item to report its position") { playback.position != stoppedAt }
+        #expect(abs(playback.position - stoppedAt) < 2)
         try await waitFor("the retried item to play on") { playback.position > stoppedAt + 1 }
         #expect(engine.currentItem !== broken)
         #expect(playback.position < 18)

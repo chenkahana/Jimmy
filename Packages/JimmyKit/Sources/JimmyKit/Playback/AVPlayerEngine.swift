@@ -107,10 +107,6 @@ public final class AVPlayerEngine: PlayerEngine {
     private var isItemReady = false
     private var seekGeneration: UInt64 = 0
     private var isSeeking = false
-    private var seekTarget: TimeInterval = 0
-    /// The current item's URL once that item failed. AVPlayer never recovers a failed item, so
-    /// `play()` loads this again.
-    private var failedURL: URL?
     /// A small tolerance lets AVPlayer use a nearby decoder entry point instead of decoding up to
     /// an exact sample. It is much smaller than either the scrubber's clock or the skip intervals.
     private static let seekTolerance = CMTime(seconds: 0.1, preferredTimescale: 600)
@@ -175,10 +171,10 @@ public final class AVPlayerEngine: PlayerEngine {
             guard status != .unknown else { return }
             Task { @MainActor [weak self] in
                 if status == .failed {
-                    await self?.handleFailure(of: observedItem, url: url)
+                    await self?.handleFailure(of: observedItem)
                     return
                 }
-                guard let self, self.currentItem === observedItem, !self.isItemReady, self.failedURL == nil else { return }
+                guard let self, self.currentItem === observedItem, !self.isItemReady else { return }
                 let restorePosition = self.pendingStartPosition
                 self.pendingStartPosition = 0
                 self.isItemReady = true
@@ -206,7 +202,7 @@ public final class AVPlayerEngine: PlayerEngine {
             object: item,
             queue: nil
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in await self?.handleFailure(of: item, url: url) }
+            Task { @MainActor [weak self] in await self?.handleFailure(of: item) }
         }
 
         // Passing `queue: nil` delivers the block on the main queue.
@@ -222,14 +218,10 @@ public final class AVPlayerEngine: PlayerEngine {
         }
     }
 
-    /// Stops a failed item and keeps its position, as a not-yet-ready item does, for `play()`.
-    private func handleFailure(of item: AVPlayerItem, url: URL) async {
-        guard currentItem === item, failedURL == nil else { return }
-        if isItemReady {
-            let time = isSeeking ? seekTarget : currentTime
-            pendingStartPosition = time.isFinite ? max(0, time) : 0
-        }
-        failedURL = url
+    /// Stops a failed item for good: AVPlayer never recovers one, so playing again needs a `load`.
+    private func handleFailure(of item: AVPlayerItem) async {
+        guard currentItem === item else { return }
+        statusObserver = nil
         isItemReady = false
         seekGeneration &+= 1
         isSeeking = false
@@ -238,7 +230,6 @@ public final class AVPlayerEngine: PlayerEngine {
     }
 
     public func play() {
-        if let failedURL { load(url: failedURL, startPosition: pendingStartPosition) }
         isPlayingFlag = true
         resumeIfRequested()
     }
@@ -268,7 +259,6 @@ public final class AVPlayerEngine: PlayerEngine {
         seekGeneration &+= 1
         let generation = seekGeneration
         isSeeking = true
-        seekTarget = time
         let target = CMTime(seconds: time, preferredTimescale: 600)
         player.seek(to: target, toleranceBefore: Self.seekTolerance, toleranceAfter: Self.seekTolerance) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -396,7 +386,6 @@ public final class AVPlayerEngine: PlayerEngine {
             NotificationCenter.default.removeObserver(failedToEndObserver)
         }
         failedToEndObserver = nil
-        failedURL = nil
         statusObserver?.invalidate()
         statusObserver = nil
         currentItem = nil

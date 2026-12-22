@@ -45,7 +45,7 @@ public protocol PlayerEngine: AnyObject {
     var onEndOfItem: (() async -> Void)? { get set }
 
     /// Called when the loaded item can't be loaded or stops partway, such as a stream whose
-    /// request failed. The item is stopped; the next `play()` loads it again where it left off.
+    /// request failed. The item is stopped and stays unplayable until the next `load`.
     var onItemFailed: (() async -> Void)? { get set }
 
     /// Load a new item for playback, replacing whatever was loaded before. Does not start playing.
