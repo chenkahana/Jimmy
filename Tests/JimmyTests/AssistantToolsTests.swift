@@ -72,6 +72,109 @@ final class AssistantToolsTests: XCTestCase {
         XCTAssertEqual(receipt, "Added \"Newest\" to the end of the queue.")
     }
 
+    func testLatestEpisodeOfAShowFindsThatShowsNewestEpisode() {
+        let money = JimmyKit.Podcast.fixture(title: "Planet Money")
+        let other = JimmyKit.Podcast.fixture(title: "Other Show")
+        let older = JimmyKit.Episode.fixture(title: "Older", podcastID: money.id, publishedDate: Date(timeIntervalSince1970: 100))
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: money.id, publishedDate: Date(timeIntervalSince1970: 200))
+        let unrelated = JimmyKit.Episode.fixture(
+            title: "With Planet Money", podcastID: other.id, publishedDate: Date(timeIntervalSince1970: 300)
+        )
+
+        for query in [
+            "the latest episode of Planet Money", "newest episode from Planet Money",
+            "latest from Planet Money", "latest from Planet Money episode",
+            "the latest Planet Money episode"
+        ] {
+            let match = AssistantEpisodeMatcher.bestMatch(
+                for: query, episodes: [unrelated, older, newest], podcasts: [other, money]
+            )
+            XCTAssertEqual(match, newest, query)
+        }
+    }
+
+    func testAShowsNameMeansItsNewestEpisodeNotAnOldOneWithThatNameInItsTitle() {
+        let radiolab = JimmyKit.Podcast.fixture(title: "Radiolab")
+        let extra = JimmyKit.Podcast.fixture(title: "Radiolab Extra")
+        let old = JimmyKit.Episode.fixture(title: "Made Up x Radiolab", podcastID: extra.id, publishedDate: Date(timeIntervalSince1970: 100))
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: radiolab.id, publishedDate: Date(timeIntervalSince1970: 200))
+
+        for query in ["Radiolab", "the latest Radiolab episode"] {
+            let match = AssistantEpisodeMatcher.bestMatch(for: query, episodes: [old, newest], podcasts: [extra, radiolab])
+            XCTAssertEqual(match, newest, query)
+        }
+    }
+
+    func testAnExactShowNameWinsOverOneThatDiffersOnlyByThe() {
+        let daily = JimmyKit.Podcast.fixture(title: "Daily")
+        let theDaily = JimmyKit.Podcast.fixture(title: "The Daily")
+        let dailyNewest = JimmyKit.Episode.fixture(title: "One", podcastID: daily.id, publishedDate: Date(timeIntervalSince1970: 100))
+        let theDailyNewest = JimmyKit.Episode.fixture(title: "Two", podcastID: theDaily.id, publishedDate: Date(timeIntervalSince1970: 200))
+
+        for library in [[daily, theDaily], [theDaily, daily]] {
+            for (query, expected) in [
+                ("Daily", dailyNewest), ("latest episode of Daily", dailyNewest),
+                ("The Daily", theDailyNewest), ("latest episode of The Daily", theDailyNewest)
+            ] {
+                let match = AssistantEpisodeMatcher.bestMatch(
+                    for: query, episodes: [dailyNewest, theDailyNewest], podcasts: library
+                )
+                XCTAssertEqual(match, expected, "\(query), library order \(library.map(\.title))")
+            }
+        }
+    }
+
+    func testLatestEpisodeKeepsAShowNameThatEndsWithEpisode() {
+        let show = JimmyKit.Podcast.fixture(title: "The Next Episode")
+        let other = JimmyKit.Podcast.fixture(title: "The Next Big Thing")
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
+        let unrelated = JimmyKit.Episode.fixture(title: "Unrelated", podcastID: other.id, publishedDate: Date(timeIntervalSince1970: 300))
+
+        for query in [
+            "The Next Episode", "the latest The Next Episode", "latest episode of The Next Episode",
+            "latest episode of Next Episode", "latest from The Next Episode episode"
+        ] {
+            let match = AssistantEpisodeMatcher.bestMatch(for: query, episodes: [unrelated, newest], podcasts: [other, show])
+            XCTAssertEqual(match, newest, query)
+        }
+    }
+
+    func testLatestEpisodeKeepsAShowNameThatStartsWithFrom() {
+        let show = JimmyKit.Podcast.fixture(title: "From the Top")
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
+
+        for query in ["the latest From the Top episode", "latest episode of From the Top"] {
+            XCTAssertEqual(AssistantEpisodeMatcher.bestMatch(for: query, episodes: [newest], podcasts: [show]), newest, query)
+        }
+    }
+
+    func testLatestFromKeepsAnEpisodeWithThatExactTitle() {
+        let show = JimmyKit.Podcast.fixture(title: "Planet Money")
+        let titled = JimmyKit.Episode.fixture(
+            title: "Latest from Planet Money", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 100)
+        )
+        let newest = JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id, publishedDate: Date(timeIntervalSince1970: 200))
+
+        XCTAssertEqual(
+            AssistantEpisodeMatcher.bestMatch(for: "Latest from Planet Money", episodes: [newest, titled], podcasts: [show]), titled
+        )
+    }
+
+    func testLatestFromNeedsTheShowsWholeName() {
+        let episodes = ["All the Topics", "Over the Top", "The Daily"].map { title in
+            let show = JimmyKit.Podcast.fixture(title: title)
+            return (show, JimmyKit.Episode.fixture(title: "Newest", podcastID: show.id))
+        }
+        func match(_ query: String) -> JimmyKit.Episode? {
+            AssistantEpisodeMatcher.bestMatch(for: query, episodes: episodes.map(\.1), podcasts: episodes.map(\.0))
+        }
+
+        XCTAssertNil(match("latest episode from the top"))
+        XCTAssertNil(match("latest from episode"))
+        XCTAssertEqual(match("latest episode of Daily"), episodes[2].1)
+        XCTAssertEqual(match("latest from over the top"), episodes[1].1)
+    }
+
     func testSearchPodcastsToolListsTheResults() async throws {
         let actions = FakeAssistantActions()
         actions.searchResultsToReturn = [
