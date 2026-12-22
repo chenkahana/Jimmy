@@ -340,3 +340,35 @@ extension AppModel {
         return request == playRequestCount
     }
 }
+
+/// iOS may suspend the app when the old audio ends before the successor starts. This assertion
+/// covers just that gap, without keeping the app awake during normal playback.
+@MainActor
+final class QueueHandoffBackgroundTime {
+    private var identifier = UIBackgroundTaskIdentifier.invalid
+    private var deadline: Task<Void, Never>?
+
+    isolated deinit { end() }
+
+    static func begin() -> (@MainActor () -> Void)? {
+        let handoff = QueueHandoffBackgroundTime()
+        handoff.identifier = UIApplication.shared.beginBackgroundTask(withName: "Queue audio handoff") { [weak handoff] in
+            // UIKit invokes the expiration handler on the main thread.
+            MainActor.assumeIsolated { handoff?.end() }
+        }
+        guard handoff.identifier != .invalid else { return nil }
+        handoff.deadline = Task { @MainActor [weak handoff] in
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            handoff?.end()
+        }
+        return { handoff.end() }
+    }
+
+    private func end() {
+        let active = identifier
+        identifier = .invalid
+        deadline?.cancel()
+        deadline = nil
+        if active != .invalid { UIApplication.shared.endBackgroundTask(active) }
+    }
+}

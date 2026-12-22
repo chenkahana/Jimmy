@@ -48,6 +48,103 @@ struct FinishedAndAdvanceTests {
         #expect(engine.loadedURLs.last == episodeB.audioURL)
     }
 
+    @Test func backgroundHandoffSpansQueueBookkeepingAndSlowStreamRestore() async {
+        let engine = FakePlayerEngine()
+        let progressStore = FakeProgressStore()
+        let queueSource = FakeQueueSource()
+        let a = makeEpisode(title: "A")
+        let b = makeEpisode(title: "B")
+        queueSource.queue = [b]
+        await progressStore.saveProgress(Progress(episodeID: b.id, position: 24, duration: 1_000))
+        let playback = Playback(engine: engine, progressStore: progressStore, queueSource: queueSource)
+        var begins = 0
+        var releases = 0
+        playback.beginNaturalQueueHandoff = {
+            begins += 1
+            #expect(queueSource.removedIDs.isEmpty)
+            #expect(engine.loadedURLs.last == a.audioURL)
+            return { releases += 1 }
+        }
+        await playback.load(episode: a, startPlaying: true)
+        engine.becomesReadySlowly = true
+        await engine.simulateEndOfItem()
+
+        #expect(begins == 1)
+        #expect(releases == 0)
+        #expect(queueSource.removedIDs == [a.id])
+        #expect(playback.currentEpisode == b)
+        #expect(engine.loadedStartPositions.last == 24)
+        #expect(!engine.isReady)
+        engine.simulateBecomesReady()
+        await engine.simulateTimeUpdate(24.1)
+        #expect(releases == 0, "A restore seek is not forward playback")
+        await engine.simulateTimeUpdate(25)
+        #expect(releases == 1)
+        await playback.pause()
+        #expect(releases == 1)
+    }
+
+    @Test func backgroundHandoffEndsWhenQueueIsEmptyOrActivationFails() async {
+        let engine = FakePlayerEngine()
+        let queue = FakeQueueSource()
+        let playback = Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: queue)
+        let a = makeEpisode(title: "A")
+        let b = makeEpisode(title: "B")
+        var releases = 0
+        playback.beginNaturalQueueHandoff = { { releases += 1 } }
+        await playback.load(episode: a, startPlaying: true)
+        await engine.simulateEndOfItem()
+        #expect(releases == 1)
+
+        queue.queue = [b]
+        await playback.load(episode: a, startPlaying: true)
+        playback.activateAudioSessionForPlayback = { false }
+        await engine.simulateEndOfItem()
+        #expect(playback.currentEpisode == b)
+        #expect(!playback.isPlaying)
+        #expect(releases == 2)
+    }
+
+    @Test func backgroundHandoffEndsOnPauseOrAnExplicitLoad() async {
+        let engine = FakePlayerEngine()
+        let queue = FakeQueueSource()
+        let playback = Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: queue)
+        let a = makeEpisode(title: "A")
+        let b = makeEpisode(title: "B")
+        let c = makeEpisode(title: "C")
+        var releases = 0
+        playback.beginNaturalQueueHandoff = { { releases += 1 } }
+        for usePause in [true, false] {
+            queue.queue = [b]
+            await playback.load(episode: a, startPlaying: true)
+            await engine.simulateEndOfItem()
+            let beforeCancel = releases
+            if usePause {
+                await playback.pause()
+            } else {
+                await playback.load(episode: c, startPlaying: true)
+            }
+            #expect(releases == beforeCancel + 1)
+        }
+        #expect(releases == 2)
+    }
+
+    @Test func endOfEpisodeSleepTimerDoesNotRequestBackgroundHandoff() async {
+        let engine = FakePlayerEngine()
+        let queue = FakeQueueSource()
+        let playback = Playback(engine: engine, progressStore: FakeProgressStore(), queueSource: queue)
+        let a = makeEpisode(title: "A")
+        queue.queue = [makeEpisode(title: "B")]
+        var begins = 0
+        playback.beginNaturalQueueHandoff = { begins += 1; return {} }
+        await playback.load(episode: a, startPlaying: true)
+        playback.startSleepTimer(.endOfEpisode)
+        await engine.simulateEndOfItem()
+        #expect(begins == 0)
+        #expect(playback.currentEpisode == a)
+        #expect(!playback.isPlaying)
+    }
+
     /// F1: auto-advance must resolve the next episode's URL the same way a direct `load` does —
     /// not just the episode `AppModel.play` was called with directly.
     @Test func autoAdvanceOnFinishResolvesTheNextEpisodesURLToo() async {
