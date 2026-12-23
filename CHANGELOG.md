@@ -6,6 +6,8 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+## [7.3.2] - 2026-12-22
+
 ### Added
 
 - Settings has a Sharing section with a preferred source: Apple Podcasts, Spotify, or RSS / Publisher Site (the default). Show pages, episode menus and Episode Detail have Share and Copy Link, which send one web link from that source. If the source has no link, Jimmy says why and offers the other links it knows. Spotify needs a link you add yourself, unless the feed names one.
@@ -15,6 +17,11 @@ All notable changes to Jimmy are recorded here. The format follows
 - On a show page, the Episodes heading scrolls away with the list instead of stopping on top of the clock.
 - Sharing an episode no longer sends its audio file address, and Copy Link no longer copies an Apple Podcasts search page.
 - An episode whose stream fails to load or breaks off no longer shows as playing in silence. It pauses where it was, and Play tries it again.
+- When a streamed episode ends with the phone locked, Jimmy asks iOS for a little background time to start the next one in the Queue.
+- Queue auto-play goes past entries that have no playable audio instead of stopping there.
+- Closing Now Playing moves one cover steadily down into the mini player, following your finger, without a jump.
+- Asking the assistant for "the latest episode of" a show finds the show.
+- Importing a shared Opus file that iOS can't read now explains why.
 
 ## [7.3.1] - 2026-12-19
 
