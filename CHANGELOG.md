@@ -6,6 +6,10 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the iCloud Sync switch because it did not sync your library. Export and restore backups still work.
+
 ## [7.3.2] - 2026-12-22
 
 ### Added
