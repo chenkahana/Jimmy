@@ -19,7 +19,11 @@ final class FakeDownloadRecords: DownloadRecords {
         storage.withLock { Array($0.values) }
     }
 
+    private struct NoSuchEpisode: Error {}
+
+    /// Refuses a missing episode's record, as the real store's foreign key does.
     func saveDownload(_ download: Download) async throws {
+        if case .success(let gone) = goneFromLibrary, gone.contains(download.episodeID) { throw NoSuchEpisode() }
         storage.withLock { $0[download.episodeID] = download }
     }
 
