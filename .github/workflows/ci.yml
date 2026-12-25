@@ -67,6 +67,14 @@ jobs:
             [[ -f "$app/$name" && ! -L "$app/$name" ]]
             cmp -s "Jimmy/Resources/$name" "$app/$name"
           done
+      - name: Check every bundle has its privacy manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=build/DerivedData/Build/Products/Debug-iphonesimulator/Jimmy.app
+          cmp Jimmy/PrivacyInfo.xcprivacy "$app/PrivacyInfo.xcprivacy"
+          cmp JimmyWidgets/PrivacyInfo.xcprivacy "$app/PlugIns/JimmyWidgets.appex/PrivacyInfo.xcprivacy"
+          cmp JimmyWatch/PrivacyInfo.xcprivacy "$app/Watch/JimmyWatch.app/PrivacyInfo.xcprivacy"
       - name: Test
         id: jimmy_tests
         run: |

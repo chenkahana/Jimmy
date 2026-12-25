@@ -17,7 +17,6 @@ class SettingsViewModel: ObservableObject {
 
     @Published var episodeSwipeAction: String = "addToQueue"
     @Published var queueSwipeAction: String = "markAsPlayed"
-    @Published var iCloudSyncEnabled: Bool = true
     @Published var highContrastMode: Bool = false
     @Published var autoRestoreLastEpisode: Bool = true
     @Published var skipForwardDuration: Double = 15.0
@@ -92,7 +91,6 @@ class SettingsViewModel: ObservableObject {
 
         episodeSwipeAction = UserDefaults.standard.string(forKey: "episodeSwipeAction") ?? "addToQueue"
         queueSwipeAction = UserDefaults.standard.string(forKey: "queueSwipeAction") ?? "markAsPlayed"
-        iCloudSyncEnabled = UserDefaults.standard.bool(forKey: "iCloudSyncEnabled")
         highContrastMode = UserDefaults.standard.bool(forKey: "highContrastMode")
         // Check if the setting has been set before, if not, default to true
         if UserDefaults.standard.object(forKey: "autoRestoreLastEpisode") != nil {
@@ -157,10 +155,6 @@ class SettingsViewModel: ObservableObject {
         
         $queueSwipeAction
             .sink { UserDefaults.standard.set($0, forKey: "queueSwipeAction") }
-            .store(in: &cancellables)
-        
-        $iCloudSyncEnabled
-            .sink { UserDefaults.standard.set($0, forKey: "iCloudSyncEnabled") }
             .store(in: &cancellables)
         
         $highContrastMode

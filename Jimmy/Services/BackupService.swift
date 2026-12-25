@@ -35,24 +35,13 @@ actor BackupService {
         let progress = try await store.allProgress().filter { episodeIDs.contains($0.episodeID) }
         let bookmarks = try await store.allBookmarks().filter { episodeIDs.contains($0.episodeID) }
 
-        // Collect relevant UserDefaults settings
-        let settingsKeys = ["playbackSpeed", "skipForwardDuration", "skipBackwardDuration",
-                           "appearanceMode", "episodeSwipeAction", "queueSwipeAction",
-                           "autoRestoreLastEpisode", "highContrastMode", "volumeBoost", "voiceClarity", "skipSilence"]
-        var settings: [String: String] = [:]
-        for key in settingsKeys {
-            if let value = UserDefaults.standard.object(forKey: key) {
-                settings[key] = "\(value)"
-            }
-        }
-
         let backup = BackupData(
             createdAt: Date(),
             podcasts: podcasts,
             episodes: episodes,
             progress: progress,
             bookmarks: bookmarks,
-            settings: settings
+            settings: await BackupSettings.export(from: .standard)
         )
 
         let encoder = JSONEncoder()
@@ -87,16 +76,7 @@ actor BackupService {
             bookmarks: backup.bookmarks
         )
 
-        // Restore settings
-        for (key, value) in backup.settings {
-            if let doubleValue = Double(value) {
-                UserDefaults.standard.set(doubleValue, forKey: key)
-            } else if value == "true" || value == "false" {
-                UserDefaults.standard.set(value == "true", forKey: key)
-            } else {
-                UserDefaults.standard.set(value, forKey: key)
-            }
-        }
+        await BackupSettings.restore(backup.settings, to: .standard)
 
         return (podcasts: backup.podcasts.count, episodes: backup.episodes.count)
     }

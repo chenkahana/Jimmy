@@ -85,9 +85,8 @@ final class AppModel: Sendable {
     /// The last Queue write Play or Next started; the next one waits for it, so they land in order.
     var playQueueWrite: Task<Void, Never>?
 
-    /// Old singletons that can't read the environment (episode rows, `AppDataDocument`'s iCloud
-    /// sync, ...) reach the queue and `playback` through this until
-    /// they're deleted in later PRs. `WatchConnectivityService` and `CarPlayManager` reach it the
+    /// Old singletons that can't read the environment (episode rows, ...) reach the queue and
+    /// `playback` through this until they're deleted in later PRs. `WatchConnectivityService` and `CarPlayManager` reach it the
     /// same way, permanently — both are session/scene delegates with no SwiftUI environment of
     /// their own to read from. Set once, in `JimmyApp.init()`.
     static weak var current: AppModel?
