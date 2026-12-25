@@ -9,10 +9,6 @@ extension AppModel {
         (try? await readyStore?.playlists()) ?? []
     }
 
-    func episodes(for rule: JimmyKit.PlaylistRule, limit: Int = 50) async -> [JimmyKit.EpisodeListItem] {
-        (try? await readyStore?.episodes(matching: rule, limit: limit)) ?? []
-    }
-
     func episodeCount(for rule: JimmyKit.PlaylistRule) async -> Int {
         (try? await readyStore?.episodeCount(matching: rule)) ?? 0
     }

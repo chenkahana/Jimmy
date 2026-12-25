@@ -12,11 +12,10 @@ nonisolated extension Store {
         try await pool.read { db in try Episode.fetchOne(db, key: id.uuidString) }
     }
 
-    /// An async sequence of `podcastID`'s episodes — or, with `podcastID` nil, every episode
-    /// across the whole library (newest first, for the Library screen's flat episode list) —
-    /// each joined with its progress, queue membership, and download state. Re-emitted whenever
-    /// any of those change.
-    public func observeEpisodes(podcastID: UUID?) -> AsyncValueObservation<[EpisodeListItem]> {
+    /// An async sequence of `podcastID`'s episodes, newest first, each joined with its progress,
+    /// queue membership, and download state. Re-emitted whenever any of those change. Lists across
+    /// shows are in `Store+LibraryLists.swift`; the whole library is too much to read on every change.
+    public func observeEpisodes(podcastID: UUID) -> AsyncValueObservation<[EpisodeListItem]> {
         ValueObservation
             .tracking { db in try Self.fetchEpisodeListItems(podcastID: podcastID, db: db) }
             .values(in: pool)
@@ -58,25 +57,16 @@ nonisolated extension Store {
         }
     }
 
-    private static func fetchEpisodeListItems(podcastID: UUID?, db: Database) throws -> [EpisodeListItem] {
-        let episodes: [Episode]
-        if let podcastID {
-            episodes = try Episode
-                .filter(Column("podcastID") == podcastID.uuidString)
-                .order(Column("publishedDate").desc)
-                .fetchAll(db)
-        } else {
-            episodes = try Episode.fetchAll(db, sql: """
-                SELECT episodes.* FROM episodes
-                WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = episodes.podcastID)
-                ORDER BY publishedDate DESC
-                """)
-        }
+    private static func fetchEpisodeListItems(podcastID: UUID, db: Database) throws -> [EpisodeListItem] {
+        let episodes = try Episode
+            .filter(Column("podcastID") == podcastID.uuidString)
+            .order(Column("publishedDate").desc)
+            .fetchAll(db)
         return try wrapAsListItems(episodes, db: db)
     }
 
     /// Joins `episodes` with their progress, queue membership, and download state — the common
-    /// tail of `fetchEpisodeListItems` above and `Store+Playlists.swift`'s rule-filtered fetches,
+    /// tail of `fetchEpisodeListItems` above and the lists in `Store+LibraryLists.swift`,
     /// which only differ in which episodes they start from.
     static func wrapAsListItems(_ episodes: [Episode], db: Database) throws -> [EpisodeListItem] {
         guard !episodes.isEmpty else { return [] }

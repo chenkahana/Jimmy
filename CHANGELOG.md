@@ -25,6 +25,9 @@ All notable changes to Jimmy are recorded here. The format follows
 - A web page can no longer be followed as a show.
 - One stray character or a cut-off download no longer hides a whole show.
 - An episode dated far in the future no longer keeps its show first in Library.
+- Library opens quickly and stays light during playback, however many episodes your shows have. It no longer reads every episode each time your position is saved.
+- Clear Played in the Queue shows Undo, which puts every episode back in its place. Undo also stays when the Queue is empty.
+- Smart playlists show artwork, the show's name and your progress, with the same swipes and menu as Library. The list updates as you listen.
 
 ### Removed
 

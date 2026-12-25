@@ -383,9 +383,25 @@ extension AppModel {
 
     /// Removes `episodeID` from the queue, if present.
     func dequeue(_ episodeID: UUID) async {
+        await dequeue([episodeID])
+    }
+
+    /// Removes all of `episodeIDs` from the queue at once.
+    func dequeue(_ episodeIDs: [UUID]) async {
         guard let readyStore else { return }
-        try? await readyStore.dequeue(episodeID)
-        NotificationCenter.default.post(name: .episodeRemovedFromQueue, object: episodeID)
+        try? await readyStore.dequeue(episodeIDs)
+        for episodeID in episodeIDs {
+            NotificationCenter.default.post(name: .episodeRemovedFromQueue, object: episodeID)
+        }
+    }
+
+    /// Undoes a removal: puts `episodeIDs` back where they were in `order`, the whole queue before it.
+    func restoreToQueue(_ episodeIDs: [UUID], order: [UUID]) async {
+        guard let readyStore else { return }
+        let restored = (try? await readyStore.restoreToQueue(Set(episodeIDs), order: order)) ?? []
+        for episodeID in restored {
+            NotificationCenter.default.post(name: .episodeAddedToQueue, object: episodeID)
+        }
     }
 
     /// Removes every queued episode belonging to `podcastID` (e.g. on unsubscribe).

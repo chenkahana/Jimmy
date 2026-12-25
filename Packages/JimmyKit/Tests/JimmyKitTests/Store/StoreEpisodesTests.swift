@@ -99,10 +99,8 @@ struct StoreEpisodesTests {
         #expect(after.allSatisfy { $0.episode.artworkURL == nil && $0.progress == nil && $0.isQueued })
         #expect(try await store.queue().map(\.id) == [a1.id, retainedID, neutral.id])
         #expect(Set(try await store.podcasts().map(\.id)) == [a.id, c.id])
-        var library = store.observeEpisodes(podcastID: nil).makeAsyncIterator()
-        let libraryRows = try #require(try await library.next())
-        #expect(!libraryRows.contains { $0.id == retainedID })
-        #expect(libraryRows.allSatisfy { $0.queueOwnerArtworkURL == nil })
+        var library = store.observeRecentEpisodeIDs(matching: "").makeAsyncIterator()
+        #expect(Set(try #require(try await library.next())) == [a1.id, neutral.id])
     }
 
     @Test func ownerArtworkIsTheEpisodesOwnStoredShowEvenWhenTitlesMatchOrItIsQueueOnly() async throws {
@@ -149,22 +147,6 @@ struct StoreEpisodesTests {
         #expect(secondItem?.progress == nil)
         #expect(secondItem?.isQueued == false)
         #expect(secondItem?.downloadState == nil)
-    }
-
-    @Test func observeEpisodesWithNilPodcastIDReturnsEveryEpisodeAcrossTheLibrary() async throws {
-        let (store, _) = try makeStore()
-        let (_, episodeIDs) = try await subscribeFixture(store)
-
-        let secondFeedURL = URL(string: "https://example.com/other.xml")!
-        let secondParsed = try parseFixture("04_libsyn_style_basic.xml", feedURL: secondFeedURL)
-        let secondPodcast = try await store.subscribe(feedURL: secondFeedURL, parsed: secondParsed)
-        let secondEpisodeIDs = try await store.episodes(podcastID: secondPodcast.id).map(\.id)
-
-        var iterator = store.observeEpisodes(podcastID: nil).makeAsyncIterator()
-        let items = try await iterator.next()
-
-        let allIDs = Set(items?.map(\.episode.id) ?? [])
-        #expect(allIDs == Set(episodeIDs + secondEpisodeIDs))
     }
 
     // MARK: - Seen badges

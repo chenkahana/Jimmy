@@ -76,27 +76,6 @@ struct LibraryShowCell: View {
                 .accessibilityHidden(true)
         }
     }
-
-    /// Per show, unseen episodes published after it was followed or in the last seven days,
-    /// whichever reaches further back. Playback progress does not determine visibility.
-    nonisolated static func newEpisodeCounts(
-        episodes: [JimmyKit.EpisodeListItem],
-        podcasts: [JimmyKit.Podcast],
-        now: Date = Date()
-    ) -> [UUID: Int] {
-        // A show followed or imported just now still shows its last 7 days as new, never the back catalog.
-        let recentCutoff = now.addingTimeInterval(-7 * 86_400)
-        let followedAt = Dictionary(podcasts.map { ($0.id, $0.createdAt) }, uniquingKeysWith: { first, _ in first })
-        var counts: [UUID: Int] = [:]
-        for item in episodes {
-            guard item.episode.isNew,
-                  let podcastID = item.episode.podcastID,
-                  let published = item.episode.publishedDate,
-                  published > min(followedAt[podcastID] ?? recentCutoff, recentCutoff) else { continue }
-            counts[podcastID, default: 0] += 1
-        }
-        return counts
-    }
 }
 
 /// Artwork corners: 0.18 of the side, continuous (`docs/design.md`, Radius).

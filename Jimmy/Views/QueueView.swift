@@ -26,8 +26,8 @@ struct QueueView: View {
     @Namespace private var queueNamespace
     @State private var selectedEpisodeDestination: QueueNavigationDestination?
     @State private var showingSuggestions = false
-    /// The last removal, kept for a few seconds so it can be undone: the episode and its place (1 = first).
-    @State private var lastRemoval: (episode: Episode, position: Int)?
+    /// The last removal, kept for a few seconds so it can be undone.
+    @State private var lastRemoval: QueueRemoval?
     @State private var isConfirmingClearAll = false
     @State private var reorder = QueueReorder()
     /// Haptic triggers: one tick per removal, a firmer one per reorder drop.
@@ -36,6 +36,9 @@ struct QueueView: View {
 
     var body: some View {
         queueContent
+            // Over the empty page too: clearing can take the last episodes away.
+            .safeAreaInset(edge: .bottom) { undoBar }
+            .motionGated(.snappy, value: lastRemoval?.id)
             .navigationTitle("Queue")
             .sensoryFeedback(.impact(weight: .light), trigger: removals)
             .sensoryFeedback(.impact(weight: .medium), trigger: drops)
@@ -156,9 +159,7 @@ struct QueueView: View {
                 }
                 .onMove(perform: editMode.isEditing ? editMove : nil)
                 .onDelete { offsets in
-                    for episodeID in offsets.map({ episodes[$0].id }) {
-                        remove(episodeID)
-                    }
+                    remove(offsets.map { episodes[$0].id })
                 }
             }
             .listSectionSeparator(.hidden)
@@ -194,8 +195,6 @@ struct QueueView: View {
         .overlay {
             QueueReorderGhost(reorder: reorder, row: ghostRow)
         }
-        .safeAreaInset(edge: .bottom) { undoBar }
-        .motionGated(.snappy, value: lastRemoval?.episode.id)
     }
 
     /// The queue's own actions, first in the one More menu (Settings and the rest follow).
@@ -203,7 +202,7 @@ struct QueueView: View {
     private var queueActions: some View {
         Section {
             Button {
-                Task { await clearPlayedEpisodes() }
+                remove(episodes.filter { $0.status.contains(.played) }.map(\.id))
             } label: {
                 Label("Clear Played", systemImage: "checkmark.circle")
             }
@@ -220,13 +219,19 @@ struct QueueView: View {
         }
     }
 
-    /// "Removed “Title”  Undo" over the bottom of the list for five seconds after a removal.
+    /// "Removed “Title”  Undo", or how many, over the bottom of the page for five seconds after a removal.
     @ViewBuilder
     private var undoBar: some View {
         if let removal = lastRemoval {
             let content = HStack {
-                Text("Removed “\(removal.episode.title)”")
-                    .lineLimit(1)
+                Group {
+                    if removal.episodes.count == 1, let episode = removal.episodes.first {
+                        Text("Removed “\(episode.title)”")
+                    } else {
+                        Text("Removed ^[\(removal.episodes.count) episode](inflect: true)")
+                    }
+                }
+                .lineLimit(1)
                 Spacer(minLength: JimmyDesign.Spacing.sm)
                 Button("Undo", action: undoRemoval)
                     .font(.jimmy(.subheadline, weight: .semibold))
@@ -238,7 +243,7 @@ struct QueueView: View {
                 .padding(.horizontal, JimmyDesign.Spacing.lg)
                 .padding(.bottom, JimmyDesign.Spacing.sm)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-                .task(id: removal.episode.id) {
+                .task(id: removal.id) {
                     try? await Task.sleep(for: .seconds(5))
                     guard !Task.isCancelled else { return }
                     Motion.animate(.snappy) { lastRemoval = nil }
@@ -335,7 +340,7 @@ struct QueueView: View {
 
     private func removeButton(_ episode: Episode) -> some View {
         Button(role: .destructive) {
-            remove(episode.id)
+            remove([episode.id])
         } label: {
             Label("Remove from Queue", systemImage: "minus.circle")
         }
@@ -420,20 +425,20 @@ struct QueueView: View {
         }
     }
 
-    private func remove(_ episodeID: UUID) {
+    private func remove(_ episodeIDs: [UUID]) {
+        let removed = episodes.filter { episodeIDs.contains($0.id) }
+        guard !removed.isEmpty else { return }
         removals += 1
-        if let index = episodes.firstIndex(where: { $0.id == episodeID }) {
-            lastRemoval = (episodes[index], index + 1)
-        }
-        episodes.removeAll { $0.id == episodeID }
-        Task { await appModel.dequeue(episodeID) }
+        lastRemoval = QueueRemoval(episodes: removed, order: episodes.map(\.id))
+        episodes.removeAll { episodeIDs.contains($0.id) }
+        Task { await appModel.dequeue(episodeIDs) }
     }
 
-    /// Puts the last removed episode back where it was.
+    /// Puts the last removed episodes back where they were.
     private func undoRemoval() {
         guard let removal = lastRemoval else { return }
         lastRemoval = nil
-        Task { await appModel.enqueue(removal.episode.id, at: removal.position) }
+        Task { await appModel.restoreToQueue(removal.episodes.map(\.id), order: removal.order) }
     }
 
     // MARK: - Data
@@ -461,13 +466,6 @@ struct QueueView: View {
         .monospacedDigit()
         .foregroundStyle(palette.text, palette.muted)
         .accessibilityElement(children: .combine)
-    }
-
-    private func clearPlayedEpisodes() async {
-        let playedEpisodeIDs = episodes.filter { $0.status.contains(.played) }.map(\.id)
-        for episodeID in playedEpisodeIDs {
-            await appModel.dequeue(episodeID)
-        }
     }
 }
 
@@ -608,6 +606,13 @@ extension QueueView {
         return EpisodeArtworkLoader.candidates(episode: current.artworkURL,
                                                show: current.podcastID.flatMap { podcastsByID[$0]?.artworkURL })
     }
+}
+
+/// Episodes taken out of the Queue together, with the whole Queue as it was before.
+private struct QueueRemoval {
+    let id = UUID()
+    let episodes: [Episode]
+    let order: [UUID]
 }
 
 private struct QueueNavigationDestination: Identifiable, Hashable {
