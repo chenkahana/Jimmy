@@ -75,18 +75,23 @@ nonisolated extension Store {
 
     /// Delete subscription-only episodes and close their queue gaps. Explicitly retained episodes
     /// stay playable; their source reverts to queue-only rather than counting as a Follow.
-    public func unsubscribe(_ podcastID: UUID) async throws {
+    ///
+    /// - Returns: The ids of the deleted episodes, whose downloaded files are now the caller's to remove.
+    @discardableResult
+    public func unsubscribe(_ podcastID: UUID) async throws -> [UUID] {
         try await pool.write { db in
             guard var podcast = try Podcast.fetchOne(db, key: podcastID.uuidString),
-                  try !Self.isQueueOnlySource(podcastID, db: db) else { return }
+                  try !Self.isQueueOnlySource(podcastID, db: db) else { return [] }
             let ids = try String.fetchAll(db, sql: """
                 SELECT id FROM episodes WHERE podcastID = ?
                 AND NOT EXISTS (SELECT 1 FROM queue_retained_episodes WHERE episodeID = episodes.id)
                 """, arguments: [podcastID.uuidString])
+            var deletedIDs: [UUID] = []
             for id in ids {
                 guard let uuid = UUID(uuidString: id) else { throw StoreError.badID(column: "episodes.id") }
                 try Self.removeFromQueue(uuid, db: db)
                 _ = try Episode.deleteOne(db, key: id)
+                deletedIDs.append(uuid)
             }
             try db.execute(sql: "DELETE FROM feed_refresh_attempts WHERE podcastID = ?",
                            arguments: [podcastID.uuidString])
@@ -102,6 +107,7 @@ nonisolated extension Store {
             } else {
                 _ = try Podcast.deleteOne(db, key: podcastID.uuidString)
             }
+            return deletedIDs
         }
     }
 

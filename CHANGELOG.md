@@ -6,6 +6,10 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Unfollowing a show deletes its downloaded files too. Files left behind by earlier versions are removed at launch.
+
 ## [7.3.2] - 2026-12-22
 
 ### Added

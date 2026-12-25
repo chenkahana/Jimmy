@@ -78,9 +78,11 @@ extension AppModel {
         return try await readyStore.appendPreviewEpisode(episode, from: source)
     }
 
-    /// Remove subscription-only episodes while keeping explicitly retained Queue references.
+    /// Remove subscription-only episodes and their downloads while keeping explicitly retained
+    /// Queue references.
     func unsubscribe(_ podcastID: UUID) async {
-        try? await readyStore?.unsubscribe(podcastID)
+        guard let deletedIDs = try? await readyStore?.unsubscribe(podcastID) else { return }
+        await downloads?.removeDownloads(ofDeletedEpisodes: deletedIDs, playing: playback?.currentEpisode?.id)
     }
 
     /// Refresh all followed shows. A second trigger joins the same pass instead of

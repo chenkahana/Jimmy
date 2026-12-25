@@ -253,4 +253,22 @@ extension Store: DownloadRecords {
     public func deleteDownload(_ episodeID: UUID) async throws {
         _ = try await pool.write { db in try Download.deleteOne(db, key: episodeID.uuidString) }
     }
+
+    public func episodesGoneFromLibrary(among episodeIDs: Set<UUID>) async throws -> Set<UUID> {
+        try await pool.read { db in
+            // After a library reset, or an upgrade from the oldest builds, a show's episodes only come
+            // back with its next refresh. Until then their files look like leftovers but aren't.
+            let hasShowWithoutEpisodes = try Bool.fetchOne(db, sql: """
+                SELECT EXISTS(SELECT 1 FROM podcasts
+                WHERE NOT EXISTS (SELECT 1 FROM episodes WHERE podcastID = podcasts.id))
+                """) ?? true
+            guard !hasShowWithoutEpisodes else { return [] }
+            // Decoded rather than matched in SQL, so an id stored in another form still counts and an
+            // unreadable one throws.
+            let stored = try Row.fetchAll(db, sql: "SELECT id FROM episodes")
+                .map { try StoredUUID.decode($0["id"], column: "episodes.id") }
+            guard !stored.isEmpty else { return [] }
+            return episodeIDs.subtracting(stored)
+        }
+    }
 }
