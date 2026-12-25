@@ -6,6 +6,10 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- When an episode can't play, Jimmy says why: you're offline, the audio isn't available, or something else went wrong. The message has Try Again, and Play Next when the Queue has another episode.
+
 ## [7.3.2] - 2026-12-22
 
 ### Added

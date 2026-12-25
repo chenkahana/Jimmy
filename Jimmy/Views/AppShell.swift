@@ -55,6 +55,7 @@ struct AppShell: View {
             queueArtworkHandoff.playbackChanged(to: id)
         }
         .modifier(OutcomeAnnouncements())
+        .modifier(PlaybackFailureAlert(isEnabled: shell.presentation != .nowPlaying))
         .toastHost(bottomInset: appModel.playback?.currentEpisode != nil ? 148 : 96)
         .nowPlayingZoomPresentation(
             isPresented: shell.presentation == .nowPlaying,

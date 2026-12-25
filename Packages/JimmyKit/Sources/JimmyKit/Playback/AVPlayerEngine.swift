@@ -9,7 +9,7 @@ public final class AVPlayerEngine: PlayerEngine {
     public var onSilenceBoundary: ((TimeInterval) -> Void)?
     public var onDurationAvailable: ((TimeInterval) -> Void)?
     public var onEndOfItem: (() async -> Void)?
-    public var onItemFailed: ((TimeInterval?) async -> Void)?
+    public var onItemFailed: ((TimeInterval?, PlaybackFailure.Reason?) async -> Void)?
 
     public var rate: Float = 1.0 {
         didSet {
@@ -171,7 +171,7 @@ public final class AVPlayerEngine: PlayerEngine {
             guard status != .unknown else { return }
             Task { @MainActor [weak self] in
                 if status == .failed {
-                    await self?.handleFailure(of: observedItem)
+                    await self?.handleFailure(of: observedItem, error: observedItem.error)
                     return
                 }
                 guard let self, self.currentItem === observedItem, !self.isItemReady else { return }
@@ -201,8 +201,9 @@ public final class AVPlayerEngine: PlayerEngine {
             forName: .AVPlayerItemFailedToPlayToEndTime,
             object: item,
             queue: nil
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in await self?.handleFailure(of: item) }
+        ) { [weak self] notification in
+            let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error
+            Task { @MainActor [weak self] in await self?.handleFailure(of: item, error: error ?? item.error) }
         }
 
         // Passing `queue: nil` delivers the block on the main queue.
@@ -219,7 +220,7 @@ public final class AVPlayerEngine: PlayerEngine {
     }
 
     /// Stops a failed item for good: AVPlayer never recovers one, so playing again needs a `load`.
-    private func handleFailure(of item: AVPlayerItem) async {
+    private func handleFailure(of item: AVPlayerItem, error: (any Error)?) async {
         guard currentItem === item else { return }
         let stoppedAt = isItemReady && !isSeeking ? player?.currentTime().seconds : nil
         statusObserver = nil
@@ -227,7 +228,7 @@ public final class AVPlayerEngine: PlayerEngine {
         seekGeneration &+= 1
         isSeeking = false
         pause()
-        await onItemFailed?(stoppedAt)
+        await onItemFailed?(stoppedAt, PlaybackFailure.Reason(error: error))
     }
 
     public func play() {
