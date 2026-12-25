@@ -16,6 +16,9 @@ final class PlaybackFailureTests: XCTestCase {
     override func tearDown() async throws {
         await AppModel.current?.playback?.stop()
         ShellStore.shared.clearPresentation()
+        ShellStore.shared.sheet = nil
+        LocalAudioImporter.shared.pendingURL = nil
+        Onboarding.shared.isPresented = false
         window?.isHidden = true
         window = nil
         AppModel.current = nil
@@ -91,7 +94,69 @@ final class PlaybackFailureTests: XCTestCase {
         XCTAssertNil(root.topPresented)
     }
 
+    /// An alert raised by the shell closes whatever covers it, along with anything typed there.
+    func testAFailureWaitsForWhateverCoversTheShellToClose() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("import.wav")
+        let covers: [(name: String, show: (Bool) -> Void)] = [
+            ("Settings", { ShellStore.shared.sheet = $0 ? .settings : nil }),
+            ("Add by URL", { ShellStore.shared.sheet = $0 ? .addByURL : nil }),
+            ("Audio import", { LocalAudioImporter.shared.pendingURL = $0 ? file : nil }),
+            ("Onboarding", { Onboarding.shared.isPresented = $0 }),
+        ]
+        let (model, episodes) = try await makeModel(hasAudio: [false, true])
+        let root = try showShell(model)
+        for cover in covers {
+            // Once with the cover already open, and once with the failure arriving as it opens.
+            for isOpen in [true, false] {
+                cover.show(true)
+                if isOpen { try await waitUntil { root.topPresented.map { !$0.isBeingPresented } ?? false } }
+                await model.play(episodes[0])
+                try await Task.sleep(for: .milliseconds(1500))
+                XCTAssertNotNil(root.topPresented, "\(cover.name) was closed")
+                XCTAssertNil(alert(over: root), cover.name)
+
+                cover.show(false)
+                try await waitUntil { self.alert(over: root) != nil }
+                XCTAssertEqual(alert(over: root)?.title, "Couldn't Play “Episode 0”", cover.name)
+                model.playback?.dismissFailure()
+                try await waitUntil { root.topPresented == nil }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    // MARK: - Try Again after a refresh
+
+    func testTryAgainUsesTheAddressARefreshStoredAndKeepsThePosition() async throws {
+        let (model, episodes) = try await makeModel(hasAudio: [true])
+        let playback = try XCTUnwrap(model.playback)
+        let store = try XCTUnwrap(model.readyStore)
+        let good = try XCTUnwrap(episodes[0].audioURL)
+        var moved = episodes[0]
+        moved.audioURL = good.deletingLastPathComponent().appendingPathComponent("moved-away.wav")
+        try await setAudioURL(moved.audioURL, of: moved.id, in: store)
+        await playback.load(episode: moved)
+        await playback.seek(to: 10)
+        playback.play()
+        try await waitUntil { playback.failure != nil }
+
+        try await setAudioURL(good, of: moved.id, in: store)
+        try await Task.sleep(for: .milliseconds(500))
+        playback.play()
+        try await waitUntil { playback.failure != nil || playback.position > 10.5 }
+        XCTAssertNil(playback.failure)
+        XCTAssertTrue(playback.isPlaying)
+        XCTAssertLessThan(playback.position, 20)
+    }
+
     // MARK: - Helpers
+
+    private func setAudioURL(_ url: URL?, of id: UUID, in store: Store) async throws {
+        try await store.pool.write { db in
+            try db.execute(sql: "UPDATE episodes SET audioURL = ? WHERE id = ?",
+                           arguments: [url?.absoluteString, id.uuidString])
+        }
+    }
 
     private func showShell(_ model: AppModel) throws -> UIViewController {
         AppModel.current = model
@@ -100,7 +165,8 @@ final class PlaybackFailureTests: XCTestCase {
         let root = UIHostingController(rootView: AppShell()
             .environment(model)
             .environment(ShellStore.shared)
-            .environment(InteractionLatencyTracker.shared))
+            .environment(InteractionLatencyTracker.shared)
+            .environment(JimmyThemeStore()))
         window.rootViewController = root
         window.makeKeyAndVisible()
         self.window = window
