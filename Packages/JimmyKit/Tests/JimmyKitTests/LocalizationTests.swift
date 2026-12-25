@@ -14,5 +14,7 @@ struct LocalizationTests {
         ] {
             #expect(hebrew.localizedString(forKey: key, value: nil, table: nil) == value)
         }
+        let ages = [1, 2, 5].map { String(localized: "Updated \($0)d ago", bundle: hebrew, locale: Locale(identifier: "he_IL")) }
+        #expect(ages == ["עודכן לפני יום", "עודכן לפני יומיים", "עודכן לפני 5 ימים"])
     }
 }

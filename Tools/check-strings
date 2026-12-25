@@ -10,14 +10,13 @@ for target, catalog in {
     "JimmyKit-t": "Packages/JimmyKit/Sources/JimmyKit",
 }.items():
     known = json.loads((root / catalog / "Localizable.xcstrings").read_text())["strings"]
-    files = [*builds.glob(f"*/*/{target}.build/Objects-normal/*/*.stringsdata")]
+    # Oldest first: a file built for two architectures has two copies, and one may be from before an edit.
+    files = sorted(builds.glob(f"*/*/{target}.build/Objects-normal/*/*.stringsdata"), key=lambda file: file.stat().st_mtime)
     if not files:
         sys.exit(f"No extracted strings for {target}. Run `make build` first.")
-    extracted = {}
-    for data in (json.loads(file.read_text()) for file in files):
-        # An incremental build keeps the data of files that were deleted or renamed.
-        if pathlib.Path(data["source"]).exists():
-            extracted |= {entry["key"]: data["source"] for entry in data["tables"].get("Localizable", [])}
+    newest = {data["source"]: data["tables"].get("Localizable", []) for data in (json.loads(file.read_text()) for file in files)}
+    # An incremental build keeps the data of files that were deleted or renamed.
+    extracted = {entry["key"]: source for source, entries in newest.items() if pathlib.Path(source).exists() for entry in entries}
     for key in sorted(extracted.keys() - known.keys()):
         print(f"{extracted[key]}: {key!r} is not in {catalog}/Localizable.xcstrings", file=sys.stderr)
         missing += 1
