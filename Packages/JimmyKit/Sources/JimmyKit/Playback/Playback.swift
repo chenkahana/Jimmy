@@ -306,22 +306,34 @@ public final class Playback {
     // MARK: - Transport
 
     public func play() {
-        guard hasLoadedPlayableItem else {
-            failure = currentEpisode.map { PlaybackFailure(episodeID: $0.id, reason: .notAvailable) }
+        start(reportsRefusedSession: true)
+    }
+
+    private func start(reportsRefusedSession: Bool) {
+        // A failed item, or an episode that had no audio, looks its address up again: a download may have
+        // finished or a refresh changed it since.
+        var newItem: URL?
+        if itemFailed || !hasLoadedPlayableItem {
+            guard let url = standalone?.file ?? currentEpisode.flatMap(resolveAudioURL) else {
+                fail(.notAvailable)
+                return
+            }
+            newItem = url
+        }
+        guard activateAudioSessionForPlayback() else {
+            if reportsRefusedSession { fail(.other) }
             return
         }
-        guard activateAudioSessionForPlayback() else { return }
         // A `.duration` timer that elapsed while paused shouldn't immediately re-pause what the
         // user just explicitly resumed; quietly drop it instead; the end-of-episode variant has no
         // end date to go stale this way.
         if let sleepTimerEndDate, sleepTimerEndDate <= clock.now() {
             cancelSleepTimer()
         }
-        if itemFailed {
-            // Resolved again, so an episode downloaded since its stream failed plays from disk.
-            guard let url = standalone?.file ?? currentEpisode.flatMap(resolveAudioURL) else { return }
+        if let newItem {
             itemFailed = false
-            engine.load(url: url, startPosition: position)
+            hasLoadedPlayableItem = true
+            engine.load(url: newItem, startPosition: position)
             engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
         }
         engine.rate = rate
@@ -330,16 +342,28 @@ public final class Playback {
         failure = nil
     }
 
+    private func fail(_ reason: PlaybackFailure.Reason) {
+        failure = currentEpisode.map { PlaybackFailure(episodeID: $0.id, reason: reason) }
+    }
+
+    /// Keeps the loaded episode's audio address as it is stored, for when the item has to be loaded
+    /// again. The item the engine holds is left alone.
+    public func updateAudioURL(_ audioURL: URL?, for episodeID: UUID) {
+        guard !isStandalone, currentEpisode?.id == episodeID, currentEpisode?.audioURL != audioURL else { return }
+        currentEpisode?.audioURL = audioURL
+    }
+
     /// Clears `failure` once the listener has closed its message. The episode stays loaded and paused.
     public func dismissFailure() {
         failure = nil
     }
 
     /// Resumes when the system says an interruption, such as a phone call, is over. A failed item
-    /// stays paused: only the listener's own Play retries it.
+    /// stays paused: only the listener's own Play retries it. The listener didn't ask for this, so
+    /// a session that iOS still refuses is no failure to report.
     func resumeAfterInterruption() {
         guard hasLoadedPlayableItem, !itemFailed else { return }
-        play()
+        start(reportsRefusedSession: false)
     }
 
     /// Replaces the player after iOS restarted its audio service, which leaves the old one dead.
