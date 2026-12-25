@@ -223,6 +223,8 @@ public nonisolated final class Store: Sendable {
 
     private static func insertIntoQueue(_ episodeID: UUID, at position: Int, db: Database) throws {
         try removeFromQueue(episodeID, db: db)
+        // Now it is where the listener put it. See `enqueueAutomatically`.
+        try db.execute(sql: "DELETE FROM sync_auto_queued WHERE episodeID = ?", arguments: [episodeID.uuidString])
         let count = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM queue") ?? 0
         let clamped = max(1, min(position, count + 1))
         try shiftUp(from: clamped, db: db)

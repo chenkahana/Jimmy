@@ -335,10 +335,10 @@ private nonisolated struct LibrarySync {
             let item = queueItem(names)
             // Otherwise it was queued on another device, and has only now been added here for it.
             guard item?.isQueued != true else { continue }
-            if let date = automatic[episode.id] {
+            if !isFirstSync, let date = automatic[episode.id] {
                 // Before every real change, and in the order they came out.
                 if item == nil, let name = names.first {
-                    document.queue[name] = .init(isQueued: true, changedAt: isFirstSync ? 0 : Self.milliseconds(date) / 1_000_000)
+                    document.queue[name] = .init(isQueued: true, changedAt: Self.milliseconds(date) / 1_000_000)
                 }
                 continue
             }

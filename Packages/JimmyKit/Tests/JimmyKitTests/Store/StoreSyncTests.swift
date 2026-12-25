@@ -382,6 +382,38 @@ import Testing
         #expect(try await phone.queue() == ["n1", "n2", "n3", "n4"])
     }
 
+    @Test func turningSyncOnKeepsAQueueThatRefreshesFilled() async throws {
+        let (phone, cloud) = (try Device(), Cloud())
+        let titles = (0..<8).map { "b\($0)" }
+        _ = try await phone.follow(ParsedFeed.Sample("Big", titles))
+        for title in titles { try await phone.store.enqueueAutomatically(try await phone.id(title)) }
+        try await phone.sync(cloud, at: 1)
+        #expect(try await phone.queue() == titles)
+    }
+
+    @Test func movingWhatARefreshQueuedIsTheListenersChoice() async throws {
+        let (phone, pad, cloud) = try await pair()
+        try await pad.store.enqueueAutomatically(try await pad.id("n4"))
+        try await pad.store.moveInQueue(try await pad.id("n4"), to: 1)
+        try await pad.sync(cloud, at: 20)
+        try await phone.sync(cloud, at: 21)
+        #expect(try await pad.queue() == ["n4", "n1", "n2", "n3"])
+        #expect(try await phone.queue() == ["n4", "n1", "n2", "n3"])
+    }
+
+    @Test func queueingAgainWhatAnotherDeviceRemovedKeepsIt() async throws {
+        let (phone, pad, cloud) = try await pair()
+        try await phone.add("n4")
+        try await phone.sync(cloud, at: 10)
+        try await phone.store.dequeue(try await phone.id("n4"))
+        try await phone.sync(cloud, at: 11)
+        try await pad.store.enqueueAutomatically(try await pad.id("n4"))
+        try await pad.store.dequeue(try await pad.id("n4"))
+        try await pad.add("n4", at: 1)
+        try await pad.sync(cloud, at: 20)
+        #expect(try await pad.queue() == ["n4", "n1", "n2", "n3"])
+    }
+
     @Test func removingADuplicateShowKeepsTheOther() async throws {
         let (phone, pad, cloud) = try await pair()
         let moved = try #require(URL(string: "https://new.example.com/news"))
