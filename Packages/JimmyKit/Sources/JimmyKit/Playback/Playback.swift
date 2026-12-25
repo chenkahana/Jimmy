@@ -347,9 +347,10 @@ public final class Playback {
     }
 
     /// Keeps the loaded episode's audio address as it is stored, for when the item has to be loaded
-    /// again. The item the engine holds is left alone.
+    /// again. The item the engine holds is left alone, and no address never replaces a known one.
     public func updateAudioURL(_ audioURL: URL?, for episodeID: UUID) {
-        guard !isStandalone, currentEpisode?.id == episodeID, currentEpisode?.audioURL != audioURL else { return }
+        guard let audioURL, !isStandalone, currentEpisode?.id == episodeID,
+              currentEpisode?.audioURL != audioURL else { return }
         currentEpisode?.audioURL = audioURL
     }
 
