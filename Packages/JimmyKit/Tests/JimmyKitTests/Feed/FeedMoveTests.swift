@@ -259,6 +259,21 @@ extension StubbedNetworkTests {
         #expect(try await store.feedRefreshRequests(for: [show]).first?.announcedURL == nil)
     }
 
+    /// One of the two is enough: a publisher can change either.
+    @Test(arguments: [("g1", "https://cdn.example.com/other.mp3", true), ("g9", "https://example.com/ep.mp3", true),
+                      ("g9", "https://cdn.example.com/other.mp3", false)])
+    func aSharedGUIDOrAudioAddressMakesItTheShowsFeed(_ guid: String, _ audio: String, _ returns: Bool) async throws {
+        let (store, _) = try await followedShow()
+        _ = serve([Self.old: .redirect(301, to: Self.new), Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store) == (Self.new, true))
+        let copy = Data("""
+            <rss version="2.0"><channel><title>A</title><item><title>Ep</title><guid>\(guid)</guid>
+            <enclosure url="\(audio)" type="audio/mpeg"/></item></channel></rss>
+            """.utf8)
+        _ = serve([Self.old: .ok(data: copy), Self.new: .status(503)])
+        #expect(try await refresh(store) == (returns ? Self.old : Self.new, returns))
+    }
+
     /// The old address still answers, with a copy that no longer changes and says nothing about a move.
     @Test func aShowGoesBackTheNextDayToAnAddressThatFailedForAWhile() async throws {
         let (store, _) = try await followedShow()

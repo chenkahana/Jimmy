@@ -251,6 +251,11 @@ struct StoreFeedRefreshTests {
         #expect(try await store.apply(updated(show, parsed([item(3, after: 59, token: 2)]))).isEmpty)
         #expect(try await store.apply(updated(show, parsed([item(4, after: 71)]))).count == 1)
         #expect(try await store.episodes(podcastID: show.id).map { $0.audioURL?.lastPathComponent } == ["4.mp3", "3.mp3", "2.mp3", "1.mp3"])
+
+        // Another title doesn't have to wait that long.
+        var special = item(5, after: 72)
+        special.title = "Special"
+        #expect(try await store.apply(updated(show, parsed([special]))).count == 1)
     }
 
     @Test func withoutDatesATitleAndAudioAddressTellEpisodesApart() async throws {
