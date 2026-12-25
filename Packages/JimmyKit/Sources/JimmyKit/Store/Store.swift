@@ -106,7 +106,39 @@ public nonisolated final class Store: Sendable {
     /// Removes `episodeID` from the queue, if present, closing the gap left behind. A no-op if
     /// the episode isn't queued.
     public func dequeue(_ episodeID: UUID) async throws {
-        try await pool.write { db in try Self.removeFromQueue(episodeID, db: db) }
+        try await dequeue([episodeID])
+    }
+
+    /// Removes all of `episodeIDs` from the queue in one write. Their episodes stay stored.
+    public func dequeue(_ episodeIDs: [UUID]) async throws {
+        try await pool.write { db in
+            for episodeID in episodeIDs { try Self.removeFromQueue(episodeID, db: db) }
+        }
+    }
+
+    /// Undoes a removal. `order` is the whole queue as it was before. The queue may have changed since,
+    /// so each episode goes after the nearest one above it that is still queued, else before the nearest
+    /// one below it, else to the front.
+    ///
+    /// - Returns: The episodes put back. One that has been deleted in the meantime can't be.
+    @discardableResult
+    public func restoreToQueue(_ episodeIDs: Set<UUID>, order: [UUID]) async throws -> [UUID] {
+        try await pool.write { db in
+            // One queued again by hand must not serve as a landmark from its new place.
+            for episodeID in episodeIDs { try Self.removeFromQueue(episodeID, db: db) }
+            var restored: [UUID] = []
+            for (index, episodeID) in order.enumerated() where episodeIDs.contains(episodeID) {
+                guard try Episode.exists(db, key: episodeID.uuidString) else { continue }
+                let position = if let above = try Self.firstQueuePosition(of: order[..<index].reversed(), db: db) {
+                    above + 1
+                } else {
+                    try Self.firstQueuePosition(of: Array(order[(index + 1)...]), db: db) ?? 1
+                }
+                try Self.insertIntoQueue(episodeID, at: position, db: db)
+                restored.append(episodeID)
+            }
+            return restored
+        }
     }
 
     /// Moves an already-queued `episodeID` to `position`. Implemented as remove-then-insert, so
@@ -133,16 +165,8 @@ public nonisolated final class Store: Sendable {
             ) ?? false
             guard isQueued else { return }
             try Self.removeFromQueue(episodeID, db: db)
-            var position = 1
-            for rowID in rowsAbove {
-                if let found = try Int.fetchOne(
-                    db, sql: "SELECT position FROM queue WHERE episodeID = ?", arguments: [rowID.uuidString]
-                ) {
-                    position = found + 1
-                    break
-                }
-            }
-            try Self.insertIntoQueue(episodeID, at: position, db: db)
+            let above = try Self.firstQueuePosition(of: rowsAbove, db: db)
+            try Self.insertIntoQueue(episodeID, at: above.map { $0 + 1 } ?? 1, db: db)
         }
     }
 
@@ -183,6 +207,18 @@ public nonisolated final class Store: Sendable {
             JOIN queue ON queue.episodeID = episodes.id
             ORDER BY queue.position ASC
             """)
+    }
+
+    /// The position of the first of `episodeIDs` that is queued.
+    private static func firstQueuePosition(of episodeIDs: [UUID], db: Database) throws -> Int? {
+        for episodeID in episodeIDs {
+            if let position = try Int.fetchOne(
+                db, sql: "SELECT position FROM queue WHERE episodeID = ?", arguments: [episodeID.uuidString]
+            ) {
+                return position
+            }
+        }
+        return nil
     }
 
     private static func insertIntoQueue(_ episodeID: UUID, at position: Int, db: Database) throws {
