@@ -9,7 +9,8 @@ import GRDB
 ///
 /// | Stored row of the same show                                   | The item is                        |
 /// |---------------------------------------------------------------|------------------------------------|
-/// | Same GUID, but title, audio address and date all differ       | not this row: the GUID is reused   |
+/// | Same GUID, other audio and date, and other title or 12 h later | not this row: the GUID is reused  |
+/// | Same GUID, other audio and title, and a date is missing       | not this row: the GUID is reused   |
 /// | Same GUID                                                     | this episode                       |
 /// | - several such rows                                           | same audio, listened to, or oldest |
 /// | Same audio, and the row or the item has no GUID               | this episode                       |
@@ -109,11 +110,13 @@ nonisolated extension Store {
             SELECT id, title, audioURL, publishedDate FROM episodes WHERE podcastID = ? AND feedGUID = ?
             """), arguments: [podcastID.uuidString, guid])
             .filter { row in
-                let audio: String? = row["audioURL"]
-                let isReused = row["title"] != episode.title
-                    && audio != nil && episode.audioURL != nil && audio != episode.audioURL?.absoluteString
-                    && isSameDate(row["publishedDate"], episode.publishedDate) == false
-                return !isReused
+                guard let audio: String = row["audioURL"], let newAudio = episode.audioURL?.absoluteString,
+                      audio != newAudio else { return true }
+                let hasOtherTitle = row["title"] != episode.title
+                guard let date: Date = row["publishedDate"], let newDate = episode.publishedDate else { return !hasOtherTitle }
+                // A show can give every episode the same title too, such as an hourly or daily bulletin.
+                let isLater = newDate.timeIntervalSince(date) >= 12 * 3600
+                return isSameDate(date, newDate) == true || !(hasOtherTitle || isLater)
             }
             .map { try StoredUUID.decode($0["id"], column: "episodes.id") }
         guard ids.count > 1 else { return ids.first }

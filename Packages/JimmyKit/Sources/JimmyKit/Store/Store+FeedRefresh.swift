@@ -30,6 +30,8 @@ nonisolated extension Store {
                 formerByID[try StoredUUID.decode(row["podcastID"], column: "former_feed_addresses.podcastID"), default: []]
                     .append((url, row["hasFailed"]))
             }
+            var knownItems: [UUID: Set<String>] = [:]
+            for id in formerByID.keys { knownItems[id] = try Self.knownItems(podcastID: id, db: db) }
             return podcasts.map { podcast in
                 let former = formerByID[podcast.id] ?? []
                 let saved = savedByID[podcast.id]
@@ -39,9 +41,9 @@ nonisolated extension Store {
                     podcastID: podcast.id, feedURL: podcast.feedURL,
                     etag: saved?["etag"], lastModified: saved?["lastModified"], fingerprint: saved?["fingerprint"],
                     announcedURL: announced.flatMap { takenFeedKeys.contains(FeedURLNormalizer.key(for: $0)) ? nil : $0 },
-                    isAnnouncedURLDue: lastAttempt.map { !Calendar.current.isDate($0, inSameDayAs: now) } ?? true,
+                    isMoveDue: lastAttempt.map { !Calendar.current.isDate($0, inSameDayAs: now) } ?? true,
                     takenFeedKeys: takenFeedKeys, formerURLs: former.map(\.url),
-                    failedURLs: former.filter(\.hasFailed).map(\.url)
+                    failedURLs: former.filter(\.hasFailed).map(\.url), knownItems: knownItems[podcast.id] ?? []
                 )
             }
         }
@@ -50,6 +52,23 @@ nonisolated extension Store {
     /// Where to read the feed at `url`: the current address if a stored show used to live at `url`.
     public func currentFeedURL(for url: URL) async throws -> URL {
         try await pool.read { db in try Self.podcastForFeed(url, db: db)?.feedURL ?? url }
+    }
+
+    /// Whether `parsed` has an episode of the stored show at `feedURL`. An address the show left can belong to
+    /// another show by now.
+    public func sharesEpisode(_ parsed: ParsedFeed, withShowAt feedURL: URL) async throws -> Bool {
+        try await pool.read { db in
+            guard let show = try Self.podcastForFeed(feedURL, db: db) else { return false }
+            return parsed.hasItem(in: try Self.knownItems(podcastID: show.id, db: db))
+        }
+    }
+
+    /// The GUIDs and audio addresses of a show's stored episodes.
+    private static func knownItems(podcastID: UUID, db: Database) throws -> Set<String> {
+        try Set(String.fetchAll(db, sql: """
+            SELECT feedGUID FROM episodes WHERE podcastID = :id AND feedGUID IS NOT NULL
+            UNION ALL SELECT audioURL FROM episodes WHERE podcastID = :id AND audioURL IS NOT NULL
+            """, arguments: ["id": podcastID.uuidString]))
     }
 
     /// `FeedURLNormalizer` keys of every address a followed show has or had.

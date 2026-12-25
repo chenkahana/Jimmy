@@ -18,7 +18,8 @@ extension AppModel {
             feed = try await readFeed(at: currentURL)
         } catch {
             // Or the new address is gone and the old one works again. The next refresh moves the show back.
-            guard currentURL != address, let old = try? await readFeed(at: address) else { throw error }
+            guard currentURL != address, let old = try? await readFeed(at: address),
+                  try await readyStore.sharesEpisode(old.parsed, withShowAt: address) else { throw error }
             return try await readyStore.subscribe(feedURL: address, parsed: old.parsed)
         }
         return try await readyStore.subscribe(feedURL: currentURL, parsed: feed.parsed, etag: feed.etag,

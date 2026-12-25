@@ -12,20 +12,23 @@ nonisolated public struct FeedRefreshRequest: Sendable {
     public var fingerprint: String?
     /// The new address an earlier refresh saw in the feed, if the show hasn't moved there.
     public var announcedURL: URL?
-    /// False if the show was already refreshed today. While the old address works, a new one that doesn't
-    /// is then left alone until tomorrow instead of holding up every refresh.
-    public var isAnnouncedURLDue: Bool
+    /// False if the show was already refreshed today. While `feedURL` works, another address the show could
+    /// move to is then left alone until tomorrow instead of holding up every refresh.
+    public var isMoveDue: Bool
     /// `FeedURLNormalizer` keys of every stored show, so a show never moves onto another one's address.
     public var takenFeedKeys: Set<String>
     /// Where the show lived before, latest first. Read only if `feedURL` fails.
     public var formerURLs: [URL]
-    /// The former addresses that the show left because they failed.
+    /// The former addresses that the show left because they failed, latest first.
     public var failedURLs: [URL]
+    /// GUIDs and audio addresses of the stored episodes, filled in for a show with former addresses. Someone
+    /// else may have such an address now, so its feed counts only if it has one of these.
+    public var knownItems: Set<String>
 
     public init(
         podcastID: UUID, feedURL: URL, etag: String? = nil, lastModified: String? = nil,
-        fingerprint: String? = nil, announcedURL: URL? = nil, isAnnouncedURLDue: Bool = true,
-        takenFeedKeys: Set<String> = [], formerURLs: [URL] = [], failedURLs: [URL] = []
+        fingerprint: String? = nil, announcedURL: URL? = nil, isMoveDue: Bool = true,
+        takenFeedKeys: Set<String> = [], formerURLs: [URL] = [], failedURLs: [URL] = [], knownItems: Set<String> = []
     ) {
         self.podcastID = podcastID
         self.feedURL = feedURL
@@ -33,10 +36,11 @@ nonisolated public struct FeedRefreshRequest: Sendable {
         self.lastModified = lastModified
         self.fingerprint = fingerprint
         self.announcedURL = announcedURL
-        self.isAnnouncedURLDue = isAnnouncedURLDue
+        self.isMoveDue = isMoveDue
         self.takenFeedKeys = takenFeedKeys
         self.formerURLs = formerURLs
         self.failedURLs = failedURLs
+        self.knownItems = knownItems
     }
 }
 
@@ -165,9 +169,8 @@ nonisolated public enum FeedRefresher {
             return FeedRefreshOutcome(podcastID: request.podcastID, result: .failure(.fetch(underlying: String(describing: error))))
         }
 
-        let dueURL = request.isAnnouncedURLDue ? request.announcedURL : nil
         guard case .fetched(let data, let etag, let lastModified, let permanentURL) = fetchResult else {
-            return await move(request, to: dueURL, fetcher: fetcher)
+            return await moveIfDue(request, to: request.announcedURL, fetcher: fetcher)
                 ?? FeedRefreshOutcome(podcastID: request.podcastID, result: .success(.notModified))
         }
 
@@ -175,7 +178,7 @@ nonisolated public enum FeedRefresher {
         var newURL = permanentURL.flatMap { canMove(request, to: $0) ? $0 : nil }
         let fingerprint = FeedParser.fingerprint(of: data)
         if newURL == nil, fingerprint == request.fingerprint {
-            return await move(request, to: dueURL, fetcher: fetcher)
+            return await moveIfDue(request, to: request.announcedURL, fetcher: fetcher)
                 ?? FeedRefreshOutcome(podcastID: request.podcastID, result: .success(.unchanged(etag: etag, lastModified: lastModified)))
         }
 
@@ -191,8 +194,12 @@ nonisolated public enum FeedRefresher {
         if let announced = parsed.podcast.newFeedURL {
             // The new address names the old one: the two point at each other, so neither is the new one.
             if FeedURLNormalizer.key(for: announced) == ownKey { newURL = nil }
-            let isDue = request.isAnnouncedURLDue || announced != request.announcedURL
+            let isDue = request.isMoveDue || announced != request.announcedURL
             if isDue, let moved = await move(request, to: announced, from: newURL, fetcher: fetcher) { return moved }
+        }
+        if newURL == nil,
+           let moved = await moveIfDue(request, to: parsed.podcast.newFeedURL, hasTriedAnnounced: true, fetcher: fetcher) {
+            return moved
         }
         guard !parsed.isPartial else {
             // Without validators, the next refresh reads the feed again.
@@ -218,17 +225,38 @@ nonisolated public enum FeedRefresher {
         guard !Task.isCancelled else { return nil }
         if let moved = await move(request, to: request.announcedURL, fetcher: fetcher) { return moved }
         for url in request.formerURLs.prefix(3) {
-            guard case .fetched(let data, let etag, let lastModified, _)? =
-                    try? await fetcher.fetch(from: url, etag: nil, lastModified: nil),
-                  let parsed = try? FeedParser.parse(data: data, podcastID: request.podcastID, feedURL: url),
-                  !parsed.isPartial else { continue }
-            return FeedRefreshOutcome(
-                podcastID: request.podcastID,
-                result: .success(.updated(parsed, etag: etag, lastModified: lastModified)),
-                fingerprint: FeedParser.fingerprint(of: data), movedTo: url, isReturn: true
-            )
+            if var found = await readFormer(url, request, fetcher: fetcher) {
+                found.isReturn = true
+                return found
+            }
         }
         return nil
+    }
+
+    /// Once a day while the show's own address works: the announced new address, then the one the show left
+    /// because it failed. That may have been a short outage, and the address used since may be an old copy.
+    private static func moveIfDue(
+        _ request: FeedRefreshRequest, to announced: URL?, hasTriedAnnounced: Bool = false, fetcher: FeedFetcher
+    ) async -> FeedRefreshOutcome? {
+        guard request.isMoveDue else { return nil }
+        if !hasTriedAnnounced, let moved = await move(request, to: announced, fetcher: fetcher) { return moved }
+        guard let left = request.failedURLs.first,
+              announced.map(FeedURLNormalizer.key) != FeedURLNormalizer.key(for: left) else { return nil }
+        return await readFormer(left, request, fetcher: fetcher)
+    }
+
+    private static func readFormer(
+        _ url: URL, _ request: FeedRefreshRequest, fetcher: FeedFetcher
+    ) async -> FeedRefreshOutcome? {
+        guard case .fetched(let data, let etag, let lastModified, _)? =
+                try? await fetcher.fetch(from: url, etag: nil, lastModified: nil),
+              let parsed = try? FeedParser.parse(data: data, podcastID: request.podcastID, feedURL: url),
+              !parsed.isPartial, parsed.hasItem(in: request.knownItems) else { return nil }
+        return FeedRefreshOutcome(
+            podcastID: request.podcastID,
+            result: .success(.updated(parsed, etag: etag, lastModified: lastModified)),
+            fingerprint: FeedParser.fingerprint(of: data), movedTo: url
+        )
     }
 
     /// Reads the feed at the address its publisher announced, following further announcements. Nil if
