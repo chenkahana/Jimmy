@@ -51,7 +51,7 @@ final class PlaybackFailureTests: XCTestCase {
 
     func testTheShellShowsTheMessageAndOffersTheNextEpisode() async throws {
         let (model, episodes) = try await makeModel(hasAudio: [false, true])
-        let root = try showShell(model)
+        let root = try await showShell(model)
         await model.play(episodes[0])
 
         try await waitUntil { self.alert(over: root) != nil }
@@ -66,7 +66,7 @@ final class PlaybackFailureTests: XCTestCase {
 
     func testWithNothingToGoOnToTheMessageOffersOnlyTryAgain() async throws {
         let (model, episodes) = try await makeModel(hasAudio: [false])
-        let root = try showShell(model)
+        let root = try await showShell(model)
         await model.play(episodes[0])
         try await waitUntil { self.alert(over: root) != nil }
         XCTAssertEqual(Set(try XCTUnwrap(alert(over: root)).actions.compactMap(\.title)), ["Try Again", "Cancel"])
@@ -74,7 +74,7 @@ final class PlaybackFailureTests: XCTestCase {
 
     func testNowPlayingShowsTheMessageItselfOnce() async throws {
         let (model, episodes) = try await makeModel(hasAudio: [false, true])
-        let root = try showShell(model)
+        let root = try await showShell(model)
         await model.play(episodes[0], startPlaying: false)
         ShellStore.shared.present(.nowPlaying)
         try await waitUntil { root.topPresented.map { !$0.isBeingPresented } ?? false }
@@ -104,7 +104,7 @@ final class PlaybackFailureTests: XCTestCase {
             ("Onboarding", { Onboarding.shared.isPresented = $0 }),
         ]
         let (model, episodes) = try await makeModel(hasAudio: [false, true])
-        let root = try showShell(model)
+        let root = try await showShell(model)
         for cover in covers {
             // Once with the cover already open, and once with the failure arriving as it opens.
             for isOpen in [true, false] {
@@ -128,8 +128,7 @@ final class PlaybackFailureTests: XCTestCase {
     func testAFailureJustAsACoverClosesIsStillShown() async throws {
         let (model, episodes) = try await makeModel(hasAudio: [true])
         await model.playback?.load(episode: episodes[0])
-        let root = try showShell(model)
-        try await Task.sleep(for: .milliseconds(500))
+        let root = try await showShell(model)
         let covers: [(name: String, open: () -> Void, close: () -> Void)] = [
             ("Now Playing", { ShellStore.shared.present(.nowPlaying) }, { ShellStore.shared.clearPresentation() }),
             ("Settings", { ShellStore.shared.sheet = .settings }, { ShellStore.shared.sheet = nil })
@@ -185,7 +184,7 @@ final class PlaybackFailureTests: XCTestCase {
         }
     }
 
-    private func showShell(_ model: AppModel) throws -> UIViewController {
+    private func showShell(_ model: AppModel) async throws -> UIViewController {
         AppModel.current = model
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
@@ -197,6 +196,8 @@ final class PlaybackFailureTests: XCTestCase {
         window.rootViewController = root
         window.makeKeyAndVisible()
         self.window = window
+        // iOS refuses to present Now Playing until the new window has been laid out.
+        try await Task.sleep(for: .milliseconds(500))
         return root
     }
 
