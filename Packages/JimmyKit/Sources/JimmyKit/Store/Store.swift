@@ -77,6 +77,7 @@ public nonisolated final class Store: Sendable {
         try await pool.read { db in
             var request = Episode
                 .filter(Column("podcastID") == podcastID.uuidString)
+                .filter(sql: "NOT EXISTS (SELECT 1 FROM suppressed_episode_aliases WHERE aliasID = episodes.id)")
                 .order(Column("publishedDate").desc)
             if let limit {
                 request = request.limit(limit)

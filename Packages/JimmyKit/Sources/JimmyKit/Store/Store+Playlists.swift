@@ -27,6 +27,7 @@ nonisolated extension Store {
                 sql = """
                     SELECT COUNT(*) FROM episodes e
                     WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
+                    AND NOT EXISTS (SELECT 1 FROM suppressed_episode_aliases WHERE aliasID = e.id)
                     """
             case .inProgress:
                 sql = "SELECT COUNT(*) FROM progress WHERE position > 0 AND isFinished = 0"
@@ -38,6 +39,7 @@ nonisolated extension Store {
                     LEFT JOIN progress p ON e.id = p.episodeID
                     WHERE p.isFinished IS NOT 1
                     AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
+                    AND NOT EXISTS (SELECT 1 FROM suppressed_episode_aliases WHERE aliasID = e.id)
                     """
             case .starred:
                 sql = "SELECT COUNT(*) FROM episodes WHERE starred = 1"
@@ -53,6 +55,7 @@ nonisolated extension Store {
             return try Episode.fetchAll(db, sql: """
                 SELECT e.* FROM episodes e
                 WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
+                AND NOT EXISTS (SELECT 1 FROM suppressed_episode_aliases WHERE aliasID = e.id)
                 ORDER BY publishedDate DESC
                 LIMIT ?
                 """, arguments: [limit])
@@ -81,6 +84,7 @@ nonisolated extension Store {
                 LEFT JOIN progress p ON e.id = p.episodeID
                 WHERE p.isFinished IS NOT 1
                 AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
+                AND NOT EXISTS (SELECT 1 FROM suppressed_episode_aliases WHERE aliasID = e.id)
                 ORDER BY e.publishedDate DESC
                 LIMIT ?
                 """, arguments: [limit])

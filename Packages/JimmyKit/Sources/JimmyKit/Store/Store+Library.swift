@@ -204,9 +204,33 @@ nonisolated extension Store {
     private static func resolvePublisherEpisode(
         _ episode: Episode, guid: String?, unique: Bool, podcastID: UUID, feedURL: URL, db: Database
     ) throws -> (episode: Episode, isNew: Bool, acceptsMetadata: Bool) {
+        if let audioURL = episode.audioURL,
+           let alias = try Row.fetchOne(db, sql: """
+               SELECT a.aliasID, a.canonicalID, COALESCE(c.feedGUID, e.feedGUID) AS knownGUID
+               FROM suppressed_episode_aliases a
+               JOIN episodes e ON e.id = a.aliasID
+               JOIN episodes c ON c.id = a.canonicalID
+               WHERE e.podcastID = ? AND e.audioURL = ?
+               ORDER BY e.id LIMIT 1
+               """, arguments: [podcastID.uuidString, audioURL.absoluteString]) {
+            let aliasID: String = alias["aliasID"]
+            let canonicalID: String = alias["canonicalID"]
+            let knownGUID: String? = alias["knownGUID"]
+            if let guid, !unique || (knownGUID != nil && knownGUID != guid) {
+                // New publisher evidence contradicts the cleanup. Restore the original listing.
+                try db.execute(sql: "DELETE FROM episode_duplicate_aliases WHERE aliasID = ?", arguments: [aliasID])
+            } else if let canonical = try Episode.fetchOne(db, key: canonicalID) {
+                return (canonical, false, true)
+            }
+        }
         if let guid, unique {
             let matches = try Episode.fetchAll(db, sql: """
-                SELECT * FROM episodes WHERE podcastID = ? AND feedGUID = ? LIMIT 2
+                SELECT DISTINCT canonical.* FROM episodes matched
+                LEFT JOIN suppressed_episode_aliases alias ON alias.aliasID = matched.id
+                JOIN episodes canonical ON canonical.id = COALESCE(alias.canonicalID, matched.id)
+                WHERE matched.podcastID = ? AND matched.feedGUID = ?
+                AND (canonical.feedGUID IS NULL OR canonical.feedGUID = matched.feedGUID)
+                LIMIT 2
                 """, arguments: [podcastID.uuidString, guid])
             if matches.count == 1 { return (matches[0], false, true) }
         }

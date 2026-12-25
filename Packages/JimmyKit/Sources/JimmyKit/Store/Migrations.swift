@@ -167,6 +167,7 @@ nonisolated enum Migrations {
                     AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id);
                 """)
         }
+        EpisodeDuplicateCleanup.register(on: &migrator)
     }
 
     // MARK: - v25_seed_smart_playlists

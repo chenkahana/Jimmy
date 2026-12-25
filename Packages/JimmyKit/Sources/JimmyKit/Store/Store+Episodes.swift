@@ -63,12 +63,14 @@ nonisolated extension Store {
         if let podcastID {
             episodes = try Episode
                 .filter(Column("podcastID") == podcastID.uuidString)
+                .filter(sql: "NOT EXISTS (SELECT 1 FROM suppressed_episode_aliases WHERE aliasID = episodes.id)")
                 .order(Column("publishedDate").desc)
                 .fetchAll(db)
         } else {
             episodes = try Episode.fetchAll(db, sql: """
                 SELECT episodes.* FROM episodes
                 WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = episodes.podcastID)
+                AND NOT EXISTS (SELECT 1 FROM suppressed_episode_aliases WHERE aliasID = episodes.id)
                 ORDER BY publishedDate DESC
                 """)
         }

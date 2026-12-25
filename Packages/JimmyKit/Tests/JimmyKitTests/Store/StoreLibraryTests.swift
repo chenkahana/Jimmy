@@ -228,6 +228,74 @@ struct StoreLibraryTests {
         #expect(try await store.episodes(podcastID: two.id).first?.audioURL == updated.episodes.first?.audioURL)
     }
 
+    @Test func existingDuplicatesLeaveOneLibraryRowAndKeepItsListenerState() async throws {
+        let (store, _) = try makeStore()
+        let feedURL = URL(string: "https://publisher.example.com/feed.xml")!
+        let podcast = try await store.subscribe(feedURL: feedURL, parsed: .init(podcast: .init(title: "Mock show"), episodes: []))
+        let date = Date(timeIntervalSince1970: 1_785_000_731)
+        let older = Episode(podcastID: podcast.id, title: "Mock  Interview", audioURL: URL(string: "https://old.example/interview.mp3"),
+                            publishedDate: date, duration: 600, isNew: false, starred: true)
+        let newer = Episode(podcastID: podcast.id, title: " mock interview ", audioURL: URL(string: "https://new.example/interview.mp3"),
+                            publishedDate: date, duration: 600)
+        let repeatedTitle = Episode(podcastID: podcast.id, title: "Mock Interview", audioURL: URL(string: "https://new.example/other.mp3"),
+                                    publishedDate: date.addingTimeInterval(86_400), duration: 600)
+        try await store.pool.write { db in
+            try older.insert(db)
+            try newer.insert(db)
+            try repeatedTitle.insert(db)
+            try db.execute(sql: "UPDATE episodes SET feedGUID = ? WHERE id = ?", arguments: ["known-item", newer.id.uuidString])
+        }
+        try await store.enqueue(older.id, at: 1)
+        try await store.saveProgress(Progress(episodeID: older.id, position: 37, duration: 600))
+        try await store.pool.write { db in try EpisodeDuplicateCleanup.backfill(db) }
+
+        var library = store.observeEpisodes(podcastID: nil).makeAsyncIterator()
+        let ids = try await library.next()?.map { $0.episode.id }
+        #expect(ids == [repeatedTitle.id, older.id])
+        #expect(try await store.episode(id: newer.id)?.id == newer.id)
+        #expect(try await store.progress(for: older.id)?.position == 37)
+        #expect(try await store.queue().map(\.id) == [older.id])
+        #expect(try await store.episode(id: older.id)?.starred == true)
+
+        // The GUID was previously known only on the hidden row. A later host change can
+        // now reach the visible ID without adding another episode or changing queue order.
+        let changedURL = URL(string: "https://another.example/interview.mp3")!
+        let changed = Episode(title: "Corrected interview", audioURL: changedURL, publishedDate: date, duration: 600)
+        let feed = ParsedFeed(podcast: .init(title: "Mock show"), episodes: [changed], publisherItemGUIDs: ["known-item"])
+        #expect(try await store.apply(.init(podcastID: podcast.id, result: .success(.updated(feed, etag: nil, lastModified: nil)))).isEmpty)
+        #expect(try await store.episode(id: older.id)?.audioURL == changedURL)
+        #expect(try await store.episodes(podcastID: podcast.id).map(\.id) == [repeatedTitle.id, older.id])
+
+        // A saved ID is still valid; if it later gets listener state, show it instead of
+        // hiding that state behind the other episode.
+        try await store.saveProgress(Progress(episodeID: newer.id, position: 12, duration: 600))
+        #expect(try await store.episodes(podcastID: podcast.id).count == 3)
+        #expect(try await store.progress(for: newer.id)?.position == 12)
+    }
+
+    @Test func duplicateCleanupDoesNotHideStatefulOrDistinctEpisodes() async throws {
+        let (store, _) = try makeStore()
+        let feedURL = URL(string: "https://publisher.example.com/feed.xml")!
+        let podcast = try await store.subscribe(feedURL: feedURL, parsed: .init(podcast: .init(title: "Mock show"), episodes: []))
+        let date = Date(timeIntervalSince1970: 1_785_000_731)
+        let candidates = (0..<6).map { index in
+            Episode(podcastID: podcast.id, title: index < 2 ? "Same GUID" : (index < 4 ? "Different GUIDs" : "No duration"),
+                    audioURL: URL(string: "https://publisher.example.com/\(index).mp3"), publishedDate: date,
+                    duration: index < 4 ? 600 : nil)
+        }
+        try await store.pool.write { db in
+            for (index, episode) in candidates.enumerated() {
+                try episode.insert(db)
+                let guid: String? = index < 2 ? "reused" : (index < 4 ? "item-\(index)" : nil)
+                try db.execute(sql: "UPDATE episodes SET feedGUID = ? WHERE id = ?", arguments: [guid, episode.id.uuidString])
+            }
+        }
+        try await store.saveProgress(Progress(episodeID: candidates[0].id, position: 11, duration: 600))
+        try await store.enqueue(candidates[1].id, at: 1)
+        try await store.pool.write { db in try EpisodeDuplicateCleanup.backfill(db) }
+        #expect(Set(try await store.episodes(podcastID: podcast.id).map(\.id)) == Set(candidates.map(\.id)))
+    }
+
     @Test func applySkipsAnEpisodeAnOlderBuildSavedUnderARandomID() async throws {
         let (store, path) = try makeStore()
         let feedURL = URL(string: "https://libsyn-example.libsyn.com/feed.xml")!
