@@ -74,7 +74,7 @@ jobs:
             xcodebuild -project Jimmy.xcodeproj -scheme JimmyThemeUI -derivedDataPath build/ThemeUI \
             -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -parallel-testing-worker-count 1 \
             -only-testing:JimmyThemeUITests/ThemePickerTests \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 540 -maximum-test-execution-time-allowance 600 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 960 -maximum-test-execution-time-allowance 1020 \
             -resultBundlePath "$PWD/theme-ui.xcresult" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

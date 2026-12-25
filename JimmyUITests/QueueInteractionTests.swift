@@ -312,8 +312,7 @@ final class QueueInteractionTests: XCTestCase {
         XCTAssertFalse(undo.waitForExistence(timeout: 1), "Nothing was played, so there is nothing to undo")
 
         for episode in [first, third] {
-            episode.swipeRight()
-            app.buttons["Mark Played"].tap()
+            markPlayed(episode, in: app)
         }
         clearPlayed(in: app)
         XCTAssertTrue(app.staticTexts["Removed 2 episodes"].waitForExistence(timeout: 5), app.debugDescription)
@@ -336,8 +335,7 @@ final class QueueInteractionTests: XCTestCase {
         XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 15), app.debugDescription)
         let before = (0..<3).map { rows.element(boundBy: $0).identifier }
         for identifier in before {
-            app.buttons[identifier].swipeRight()
-            app.buttons["Mark Played"].tap()
+            markPlayed(app.buttons[identifier], in: app)
         }
 
         clearPlayed(in: app)
@@ -348,6 +346,16 @@ final class QueueInteractionTests: XCTestCase {
 
         XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual((0..<3).map { rows.element(boundBy: $0).identifier }, before)
+    }
+
+    /// A freshly booted simulator can drop the first swipe, so it is made again if no button appears.
+    @MainActor
+    private func markPlayed(_ episode: XCUIElement, in app: XCUIApplication) {
+        let button = app.buttons["Mark Played"]
+        episode.swipeRight()
+        if !button.waitForExistence(timeout: 5) { episode.swipeRight() }
+        XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
+        button.tap()
     }
 
     @MainActor
