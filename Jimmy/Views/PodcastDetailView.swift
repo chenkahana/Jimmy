@@ -70,9 +70,7 @@ struct PreviewPodcastDetailView: View {
     var body: some View {
         PodcastPage(
             podcast: podcast,
-            isFollowing: appModel.podcasts.contains {
-                FeedURLNormalizer.key(for: $0.feedURL) == FeedURLNormalizer.key(for: podcast.feedURL)
-            },
+            isFollowing: appModel.followedFeedKeys.contains(FeedURLNormalizer.key(for: podcast.feedURL)),
             isUpdatingFollow: isSubscribing,
             onFollow: { Task { await subscribeToPodcast() } },
             onUnfollow: nil,
@@ -236,7 +234,7 @@ struct PodcastDetailView: View {
     var body: some View {
         PodcastPage(
             podcast: podcast,
-            isFollowing: appModel.podcasts.contains { $0.feedURL == podcast.feedURL },
+            isFollowing: appModel.followedFeedKeys.contains(FeedURLNormalizer.key(for: podcast.feedURL)),
             isUpdatingFollow: isSubscribing,
             onFollow: { Task { await subscribeToPodcast() } },
             onUnfollow: { showingUnsubscribeAlert = true },

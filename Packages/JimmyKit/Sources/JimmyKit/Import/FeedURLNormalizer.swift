@@ -19,6 +19,11 @@ public nonisolated enum FeedURLNormalizer {
         identityKey(for: SecureURL.upgraded(url))
     }
 
+    /// The key without the query, which is where an address keeps an expiry time or a signature.
+    static func keyWithoutQuery(for url: URL) -> String {
+        String(key(for: url).prefix { $0 != "?" })
+    }
+
     /// The key without the `http` rule. Stored episode IDs are hashed from it, so it must not change.
     static func identityKey(for url: URL) -> String {
         var scheme = (url.scheme ?? "").lowercased()

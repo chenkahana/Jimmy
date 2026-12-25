@@ -46,10 +46,10 @@ nonisolated public enum FeedIDs: Sendable {
         return generateDeterministicUUID(from: "queue-preview-v1:\(feed.utf8.count):\(feed)\(item)")
     }
 
-    /// For an item whose enclosure address already belongs to another episode of the same feed.
-    static func generateFeedScopedEpisodeID(feedURL: URL, guid: String) -> UUID {
+    /// For an item whose enclosure address was already used by other episodes of the same feed.
+    static func generateFeedScopedEpisodeID(feedURL: URL, detail: String) -> UUID {
         let feed = FeedURLNormalizer.identityKey(for: feedURL)
-        return generateDeterministicUUID(from: "feed-guid-v1:\(feed.utf8.count):\(feed)\(guid)")
+        return generateDeterministicUUID(from: "feed-item-v1:\(feed.utf8.count):\(feed)\(detail)")
     }
 
     // MARK: - Private Implementation

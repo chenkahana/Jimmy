@@ -53,6 +53,15 @@ nonisolated public struct ParsedFeed: Sendable {
     /// The document broke off or broke down partway, so later episodes and show fields may be missing.
     public var isPartial = false
 
+    /// The GUIDs that only one episode has, by episode ID.
+    public var uniqueGUIDs: [UUID: String] {
+        let counts = Dictionary(publisherItemGUIDs.compactMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)
+        let pairs = zip(episodes, publisherItemGUIDs).compactMap { episode, guid in
+            guid.flatMap { counts[$0] == 1 ? (episode.id, $0) : nil }
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+    }
+
     public init(
         podcast: PodcastInfo,
         episodes: [Episode],

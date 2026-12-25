@@ -11,47 +11,46 @@ extension AppModel {
         guard let readyStore else { throw AppModelError.storeNotReady }
 
         // A followed show may have moved since `feedURL` was published, and the old address may be gone.
-        let fetchableURL = try await readyStore.currentFeedURL(for: FeedURLNormalizer.fetchableURL(for: feedURL))
-        let fetchResult = try await feedFetcher.fetch(from: fetchableURL, etag: nil, lastModified: nil)
+        let address = FeedURLNormalizer.fetchableURL(for: feedURL)
+        let currentURL = try await readyStore.currentFeedURL(for: address)
+        let feed: ReadFeed
+        do {
+            feed = try await readFeed(at: currentURL)
+        } catch {
+            // Or the new address is gone and the old one works again. The next refresh moves the show back.
+            guard currentURL != address, let old = try? await readFeed(at: address) else { throw error }
+            return try await readyStore.subscribe(feedURL: address, parsed: old.parsed)
+        }
+        return try await readyStore.subscribe(feedURL: currentURL, parsed: feed.parsed, etag: feed.etag,
+                                              lastModified: feed.lastModified, fingerprint: feed.fingerprint)
+    }
 
-        let data: Data
+    private struct ReadFeed {
+        let parsed: ParsedFeed
         let etag: String?
         let lastModified: String?
-        switch fetchResult {
-        case .notModified:
-            // Can't happen on a first fetch (no validators were sent), but a podcast with no
-            // episodes yet is a better outcome than crashing on it.
-            data = Data()
-            etag = nil
-            lastModified = nil
-        case .fetched(let fetchedData, let fetchedETag, let fetchedLastModified, _):
-            data = fetchedData
-            etag = fetchedETag
-            lastModified = fetchedLastModified
-        }
+        let fingerprint: String
+    }
 
-        let podcastID = FeedIDs.generatePodcastID(from: fetchableURL)
-        let parsed = try FeedParser.parse(data: data, podcastID: podcastID, feedURL: fetchableURL)
-        return try await readyStore.subscribe(feedURL: fetchableURL, parsed: parsed, etag: etag,
-                                              lastModified: lastModified, fingerprint: FeedParser.fingerprint(of: data))
+    private func readFeed(at url: URL) async throws -> ReadFeed {
+        // With no validators sent, a server has nothing to answer "not modified" to. An empty document is
+        // then reported as a broken feed.
+        var data = Data(), etag: String?, lastModified: String?
+        if case .fetched(let body, let newETag, let newLastModified, _) =
+            try await feedFetcher.fetch(from: url, etag: nil, lastModified: nil) {
+            (data, etag, lastModified) = (body, newETag, newLastModified)
+        }
+        let parsed = try FeedParser.parse(data: data, podcastID: FeedIDs.generatePodcastID(from: url), feedURL: url)
+        return ReadFeed(parsed: parsed, etag: etag, lastModified: lastModified, fingerprint: FeedParser.fingerprint(of: data))
     }
 
     /// Fetches and parses `feedURL` without saving anything — for a Discover search result's
     /// preview, shown before the user has subscribed.
     func previewPodcast(feedURL: URL) async throws -> (podcast: JimmyKit.Podcast, episodes: [JimmyKit.Episode]) {
         let fetchableURL = FeedURLNormalizer.fetchableURL(for: feedURL)
-        let fetchResult = try await feedFetcher.fetch(from: fetchableURL, etag: nil, lastModified: nil)
-
-        let data: Data
-        switch fetchResult {
-        case .notModified:
-            data = Data()
-        case .fetched(let fetchedData, _, _, _):
-            data = fetchedData
-        }
-
+        let parsed = try await readFeed(at: fetchableURL).parsed
         let podcastID = FeedIDs.generatePodcastID(from: fetchableURL)
-        let parsed = try FeedParser.parse(data: data, podcastID: podcastID, feedURL: fetchableURL)
+        previewGUIDs[podcastID] = parsed.uniqueGUIDs
         let title = parsed.podcast.title ?? fetchableURL.absoluteString
         let podcast = JimmyKit.Podcast(
             id: podcastID,
@@ -80,7 +79,7 @@ extension AppModel {
             author: podcast.author, description: podcast.description, feedURL: podcast.feedURL,
             artworkURL: podcast.artworkURL
         )
-        return try await readyStore.appendPreviewEpisode(episode, from: source)
+        return try await readyStore.appendPreviewEpisode(episode, from: source, guid: previewGUIDs[podcast.id]?[episode.id])
     }
 
     /// Remove subscription-only episodes and their downloads while keeping explicitly retained

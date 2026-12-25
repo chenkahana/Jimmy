@@ -42,6 +42,11 @@ final class AppModel: Sendable {
     /// The subscribed podcasts, kept current by `store.observePodcasts()` — see
     /// `AppModel+Library.swift`. Empty (rather than stale) whenever `launchState` isn't `.ready`.
     private(set) var podcasts: [JimmyKit.Podcast] = []
+    /// `FeedURLNormalizer` keys of every address the subscribed podcasts have or had, so a directory that still
+    /// lists a show's old address finds it followed.
+    private(set) var followedFeedKeys: Set<String> = []
+    /// Publisher IDs of the previewed episodes by podcast and episode, for `appendPreviewEpisode`.
+    @ObservationIgnored var previewGUIDs: [UUID: [UUID: String]] = [:]
     /// False until `podcasts` holds the store's first snapshot, so an empty library can be told apart from
     /// one that hasn't loaded yet.
     private(set) var hasLoadedPodcasts = false
@@ -146,6 +151,7 @@ final class AppModel: Sendable {
         podcastsObservationTask?.cancel()
         podcastsObservationTask = nil
         podcasts = []
+        followedFeedKeys = []
         hasLoadedPodcasts = false
 
         guard case .ready(let ready) = launchState else { return }
@@ -153,8 +159,11 @@ final class AppModel: Sendable {
         podcastsObservationTask = Task { [weak self] in
             do {
                 for try await podcasts in store.observePodcasts() {
+                    // A move changes the podcast too, so former addresses need no observation of their own.
+                    let keys = (try? await store.followedFeedKeys()) ?? Set(podcasts.map { FeedURLNormalizer.key(for: $0.feedURL) })
                     guard let self, !Task.isCancelled else { return }
                     self.podcasts = podcasts
+                    self.followedFeedKeys = keys
                     self.hasLoadedPodcasts = true
                 }
             } catch {
