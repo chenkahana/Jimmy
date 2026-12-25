@@ -140,6 +140,25 @@ final class LinkFollowerTests: XCTestCase {
         XCTAssertNotNil(follower.outcome)
     }
 
+    /// The answer and the spinner's timer can both be waiting for the main actor, the answer first.
+    func testProgressDoesNotOutliveTheFollow() async throws {
+        let gate = HeldRefreshResponse()
+        makeModel { _ in .heldHTTPError(gate) }
+        let follower = LinkFollower()
+        let feedURL = feedURL
+
+        let follow = Task { await follower.follow(feedURL) }
+        try await Task.sleep(for: .seconds(SpinnerDelay.seconds / 2))
+        gate.release()
+        holdMainActor(for: SpinnerDelay.seconds)
+        await follow.value
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertFalse(follower.isSlow)
+    }
+
+    private func holdMainActor(for seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
+
     // MARK: - Error text
 
     func testAnErrorWithItsOwnTextIsShownAsIs() {
