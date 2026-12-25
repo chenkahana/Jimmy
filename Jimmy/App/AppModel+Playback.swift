@@ -314,7 +314,7 @@ extension AppModel {
     }
 
     private static func loadArtworkImage(from url: URL) async -> UIImage? {
-        let request = URLRequest(url: url, timeoutInterval: 5.0)
+        let request = URLRequest(url: SecureURL.upgraded(url), timeoutInterval: 5.0)
         guard let (data, _) = try? await URLSession.shared.data(for: request) else { return nil }
         return UIImage(data: data)
     }

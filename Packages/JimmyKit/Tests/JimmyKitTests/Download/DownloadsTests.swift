@@ -68,6 +68,19 @@ struct DownloadsTests {
         #expect(downloads.fileURL(for: episode.id) == fileURL)
     }
 
+    @Test func aPlainHTTPAddressIsDownloadedOverHTTPS() async {
+        let (downloads, _, _) = makeSUT()
+        let file = "\(UUID().uuidString).mp3"
+        let secure = URL(string: "https://example.com/\(file)")!
+        DownloadStubURLProtocol.stub(url: secure, data: Data([1]))
+        defer { DownloadStubURLProtocol.removeStub(url: secure) }
+
+        let episode = makeEpisode(url: URL(string: "http://example.com/\(file)"))
+        downloads.download(episode)
+        await waitUntil { [.done, .failed].contains(downloads.states[episode.id]) }
+        #expect(downloads.states[episode.id] == .done)
+    }
+
     // MARK: - Files from builds before download records
 
     @Test func adoptsADownloadFileThatHasNoRecord() async throws {

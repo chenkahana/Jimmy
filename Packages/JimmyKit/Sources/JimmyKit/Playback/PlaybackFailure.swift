@@ -44,7 +44,8 @@ public nonisolated extension PlaybackFailure.Reason {
             case (NSURLErrorDomain, NSURLErrorFileDoesNotExist),
                  (NSURLErrorDomain, NSURLErrorNoPermissionsToReadFile),
                  (NSURLErrorDomain, NSURLErrorUserAuthenticationRequired),
-                 (NSURLErrorDomain, NSURLErrorResourceUnavailable):
+                 (NSURLErrorDomain, NSURLErrorResourceUnavailable),
+                 (NSURLErrorDomain, NSURLErrorAppTransportSecurityRequiresSecureConnection):
                 self = .notAvailable
                 return
             default:

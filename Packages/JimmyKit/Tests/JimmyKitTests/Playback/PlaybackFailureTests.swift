@@ -15,6 +15,7 @@ struct PlaybackFailureTests {
         (NSURLErrorNoPermissionsToReadFile, .notAvailable), // 403
         (NSURLErrorUserAuthenticationRequired, .notAvailable), // 401
         (NSURLErrorResourceUnavailable, .notAvailable), // 410 and 5xx
+        (NSURLErrorAppTransportSecurityRequiresSecureConnection, .notAvailable), // http with no https
         (NSURLErrorNetworkConnectionLost, .other),
         (NSURLErrorTimedOut, .other),
         (NSURLErrorCannotFindHost, .other)

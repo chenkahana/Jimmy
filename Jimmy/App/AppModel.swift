@@ -207,7 +207,7 @@ final class AppModel: Sendable {
                     let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
                     return documentsDirectory?.appendingPathComponent(audioURL.path)
                 }
-                return downloads.fileURL(for: episode.id) ?? episode.audioURL
+                return downloads.fileURL(for: episode.id) ?? episode.audioURL.map(SecureURL.upgraded)
             }
             playback.beginNaturalQueueHandoff = { QueueHandoffBackgroundTime.begin() }
             let audioSession = AudioSessionController(playback: playback)

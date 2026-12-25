@@ -1,6 +1,7 @@
 import os
 import Foundation
 import ImageIO
+import JimmyKit
 import SwiftUI
 import UIKit
 
@@ -190,7 +191,7 @@ final class BulletproofImageCache: ObservableObject {
     
     private nonisolated static func artworkRequest(for url: URL) -> URLRequest {
         // Keep the original GET identity, including the query, even if the server redirects.
-        URLRequest(url: url)
+        URLRequest(url: SecureURL.upgraded(url))
     }
 
     @concurrent

@@ -90,7 +90,7 @@ public final class Downloads {
         if states[episode.id] == .done { return }
         deletedEpisodeIDs.remove(episode.id)
 
-        let task = session.downloadTask(with: url)
+        let task = session.downloadTask(with: SecureURL.upgraded(url))
         task.taskDescription = episode.id.uuidString
         activeTasks[episode.id] = task
         progress[episode.id] = 0
