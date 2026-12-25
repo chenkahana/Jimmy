@@ -17,14 +17,14 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
     private let downloadsDirectory: URL
     private let onProgress: @Sendable (UUID, Double) -> Void
     private let onFinished: @Sendable (FinishedDownload) -> Void
-    private let onFailed: @Sendable (UUID) -> Void
+    private let onFailed: @Sendable (UUID, DownloadFailure) -> Void
     private let onBackgroundEventsFinished: @Sendable () -> Void
 
     init(
         downloadsDirectory: URL,
         onProgress: @escaping @Sendable (UUID, Double) -> Void,
         onFinished: @escaping @Sendable (FinishedDownload) -> Void,
-        onFailed: @escaping @Sendable (UUID) -> Void,
+        onFailed: @escaping @Sendable (UUID, DownloadFailure) -> Void,
         onBackgroundEventsFinished: @escaping @Sendable () -> Void
     ) {
         self.downloadsDirectory = downloadsDirectory
@@ -40,6 +40,12 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
         didFinishDownloadingTo location: URL
     ) {
         guard let episodeID = Self.episodeID(from: downloadTask) else { return }
+        // A "not found" page downloads as successfully as an episode does.
+        if let response = downloadTask.response as? HTTPURLResponse,
+           let failure = DownloadFailure(httpStatus: response.statusCode) {
+            onFailed(episodeID, failure)
+            return
+        }
         let fileName = "\(episodeID.uuidString).mp3"
         let destination = downloadsDirectory.appendingPathComponent(fileName)
         do {
@@ -57,7 +63,7 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
                 byteCount: Int64(size)
             ))
         } catch {
-            onFailed(episodeID)
+            onFailed(episodeID, DownloadFailure(error: error))
         }
     }
 
@@ -76,7 +82,7 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
         guard let error, let episodeID = Self.episodeID(from: task) else { return }
         let nsError = error as NSError
         guard nsError.code != NSURLErrorCancelled else { return }
-        onFailed(episodeID)
+        onFailed(episodeID, DownloadFailure(error: error))
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

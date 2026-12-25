@@ -171,6 +171,8 @@ extension Download: FetchableRecord, PersistableRecord {
             relativePath: row["relativePath"],
             byteCount: row["byteCount"],
             state: row["state"],
+            // A reason this version doesn't know, e.g. after going back to an older one, is still a failure.
+            failure: (row["failureReason"] as String?).map { DownloadFailure(rawValue: $0) ?? .other },
             updatedAt: row["updatedAt"] ?? Date()
         )
     }
@@ -180,6 +182,7 @@ extension Download: FetchableRecord, PersistableRecord {
         container["relativePath"] = relativePath
         container["byteCount"] = byteCount
         container["state"] = state
+        container["failureReason"] = failure?.rawValue
         container["updatedAt"] = updatedAt
     }
 }

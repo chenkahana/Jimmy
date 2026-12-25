@@ -65,8 +65,8 @@ public final class Downloads {
             onFinished: { [weak self] finished in
                 Task { @MainActor in await self?.handleFinished(finished) }
             },
-            onFailed: { [weak self] episodeID in
-                Task { @MainActor in await self?.handleFailed(episodeID) }
+            onFailed: { [weak self] episodeID, failure in
+                Task { @MainActor in await self?.handleFailed(episodeID, failure) }
             },
             onBackgroundEventsFinished: { [weak self] in
                 Task { @MainActor in self?.completeBackgroundEvents() }
@@ -158,6 +158,11 @@ public final class Downloads {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// Why `episodeID`'s last download failed, or `nil` if it didn't fail or nothing was reported.
+    public func failure(for episodeID: UUID) -> DownloadFailure? {
+        recordsByEpisode[episodeID]?.failure
+    }
+
     /// Stores `completion` to be called once the background session's queued delegate callbacks
     /// have all been delivered — wire this up from
     /// `UIApplicationDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)`.
@@ -183,8 +188,13 @@ public final class Downloads {
     }
 
     // MARK: - Delegate callbacks (already hopped to the main actor)
+    //
+    // Both wait for the launch reconcile: a background download that ended while the app was closed
+    // reports here at once, and the reconcile would then overwrite the result with a plain failure.
+    // Internal (not `private`) so tests can deliver a result that early.
 
-    private func handleFinished(_ finished: DownloadSessionDelegate.FinishedDownload) async {
+    func handleFinished(_ finished: DownloadSessionDelegate.FinishedDownload) async {
+        await launchReconcile?.value
         guard !deletedEpisodeIDs.contains(finished.episodeID) else {
             removeFile(of: finished.episodeID)
             return
@@ -204,10 +214,12 @@ public final class Downloads {
         onDownloadFinished?(finished.episodeID, baseDirectory.appendingPathComponent(finished.relativePath))
     }
 
-    private func handleFailed(_ episodeID: UUID) async {
+    func handleFailed(_ episodeID: UUID, _ failure: DownloadFailure) async {
+        await launchReconcile?.value
         // A task that `cancel` or `delete` already dropped reports a cancellation error here; that
         // isn't a failure, and recording one would bring back the record the user just removed.
-        guard activeTasks.removeValue(forKey: episodeID) != nil else { return }
+        let hasUnfinishedRecord = recordsByEpisode[episodeID].map { $0.state != .done } ?? false
+        guard activeTasks.removeValue(forKey: episodeID) != nil || hasUnfinishedRecord else { return }
         states[episodeID] = .failed
         var record = recordsByEpisode[episodeID] ?? Download(
             episodeID: episodeID,
@@ -216,6 +228,7 @@ public final class Downloads {
             updatedAt: Date()
         )
         record.state = .failed
+        record.failure = failure
         record.updatedAt = Date()
         recordsByEpisode[episodeID] = record
         write { [store] in try? await store.saveDownload(record) }

@@ -167,6 +167,9 @@ nonisolated enum Migrations {
                     AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id);
                 """)
         }
+        migrator.registerMigration("v33_download_failure_reason") { db in
+            try db.execute(sql: "ALTER TABLE downloads ADD COLUMN failureReason TEXT")
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

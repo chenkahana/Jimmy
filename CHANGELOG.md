@@ -10,6 +10,8 @@ All notable changes to Jimmy are recorded here. The format follows
 
 - Unfollowing a show deletes its downloaded files too. Files left behind by earlier versions are removed at launch.
 - Downloaded episodes no longer take up space in iCloud and device backups. Imported audio is still backed up.
+- A failed download says why: no space, no connection, or a file that isn't available.
+- A missing file's error page is no longer saved as if it were the episode.
 
 ## [7.3.2] - 2026-12-22
 
