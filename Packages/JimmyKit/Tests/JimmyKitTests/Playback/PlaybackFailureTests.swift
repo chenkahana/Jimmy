@@ -58,7 +58,7 @@ struct PlaybackFailureTests {
         #expect(playback.failure == nil)
     }
 
-    @Test func tryAgainFollowsAnAddressThatAppearedOrWentAway() async {
+    @Test func tryAgainUsesAnAddressThatAppearedAndKeepsOneThatWentAway() async {
         let (playback, engine, _) = makeSUT()
         let episode = Episode(title: "A", audioURL: nil, duration: 100)
         let failure = PlaybackFailure(episodeID: episode.id, reason: .notAvailable)
@@ -71,12 +71,13 @@ struct PlaybackFailureTests {
         #expect(playback.failure == nil)
         #expect(engine.loadedURLs.count == 1)
 
+        // A stored episode that lost its address leaves the last known one to try.
         await engine.simulateItemFailed()
         playback.updateAudioURL(nil, for: episode.id)
-        playback.dismissFailure()
         playback.play()
-        #expect(playback.failure == failure)
-        #expect(!playback.isPlaying)
+        #expect(playback.failure == nil)
+        #expect(playback.isPlaying)
+        #expect(engine.loadedURLs.count == 2)
     }
 
     // MARK: - When it is published
