@@ -28,6 +28,8 @@ final class LinkFollower {
         guard inFlight.insert(feedURL).inserted else { return }
         let slowTimer = Task {
             try await Task.sleep(for: .seconds(SpinnerDelay.seconds))
+            // The follow can end while this waits for its turn on the main actor.
+            guard inFlight.contains(feedURL) else { return }
             isSlow = true
             AccessibilityService.shared.announce(String(localized: "Following show…"))
         }
