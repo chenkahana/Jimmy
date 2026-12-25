@@ -18,9 +18,9 @@ enum LocalAudioImportError: Error, LocalizedError {
         case .unsupportedOpus:
             return String(localized: "Jimmy can't play this Opus file on this device. Share an M4A or MP3 copy instead.")
         case .fileAccessDenied:
-            return "Couldn't access the audio file."
+            return String(localized: "Couldn't access the audio file.")
         case .storeNotReady:
-            return "The library isn't ready yet."
+            return String(localized: "The library isn't ready yet.")
         }
     }
 }
@@ -94,9 +94,9 @@ final class LocalAudioImporter: ObservableObject {
             let audioURL = try copyIntoContainer(url, title: title)
             let podcast = JimmyKit.Podcast(
                 id: Self.importedAudioPodcastID,
-                title: "Imported audio",
-                cleanTitle: "Imported audio",
-                author: "Local Files",
+                title: String(localized: "Imported audio"),
+                cleanTitle: String(localized: "Imported audio"),
+                author: String(localized: "Local Files"),
                 feedURL: Self.importedAudioFeedURL
             )
             let episode = JimmyKit.Episode(
@@ -107,7 +107,7 @@ final class LocalAudioImporter: ObservableObject {
                 title: title,
                 audioURL: audioURL,
                 publishedDate: Date(),
-                description: "Imported audio file"
+                description: String(localized: "Imported audio file")
             )
 
             try await store.addLocalEpisode(episode, to: podcast)
@@ -157,7 +157,7 @@ final class LocalAudioImporter: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .components(separatedBy: invalidCharacters)
             .joined(separator: "_")
-        return cleaned.isEmpty ? "Imported Audio" : cleaned
+        return cleaned.isEmpty ? String(localized: "Imported Audio") : cleaned
     }
 }
 

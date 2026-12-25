@@ -120,9 +120,9 @@ struct DiscoverView: View {
             .navigationDestination(item: $selectedCatalog) { destination in
                 switch destination {
                 case .popular:
-                    catalogPage(title: "Top Charts", shows: landingModel.chart(topic: nil), source: "popular")
+                    catalogPage(title: String(localized: "Top Charts"), shows: landingModel.chart(topic: nil), source: "popular")
                 case .topic(let topic):
-                    catalogPage(title: topic, shows: landingModel.chart(topic: topic), source: "topic-\(topic)")
+                    catalogPage(title: DiscoverTopic.title(topic), shows: landingModel.chart(topic: topic), source: "topic-\(topic)")
                 }
             }
     }
@@ -471,17 +471,17 @@ extension DiscoverView {
         switch shelf.kind {
         case .becauseYouFollow(let showTitle, let topic):
             DiscoverShelf(
-                title: "Because You Follow \(showTitle)",
-                subtitle: "More \(topic) from the charts",
+                title: String(localized: "Because You Follow \(showTitle)"),
+                subtitle: String(localized: "More \(DiscoverTopic.title(topic)) from the charts"),
                 shows: shelf.shows, detail: { $0.show.author },
                 sourceID: { "\(source)-\($0.id)" }, namespace: discoverNamespace,
                 onOpen: { openPodcast($0.show, sourceID: "\(source)-\($0.id)") }
             )
         case .topOfEachTopic:
             DiscoverShelf(
-                title: "Top Show in Each Topic",
+                title: String(localized: "Top Show in Each Topic"),
                 subtitle: nil,
-                shows: shelf.shows, detail: { $0.show.genre },
+                shows: shelf.shows, detail: { DiscoverTopic.title($0.show.genre) },
                 sourceID: { "\(source)-\($0.id)" }, namespace: discoverNamespace,
                 onOpen: { openPodcast($0.show, sourceID: "\(source)-\($0.id)") }
             )
@@ -495,9 +495,9 @@ extension DiscoverView {
         let shows = model.chart(topic: topic)
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.md) {
             DiscoverSectionTitle(
-                title: "Top Charts",
-                subtitle: topic.map { "\($0) · ranked among all Apple Podcasts shows" }
-                    ?? "Apple Podcasts · United States"
+                title: String(localized: "Top Charts"),
+                subtitle: topic.map { String(localized: "\(DiscoverTopic.title($0)) · ranked among all Apple Podcasts shows") }
+                    ?? String(localized: "Apple Podcasts · United States")
             )
             .padding(.horizontal, DiscoverLayout.margin)
             if model.topics.count > 1 {

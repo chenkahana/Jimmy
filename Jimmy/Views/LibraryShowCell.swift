@@ -37,7 +37,7 @@ struct LibraryShowCell: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityHint(newEpisodeCount > 0 ? Text("^[\(newEpisodeCount) new episode](inflect: true)") : Text(""))
+        .accessibilityHint(newEpisodeCount > 0 ? Text("\(newEpisodeCount) new episodes") : Text(""))
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(.rect)
     }

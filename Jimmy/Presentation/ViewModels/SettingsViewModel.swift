@@ -414,18 +414,20 @@ class SettingsViewModel: ObservableObject {
     }
     
     // MARK: - Additional Import/Export Actions
-    func importFromJSON(fileURL: URL? = nil) async {
+    /// Whether it followed any show.
+    @discardableResult
+    func importFromJSON(fileURL: URL? = nil) async -> Bool {
         guard let fileURL = fileURL else {
             await MainActor.run {
-                self.jsonImportMessage = "No file selected"
-                self.showAlert(.jsonImport("No file selected"))
+                self.jsonImportMessage = String(localized: "No file selected")
+                self.showAlert(.jsonImport(String(localized: "No file selected")))
             }
-            return
+            return false
         }
         
         await MainActor.run {
             self.isJSONImporting = true
-            self.jsonImportMessage = "Reading JSON file…"
+            self.jsonImportMessage = String(localized: "Reading JSON file…")
         }
         
         defer { 
@@ -446,26 +448,28 @@ class SettingsViewModel: ObservableObject {
             // Read the file data
             let data = try await Self.readFile(fileURL)
             await MainActor.run {
-                self.jsonImportMessage = "Parsing JSON data…"
+                self.jsonImportMessage = String(localized: "Parsing JSON data…")
             }
 
             let outcome = try await SubscriptionImporter.importSubscriptions(from: data, format: .appleBulkJSON)
             if outcome.importedCount == 0 {
                 await MainActor.run {
-                    self.jsonImportMessage = "No new podcasts found in the JSON file"
-                    self.showAlert(.jsonImport("No new podcasts found in the JSON file"))
+                    self.jsonImportMessage = String(localized: "No new podcasts found in the JSON file")
+                    self.showAlert(.jsonImport(String(localized: "No new podcasts found in the JSON file")))
                 }
             } else {
                 await MainActor.run {
-                    self.jsonImportMessage = "Successfully imported \(outcome.importedCount) new podcast(s)"
+                    self.jsonImportMessage = String(localized: "Successfully imported \(outcome.importedCount) new podcasts")
                 }
-                showSuccess("Successfully imported \(outcome.importedCount) new podcast(s)")
+                showSuccess(String(localized: "Successfully imported \(outcome.importedCount) new podcasts"))
             }
+            return outcome.importedCount > 0
         } catch {
             await MainActor.run {
-                self.jsonImportMessage = "Failed to read file: \(error.localizedDescription)"
-                self.showAlert(.jsonImport("Failed to read file: \(error.localizedDescription)"))
+                self.jsonImportMessage = String(localized: "Failed to read file: \(error.localizedDescription)")
+                self.showAlert(.jsonImport(String(localized: "Failed to read file: \(error.localizedDescription)")))
             }
+            return false
         }
     }
     

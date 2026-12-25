@@ -93,8 +93,8 @@ nonisolated public enum FeedError: Error, Sendable, Equatable {
 extension FeedError: LocalizedError {
     public nonisolated var errorDescription: String? {
         switch self {
-        case .malformed: String(localized: "This show's feed is damaged and can't be read.")
-        case .notAFeed: String(localized: "This address isn't a podcast feed.")
+        case .malformed: String(localized: "This show's feed is damaged and can't be read.", bundle: .module)
+        case .notAFeed: String(localized: "This address isn't a podcast feed.", bundle: .module)
         }
     }
 }

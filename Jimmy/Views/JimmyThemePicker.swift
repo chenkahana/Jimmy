@@ -24,14 +24,15 @@ struct JimmyThemePicker: View {
                 Text("Choose a theme to preview it. Apply keeps it; Cancel restores your current theme.")
             }
             Section("Device Appearance") {
-                option(.system, id: "system", name: "System", subtitle: "Follows your iPhone")
-                option(.nativeLight, id: "light", name: "Light", subtitle: "Jimmy’s original light appearance")
-                option(.nativeDark, id: "dark", name: "Dark", subtitle: "Jimmy’s original dark appearance")
+                option(.system, id: "system", name: JimmyThemeAppearance.system.name, subtitle: String(localized: "Follows your iPhone"))
+                option(.nativeLight, id: "light", name: String(localized: "Light"), subtitle: String(localized: "Jimmy’s original light appearance"))
+                option(.nativeDark, id: "dark", name: String(localized: "Dark"), subtitle: String(localized: "Jimmy’s original dark appearance"))
             }
             if !store.presets.isEmpty {
                 Section("Presets") {
                     ForEach(store.presets) { preset in
-                        option(.preset(preset.id), id: preset.id, name: preset.name, subtitle: preset.note)
+                        option(.preset(preset.id), id: preset.id, name: preset.name, 
+                               subtitle: Bundle.main.localizedString(forKey: preset.note, value: preset.note, table: "ThemeNotes"))
                     }
                 }
             }
@@ -39,7 +40,7 @@ struct JimmyThemePicker: View {
                 ForEach(store.custom) { profile in
                     HStack(spacing: JimmyDesign.Spacing.sm) {
                         option(.custom(profile.id), id: "custom.\(profile.id.uuidString)", name: profile.name,
-                               subtitle: "Custom theme")
+                               subtitle: String(localized: "Custom theme"))
                         Menu {
                             Button("Edit Theme", systemImage: "pencil") { editor = EditorRoute(profile: profile, seed: nil) }
                             Button("Delete Theme", systemImage: "trash", role: .destructive) { deleting = profile }

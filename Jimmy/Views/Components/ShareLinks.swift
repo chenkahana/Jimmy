@@ -22,7 +22,7 @@ final class ShareLinkPresenter {
         let canFindOnApple: Bool
 
         var title: String {
-            "No \(request.source == .rss ? "Publisher" : request.source.title) Link"
+            request.source == .rss ? String(localized: "No Publisher Link") : String(localized: "No \(request.source.title) Link")
         }
     }
 
@@ -74,7 +74,7 @@ final class ShareLinkPresenter {
             sharedLink = SharedLink(url: url)
         case .copy:
             UIPasteboard.general.string = url.absoluteString
-            ToastCenter.shared.show("Link copied")
+            ToastCenter.shared.show(String(localized: "Link copied"))
         }
     }
 
@@ -154,7 +154,9 @@ private struct ShareLinkHost: ViewModifier {
                 Button("Save") { presenter.addSpotifyLink(request, appModel: appModel) }
                 Button("Cancel", role: .cancel) { presenter.spotifyText = "" }
             } message: { request in
-                Text("In Spotify, open this \(request.target.isEpisode ? "episode" : "show"), copy its link, and paste it here.")
+                Text(request.target.isEpisode
+                    ? "In Spotify, open this episode, copy its link, and paste it here."
+                    : "In Spotify, open this show, copy its link, and paste it here.")
             }
             .sheet(item: $presenter.sharedLink) { link in
                 ShareSheet(items: [link.url])
@@ -190,7 +192,7 @@ private struct FindingLink: View {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             isVisible = true
-            AccessibilityService.shared.announce("Finding link")
+            AccessibilityService.shared.announce(String(localized: "Finding link"))
         }
     }
 }

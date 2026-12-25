@@ -188,7 +188,7 @@ struct NativeMiniPlayerView: View {
     /// "38 min left", once the length is known.
     private func timeLeft(_ playback: JimmyKit.Playback) -> String? {
         guard let duration = playback.duration, duration > 0 else { return nil }
-        return "\(QueueTimeFormat.duration(max(duration - playback.position, 0))) left"
+        return QueueTimeFormat.timeLeft(duration - playback.position)
     }
 }
 

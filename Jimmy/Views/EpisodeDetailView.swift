@@ -173,7 +173,7 @@ struct EpisodeDetailView: View {
     }
 
     private func detailSubsection<Content: View>(
-        title: String, trailing: (some View)? = EmptyView(), @ViewBuilder content: () -> Content
+        title: LocalizedStringKey, trailing: (some View)? = EmptyView(), @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.sm) {
             HStack {
@@ -253,7 +253,7 @@ struct EpisodeDetailView: View {
         }
     }
 
-    private var downloadButtonAccessibilityLabel: String {
+    private var downloadButtonAccessibilityLabel: LocalizedStringKey {
         switch viewModel.downloadState {
         case .queued, .downloading: return "Cancel Download"
         case .done: return "Remove Download"
@@ -292,10 +292,10 @@ struct EpisodePageProgress: Equatable {
 
     /// "Played", "38 min left" or "58 min"; nil when the length is unknown.
     var timeLabel: String? {
-        if isFinished { return "Played" }
+        if isFinished { return String(localized: "Played") }
         guard let duration, duration > 0 else { return nil }
         return position > 0
-            ? "\(QueueTimeFormat.duration(max(duration - position, 0))) left"
+            ? QueueTimeFormat.timeLeft(duration - position)
             : QueueTimeFormat.duration(duration)
     }
 }
@@ -311,7 +311,7 @@ private struct EpisodePageDetails: View {
         let time = saved.live(for: episodeID, in: appModel.playback).timeLabel
         let parts = [publishedDate.map { QueueTimeFormat.age(of: $0) }, time].compactMap { $0 }
         if !parts.isEmpty {
-            Text(parts.joined(separator: " · "))
+            Text(QueueTimeFormat.line(parts))
                 .font(.jimmy(.footnote))
                 .foregroundStyle(JimmyDesign.Palette.mutedText)
                 .monospacedDigit()

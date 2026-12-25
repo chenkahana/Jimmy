@@ -76,7 +76,7 @@
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "טוען פרקים"
+            "value": "הפרקים בטעינה"
           }
         }
       }
@@ -286,7 +286,7 @@
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "נגן בהמשך"
+            "value": "ניגון כפרק הבא"
           }
         }
       }
@@ -591,16 +591,6 @@
         }
       }
     },
-    "Color Scheme": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ערכת צבעים"
-          }
-        }
-      }
-    },
     "System": {
       "localizations": {
         "he": {
@@ -651,26 +641,6 @@
         }
       }
     },
-    "Import Backup": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ייבוא גיבוי"
-          }
-        }
-      }
-    },
-    "Import & Export": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ייבוא וייצוא"
-          }
-        }
-      }
-    },
     "Import from Another App": {
       "localizations": {
         "he": {
@@ -687,16 +657,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "הוספת פודקאסט לפי כתובת"
-          }
-        }
-      }
-    },
-    "Import JSON File": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ייבוא קובץ JSON"
           }
         }
       }
@@ -811,26 +771,6 @@
         }
       }
     },
-    "Your Library Is Empty": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הספרייה ריקה"
-          }
-        }
-      }
-    },
-    "Your Queue Is Empty": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "התור ריק"
-          }
-        }
-      }
-    },
     "Source": {
       "localizations": {
         "he": {
@@ -861,22 +801,5744 @@
         }
       }
     },
-    "Browse Topics": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עיון לפי נושא"
-          }
-        }
-      }
-    },
     "Feature %lld of %lld": {
       "localizations": {
         "he": {
           "stringUnit": {
             "state": "translated",
             "value": "בחירה %1$lld מתוך %2$lld"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אישור"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סיום"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספה"
+          }
+        }
+      }
+    },
+    "Apply": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החלה"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שמירה"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מחיקה"
+          }
+        }
+      }
+    },
+    "Reset": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "איפוס"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג"
+          }
+        }
+      }
+    },
+    "Submit": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שליחה"
+          }
+        }
+      }
+    },
+    "Confirm": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אישור"
+          }
+        }
+      }
+    },
+    "Import": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא"
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיתוף"
+          }
+        }
+      }
+    },
+    "Copy Link": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העתקת קישור"
+          }
+        }
+      }
+    },
+    "Sort": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מיון"
+          }
+        }
+      }
+    },
+    "Filter": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סינון"
+          }
+        }
+      }
+    },
+    "Filter and Sort": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סינון ומיון"
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה"
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הכול"
+          }
+        }
+      }
+    },
+    "All Topics": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כל הנושאים"
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ידוע"
+          }
+        }
+      }
+    },
+    "Less": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פחות"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם"
+          }
+        }
+      }
+    },
+    "Error: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שגיאה: %@"
+          }
+        }
+      }
+    },
+    "Up Next": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הבאים בתור"
+          }
+        }
+      }
+    },
+    "Queue Is Empty": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התור ריק"
+          }
+        }
+      }
+    },
+    "Episodes you add appear here.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים שנוספים לתור מופיעים כאן."
+          }
+        }
+      }
+    },
+    "Clear the Queue?": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לנקות את התור?"
+          }
+        }
+      }
+    },
+    "%lld episodes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodes"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פרק אחד"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שני פרקים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld פרקים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Removed %lld episodes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removed %lld episode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removed %lld episodes"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "הוסר פרק אחד"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "הוסרו שני פרקים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "הוסרו %lld פרקים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Removed “%@”": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוסר מהתור: “%@”"
+          }
+        }
+      }
+    },
+    "Remove from Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסרה מהתור"
+          }
+        }
+      }
+    },
+    "Add to Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספה לתור"
+          }
+        }
+      }
+    },
+    "In Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בתור"
+          }
+        }
+      }
+    },
+    "Added to Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נוסף לתור"
+          }
+        }
+      }
+    },
+    "Already in Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כבר נמצא בתור"
+          }
+        }
+      }
+    },
+    "Couldn't Add to Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן להוסיף לתור"
+          }
+        }
+      }
+    },
+    "The episode wasn't added. You can try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק לא נוסף. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "More actions for %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פעולות נוספות עבור %@"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld דק׳"
+          }
+        }
+      }
+    },
+    "%lld h": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld שע׳"
+          }
+        }
+      }
+    },
+    "%lld h %lld min": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld שע׳ %2$lld דק׳"
+          }
+        }
+      }
+    },
+    "%@ left": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נותרו %@"
+          }
+        }
+      }
+    },
+    "Today": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "היום"
+          }
+        }
+      }
+    },
+    "%lldd": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lldd"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lldd"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "אתמול"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "לפני יומיים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "לפני %lld ימים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "יום אחד"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "יומיים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ימים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld seconds": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שנייה אחת"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שתי שניות"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld שניות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ of %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ מתוך %2$@"
+          }
+        }
+      }
+    },
+    "+5 min": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‏‎+5 דק׳"
+          }
+        }
+      }
+    },
+    "+15 min": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‏‎+15 דק׳"
+          }
+        }
+      }
+    },
+    "Add 5 minutes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת 5 דקות"
+          }
+        }
+      }
+    },
+    "Add 15 minutes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת 15 דקות"
+          }
+        }
+      }
+    },
+    "Played": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הושמע"
+          }
+        }
+      }
+    },
+    "Unplayed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא הושמע"
+          }
+        }
+      }
+    },
+    "Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהשמעה"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהשהיה"
+          }
+        }
+      }
+    },
+    "Finished": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסתיים"
+          }
+        }
+      }
+    },
+    "Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרק"
+          }
+        }
+      }
+    },
+    "Description": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תיאור"
+          }
+        }
+      }
+    },
+    "Opens the episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחת הפרק"
+          }
+        }
+      }
+    },
+    "Marks the episode unplayed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סימון הפרק כלא הושמע"
+          }
+        }
+      }
+    },
+    "Share Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיתוף הפרק"
+          }
+        }
+      }
+    },
+    "Chapters": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מקטעים"
+          }
+        }
+      }
+    },
+    "Transcript": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תמלול"
+          }
+        }
+      }
+    },
+    "Bookmarks": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סימניות"
+          }
+        }
+      }
+    },
+    "Add Bookmark": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת סימנייה"
+          }
+        }
+      }
+    },
+    "No bookmarks yet": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין עדיין סימניות"
+          }
+        }
+      }
+    },
+    "This episode has no chapters.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין מקטעים בפרק הזה."
+          }
+        }
+      }
+    },
+    "Search transcript": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש בתמלול"
+          }
+        }
+      }
+    },
+    "No transcript available": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין תמלול זמין"
+          }
+        }
+      }
+    },
+    "No matches": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין תוצאות"
+          }
+        }
+      }
+    },
+    "Couldn't Load Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לטעון את הפרקים"
+          }
+        }
+      }
+    },
+    "Check your connection and try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לבדוק את החיבור לאינטרנט ולנסות שוב."
+          }
+        }
+      }
+    },
+    "Episodes appear here when the show publishes them.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים יופיעו כאן כשהתוכנית תפרסם אותם."
+          }
+        }
+      }
+    },
+    "All Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כל הפרקים"
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הורדו"
+          }
+        }
+      }
+    },
+    "Newest First": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מהחדש לישן"
+          }
+        }
+      }
+    },
+    "Oldest First": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מהישן לחדש"
+          }
+        }
+      }
+    },
+    "Title A-Z": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לפי שם, א׳ עד ת׳"
+          }
+        }
+      }
+    },
+    "Title Z-A": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לפי שם, ת׳ עד א׳"
+          }
+        }
+      }
+    },
+    "No Unplayed Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים שלא הושמעו"
+          }
+        }
+      }
+    },
+    "No Played Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים שהושמעו"
+          }
+        }
+      }
+    },
+    "No Downloaded Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים שהורדו"
+          }
+        }
+      }
+    },
+    "Unfollow %@?": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להפסיק את המעקב אחר %@?"
+          }
+        }
+      }
+    },
+    "It's removed from your library.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכנית תוסר מהספרייה."
+          }
+        }
+      }
+    },
+    "Share Show": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיתוף התוכנית"
+          }
+        }
+      }
+    },
+    "Follow": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעקב"
+          }
+        }
+      }
+    },
+    "Following": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "במעקב"
+          }
+        }
+      }
+    },
+    "Following…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהוספה למעקב…"
+          }
+        }
+      }
+    },
+    "Unfollows the show": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפסקת המעקב אחר התוכנית"
+          }
+        }
+      }
+    },
+    "Follow Show": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעקב אחר התוכנית"
+          }
+        }
+      }
+    },
+    "Follow %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעקב אחר %@"
+          }
+        }
+      }
+    },
+    "Following %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "במעקב: %@"
+          }
+        }
+      }
+    },
+    "Following %@…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהוספה למעקב: %@"
+          }
+        }
+      }
+    },
+    "Already following %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כבר במעקב: %@"
+          }
+        }
+      }
+    },
+    "Following show…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכנית בהוספה למעקב…"
+          }
+        }
+      }
+    },
+    "Try Download Again": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניסיון הורדה חוזר"
+          }
+        }
+      }
+    },
+    "Downloading": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהורדה"
+          }
+        }
+      }
+    },
+    "Couldn't Download": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההורדה נכשלה"
+          }
+        }
+      }
+    },
+    "On This iPhone": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ב-iPhone הזה"
+          }
+        }
+      }
+    },
+    "Waiting": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהמתנה"
+          }
+        }
+      }
+    },
+    "%lld episodes on this iPhone": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episode on this iPhone"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodes on this iPhone"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פרק אחד ב-iPhone הזה"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שני פרקים ב-iPhone הזה"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld פרקים ב-iPhone הזה"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld episodes · %@ on this iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@episodes@ · %2$@ on this iPhone"
+          },
+          "substitutions": {
+            "episodes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg episode"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg episodes"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@episodes@ · %2$@ ב-iPhone הזה"
+          },
+          "substitutions": {
+            "episodes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "פרק אחד"
+                    }
+                  },
+                  "two": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "שני פרקים"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg פרקים"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Downloaded %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההורדה הושלמה: %@"
+          }
+        }
+      }
+    },
+    "Couldn't download %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההורדה נכשלה: %@"
+          }
+        }
+      }
+    },
+    "Not enough space on this iPhone": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין מספיק מקום ב-iPhone הזה"
+          }
+        }
+      }
+    },
+    "No internet connection": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין חיבור לאינטרנט"
+          }
+        }
+      }
+    },
+    "The audio file isn't available": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קובץ השמע לא זמין"
+          }
+        }
+      }
+    },
+    "The download didn't finish": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההורדה לא הושלמה"
+          }
+        }
+      }
+    },
+    "Smart Playlists": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רשימות חכמות"
+          }
+        }
+      }
+    },
+    "Latest Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק האחרון"
+          }
+        }
+      }
+    },
+    "Name (A–Z)": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם (א׳–ת׳)"
+          }
+        }
+      }
+    },
+    "This will remove the podcast from your library and delete all downloaded episodes.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפודקאסט יוסר מהספרייה וכל הפרקים שהורדו יימחקו."
+          }
+        }
+      }
+    },
+    "Couldn't refresh %lld shows.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn't refresh %lld show."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn't refresh %lld shows."
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "לא ניתן לרענן תוכנית אחת."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "לא ניתן לרענן שתי תוכניות."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "לא ניתן לרענן %lld תוכניות."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld new episodes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new episode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new episodes"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פרק חדש אחד"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שני פרקים חדשים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld פרקים חדשים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "No Shows Yet": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין עדיין תוכניות"
+          }
+        }
+      }
+    },
+    "Shows you follow appear here.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות שבמעקב מופיעות כאן."
+          }
+        }
+      }
+    },
+    "Adding Sample Shows…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות לדוגמה בהוספה…"
+          }
+        }
+      }
+    },
+    "Opening Podcast": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפודקאסט נפתח"
+          }
+        }
+      }
+    },
+    "Loading the show details from your library.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרטי התוכנית נטענים מהספרייה."
+          }
+        }
+      }
+    },
+    "Podcast Unavailable": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפודקאסט לא זמין"
+          }
+        }
+      }
+    },
+    "This show could not be opened right now.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לפתוח את התוכנית כרגע."
+          }
+        }
+      }
+    },
+    "This show is no longer available in your library.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכנית כבר לא נמצאת בספרייה."
+          }
+        }
+      }
+    },
+    "Opening Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק נפתח"
+          }
+        }
+      }
+    },
+    "Loading playback details for this episode.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרטי ההשמעה של הפרק נטענים."
+          }
+        }
+      }
+    },
+    "Episode Unavailable": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק לא זמין"
+          }
+        }
+      }
+    },
+    "This episode could not be opened right now.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לפתוח את הפרק כרגע."
+          }
+        }
+      }
+    },
+    "This episode is no longer available in your library.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק כבר לא נמצא בספרייה."
+          }
+        }
+      }
+    },
+    "Recently Added": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נוספו לאחרונה"
+          }
+        }
+      }
+    },
+    "In Progress": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "באמצע האזנה"
+          }
+        }
+      }
+    },
+    "Starred": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מסומנים בכוכב"
+          }
+        }
+      }
+    },
+    "No episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים"
+          }
+        }
+      }
+    },
+    "Episodes matching this playlist's criteria will appear here": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים שמתאימים לרשימה הזו יופיעו כאן"
+          }
+        }
+      }
+    },
+    "Nothing Is Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין השמעה כרגע"
+          }
+        }
+      }
+    },
+    "Episodes you play appear here.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים בהשמעה מופיעים כאן."
+          }
+        }
+      }
+    },
+    "Go to %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר אל %@"
+          }
+        }
+      }
+    },
+    "Close Now Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סגירת ״מתנגן כעת״"
+          }
+        }
+      }
+    },
+    "Go to Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר לפרק"
+          }
+        }
+      }
+    },
+    "Go to Show": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר לתוכנית"
+          }
+        }
+      }
+    },
+    "Artwork for %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עטיפה של %@"
+          }
+        }
+      }
+    },
+    "Artwork for %@ from %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עטיפה של %1$@ מתוך %2$@"
+          }
+        }
+      }
+    },
+    "Skip back %lld seconds": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skip back %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skip back %lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "דילוג אחורה של שנייה אחת"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "דילוג אחורה של שתי שניות"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "דילוג אחורה של %lld שניות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Skip forward %lld seconds": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skip forward %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skip forward %lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "דילוג קדימה של שנייה אחת"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "דילוג קדימה של שתי שניות"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "דילוג קדימה של %lld שניות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Playback speed, %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מהירות השמעה, %@"
+          }
+        }
+      }
+    },
+    "Sleep timer, %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טיימר שינה, %@"
+          }
+        }
+      }
+    },
+    "Sleep timer": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טיימר שינה"
+          }
+        }
+      }
+    },
+    "Sleep Timer": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טיימר שינה"
+          }
+        }
+      }
+    },
+    "Sleep": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שינה"
+          }
+        }
+      }
+    },
+    "Set speed to %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שינוי המהירות ל-%@"
+          }
+        }
+      }
+    },
+    "Playback position": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מיקום בהשמעה"
+          }
+        }
+      }
+    },
+    "Set sleep timer to %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הגדרת טיימר שינה: %@"
+          }
+        }
+      }
+    },
+    "Cancel Sleep Timer": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ביטול טיימר השינה"
+          }
+        }
+      }
+    },
+    "End of Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סוף הפרק"
+          }
+        }
+      }
+    },
+    "Sleep timer ended": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טיימר השינה הסתיים"
+          }
+        }
+      }
+    },
+    "Opens Now Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחת ״מתנגן כעת״"
+          }
+        }
+      }
+    },
+    "Couldn't Play “%@”": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לנגן את “%@”"
+          }
+        }
+      }
+    },
+    "playbackFailure.playNext": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play Next"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון הפרק הבא"
+          }
+        }
+      }
+    },
+    "You're offline. Connect to the internet, then try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין חיבור לאינטרנט. יש להתחבר ולנסות שוב."
+          }
+        }
+      }
+    },
+    "This episode's audio isn't available right now.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השמע של הפרק הזה לא זמין כרגע."
+          }
+        }
+      }
+    },
+    "Something went wrong while loading the audio. Check your connection, then try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משהו השתבש בטעינת השמע. יש לבדוק את החיבור לאינטרנט ולנסות שוב."
+          }
+        }
+      }
+    },
+    "Couldn’t Follow": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן להוסיף למעקב"
+          }
+        }
+      }
+    },
+    "Couldn’t Play Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לנגן את הפרק"
+          }
+        }
+      }
+    },
+    "The approved audio could not be verified or loaded. If the episode is still shown, try Play again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לאמת או לטעון את השמע. אם הפרק עדיין מוצג, אפשר לנסות לנגן שוב."
+          }
+        }
+      }
+    },
+    "Top Charts": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המצעדים"
+          }
+        }
+      }
+    },
+    "Loading popular shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכניות הפופולריות בטעינה"
+          }
+        }
+      }
+    },
+    "Couldn’t load popular shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לטעון את התוכניות הפופולריות"
+          }
+        }
+      }
+    },
+    "Check your connection and try again. Downloaded episodes are still in Library.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לבדוק את החיבור לאינטרנט ולנסות שוב. הפרקים שהורדו עדיין זמינים בספרייה."
+          }
+        }
+      }
+    },
+    "No popular shows are available right now.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין תוכניות פופולריות זמינות כרגע."
+          }
+        }
+      }
+    },
+    "Clear Recent Searches": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי החיפושים האחרונים"
+          }
+        }
+      }
+    },
+    "Recent Searches": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפושים אחרונים"
+          }
+        }
+      }
+    },
+    "Couldn’t Search": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לחפש"
+          }
+        }
+      }
+    },
+    "Searching": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החיפוש מתבצע"
+          }
+        }
+      }
+    },
+    "Because You Follow %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כי %@ במעקב"
+          }
+        }
+      }
+    },
+    "More %@ from the charts": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עוד מהמצעד בנושא %@"
+          }
+        }
+      }
+    },
+    "Top Show in Each Topic": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכנית המובילה בכל נושא"
+          }
+        }
+      }
+    },
+    "%@ · ranked among all Apple Podcasts shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · דירוג מתוך כל התוכניות ב-Apple Podcasts"
+          }
+        }
+      }
+    },
+    "Apple Podcasts · United States": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‏Apple Podcasts · ארצות הברית"
+          }
+        }
+      }
+    },
+    "Showing the last chart that loaded": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מוצג המצעד האחרון שנטען"
+          }
+        }
+      }
+    },
+    "See All %lld Shows": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "See %lld Show"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "See All %lld Shows"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "הצגת תוכנית אחת"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "הצגת שתי התוכניות"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "הצגת כל %lld התוכניות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "No shows are available right now.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין תוכניות זמינות כרגע."
+          }
+        }
+      }
+    },
+    "Number %lld: %@, %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספר %1$lld: %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "Opens episode details without playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחת פרטי הפרק בלי לנגן"
+          }
+        }
+      }
+    },
+    "Loading Audio": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השמע בטעינה"
+          }
+        }
+      }
+    },
+    "Play Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון הפרק"
+          }
+        }
+      }
+    },
+    "Matches your selected TTS and open-source licensing topic": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מתאים לנושא שנבחר: המרת טקסט לדיבור ורישוי קוד פתוח"
+          }
+        }
+      }
+    },
+    "Matches a topic you selected": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מתאים לנושא שבחרת"
+          }
+        }
+      }
+    },
+    "Matches a topic you listened to": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מתאים לנושא שהאזנת לו"
+          }
+        }
+      }
+    },
+    "From the episode charts": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ממצעד הפרקים"
+          }
+        }
+      }
+    },
+    "For You": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בשבילך"
+          }
+        }
+      }
+    },
+    "TTS and open-source licensing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המרת טקסט לדיבור ורישוי קוד פתוח"
+          }
+        }
+      }
+    },
+    "Editor’s pick": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירת העורכים"
+          }
+        }
+      }
+    },
+    "No Publisher Link": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין קישור של המפרסם"
+          }
+        }
+      }
+    },
+    "No %@ Link": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין קישור ל-%@"
+          }
+        }
+      }
+    },
+    "Link copied": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקישור הועתק"
+          }
+        }
+      }
+    },
+    "Find on Apple Podcasts": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש ב-Apple Podcasts"
+          }
+        }
+      }
+    },
+    "Add Spotify Link…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת קישור ל-Spotify…"
+          }
+        }
+      }
+    },
+    "Add Spotify Link": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת קישור ל-Spotify"
+          }
+        }
+      }
+    },
+    "Finding link": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקישור בחיפוש"
+          }
+        }
+      }
+    },
+    "Finding link…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקישור בחיפוש…"
+          }
+        }
+      }
+    },
+    "In Spotify, open this episode, copy its link, and paste it here.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לפתוח את הפרק ב-Spotify, להעתיק את הקישור ולהדביק אותו כאן."
+          }
+        }
+      }
+    },
+    "In Spotify, open this show, copy its link, and paste it here.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לפתוח את התוכנית ב-Spotify, להעתיק את הקישור ולהדביק אותו כאן."
+          }
+        }
+      }
+    },
+    "Subscription Error": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שגיאה בהוספה למעקב"
+          }
+        }
+      }
+    },
+    "Network error. Please check your connection and try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שגיאת רשת. יש לבדוק את החיבור לאינטרנט ולנסות שוב."
+          }
+        }
+      }
+    },
+    "Unable to save subscription. Please try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לשמור את המעקב. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "You're already subscribed to this podcast.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפודקאסט הזה כבר במעקב."
+          }
+        }
+      }
+    },
+    "You're not subscribed to this podcast.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפודקאסט הזה לא במעקב."
+          }
+        }
+      }
+    },
+    "Podcast not found. Please try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפודקאסט לא נמצא. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "Operation timed out. Please try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפעולה נמשכה זמן רב מדי. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "This link doesn't have a podcast address in it.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין בקישור הזה כתובת של פודקאסט."
+          }
+        }
+      }
+    },
+    "An error occurred: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אירעה שגיאה: %@"
+          }
+        }
+      }
+    },
+    "Check your internet connection and try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לבדוק את החיבור לאינטרנט ולנסות שוב."
+          }
+        }
+      }
+    },
+    "Try restarting the app or contact support if the problem persists.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כדאי להפעיל מחדש את האפליקציה, ואם הבעיה נמשכת, לפנות לתמיכה."
+          }
+        }
+      }
+    },
+    "You can find this podcast in your library.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפודקאסט הזה נמצא בספרייה."
+          }
+        }
+      }
+    },
+    "Subscribe to this podcast first.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קודם יש להוסיף את הפודקאסט למעקב."
+          }
+        }
+      }
+    },
+    "Make sure the podcast URL is correct.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לוודא שכתובת הפודקאסט נכונה."
+          }
+        }
+      }
+    },
+    "Try again with a better internet connection.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לנסות שוב עם חיבור טוב יותר לאינטרנט."
+          }
+        }
+      }
+    },
+    "Try again or contact support if the problem persists.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לנסות שוב, ואם הבעיה נמשכת, לפנות לתמיכה."
+          }
+        }
+      }
+    },
+    "Network error while subscribing to %@. Please check your connection and try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שגיאת רשת בהוספת %@ למעקב. יש לבדוק את החיבור לאינטרנט ולנסות שוב."
+          }
+        }
+      }
+    },
+    "Unable to save subscription to %@. Please try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לשמור את המעקב אחר %@. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "You're already subscribed to %@.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כבר במעקב: %@."
+          }
+        }
+      }
+    },
+    "You're not subscribed to %@.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא במעקב: %@."
+          }
+        }
+      }
+    },
+    "%@ not found. Please try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נמצא: %@. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "Subscription to %@ timed out. Please try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת %@ למעקב נמשכה זמן רב מדי. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "Failed to subscribe to %@: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן להוסיף את %1$@ למעקב: %2$@"
+          }
+        }
+      }
+    },
+    "Restored %lld podcasts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restored %lld podcast"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restored %lld podcasts"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שוחזר פודקאסט אחד"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שוחזרו שני פודקאסטים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שוחזרו %lld פודקאסטים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Import failed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הייבוא נכשל"
+          }
+        }
+      }
+    },
+    "Import failed: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הייבוא נכשל: %@"
+          }
+        }
+      }
+    },
+    "Error selecting file: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שגיאה בבחירת הקובץ: %@"
+          }
+        }
+      }
+    },
+    "Imported": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הייבוא הושלם"
+          }
+        }
+      }
+    },
+    "Nothing imported": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא יובא דבר"
+          }
+        }
+      }
+    },
+    "Unfollow All Shows?": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להפסיק את המעקב אחר כל התוכניות?"
+          }
+        }
+      }
+    },
+    "This unfollows every show and clears your queue. It can't be undone.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המעקב אחר כל התוכניות יופסק והתור ינוקה. לא ניתן לבטל את הפעולה."
+          }
+        }
+      }
+    },
+    "Clear New Episode Badges?": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לנקות את סימוני הפרקים החדשים?"
+          }
+        }
+      }
+    },
+    "Clear Badges": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי הסימונים"
+          }
+        }
+      }
+    },
+    "Every show loses its new-episode dot. Episodes stay unplayed and keep their progress.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הנקודה שמסמנת פרקים חדשים תוסר מכל התוכניות. הפרקים יישארו כלא הושמעו והתקדמות ההאזנה תישמר."
+          }
+        }
+      }
+    },
+    "Volume Boost evens out quiet and loud shows. High is louder still, for noisy places. Voice Clarity trims rumble and lifts speech slightly. Skip Silence jumps over long pauses in downloaded episodes, once Jimmy has analyzed them. Auto-Load Last Episode opens your last episode when Jimmy starts.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״הגברת עוצמה״ מאזנת בין תוכניות שקטות לרועשות, ו״גבוה״ מגביר עוד יותר, למקומות רועשים. ״בהירות קול״ מפחיתה רעשי רקע נמוכים ומדגישה מעט את הדיבור. ״דילוג על שקט״ מדלג על הפסקות ארוכות בפרקים שהורדו, אחרי ש-Jimmy ניתח אותם. ״טעינה אוטומטית של הפרק האחרון״ פותחת את הפרק האחרון כש-Jimmy נפתח."
+          }
+        }
+      }
+    },
+    "High Contrast Mode sets text in a heavier weight across Jimmy.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״מצב ניגודיות גבוהה״ מציג את הטקסט ב-Jimmy בכתב עבה יותר."
+          }
+        }
+      }
+    },
+    "Clear New Episode Badges": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי סימוני פרקים חדשים"
+          }
+        }
+      }
+    },
+    "Clearing badges removes the dot from show artwork in Library without marking anything played. Episodes published afterwards bring it back.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הניקוי מסיר את הנקודה מעטיפות התוכניות בספרייה בלי לסמן דבר כהושמע. פרקים שיפורסמו אחר כך יחזירו אותה."
+          }
+        }
+      }
+    },
+    "Preferred Source": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מקור מועדף"
+          }
+        }
+      }
+    },
+    "Sharing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיתוף"
+          }
+        }
+      }
+    },
+    "Share and Copy Link send one link to this source, for shows and episodes. If it has no link, Jimmy asks before using another. Apple Podcasts links are looked up by show title; private feeds are never looked up or shared.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״שיתוף״ ו״העתקת קישור״ שולחים קישור אחד למקור הזה, לתוכניות ולפרקים. אם אין בו קישור, Jimmy שואל לפני שימוש במקור אחר. קישורים ל-Apple Podcasts נמצאים לפי שם התוכנית; פידים פרטיים אף פעם לא נכללים בחיפוש או בשיתוף."
+          }
+        }
+      }
+    },
+    "Restore from Backup": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שחזור מגיבוי"
+          }
+        }
+      }
+    },
+    "Import Apple Podcasts History": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא היסטוריה מ-Apple Podcasts"
+          }
+        }
+      }
+    },
+    "Import Show List (JSON)": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא רשימת תוכניות (JSON)"
+          }
+        }
+      }
+    },
+    "Backup & Transfer": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גיבוי והעברה"
+          }
+        }
+      }
+    },
+    "A full backup holds your shows, playback state and bookmarks, and Restore from Backup brings them back. Apple Podcasts History marks the episodes you played there as played here, for shows you follow. A JSON show list has title, publisher and url fields for each show. OPML lists your shows for other podcast apps.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גיבוי מלא כולל את התוכניות, מצב ההשמעה והסימניות, ו״שחזור מגיבוי״ מחזיר אותם. ייבוא ההיסטוריה מ-Apple Podcasts מסמן כהושמעו את הפרקים שהושמעו שם, בתוכניות שבמעקב. רשימת תוכניות ב-JSON כוללת לכל תוכנית את השדות title, publisher ו-url. קובץ OPML מכיל את רשימת התוכניות עבור אפליקציות פודקאסטים אחרות."
+          }
+        }
+      }
+    },
+    "Ask Jimmy to play, queue, search, follow or set a sleep timer.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לבקש מ-Jimmy לנגן, להוסיף לתור, לחפש, לעקוב אחר תוכנית או להגדיר טיימר שינה."
+          }
+        }
+      }
+    },
+    "Privacy Policy": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מדיניות הפרטיות"
+          }
+        }
+      }
+    },
+    "Open-source licenses": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רישיונות קוד פתוח"
+          }
+        }
+      }
+    },
+    "Third-party notices": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הודעות צד שלישי"
+          }
+        }
+      }
+    },
+    "Listening Stats": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נתוני האזנה"
+          }
+        }
+      }
+    },
+    "Unfollow All Shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפסקת מעקב אחר כל התוכניות"
+          }
+        }
+      }
+    },
+    "Unfollowing all shows removes every show and empties your queue.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפסקת המעקב מסירה את כל התוכניות ומרוקנת את התור."
+          }
+        }
+      }
+    },
+    "No new episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים חדשים"
+          }
+        }
+      }
+    },
+    "Badges cleared": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסימונים נוקו"
+          }
+        }
+      }
+    },
+    "Reset All Data?": {
+      "shouldTranslate": false
+    },
+    "Subscription Import": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא מינויים"
+          }
+        }
+      }
+    },
+    "This deletes all subscriptions, your queue and settings. It can't be undone.": {
+      "shouldTranslate": false
+    },
+    "Feed URL": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כתובת הפיד"
+          }
+        }
+      }
+    },
+    "Paste a podcast's RSS feed address to follow it.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להדביק כתובת פיד RSS של פודקאסט כדי להוסיף אותו למעקב."
+          }
+        }
+      }
+    },
+    "Add by URL": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספה לפי כתובת"
+          }
+        }
+      }
+    },
+    "Couldn't Add Podcast": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן להוסיף את הפודקאסט"
+          }
+        }
+      }
+    },
+    "That isn't a valid URL.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הכתובת לא תקינה."
+          }
+        }
+      }
+    },
+    "Following %@, with %lld episodes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Following %1$@, with %#@episodes@."
+          },
+          "substitutions": {
+            "episodes": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg episode"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg episodes"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נוסף למעקב: %1$@, עם %#@episodes@."
+          },
+          "substitutions": {
+            "episodes": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "פרק אחד"
+                    }
+                  },
+                  "two": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "שני פרקים"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg פרקים"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "No file selected": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נבחר קובץ"
+          }
+        }
+      }
+    },
+    "Reading JSON file…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קובץ ה-JSON בקריאה…"
+          }
+        }
+      }
+    },
+    "Parsing JSON data…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נתוני ה-JSON בעיבוד…"
+          }
+        }
+      }
+    },
+    "No new podcasts found in the JSON file": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נמצאו פודקאסטים חדשים בקובץ ה-JSON"
+          }
+        }
+      }
+    },
+    "Successfully imported %lld new podcasts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Successfully imported %lld new podcast"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Successfully imported %lld new podcasts"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "יובא פודקאסט חדש אחד"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "יובאו שני פודקאסטים חדשים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "יובאו %lld פודקאסטים חדשים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Failed to read file: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לקרוא את הקובץ: %@"
+          }
+        }
+      }
+    },
+    "Saved themes stay on this device.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערכות שנשמרו נשארות במכשיר הזה."
+          }
+        }
+      }
+    },
+    "Colors": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "צבעים"
+          }
+        }
+      }
+    },
+    "Main": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ראשי"
+          }
+        }
+      }
+    },
+    "Accent": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הדגשה"
+          }
+        }
+      }
+    },
+    "Background": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רקע"
+          }
+        }
+      }
+    },
+    "Surface": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משטח"
+          }
+        }
+      }
+    },
+    "Text": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טקסט"
+          }
+        }
+      }
+    },
+    "Secondary Text": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טקסט משני"
+          }
+        }
+      }
+    },
+    "Jimmy derives readable control colors. It keeps the exact Main and Accent colors you save.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "צבעי הפקדים מותאמים כך שיהיו קריאים. צבעי ״ראשי״ ו״הדגשה״ נשמרים בדיוק כפי שנבחרו."
+          }
+        }
+      }
+    },
+    "Couldn’t Save Theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לשמור את הערכה"
+          }
+        }
+      }
+    },
+    "Custom Theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערכה מותאמת אישית"
+          }
+        }
+      }
+    },
+    "Custom theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערכה מותאמת אישית"
+          }
+        }
+      }
+    },
+    "Use six hex digits, such as #284BC1.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להזין שש ספרות הקסדצימליות, למשל #284BC1."
+          }
+        }
+      }
+    },
+    "Main, Background, and Surface must stay near the light or dark tone you started with.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצבעים ״ראשי״, ״רקע״ ו״משטח״ צריכים להישאר קרובים לגוון הבהיר או הכהה ההתחלתי."
+          }
+        }
+      }
+    },
+    "Make Accent lighter or darker so it reads clearly on these surfaces.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להבהיר או להכהות את צבע ההדגשה כדי שיהיה קריא על המשטחים האלה."
+          }
+        }
+      }
+    },
+    "Text needs more contrast against these surfaces.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לטקסט חסרה ניגודיות מול המשטחים האלה."
+          }
+        }
+      }
+    },
+    "These colors don’t leave enough contrast for controls.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצבעים האלה לא משאירים מספיק ניגודיות לפקדים."
+          }
+        }
+      }
+    },
+    "Choose a theme to preview it. Apply keeps it; Cancel restores your current theme.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירה בערכה מציגה אותה לתצוגה מקדימה. ״החלה״ שומרת אותה, ו״ביטול״ מחזיר את הערכה הנוכחית."
+          }
+        }
+      }
+    },
+    "Follows your iPhone": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לפי הגדרות ה-iPhone"
+          }
+        }
+      }
+    },
+    "Jimmy’s original light appearance": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המראה הבהיר המקורי של Jimmy"
+          }
+        }
+      }
+    },
+    "Jimmy’s original dark appearance": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המראה הכהה המקורי של Jimmy"
+          }
+        }
+      }
+    },
+    "Delete Theme": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מחיקת ערכה"
+          }
+        }
+      }
+    },
+    "Options for %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשרויות עבור %@"
+          }
+        }
+      }
+    },
+    "Delete Theme?": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "למחוק את הערכה?"
+          }
+        }
+      }
+    },
+    "Delete %@? If it’s in use, Jimmy returns to System.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "למחוק את %@? אם הערכה בשימוש, Jimmy יחזור לערכת המערכת."
+          }
+        }
+      }
+    },
+    "Jimmy couldn't open your library": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לפתוח את הספרייה של Jimmy"
+          }
+        }
+      }
+    },
+    "Reset Library": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "איפוס הספרייה"
+          }
+        }
+      }
+    },
+    "Reset library?": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לאפס את הספרייה?"
+          }
+        }
+      }
+    },
+    "This moves the current database aside and starts a new, empty library. The old file is kept, not deleted.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מסד הנתונים הנוכחי יועבר הצידה ותיפתח ספרייה חדשה וריקה. הקובץ הישן יישמר ולא יימחק."
+          }
+        }
+      }
+    },
+    "Your Name": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השם שלך"
+          }
+        }
+      }
+    },
+    "Suggestion or Bug": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצעה או תקלה"
+          }
+        }
+      }
+    },
+    "Feedback sent": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המשוב נשלח"
+          }
+        }
+      }
+    },
+    "Submission failed. Please try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השליחה נכשלה. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "No endpoint URL configured": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא הוגדרה כתובת לשליחה"
+          }
+        }
+      }
+    },
+    "Failed to encode payload": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן להכין את המשוב לשליחה"
+          }
+        }
+      }
+    },
+    "Total Listening": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סך כל ההאזנה"
+          }
+        }
+      }
+    },
+    "This Week": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השבוע"
+          }
+        }
+      }
+    },
+    "Current Streak": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רצף נוכחי"
+          }
+        }
+      }
+    },
+    "Longest Streak": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הרצף הארוך ביותר"
+          }
+        }
+      }
+    },
+    "Episodes Completed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים שהושלמו"
+          }
+        }
+      }
+    },
+    "Last 7 Days": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 הימים האחרונים"
+          }
+        }
+      }
+    },
+    "Day": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יום"
+          }
+        }
+      }
+    },
+    "Minutes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דקות"
+          }
+        }
+      }
+    },
+    "Most Listened": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הכי הרבה האזנה"
+          }
+        }
+      }
+    },
+    "Unknown Podcast": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פודקאסט לא ידוע"
+          }
+        }
+      }
+    },
+    "On your iPhone or Mac, sign in at [privacy.apple.com](https://privacy.apple.com).": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ב-iPhone או ב-Mac, יש להתחבר אל [privacy.apple.com](https://privacy.apple.com)."
+          }
+        }
+      }
+    },
+    "Choose Request a copy of your data, select Apple Media Services information, and submit. Apple emails you when it's ready, usually within a few days.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לבחור בבקשה לקבלת עותק של הנתונים, לסמן את המידע של Apple Media Services ולשלוח. Apple שולחת אימייל כשהעותק מוכן, בדרך כלל תוך כמה ימים."
+          }
+        }
+      }
+    },
+    "Download it and open the Apple Media Services zip in Files.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להוריד אותו ולפתוח את קובץ ה-zip של Apple Media Services באפליקציה ״קבצים״."
+          }
+        }
+      }
+    },
+    "In Stores Activity, then Apple TV and Podcast Information, pick Podcasts Playstate.csv below.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לבחור למטה את הקובץ Podcasts Playstate.csv, שנמצא בתיקייה Stores Activity ובתוכה בתיקייה Apple TV and Podcast Information."
+          }
+        }
+      }
+    },
+    "Get Your History From Apple": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קבלת ההיסטוריה מ-Apple"
+          }
+        }
+      }
+    },
+    "Choose File": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירת קובץ"
+          }
+        }
+      }
+    },
+    "Choose Files": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירת קבצים"
+          }
+        }
+      }
+    },
+    "Only shows you follow in Jimmy get their history; Jimmy won't follow anything new. A Listening History.json from Podcast Export on a Mac works too.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההיסטוריה מיובאת רק לתוכניות שבמעקב ב-Jimmy; שום תוכנית חדשה לא תתווסף. אפשר להשתמש גם בקובץ Listening History.json מהאפליקציה Podcast Export ב-Mac."
+          }
+        }
+      }
+    },
+    "Apple Podcasts History": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "היסטוריה מ-Apple Podcasts"
+          }
+        }
+      }
+    },
+    "This file has no listening history.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין היסטוריית האזנה בקובץ הזה."
+          }
+        }
+      }
+    },
+    "Episodes matched": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים שנמצאו"
+          }
+        }
+      }
+    },
+    "Marked played": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סומנו כהושמעו"
+          }
+        }
+      }
+    },
+    "In progress": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "באמצע האזנה"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דולגו"
+          }
+        }
+      }
+    },
+    "Couldn't save": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נשמרו"
+          }
+        }
+      }
+    },
+    "Couldn't read from Jimmy": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נקראו מ-Jimmy"
+          }
+        }
+      }
+    },
+    "No listening history saved": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נשמרה היסטוריית האזנה"
+          }
+        }
+      }
+    },
+    "Partially imported": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הייבוא הושלם חלקית"
+          }
+        }
+      }
+    },
+    "That isn't a Podcasts Playstate.csv or Listening History.json file.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זה לא קובץ Podcasts Playstate.csv או Listening History.json."
+          }
+        }
+      }
+    },
+    "Couldn't import: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לייבא: %@"
+          }
+        }
+      }
+    },
+    "%lld from shows you don't follow in Jimmy": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld from shows you don't follow in Jimmy"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld from shows you don't follow in Jimmy"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פרק אחד מתוכנית שלא במעקב ב-Jimmy"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שני פרקים מתוכניות שלא במעקב ב-Jimmy"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld פרקים מתוכניות שלא במעקב ב-Jimmy"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld no longer in their show's feed": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld no longer in its show's feed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld no longer in their show's feed"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פרק אחד שכבר לא נמצא בפיד של התוכנית"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שני פרקים שכבר לא נמצאים בפיד של התוכנית"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld פרקים שכבר לא נמצאים בפיד של התוכנית"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Skipped: %@.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דולגו: %@."
+          }
+        }
+      }
+    },
+    "Audio File": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קובץ שמע"
+          }
+        }
+      }
+    },
+    "Size: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גודל: %@"
+          }
+        }
+      }
+    },
+    "Episode name": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם הפרק"
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכנית"
+          }
+        }
+      }
+    },
+    "Imported audio": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שמע מיובא"
+          }
+        }
+      }
+    },
+    "Import Audio": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא שמע"
+          }
+        }
+      }
+    },
+    "Import Failed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הייבוא נכשל"
+          }
+        }
+      }
+    },
+    "Couldn't import this audio file. Please try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לייבא את קובץ השמע הזה. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "Couldn't import audio": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לייבא את השמע"
+          }
+        }
+      }
+    },
+    "This file format isn't supported. Share an M4A or MP3 copy instead.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סוג הקובץ הזה לא נתמך. אפשר לשתף עותק בפורמט M4A או MP3."
+          }
+        }
+      }
+    },
+    "Jimmy can't play this Opus file on this device. Share an M4A or MP3 copy instead.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לנגן את קובץ ה-Opus הזה במכשיר הזה. אפשר לשתף עותק בפורמט M4A או MP3."
+          }
+        }
+      }
+    },
+    "Couldn't access the audio file.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין גישה לקובץ השמע."
+          }
+        }
+      }
+    },
+    "The library isn't ready yet.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הספרייה עדיין לא מוכנה."
+          }
+        }
+      }
+    },
+    "Local Files": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קבצים מקומיים"
+          }
+        }
+      }
+    },
+    "Imported audio file": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קובץ שמע מיובא"
+          }
+        }
+      }
+    },
+    "Assistant Unavailable": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העוזר לא זמין"
+          }
+        }
+      }
+    },
+    "Ask me to play, queue, search, subscribe, or set a sleep timer.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לבקש ממני לנגן, להוסיף לתור, לחפש, להוסיף למעקב או להגדיר טיימר שינה."
+          }
+        }
+      }
+    },
+    "Ask Jimmy…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לשאול את Jimmy…"
+          }
+        }
+      }
+    },
+    "Thinking…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "במחשבה…"
+          }
+        }
+      }
+    },
+    "Thinking": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "במחשבה"
+          }
+        }
+      }
+    },
+    "Clear the entire queue?": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לנקות את כל התור?"
+          }
+        }
+      }
+    },
+    "Unsubscribe from %@?": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להפסיק את המעקב אחר %@?"
+          }
+        }
+      }
+    },
+    "The assistant isn't ready yet. Try again in a moment.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העוזר עדיין לא מוכן. אפשר לנסות שוב בעוד רגע."
+          }
+        }
+      }
+    },
+    "This device doesn't support Apple Intelligence.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המכשיר הזה לא תומך ב-Apple Intelligence."
+          }
+        }
+      }
+    },
+    "Turn on Apple Intelligence in Settings to use the assistant.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כדי להשתמש בעוזר, יש להפעיל את Apple Intelligence בהגדרות."
+          }
+        }
+      }
+    },
+    "The on-device model is still downloading. Try again in a bit.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המודל עדיין בהורדה למכשיר. אפשר לנסות שוב עוד מעט."
+          }
+        }
+      }
+    },
+    "The assistant isn't available right now.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העוזר לא זמין כרגע."
+          }
+        }
+      }
+    },
+    "Loading Suggestions": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההצעות בטעינה"
+          }
+        }
+      }
+    },
+    "Up Next for You": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הבאים בתור בשבילך"
+          }
+        }
+      }
+    },
+    "Nothing to Suggest Yet": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין עדיין הצעות"
+          }
+        }
+      }
+    },
+    "Follow a few shows and start listening — suggestions build up from there.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אחרי מעקב אחר כמה תוכניות והאזנה לפרקים, יופיעו כאן הצעות."
+          }
+        }
+      }
+    },
+    "New Shows Like Yours": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות חדשות בסגנון שלך"
+          }
+        }
+      }
+    },
+    "Shows episode details": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצגת פרטי הפרק"
+          }
+        }
+      }
+    },
+    "this show": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכנית הזו"
+          }
+        }
+      }
+    },
+    "Picking up where you left off in %@.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המשך מהמקום שבו הפסקת ב-%@."
+          }
+        }
+      }
+    },
+    "Because you've finished %lld episodes of %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Because you've finished %#@episodes@ of %2$@."
+          },
+          "substitutions": {
+            "episodes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg episode"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg episodes"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כי סיימת %#@episodes@ של %2$@."
+          },
+          "substitutions": {
+            "episodes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "פרק אחד"
+                    }
+                  },
+                  "two": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "שני פרקים"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg פרקים"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "From %@, in your library.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מתוך %@, מהספרייה שלך."
+          }
+        }
+      }
+    },
+    "Because you listen to %@.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כי האזנת ל-%@."
+          }
+        }
+      }
+    },
+    "Your queue is empty": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התור ריק"
+          }
+        }
+      }
+    },
+    "Episodes you add on iPhone appear here.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים שנוספים לתור ב-iPhone מופיעים כאן."
+          }
+        }
+      }
+    },
+    "No shows yet": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין עדיין תוכניות"
+          }
+        }
+      }
+    },
+    "Shows you follow on iPhone appear here.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות שבמעקב ב-iPhone מופיעות כאן."
+          }
+        }
+      }
+    },
+    "Reorder your queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שינוי הסדר בתור"
+          }
+        }
+      }
+    },
+    "Press and hold an episode, then drag it to a new spot.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לחיצה ארוכה על פרק מאפשרת לגרור אותו למקום חדש."
+          }
+        }
+      }
+    },
+    "Search the full catalog": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש בכל הקטלוג"
+          }
+        }
+      }
+    },
+    "Search works across featured picks, charts, and direct show lookup from one field.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שדה החיפוש מחפש בהמלצות, במצעדים וגם לפי שם תוכנית."
+          }
+        }
+      }
+    },
+    "Jump Back into Now Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חזרה אל ״מתנגן כעת״"
+          }
+        }
+      }
+    },
+    "Tap the mini player to expand controls without losing your place in the app.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקשה על הנגן המוקטן מרחיבה את הפקדים בלי לעזוב את המקום באפליקציה."
+          }
+        }
+      }
+    },
+    "Play My Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון התור שלי"
+          }
+        }
+      }
+    },
+    "Plays the first episode in your queue from where you left off.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון הפרק הראשון בתור מהמקום שבו ההאזנה הופסקה."
+          }
+        }
+      }
+    },
+    "Pauses the episode that's playing.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השהיית הפרק שמתנגן."
+          }
+        }
+      }
+    },
+    "Skips forward by your skip interval.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג קדימה לפי מרווח הדילוג שנבחר."
+          }
+        }
+      }
+    },
+    "Skips back by your skip interval.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג אחורה לפי מרווח הדילוג שנבחר."
+          }
+        }
+      }
+    },
+    "Play Next Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון הפרק הבא"
+          }
+        }
+      }
+    },
+    "Plays the next episode in your queue. The one you skip keeps its place and moves to the end of the queue.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון הפרק הבא בתור. המיקום בפרק שדולג נשמר, והפרק עובר לסוף התור."
+          }
+        }
+      }
+    },
+    "Play or Pause Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון או השהיה של התור"
+          }
+        }
+      }
+    },
+    "Your queue is empty.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התור ריק."
+          }
+        }
+      }
+    },
+    "There's nothing after this episode in your queue.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים נוספים בתור אחרי הפרק הזה."
+          }
+        }
+      }
+    },
+    "Play Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון התור"
+          }
+        }
+      }
+    },
+    "Next Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק הבא"
+          }
+        }
+      }
+    },
+    "Bring your shows, played episodes and progress from the app you use now.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר להעביר לכאן את התוכניות, הפרקים שהושמעו והתקדמות ההאזנה מהאפליקציה הנוכחית."
+          }
+        }
+      }
+    },
+    "Import From": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא מתוך"
+          }
+        }
+      }
+    },
+    "Other Apps": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפליקציות אחרות"
+          }
+        }
+      }
+    },
+    "Browse Top Shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עיון בתוכניות המובילות"
+          }
+        }
+      }
+    },
+    "Start Fresh": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התחלה מאפס"
+          }
+        }
+      }
+    },
+    "You can import later from Settings.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לייבא גם מאוחר יותר דרך ההגדרות."
+          }
+        }
+      }
+    },
+    "Welcome to Jimmy": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ברוכים הבאים אל Jimmy"
+          }
+        }
+      }
+    },
+    "Import Your Shows": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא התוכניות שלך"
+          }
+        }
+      }
+    },
+    "Import from %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייבוא מ-%@"
+          }
+        }
+      }
+    },
+    "Choose an Export File": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירת קובץ ייצוא"
+          }
+        }
+      }
+    },
+    "Another App": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפליקציה אחרת"
+          }
+        }
+      }
+    },
+    "Shows on iPhone; played episodes and progress too, with a Mac": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות מה-iPhone; עם Mac, גם פרקים שהושמעו והתקדמות"
+          }
+        }
+      }
+    },
+    "Shows, saved episodes and progress": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות, פרקים שמורים והתקדמות"
+          }
+        }
+      }
+    },
+    "Shows, played episodes and progress": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות, פרקים שהושמעו והתקדמות"
+          }
+        }
+      }
+    },
+    "Shows, from an OPML file": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות, מקובץ OPML"
+          }
+        }
+      }
+    },
+    "Apple Podcasts has no export, so Jimmy brings a shortcut that reads the shows you follow and hands them back here. With any Mac signed in with your Apple ID, played episodes and progress can come too.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין ב-Apple Podcasts אפשרות ייצוא, ולכן Jimmy מציע קיצור דרך שקורא את התוכניות שבמעקב ומעביר אותן לכאן. בעזרת Mac שמחובר לאותו Apple ID, אפשר להעביר גם פרקים שהושמעו והתקדמות."
+          }
+        }
+      }
+    },
+    "Sign in once and Jimmy adds your saved shows, then puts your saved episodes in the Queue where you left off.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אחרי התחברות אחת, Jimmy מוסיף את התוכניות השמורות ומכניס את הפרקים השמורים לתור, מהמקום שבו ההאזנה הופסקה."
+          }
+        }
+      }
+    },
+    "Spotify can send you a copy of your library. Jimmy adds your saved shows and puts your saved episodes in the Queue.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לקבל מ-Spotify עותק של הספרייה. Jimmy מוסיף את התוכניות השמורות ומכניס את הפרקים השמורים לתור."
+          }
+        }
+      }
+    },
+    "Overcast's website exports your shows with every played episode and where you stopped, in one file.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "האתר של Overcast מייצא בקובץ אחד את התוכניות, את כל הפרקים שהושמעו ואת המקום שבו ההאזנה הופסקה."
+          }
+        }
+      }
+    },
+    "Pocket Casts exports your shows as an OPML file.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לייצא את התוכניות מ-Pocket Casts כקובץ OPML."
+          }
+        }
+      }
+    },
+    "Castro exports your shows as an OPML file.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לייצא את התוכניות מ-Castro כקובץ OPML."
+          }
+        }
+      }
+    },
+    "Most podcast apps can export an OPML file. Look for Export or OPML in the app's settings.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רוב אפליקציות הפודקאסטים יכולות לייצא קובץ OPML. כדאי לחפש ״ייצוא״ או OPML בהגדרות האפליקציה."
+          }
+        }
+      }
+    },
+    "Tap Add Shortcut, choose Shortcuts, then tap Add Shortcut.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להקיש על ״הוספת קיצור דרך״, לבחור באפליקציה ״קיצורי דרך״ ולאשר את ההוספה."
+          }
+        }
+      }
+    },
+    "Tap Move Podcasts to Jimmy and allow it to use Podcasts.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להקיש על Move Podcasts to Jimmy ולאשר לו גישה לאפליקציית הפודקאסטים."
+          }
+        }
+      }
+    },
+    "Jimmy opens and adds every show you follow.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לאחר מכן Jimmy נפתח ומוסיף את כל התוכניות שבמעקב."
+          }
+        }
+      }
+    },
+    "On spotify.com, open Account, then Privacy Settings.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "באתר spotify.com, יש לפתוח את Account ואז את Privacy Settings."
+          }
+        }
+      }
+    },
+    "Under Download Your Data, tick Account Data and tap Request Data.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תחת Download Your Data, יש לסמן את Account Data ולהקיש על Request Data."
+          }
+        }
+      }
+    },
+    "When Spotify emails you (up to 5 days), download and unzip the file.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כשמגיע האימייל מ-Spotify (תוך 5 ימים לכל היותר), יש להוריד את הקובץ ולפתוח אותו."
+          }
+        }
+      }
+    },
+    "Tap Choose Files and pick YourLibrary.json and any StreamingHistory_podcast files.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להקיש על ״בחירת קבצים״ ולבחור את YourLibrary.json ואת כל קובצי StreamingHistory_podcast."
+          }
+        }
+      }
+    },
+    "In Safari, go to overcast.fm/account and sign in.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ב-Safari, יש להיכנס אל overcast.fm/account ולהתחבר."
+          }
+        }
+      }
+    },
+    "Under Export Your Data, tap All Data.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תחת Export Your Data, יש להקיש על All Data."
+          }
+        }
+      }
+    },
+    "Tap Download, so the file lands in Files.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להקיש על ״הורדה״, והקובץ יישמר באפליקציה ״קבצים״."
+          }
+        }
+      }
+    },
+    "Come back and tap Choose File.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לחזור לכאן ולהקיש על ״בחירת קובץ״."
+          }
+        }
+      }
+    },
+    "Open Pocket Casts and go to the Profile tab.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לפתוח את Pocket Casts ולעבור ללשונית Profile."
+          }
+        }
+      }
+    },
+    "Tap Settings, then Import & Export OPML.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להקיש על Settings ואז על Import & Export OPML."
+          }
+        }
+      }
+    },
+    "Tap Save File and save it to Files, or share it to Jimmy.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להקיש על Save File ולשמור באפליקציה ״קבצים״, או לשתף עם Jimmy."
+          }
+        }
+      }
+    },
+    "Open Castro and tap Settings.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לפתוח את Castro ולהקיש על Settings."
+          }
+        }
+      }
+    },
+    "Tap User Data, then Export Subscriptions.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להקיש על User Data ואז על Export Subscriptions."
+          }
+        }
+      }
+    },
+    "Save the file to Files, or share it to Jimmy.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לשמור את הקובץ באפליקציה ״קבצים״, או לשתף אותו עם Jimmy."
+          }
+        }
+      }
+    },
+    "In your podcast app's settings, find Export, Export OPML or Backup.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהגדרות של אפליקציית הפודקאסטים, יש לחפש Export,‏ Export OPML או Backup."
+          }
+        }
+      }
+    },
+    "Run Shortcut Again": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפעלה חוזרת של קיצור הדרך"
+          }
+        }
+      }
+    },
+    "Open overcast.fm": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחת overcast.fm"
+          }
+        }
+      }
+    },
+    "Open %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחת %@"
+          }
+        }
+      }
+    },
+    "Jimmy couldn't read that file. Choose an OPML file or your app's export.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לקרוא את הקובץ הזה. יש לבחור קובץ OPML או קובץ ייצוא מהאפליקציה."
+          }
+        }
+      }
+    },
+    "That file has no shows in it.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין תוכניות בקובץ הזה."
+          }
+        }
+      }
+    },
+    "There are no saved shows in that account.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין תוכניות שמורות בחשבון הזה."
+          }
+        }
+      }
+    },
+    "Couldn't reach Spotify. Check your connection and try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן להתחבר ל-Spotify. יש לבדוק את החיבור לאינטרנט ולנסות שוב."
+          }
+        }
+      }
+    },
+    "The shortcut didn't get any shows from Apple Podcasts. You can import an export file from a Mac instead.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קיצור הדרך לא קיבל תוכניות מ-Apple Podcasts. במקום זאת, אפשר לייבא קובץ ייצוא מ-Mac."
+          }
+        }
+      }
+    },
+    "There are no show links in what came through.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין קישורים לתוכניות בתוכן שהתקבל."
+          }
+        }
+      }
+    },
+    "Shows only on Spotify have no public feed, so they can't come over.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לתוכניות בלעדיות ל-Spotify אין פיד ציבורי, ולכן לא ניתן להעביר אותן."
+          }
+        }
+      }
+    },
+    "Sign In with Spotify": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התחברות עם Spotify"
+          }
+        }
+      }
+    },
+    "With a Mac": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בעזרת Mac"
+          }
+        }
+      }
+    },
+    "On any Mac signed in with your Apple ID, the free Podcast Export app reads your Apple Podcasts library, played episodes included. Share its OPML and Listening History.json to Jimmy, and your shows, played episodes and progress all come over.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ב-Mac שמחובר לאותו Apple ID, האפליקציה החינמית Podcast Export קוראת את הספרייה של Apple Podcasts, כולל פרקים שהושמעו. שיתוף קובץ ה-OPML והקובץ Listening History.json עם Jimmy מעביר את התוכניות, הפרקים שהושמעו וההתקדמות."
+          }
+        }
+      }
+    },
+    "Shows with a private feed aren't in the Apple Podcasts directory, so the shortcut can't bring them.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תוכניות עם פיד פרטי לא מופיעות במדריך של Apple Podcasts, ולכן קיצור הדרך לא יכול להעביר אותן."
+          }
+        }
+      }
+    },
+    "Without Signing In": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בלי להתחבר"
+          }
+        }
+      }
+    },
+    "Steps": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שלבים"
+          }
+        }
+      }
+    },
+    "Add Shortcut": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת קיצור דרך"
+          }
+        }
+      }
+    },
+    "Spotify didn't confirm the sign-in. Try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההתחברות לא אושרה על ידי Spotify. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
+    "Searches for this show": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש התוכנית הזו"
+          }
+        }
+      }
+    },
+    "Private, paid and removed shows have no public feed in Apple's directory. Tap one to search for it, or add it by its feed URL.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לתוכניות פרטיות, בתשלום או שהוסרו אין פיד ציבורי במדריך של Apple. אפשר להקיש על תוכנית כדי לחפש אותה, או להוסיף אותה לפי כתובת הפיד."
+          }
+        }
+      }
+    },
+    "Add by Feed URL": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספה לפי כתובת פיד"
+          }
+        }
+      }
+    },
+    "Looking for your shows…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכניות שלך בחיפוש…"
+          }
+        }
+      }
+    },
+    "Found %lld shows": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld show"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld shows"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "נמצאה תוכנית אחת"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "נמצאו שתי תוכניות"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "נמצאו %lld תוכניות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "No shows added": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נוספו תוכניות"
+          }
+        }
+      }
+    },
+    "Added %lld shows": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld show"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld shows"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "נוספה תוכנית אחת"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "נוספו שתי תוכניות"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "נוספו %lld תוכניות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Adding %lld of %lld…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהוספה: %1$lld מתוך %2$lld…"
+          }
+        }
+      }
+    },
+    "Importing listening history…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "היסטוריית ההאזנה בייבוא…"
+          }
+        }
+      }
+    },
+    "%lld episodes marked played.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episode marked played."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodes marked played."
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פרק אחד סומן כהושמע."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שני פרקים סומנו כהושמעו."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld פרקים סומנו כהושמעו."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld episodes to pick up, now in your Queue.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episode to pick up, now in your Queue."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodes to pick up, now in your Queue."
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "פרק אחד להמשך האזנה מחכה בתור."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "שני פרקים להמשך האזנה מחכים בתור."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld פרקים להמשך האזנה מחכים בתור."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld shows have no public feed we could find.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld show has no public feed we could find."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld shows have no public feed we could find."
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "לתוכנית אחת לא נמצא פיד ציבורי."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "לשתי תוכניות לא נמצא פיד ציבורי."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ל-%lld תוכניות לא נמצא פיד ציבורי."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Open Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחת התור"
+          }
+        }
+      }
+    },
+    "Open Library": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחת הספרייה"
+          }
+        }
+      }
+    },
+    "Continue in Background": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המשך ברקע"
+          }
+        }
+      }
+    },
+    "Adding": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהוספה"
+          }
+        }
+      }
+    },
+    "Added": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נוספה"
+          }
+        }
+      }
+    },
+    "No Public Feed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פיד ציבורי"
+          }
+        }
+      }
+    },
+    "Imported Audio": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שמע מיובא"
+          }
+        }
+      }
+    },
+    "Hosted by %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהנחיית %@"
+          }
+        }
+      }
+    },
+    "Play %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון %@"
+          }
+        }
+      }
+    },
+    "Verifying publisher audio": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השמע של המפרסם באימות"
+          }
+        }
+      }
+    },
+    "Verifying publisher audio…": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השמע של המפרסם באימות…"
+          }
+        }
+      }
+    },
+    "": {
+      "shouldTranslate": false
+    },
+    " ": {
+      "shouldTranslate": false
+    },
+    "%@, %@": {
+      "shouldTranslate": false
+    },
+    "%lld": {
+      "shouldTranslate": false
+    },
+    "−%@": {
+      "shouldTranslate": false
+    },
+    "AirPlay": {
+      "shouldTranslate": false
+    },
+    "Mozilla Public License 2.0": {
+      "shouldTranslate": false
+    },
+    "https://example.com/feed.xml": {
+      "shouldTranslate": false
+    },
+    "https://open.spotify.com/…": {
+      "shouldTranslate": false
+    },
+    "Clear Episode Cache": {
+      "shouldTranslate": false
+    },
+    "Debug builds only.": {
+      "shouldTranslate": false
+    },
+    "Developer": {
+      "shouldTranslate": false
+    },
+    "Reset All Data": {
+      "shouldTranslate": false
+    },
+    "Private Discover preview": {
+      "shouldTranslate": false
+    },
+    "Circuit breaker is open for host: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין תשובה מ-%@ כרגע. אפשר לנסות שוב בעוד רגע."
+          }
+        }
+      }
+    },
+    "%@ hr %lld min": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ שע׳ %2$lld דק׳"
           }
         }
       }

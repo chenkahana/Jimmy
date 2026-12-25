@@ -58,6 +58,9 @@ jobs:
       - name: Build
         run: make build
 
+      - name: Check every text is in a string catalog
+        run: Tools/check-strings
+
       - name: Check the native build bundled the staged theme bytes
         shell: bash
         run: |

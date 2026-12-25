@@ -30,7 +30,7 @@ struct SettingsView: View {
 
     private static let appVersion: String = {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
+        let version = info?["CFBundleShortVersionString"] as? String ?? String(localized: "Unknown")
         guard let build = info?["CFBundleVersion"] as? String, build != version else { return version }
         return "\(version) (\(build))"
     }()
@@ -52,14 +52,14 @@ struct SettingsView: View {
                             importPill = .working(name: url.lastPathComponent)
                             do {
                                 let counts = try await BackupService.shared.importBackup(from: url)
-                                showImportPill(.done(text: "Restored \(counts.podcasts) podcasts"))
+                                showImportPill(.done(text: String(localized: "Restored \(counts.podcasts) podcasts")))
                             } catch {
-                                showImportPill(.failed(text: "Import failed"))
-                                viewModel.showAlert(.jsonImport("Import failed: \(error.localizedDescription)"))
+                                showImportPill(.failed(text: String(localized: "Import failed")))
+                                viewModel.showAlert(.jsonImport(String(localized: "Import failed: \(error.localizedDescription)")))
                             }
                         }
                     case .failure(let error):
-                        viewModel.showAlert(.jsonImport("Error selecting file: \(error.localizedDescription)"))
+                        viewModel.showAlert(.jsonImport(String(localized: "Error selecting file: \(error.localizedDescription)")))
                     }
                 }
             backupSection
@@ -71,17 +71,14 @@ struct SettingsView: View {
                     case .success(let url):
                         Task {
                             importPill = .working(name: url.lastPathComponent)
-                            await viewModel.importFromJSON(fileURL: url)
-                            let message = viewModel.jsonImportMessage ?? ""
-                            if message.hasPrefix("Successfully") {
-                                showImportPill(.done(text: "Imported"))
+                            if await viewModel.importFromJSON(fileURL: url) {
+                                showImportPill(.done(text: String(localized: "Imported")))
                             } else {
-                                showImportPill(.failed(text: "Nothing imported"))
+                                showImportPill(.failed(text: String(localized: "Nothing imported")))
                             }
                         }
                     case .failure(let error):
-                        viewModel.jsonImportMessage = "Error selecting file: \(error.localizedDescription)"
-                        viewModel.showAlert(.jsonImport(viewModel.jsonImportMessage ?? "Unknown error"))
+                        viewModel.showAlert(.jsonImport(String(localized: "Error selecting file: \(error.localizedDescription)")))
                     }
                 }
             assistantSection
@@ -187,10 +184,12 @@ struct SettingsView: View {
         } header: {
             Text("Playback")
         } footer: {
-            footer("Volume Boost evens out quiet and loud shows. High is louder still, for noisy places. "
-                   + "Voice Clarity trims rumble and lifts speech slightly. "
-                   + "Skip Silence jumps over long pauses in downloaded episodes, once Jimmy has analyzed them. "
-                   + "Auto-Load Last Episode opens your last episode when Jimmy starts.")
+            footer("""
+                Volume Boost evens out quiet and loud shows. High is louder still, for noisy places. \
+                Voice Clarity trims rumble and lifts speech slightly. \
+                Skip Silence jumps over long pauses in downloaded episodes, once Jimmy has analyzed them. \
+                Auto-Load Last Episode opens your last episode when Jimmy starts.
+                """)
         }
         .pickerStyle(.menu)
     }
@@ -226,8 +225,10 @@ struct SettingsView: View {
         } header: {
             Text("Library")
         } footer: {
-            footer("Clearing badges removes the dot from show artwork in Library without marking anything played. "
-                   + "Episodes published afterwards bring it back.")
+            footer("""
+                Clearing badges removes the dot from show artwork in Library without marking anything played. \
+                Episodes published afterwards bring it back.
+                """)
         }
     }
 
@@ -242,9 +243,11 @@ struct SettingsView: View {
         } header: {
             Text("Sharing")
         } footer: {
-            footer("Share and Copy Link send one link to this source, for shows and episodes. "
-                   + "If it has no link, Jimmy asks before using another. "
-                   + "Apple Podcasts links are looked up by show title; private feeds are never looked up or shared.")
+            footer("""
+                Share and Copy Link send one link to this source, for shows and episodes. \
+                If it has no link, Jimmy asks before using another. \
+                Apple Podcasts links are looked up by show title; private feeds are never looked up or shared.
+                """)
         }
         .pickerStyle(.menu)
     }
@@ -272,11 +275,13 @@ struct SettingsView: View {
         } header: {
             Text("Backup & Transfer")
         } footer: {
-            footer("A full backup holds your shows, playback state and bookmarks, "
-                   + "and Restore from Backup brings them back. "
-                   + "Apple Podcasts History marks the episodes you played there as played here, for shows you follow. "
-                   + "A JSON show list has title, publisher and url fields for each show. "
-                   + "OPML lists your shows for other podcast apps.")
+            footer("""
+                A full backup holds your shows, playback state and bookmarks, \
+                and Restore from Backup brings them back. \
+                Apple Podcasts History marks the episodes you played there as played here, for shows you follow. \
+                A JSON show list has title, publisher and url fields for each show. \
+                OPML lists your shows for other podcast apps.
+                """)
         }
     }
 
@@ -337,7 +342,7 @@ struct SettingsView: View {
 
     /// A link to a file on the public repository's main branch.
     @ViewBuilder
-    private func repositoryLink(_ title: String, path: String) -> some View {
+    private func repositoryLink(_ title: LocalizedStringKey, path: String) -> some View {
         if let url = URL(string: "https://github.com/chenkahana/Jimmy/blob/main/\(path)") {
             Link(title, destination: url)
         }
@@ -377,7 +382,7 @@ struct SettingsView: View {
 
     // MARK: - Rows
 
-    private func footer(_ text: String) -> some View {
+    private func footer(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.jimmy(.footnote))
             .foregroundStyle(JimmyDesign.Palette.mutedText)
@@ -401,7 +406,7 @@ struct SettingsView: View {
             do {
                 guard let store = AppModel.current?.readyStore else { throw AppModelError.storeNotReady }
                 let cleared = try await store.markAllEpisodesSeen()
-                showImportPill(.done(text: cleared == 0 ? "No new episodes" : "Badges cleared"))
+                showImportPill(.done(text: cleared == 0 ? String(localized: "No new episodes") : String(localized: "Badges cleared")))
             } catch {
                 logger.error("Clearing new-episode badges failed: \(error)")
             }
@@ -431,7 +436,7 @@ struct SettingsView: View {
 
     // MARK: - Alerts
 
-    private func alertTitle() -> String {
+    private func alertTitle() -> LocalizedStringKey {
         switch viewModel.activeAlert {
         case .resetData:
             return "Reset All Data?"
@@ -561,7 +566,7 @@ struct ManualImportView: View {
 
         guard let url = URL(string: trimmedURL) else {
             logger.error("Manual Import: Invalid URL format: \(trimmedURL)")
-            finish(success: false, message: "That isn't a valid URL.")
+            finish(success: false, message: String(localized: "That isn't a valid URL."))
             return
         }
 
@@ -574,7 +579,7 @@ struct ManualImportView: View {
             }
             let episodeCount = (try? await AppModel.current?.readyStore?.episodes(podcastID: podcast.id).count) ?? 0
             logger.info("Manual Import: Successfully imported \(podcast.title) with \(episodeCount) episodes")
-            finish(success: true, message: "Following \(podcast.title), with \(episodeCount) episodes.")
+            finish(success: true, message: String(localized: "Following \(podcast.title), with \(episodeCount) episodes."))
         } catch {
             logger.error("Manual Import: Failed to import podcast: \(error.localizedDescription)")
             finish(success: false, message: error.localizedDescription)

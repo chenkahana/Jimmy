@@ -8,6 +8,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Fixed
 
+- The whole app is in Hebrew on a Hebrew iPhone: every screen, message and count, plus widgets, the watch app, Siri phrases and CarPlay. Before, most of it was in English.
 - Unfollowing a show deletes its downloaded files too. Files left behind by earlier versions are removed at launch.
 - Downloaded episodes no longer take up space in iCloud and device backups. Imported audio is still backed up.
 - A failed download says why: no space, no connection, or a file that isn't available.

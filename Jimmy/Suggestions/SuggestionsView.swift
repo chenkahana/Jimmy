@@ -131,7 +131,7 @@ struct SuggestionsView: View {
         .font(.jimmy(.footnote))
     }
 
-    private func sectionHeader(_ title: String) -> some View {
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
         Text(title)
             .font(.jimmy(.title3, weight: .semibold))
             // `Color.primary`, not `.primary`: a list header dims the hierarchical style.
@@ -254,7 +254,8 @@ struct SuggestionsView: View {
     @MainActor
     private static func makeViewModel(appModel: AppModel) -> SuggestionsViewModel {
         let availability = AssistantAvailability.current()
-        guard case .available = availability else {
+        // The model writes its reasons in English, so in another language the translated plain ones stay.
+        guard case .available = availability, Locale.current.language.languageCode == .english else {
             return SuggestionsViewModel(actions: appModel, availability: availability, session: nil)
         }
         let session = FoundationModelsSuggestionsSession()

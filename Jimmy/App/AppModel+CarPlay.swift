@@ -54,8 +54,8 @@ extension AppModel {
         let totalMinutes = Int(duration.rounded()) / 60
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
-        guard hours > 0 else { return "\(minutes) min" }
-        return "\(hours) hr \(minutes) min"
+        guard hours > 0 else { return String(localized: "\(minutes) min") }
+        return String(localized: "\(hours, format: .number.grouping(.never)) hr \(minutes) min")
     }
 
     /// `queue`, mapped through `carPlayQueueRows(queue:podcasts:)`.

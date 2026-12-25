@@ -77,19 +77,19 @@ struct ListeningStatsView: View {
         if let podcast = AppModel.current?.podcasts.first(where: { $0.id == id }) {
             return podcast.cleanTitle
         }
-        return "Unknown Podcast"
+        return String(localized: "Unknown Podcast")
     }
 
     private func days(_ count: Int) -> String {
-        count == 1 ? "1 day" : "\(count) days"
+        String(localized: "\(count) days")
     }
 
     private func formatDuration(_ seconds: TimeInterval) -> String {
         let hours = Int(seconds) / 3600
         let minutes = (Int(seconds) % 3600) / 60
         if hours > 0 {
-            return "\(hours) h \(minutes) min"
+            return String(localized: "\(hours) h \(minutes) min")
         }
-        return "\(minutes) min"
+        return String(localized: "\(minutes) min")
     }
 }

@@ -20,19 +20,19 @@ enum ImportSource: String, CaseIterable, Identifiable, Hashable {
         case .overcast: "Overcast"
         case .pocketCasts: "Pocket Casts"
         case .castro: "Castro"
-        case .otherApp: "Another App"
+        case .otherApp: String(localized: "Another App")
         }
     }
 
     /// What comes over, for the source list.
     var carries: String {
         switch self {
-        case .applePodcasts: "Shows on iPhone; played episodes and progress too, with a Mac"
-        case .spotify: "Shows, saved episodes and progress"
-        case .overcast: "Shows, played episodes and progress"
-        case .pocketCasts: "Shows"
-        case .castro: "Shows"
-        case .otherApp: "Shows, from an OPML file"
+        case .applePodcasts: String(localized: "Shows on iPhone; played episodes and progress too, with a Mac")
+        case .spotify: String(localized: "Shows, saved episodes and progress")
+        case .overcast: String(localized: "Shows, played episodes and progress")
+        case .pocketCasts: String(localized: "Shows")
+        case .castro: String(localized: "Shows")
+        case .otherApp: String(localized: "Shows, from an OPML file")
         }
     }
 
@@ -40,23 +40,29 @@ enum ImportSource: String, CaseIterable, Identifiable, Hashable {
     var summary: String {
         switch self {
         case .applePodcasts:
-            "Apple Podcasts has no export, so Jimmy brings a shortcut that reads the shows you follow "
-                + "and hands them back here. With any Mac signed in with your Apple ID, played "
-                + "episodes and progress can come too."
+            String(localized: """
+                Apple Podcasts has no export, so Jimmy brings a shortcut that reads the shows you follow \
+                and hands them back here. With any Mac signed in with your Apple ID, played \
+                episodes and progress can come too.
+                """)
         case .spotify where SpotifyConfig.isConfigured:
-            "Sign in once and Jimmy adds your saved shows, then puts your saved episodes in the Queue "
-                + "where you left off."
+            String(localized: """
+                Sign in once and Jimmy adds your saved shows, then puts your saved episodes in the Queue \
+                where you left off.
+                """)
         case .spotify:
-            "Spotify can send you a copy of your library. Jimmy adds your saved shows and puts your "
-                + "saved episodes in the Queue."
+            String(localized: """
+                Spotify can send you a copy of your library. Jimmy adds your saved shows and puts your \
+                saved episodes in the Queue.
+                """)
         case .overcast:
-            "Overcast's website exports your shows with every played episode and where you stopped, in one file."
+            String(localized: "Overcast's website exports your shows with every played episode and where you stopped, in one file.")
         case .pocketCasts:
-            "Pocket Casts exports your shows as an OPML file."
+            String(localized: "Pocket Casts exports your shows as an OPML file.")
         case .castro:
-            "Castro exports your shows as an OPML file."
+            String(localized: "Castro exports your shows as an OPML file.")
         case .otherApp:
-            "Most podcast apps can export an OPML file. Look for Export or OPML in the app's settings."
+            String(localized: "Most podcast apps can export an OPML file. Look for Export or OPML in the app's settings.")
         }
     }
 
@@ -65,43 +71,43 @@ enum ImportSource: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .applePodcasts:
             [
-                "Tap Add Shortcut, choose Shortcuts, then tap Add Shortcut.",
-                "Tap Move Podcasts to Jimmy and allow it to use Podcasts.",
-                "Jimmy opens and adds every show you follow."
+                String(localized: "Tap Add Shortcut, choose Shortcuts, then tap Add Shortcut."),
+                String(localized: "Tap Move Podcasts to Jimmy and allow it to use Podcasts."),
+                String(localized: "Jimmy opens and adds every show you follow.")
             ]
         case .spotify:
             [
-                "On spotify.com, open Account, then Privacy Settings.",
-                "Under Download Your Data, tick Account Data and tap Request Data.",
-                "When Spotify emails you (up to 5 days), download and unzip the file.",
-                "Tap Choose Files and pick YourLibrary.json and any StreamingHistory_podcast files."
+                String(localized: "On spotify.com, open Account, then Privacy Settings."),
+                String(localized: "Under Download Your Data, tick Account Data and tap Request Data."),
+                String(localized: "When Spotify emails you (up to 5 days), download and unzip the file."),
+                String(localized: "Tap Choose Files and pick YourLibrary.json and any StreamingHistory_podcast files.")
             ]
         case .overcast:
             [
-                "In Safari, go to overcast.fm/account and sign in.",
-                "Under Export Your Data, tap All Data.",
-                "Tap Download, so the file lands in Files.",
-                "Come back and tap Choose File."
+                String(localized: "In Safari, go to overcast.fm/account and sign in."),
+                String(localized: "Under Export Your Data, tap All Data."),
+                String(localized: "Tap Download, so the file lands in Files."),
+                String(localized: "Come back and tap Choose File.")
             ]
         case .pocketCasts:
             [
-                "Open Pocket Casts and go to the Profile tab.",
-                "Tap Settings, then Import & Export OPML.",
-                "Tap Save File and save it to Files, or share it to Jimmy.",
-                "Come back and tap Choose File."
+                String(localized: "Open Pocket Casts and go to the Profile tab."),
+                String(localized: "Tap Settings, then Import & Export OPML."),
+                String(localized: "Tap Save File and save it to Files, or share it to Jimmy."),
+                String(localized: "Come back and tap Choose File.")
             ]
         case .castro:
             [
-                "Open Castro and tap Settings.",
-                "Tap User Data, then Export Subscriptions.",
-                "Save the file to Files, or share it to Jimmy.",
-                "Come back and tap Choose File."
+                String(localized: "Open Castro and tap Settings."),
+                String(localized: "Tap User Data, then Export Subscriptions."),
+                String(localized: "Save the file to Files, or share it to Jimmy."),
+                String(localized: "Come back and tap Choose File.")
             ]
         case .otherApp:
             [
-                "In your podcast app's settings, find Export, Export OPML or Backup.",
-                "Save the file to Files, or share it to Jimmy.",
-                "Come back and tap Choose File."
+                String(localized: "In your podcast app's settings, find Export, Export OPML or Backup."),
+                String(localized: "Save the file to Files, or share it to Jimmy."),
+                String(localized: "Come back and tap Choose File.")
             ]
         }
     }
@@ -130,9 +136,9 @@ enum ImportSource: String, CaseIterable, Identifiable, Hashable {
 
     var startTitle: String {
         switch self {
-        case .applePodcasts: "Run Shortcut Again"
-        case .overcast: "Open overcast.fm"
-        default: "Open \(name)"
+        case .applePodcasts: String(localized: "Run Shortcut Again")
+        case .overcast: String(localized: "Open overcast.fm")
+        default: String(localized: "Open \(name)")
         }
     }
 

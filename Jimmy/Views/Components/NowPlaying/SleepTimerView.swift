@@ -6,16 +6,16 @@ import JimmyKit
 enum SleepTimerPreset: String, CaseIterable, Identifiable {
     case minutes5, minutes15, minutes30, minutes45, minutes60, endOfEpisode
 
-    var id: String { label }
+    var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .minutes5: return "5 min"
-        case .minutes15: return "15 min"
-        case .minutes30: return "30 min"
-        case .minutes45: return "45 min"
-        case .minutes60: return "60 min"
-        case .endOfEpisode: return "End of Episode"
+        case .minutes5: return String(localized: "\(5) min")
+        case .minutes15: return String(localized: "\(15) min")
+        case .minutes30: return String(localized: "\(30) min")
+        case .minutes45: return String(localized: "\(45) min")
+        case .minutes60: return String(localized: "\(60) min")
+        case .endOfEpisode: return String(localized: "End of Episode")
         }
     }
 
