@@ -229,6 +229,40 @@ struct StoreFeedRefreshTests {
         #expect(try await store.episode(id: first)?.title == "Day 1")
     }
 
+    /// A bulletin with one title and one GUID for all its episodes.
+    @Test func aBulletinWithAFixedTitleAndGUIDGetsANewEpisodeEachTime() async throws {
+        let store = try makeStore()
+        let start = 1_700_000_000.0, hour = 3_600.0
+        func item(_ number: Int, after hours: Double, token: Int = 1) -> Item {
+            Item(title: "News", guid: "latest", audio: "https://old.example.com/\(number).mp3?t=\(token)",
+                 date: Date(timeIntervalSince1970: start + hours * hour))
+        }
+        // The feed starts with two items and shrinks to one.
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([item(2, after: 24), item(1, after: 0)]))
+        let old = try await store.episodes(podcastID: show.id)
+        for episode in old { try await store.saveProgress(Progress(episodeID: episode.id, position: 0, duration: 100, isFinished: true)) }
+
+        #expect(try await store.apply(updated(show, parsed([item(2, after: 24, token: 2)]))).isEmpty)
+        let third = try #require(try await store.apply(updated(show, parsed([item(3, after: 48)]))).first)
+        #expect(try await store.progress(for: third) == nil)
+        for episode in old { #expect(try await store.progress(for: episode.id)?.isFinished == true) }
+
+        // A corrected time is the same episode. Twelve hours later is the next one.
+        #expect(try await store.apply(updated(show, parsed([item(3, after: 59, token: 2)]))).isEmpty)
+        #expect(try await store.apply(updated(show, parsed([item(4, after: 71)]))).count == 1)
+        #expect(try await store.episodes(podcastID: show.id).map { $0.audioURL?.lastPathComponent } == ["4.mp3", "3.mp3", "2.mp3", "1.mp3"])
+    }
+
+    @Test func withoutDatesATitleAndAudioAddressTellEpisodesApart() async throws {
+        let store = try makeStore()
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "latest", date: nil)]))
+        #expect(try await store.apply(updated(show, parsed([Item(guid: "latest", audio: "https://cdn.example.com/1.mp3", date: nil)]))).isEmpty)
+        #expect(try await store.apply(updated(show, parsed([Item(title: "Two", guid: "latest", date: nil)]))).count == 1)
+        #expect(try await store.apply(updated(show, parsed([
+            Item(title: "Three", guid: "latest", audio: "https://old.example.com/3.mp3"),
+        ]))).count == 1)
+    }
+
     @Test func oneGUIDForEveryItemIdentifiesNone() async throws {
         let store = try makeStore()
         func feed(_ token: Int) -> ParsedFeed {
@@ -313,7 +347,7 @@ struct StoreFeedRefreshTests {
         let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g1")], newFeedURL: Self.newURL))
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func isDue(_ date: Date) async throws -> Bool? {
-            try await store.feedRefreshRequests(for: [show], now: date).first?.isAnnouncedURLDue
+            try await store.feedRefreshRequests(for: [show], now: date).first?.isMoveDue
         }
         #expect(try await isDue(now) == true)
         try await store.recordFeedDispatch([show.id], at: now)
@@ -458,7 +492,7 @@ struct StoreFeedRefreshTests {
         let backup = try makeStore(), store = try makeStore()
         let day = Date(timeIntervalSince1970: 1_700_000_000)
         let backupShow = try await backup.subscribe(feedURL: Self.feedURL, parsed: parsed([
-            Item(guid: "g1", date: nil), Item(title: "Gone", guid: "g0", audio: "https://old.example.com/0.mp3", date: day),
+            Item(guid: "g1", date: day), Item(title: "Gone", guid: "g0", audio: "https://old.example.com/0.mp3", date: day),
         ]))
         let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([
             Item(title: "One, corrected", guid: "g1", audio: "https://cdn.example.com/1.mp3", date: day),

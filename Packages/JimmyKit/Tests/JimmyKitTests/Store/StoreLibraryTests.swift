@@ -181,7 +181,7 @@ struct StoreLibraryTests {
             let rss = """
                 <rss version="2.0"><channel><title>Fixture Show</title>
                 <item><title>\(title)</title><guid isPermaLink="false">publisher-item-1</guid>
-                <description>Notes for \(title)</description>
+                <pubDate>Tue, 14 Nov 2023 22:13:20 GMT</pubDate><description>Notes for \(title)</description>
                 <enclosure url="\(audio)" type="audio/mpeg" length="32000"/>
                 </item></channel></rss>
                 """

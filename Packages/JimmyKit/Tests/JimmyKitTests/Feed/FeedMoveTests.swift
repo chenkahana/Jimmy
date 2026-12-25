@@ -27,7 +27,7 @@ extension StubbedNetworkTests {
                          etag: String? = nil, fingerprint: String? = nil) async -> FeedRefreshOutcome {
         let request = FeedRefreshRequest(
             podcastID: UUID(), feedURL: URL(string: address)!, etag: etag, fingerprint: fingerprint,
-            announcedURL: announced.flatMap { URL(string: $0) }, isAnnouncedURLDue: isDue,
+            announcedURL: announced.flatMap { URL(string: $0) }, isMoveDue: isDue,
             takenFeedKeys: Set(([address] + taken).map { FeedURLNormalizer.key(for: URL(string: $0)!) })
         )
         return await FeedRefresher.refresh([request], fetcher: FeedFetcher(session: .stubbed()))[0]
@@ -238,6 +238,58 @@ extension StubbedNetworkTests {
         return (try #require(try await store.podcasts().first?.feedURL.absoluteString), succeeded)
     }
 
+    private static let unrelated = Data("""
+        <rss version="2.0"><channel><title>Unrelated</title><item><title>Buy</title><guid>s1</guid>
+        <enclosure url="https://example.com/s.mp3" type="audio/mpeg"/></item></channel></rss>
+        """.utf8)
+
+    /// The old domain has another owner now, and the new address fails once.
+    @Test func aShowNeverReturnsToAFeedWithNoneOfItsEpisodes() async throws {
+        let (store, show) = try await followedShow()
+        _ = serve([Self.old: .redirect(301, to: Self.new), Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store) == (Self.new, true))
+        let before = try await store.episodes(podcastID: show.id)
+
+        for failure in [StubResponse.status(503), .ok(data: Data("<html></html>".utf8))] {
+            _ = serve([Self.old: .ok(data: Self.unrelated), Self.new: failure])
+            #expect(try await refresh(store) == (Self.new, false))
+        }
+        #expect(try await store.podcasts().map(\.title) == ["B"])
+        #expect(try await store.episodes(podcastID: show.id) == before)
+        #expect(try await store.feedRefreshRequests(for: [show]).first?.announcedURL == nil)
+    }
+
+    /// The old address still answers, with a copy that no longer changes and says nothing about a move.
+    @Test func aShowGoesBackTheNextDayToAnAddressThatFailedForAWhile() async throws {
+        let (store, _) = try await followedShow()
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        func after(_ days: Double) -> Date { day.addingTimeInterval(days * 86_400) }
+        _ = serve([Self.old: .redirect(301, to: Self.new), Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store, now: day) == (Self.new, true))
+        let copy = StubResponse.ok(data: Self.feed("Copy"))
+        _ = serve([Self.old: copy, Self.new: .status(503)])
+        #expect(try await refresh(store, now: day) == (Self.old, true))
+
+        // Not again today, and only one try a day while it stays down or belongs to someone else.
+        var requests = serve([Self.old: copy, Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store, now: day) == (Self.old, true))
+        #expect(requests.get().count == 1)
+        for (number, answer) in [StubResponse.status(503), .ok(data: Self.unrelated)].enumerated() {
+            requests = serve([Self.old: copy, Self.new: answer])
+            for _ in 0..<2 { #expect(try await refresh(store, now: after(Double(number + 1))) == (Self.old, true)) }
+            #expect(requests.get().count == 3)
+        }
+
+        // Whether the old copy is unchanged, not modified or changed.
+        for (number, answer) in [copy, .notModified(), .ok(data: Self.feed("Copy 2"))].enumerated() {
+            let now = after(Double(number + 3))
+            _ = serve([Self.old: answer, Self.new: .ok(data: Self.feed("B"))])
+            #expect(try await refresh(store, now: now) == (Self.new, true))
+            _ = serve([Self.old: copy, Self.new: .status(503)])
+            #expect(try await refresh(store, now: now) == (Self.old, true))
+        }
+    }
+
     /// A permanent redirect to a signed address: it changes every time, and stops working.
     @Test func aShowReturnsFromAnAddressThatExpiredAndStays() async throws {
         let (store, show) = try await followedShow()
@@ -271,7 +323,14 @@ extension StubbedNetworkTests {
         let requests = serve([Self.old: announcing, Self.new: .ok(data: Self.feed("B"))])
         #expect(try await refresh(store, now: day) == (Self.old, true))
         #expect(requests.get().count == 1)
-        #expect(try await refresh(store, now: day.addingTimeInterval(86_400)) == (Self.new, true))
+        // One try, though the address is both the announced one and the one the show left.
+        for answer in [announcing, .ok(data: Self.feed("A2", newURL: Self.new))].enumerated() {
+            let down = serve([Self.old: answer.element, Self.new: .status(503)])
+            #expect(try await refresh(store, now: day.addingTimeInterval(Double(answer.offset + 1) * 86_400)) == (Self.old, true))
+            #expect(down.get().count == 2)
+        }
+        _ = serve([Self.old: announcing, Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store, now: day.addingTimeInterval(3 * 86_400)) == (Self.new, true))
     }
 
     @Test func aFormerAddressIsReadOnlyWhenTheCurrentOneFails() async throws {
