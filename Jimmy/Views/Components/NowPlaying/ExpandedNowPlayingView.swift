@@ -479,6 +479,8 @@ struct ExpandedNowPlayingView: View {
             }
             .accessibilityLabel("Skip forward \(forward) seconds")
         }
+        // Back, play, forward stay in this order in right-to-left languages too, so the arrows point outward.
+        .environment(\.layoutDirection, .leftToRight)
         .buttonStyle(BounceButtonStyle())
         .sensoryFeedback(.impact(weight: .light, intensity: 0.5), trigger: skipsBack)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.5), trigger: skipsForward)
