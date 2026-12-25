@@ -102,7 +102,7 @@ struct PodcastEpisodeListView: View {
                systemImage: isFinished ? "circle" : "checkmark.circle") {
             toggleFinished()
         }
-        EpisodeDownloadButton(episode: item.episode)
+        EpisodeDownloadButton(episode: item.episode, showsFailureReason: true)
         ShareLinkButtons(target: .episode(item.episode))
     }
 

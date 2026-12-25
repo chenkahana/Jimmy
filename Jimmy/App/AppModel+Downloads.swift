@@ -21,6 +21,17 @@ extension AppModel {
         downloadState(for: episodeID) == .done
     }
 
+    /// Why `episodeID`'s download failed, in a few words, or `nil` if it didn't.
+    func downloadFailureMessage(for episodeID: UUID) -> String? {
+        guard downloadState(for: episodeID) == .failed else { return nil }
+        switch downloads?.failure(for: episodeID) {
+        case .noSpace: return String(localized: "Not enough space on this iPhone")
+        case .offline: return String(localized: "No internet connection")
+        case .notAvailable: return String(localized: "The audio file isn't available")
+        case .other, nil: return String(localized: "The download didn't finish")
+        }
+    }
+
     func download(_ episode: JimmyKit.Episode) {
         downloads?.download(episode)
     }

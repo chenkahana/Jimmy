@@ -5,10 +5,18 @@ import JimmyKit
 /// context menus and More menus.
 struct EpisodeDownloadButton: View {
     let episode: JimmyKit.Episode
+    /// Menus have room for a second line saying why the last download failed; swipe actions don't.
+    var showsFailureReason = false
     @Environment(AppModel.self) private var appModel
 
     var body: some View {
         switch appModel.downloadState(for: episode.id) {
+        case .failed where showsFailureReason:
+            Button { appModel.download(episode) } label: {
+                Text("Try Download Again")
+                if let reason = appModel.downloadFailureMessage(for: episode.id) { Text(reason) }
+                Image(systemName: "arrow.clockwise")
+            }
         case nil, .failed:
             Button("Download", systemImage: "arrow.down.circle") { appModel.download(episode) }
                 .tint(JimmyDesign.SwipeTint.download)

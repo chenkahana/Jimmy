@@ -17,14 +17,14 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
     private let downloadsDirectory: URL
     private let onProgress: @Sendable (UUID, Double) -> Void
     private let onFinished: @Sendable (FinishedDownload) -> Void
-    private let onFailed: @Sendable (UUID) -> Void
+    private let onFailed: @Sendable (UUID, DownloadFailure) -> Void
     private let onBackgroundEventsFinished: @Sendable () -> Void
 
     init(
         downloadsDirectory: URL,
         onProgress: @escaping @Sendable (UUID, Double) -> Void,
         onFinished: @escaping @Sendable (FinishedDownload) -> Void,
-        onFailed: @escaping @Sendable (UUID) -> Void,
+        onFailed: @escaping @Sendable (UUID, DownloadFailure) -> Void,
         onBackgroundEventsFinished: @escaping @Sendable () -> Void
     ) {
         self.downloadsDirectory = downloadsDirectory
@@ -40,10 +40,16 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
         didFinishDownloadingTo location: URL
     ) {
         guard let episodeID = Self.episodeID(from: downloadTask) else { return }
+        // A "not found" page downloads as successfully as an episode does.
+        if let response = downloadTask.response as? HTTPURLResponse,
+           let failure = DownloadFailure(httpStatus: response.statusCode) {
+            onFailed(episodeID, failure)
+            return
+        }
         let fileName = "\(episodeID.uuidString).mp3"
         let destination = downloadsDirectory.appendingPathComponent(fileName)
         do {
-            try FileManager.default.createDirectory(at: downloadsDirectory, withIntermediateDirectories: true)
+            try Self.prepareDirectory(downloadsDirectory)
             if FileManager.default.fileExists(atPath: destination.path) {
                 try FileManager.default.removeItem(at: destination)
             }
@@ -57,7 +63,7 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
                 byteCount: Int64(size)
             ))
         } catch {
-            onFailed(episodeID)
+            onFailed(episodeID, DownloadFailure(error: error))
         }
     }
 
@@ -76,11 +82,22 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
         guard let error, let episodeID = Self.episodeID(from: task) else { return }
         let nsError = error as NSError
         guard nsError.code != NSURLErrorCancelled else { return }
-        onFailed(episodeID)
+        onFailed(episodeID, DownloadFailure(error: error))
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         onBackgroundEventsFinished()
+    }
+
+    /// Creates the downloads folder if needed and keeps it out of iCloud and device backups, since
+    /// episodes can be downloaded again. Imported audio can't, and lives in a folder of its own.
+    static func prepareDirectory(_ directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var directory = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        // Better a download that is backed up than none.
+        try? directory.setResourceValues(values)
     }
 
     private static func episodeID(from task: URLSessionTask) -> UUID? {

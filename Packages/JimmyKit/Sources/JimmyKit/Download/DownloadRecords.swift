@@ -10,4 +10,7 @@ public nonisolated protocol DownloadRecords: Sendable {
     func loadDownloads() async throws -> [Download]
     func saveDownload(_ download: Download) async throws
     func deleteDownload(_ episodeID: UUID) async throws
+    /// Which of `episodeIDs` certainly have no episode any more. Empty when the library can't tell,
+    /// for example because it is empty: the answer decides which files are deleted.
+    func episodesGoneFromLibrary(among episodeIDs: Set<UUID>) async throws -> Set<UUID>
 }
