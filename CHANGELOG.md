@@ -6,6 +6,14 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- iCloud Sync, in Settings, keeps the shows you follow, your Queue, played marks and your place in each episode the same on all your devices. It's off until you turn it on.
+
+### Changed
+
+- Opening Jimmy no longer moves the last episode to the front of the Queue.
+
 ### Fixed
 
 - The whole app is in Hebrew on a Hebrew iPhone: every screen, message and count, plus widgets, the watch app, Siri phrases and CarPlay. Before, most of it was in English.
@@ -35,10 +43,6 @@ All notable changes to Jimmy are recorded here. The format follows
 - Library opens quickly and stays light during playback, however many episodes your shows have. It no longer reads every episode each time your position is saved.
 - Clear Played in the Queue shows Undo, which puts every episode back in its place. Undo also stays when the Queue is empty.
 - Smart playlists show artwork, the show's name and your progress, with the same swipes and menu as Library. The list updates as you listen.
-
-### Removed
-
-- The iCloud Sync switch in Settings. It never synced anything. Full backups still export and restore.
 
 ## [7.3.2] - 2026-12-22
 

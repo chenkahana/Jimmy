@@ -3745,6 +3745,56 @@
         }
       }
     },
+    "iCloud Sync": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סנכרון iCloud"
+          }
+        }
+      }
+    },
+    "Sync": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סנכרון"
+          }
+        }
+      }
+    },
+    "Another device has a newer version of Jimmy. Update Jimmy here to go on syncing.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "במכשיר אחר מותקנת גרסה חדשה יותר של Jimmy. כדי להמשיך לסנכרן, צריך לעדכן את Jimmy במכשיר הזה."
+          }
+        }
+      }
+    },
+    "iCloud has no room left for Jimmy's data, so the latest changes may not reach your other devices.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין ב‑iCloud מקום לנתונים של Jimmy, ולכן ייתכן שהשינויים האחרונים לא יגיעו למכשירים האחרים שלך."
+          }
+        }
+      }
+    },
+    "Keeps the shows you follow, your queue and where you are in each episode the same on every device with your Apple Account. Changes can take a minute to arrive.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכניות שבמעקב, התור והמקום שלך בכל פרק יהיו זהים בכל המכשירים עם חשבון Apple שלך. ייתכן שיעברו כמה רגעים עד ששינוי יגיע."
+          }
+        }
+      }
+    },
     "Backup & Transfer": {
       "localizations": {
         "he": {

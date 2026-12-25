@@ -106,13 +106,18 @@ final class AppModel: Sendable {
     let feedFetcher: FeedFetcher
     @ObservationIgnored let shareLinkResolver: ShareLinkResolver
     @ObservationIgnored let feedRefreshGate = FeedRefreshGate()
+    /// Does nothing until it is started.
+    @ObservationIgnored private(set) lazy var cloudSync = CloudSync(model: self, cloud: cloudValue())
+    private let cloudValue: () -> CloudValue
 
     init(
         databasePath: String,
         legacyInput: @escaping () -> LegacyInput? = { nil },
         feedFetcher: FeedFetcher = FeedFetcher(),
-        shareLinkResolver: ShareLinkResolver = ShareLinkResolver()
+        shareLinkResolver: ShareLinkResolver = ShareLinkResolver(),
+        cloudValue: @escaping @autoclosure () -> CloudValue = UbiquitousValue()
     ) {
+        self.cloudValue = cloudValue
         self.databasePath = databasePath
         self.legacyInput = legacyInput
         self.feedFetcher = feedFetcher

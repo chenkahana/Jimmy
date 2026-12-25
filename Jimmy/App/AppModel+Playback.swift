@@ -18,7 +18,7 @@ extension AppModel {
     /// Returns whether this call installed a media item for `episode` (`Playback.load`'s result).
     /// `false`, changing nothing, when a later Play or load overtook this one while it waited.
     @discardableResult
-    func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true) async -> Bool {
+    func play(_ episode: JimmyKit.Episode, startPlaying: Bool = true, movesToFront: Bool = true) async -> Bool {
 #if JIMMY_PRIVATE_HPR_PREVIEW
         pendingPrivateHPRPlay = nil
 #endif
@@ -35,8 +35,10 @@ extension AppModel {
         // A load another caller overtook leaves a different episode current; one with no playable
         // URL still names this episode and goes to the front of the queue like any other.
         guard request == playRequestCount, playback.currentEpisode?.id == episode.id else { return false }
-        await writeQueue(for: request) { await $0.enqueue(episode.id, at: 1) }
-        guard request == playRequestCount else { return false }
+        if movesToFront {
+            await writeQueue(for: request) { await $0.enqueue(episode.id, at: 1) }
+            guard request == playRequestCount else { return false }
+        }
         if let fileURL = downloads?.fileURL(for: episode.id) {
             analyzeInBackgroundIfNeeded(episodeID: episode.id, fileURL: fileURL)
         }
@@ -110,7 +112,8 @@ extension AppModel {
             }
         case .library(let episodeID):
             guard let readyStore, let episode = try? await readyStore.episode(id: episodeID) else { return }
-            await play(episode, startPlaying: false)
+            // Opening the app is no reason to change the Queue, which another device may have reordered since.
+            await play(episode, startPlaying: false, movesToFront: false)
         case .none:
             return
         }
@@ -173,7 +176,10 @@ extension AppModel {
     /// background (`JimmyApp`'s `scenePhase` handling) — `Playback`'s own saves are throttled.
     func flushPlaybackForBackground() {
         guard let playback else { return }
-        Task { await playback.flush() }
+        Task {
+            await playback.flush()
+            await cloudSync.appWillSuspend()
+        }
 
         // Also log the listening session so far, restarting it right away if still playing — a
         // kill while backgrounded shouldn't lose time played before the kill.
@@ -248,6 +254,7 @@ extension AppModel {
                 flushListeningSession()
             }
             lastObservedIsPlaying = tracksLibrarySession
+            if !tracksLibrarySession { cloudSync.syncSoon() }
         }
 
         if let episode = playback.currentEpisode, episode.id != lastObservedEpisodeID {

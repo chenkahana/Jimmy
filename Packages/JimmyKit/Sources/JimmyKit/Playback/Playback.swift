@@ -436,6 +436,19 @@ public final class Playback {
         await flush()
     }
 
+    /// Follows a place in the loaded episode that another device reached and the store already has. Nothing is
+    /// saved: this isn't listening. An episode that is playing stays where it is.
+    public func adoptSyncedProgress(_ progress: Progress) {
+        guard !isPlaying, !isStandalone, currentEpisode?.id == progress.episodeID else { return }
+        clearPendingSkip()
+        position = clampedPosition(progress.position)
+        engine.seek(to: position)
+        // Until the next seek or Play, saving the position again keeps the episode played.
+        finished = progress.isFinished ? (installedLoad, progress) : nil
+        seekCount += 1
+        updateCurrentChapter()
+    }
+
     public func skipForward() async {
         await seek(to: position + skipForwardInterval)
     }

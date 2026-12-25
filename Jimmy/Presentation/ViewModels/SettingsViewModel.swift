@@ -17,6 +17,7 @@ class SettingsViewModel: ObservableObject {
 
     @Published var episodeSwipeAction: String = "addToQueue"
     @Published var queueSwipeAction: String = "markAsPlayed"
+    @Published var iCloudSyncEnabled: Bool = false
     @Published var highContrastMode: Bool = false
     @Published var autoRestoreLastEpisode: Bool = true
     @Published var skipForwardDuration: Double = 15.0
@@ -91,6 +92,7 @@ class SettingsViewModel: ObservableObject {
 
         episodeSwipeAction = UserDefaults.standard.string(forKey: "episodeSwipeAction") ?? "addToQueue"
         queueSwipeAction = UserDefaults.standard.string(forKey: "queueSwipeAction") ?? "markAsPlayed"
+        iCloudSyncEnabled = UserDefaults.standard.bool(forKey: CloudSync.defaultsKey)
         highContrastMode = UserDefaults.standard.bool(forKey: "highContrastMode")
         // Check if the setting has been set before, if not, default to true
         if UserDefaults.standard.object(forKey: "autoRestoreLastEpisode") != nil {
@@ -157,6 +159,15 @@ class SettingsViewModel: ObservableObject {
             .sink { UserDefaults.standard.set($0, forKey: "queueSwipeAction") }
             .store(in: &cancellables)
         
+        $iCloudSyncEnabled
+            .dropFirst()
+            .removeDuplicates()
+            .sink { isOn in
+                UserDefaults.standard.set(isOn, forKey: CloudSync.defaultsKey)
+                if isOn { AppModel.current?.cloudSync.start() } else { AppModel.current?.cloudSync.stop() }
+            }
+            .store(in: &cancellables)
+
         $highContrastMode
             .sink { UserDefaults.standard.set($0, forKey: "highContrastMode") }
             .store(in: &cancellables)
@@ -382,6 +393,10 @@ class SettingsViewModel: ObservableObject {
         }
         errorMessage = nil
         
+        // Only this device is reset. Without this, the other ones would unfollow everything too.
+        await AppModel.current?.cloudSync.forget()
+        iCloudSyncEnabled = false
+
         let podcasts = await AppModel.current?.podcasts ?? []
 
         // Unsubscribe every podcast

@@ -121,7 +121,10 @@ struct JimmyApp: App {
         }
 
         if !isRunningUnitTests && !DemoLibrary.isRequested() {
-            Task { await model.restoreLastEpisodeIfEnabled() }
+            Task {
+                await model.restoreLastEpisodeIfEnabled()
+                if SettingsViewModel.shared.iCloudSyncEnabled { model.cloudSync.start() }
+            }
         }
     }
 
@@ -299,6 +302,8 @@ struct JimmyApp: App {
                 }
             }
             #endif
+        case .active:
+            appModel.cloudSync.appBecameActive()
         default:
             break
         }

@@ -63,6 +63,7 @@ struct SettingsView: View {
                         viewModel.showAlert(.jsonImport(String(localized: "Error selecting file: \(error.localizedDescription)")))
                     }
                 }
+            syncSection
             backupSection
                 .fileImporter(
                     isPresented: $showingJSONImport,
@@ -251,6 +252,27 @@ struct SettingsView: View {
                 """)
         }
         .pickerStyle(.menu)
+    }
+
+    private var syncSection: some View {
+        Section {
+            Toggle("iCloud Sync", isOn: $viewModel.iCloudSyncEnabled)
+                .accessibilityIdentifier("settings.icloud-sync")
+        } header: {
+            Text("Sync")
+        } footer: {
+            switch viewModel.iCloudSyncEnabled ? AppModel.current?.cloudSync.problem : nil {
+            case .needsUpdate:
+                footer("Another device has a newer version of Jimmy. Update Jimmy here to go on syncing.")
+            case .full:
+                footer("iCloud has no room left for Jimmy's data, so the latest changes may not reach your other devices.")
+            case nil:
+                footer("""
+                    Keeps the shows you follow, your queue and where you are in each episode the same on every device \
+                    with your Apple Account. Changes can take a minute to arrive.
+                    """)
+            }
+        }
     }
 
     private var backupSection: some View {

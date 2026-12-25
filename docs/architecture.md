@@ -72,12 +72,20 @@ and playback session changes run off the main actor through JimmyKit's async API
 ### Persistence
 
 Podcast and episode data, queue state and playback progress are stored in a local SQLite database managed by GRDB.
-Library data is not synced across devices. Users can export and restore a local backup from Settings.
+Users can export and restore a local backup from Settings.
+
+With iCloud Sync on, `Store.sync` merges the library with one compressed value in iCloud's key-value store
+(`SyncDocument`): followed shows, the Queue and episode progress, each with the time it last changed. Every device
+merges and writes back, so the latest change wins and no write loses another's. It finds local changes by comparing the
+library with how the last sync left it (`sync_state`, `sync_positions`). `CloudSync` in the app decides when to sync
+and follows what other devices followed. Downloads, bookmarks, settings and imported audio aren't synced.
+
 Downloads are stored as files in the app's documents directory, in a folder left out of backups.
 
 ### Privacy and security
 
 - No analytics, crash reporting or third-party SDKs that collect data.
-- No accounts or sign-in. The library stays on the device; only feedback someone chooses to send leaves it.
+- No accounts or sign-in. The library stays on the device, and in the user's own iCloud account with iCloud Sync on.
+  Only feedback someone chooses to send goes anywhere else.
 - Feeds are fetched directly from podcast hosts; no proxy or aggregation service is used.
 - See [privacy.md](privacy.md) for the user-facing policy.
