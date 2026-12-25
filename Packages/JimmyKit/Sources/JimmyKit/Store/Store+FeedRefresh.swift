@@ -1,0 +1,104 @@
+import Foundation
+import GRDB
+
+/// What a refresh needs to know about a feed besides its episodes: whether it changed, and where it lives.
+nonisolated extension Store {
+    /// Requests for `podcasts`, in the same order. Validators are included only if they were saved for
+    /// the show's current address by this version of the parser, so anything else is read in full.
+    public func feedRefreshRequests(for podcasts: [Podcast]) async throws -> [FeedRefreshRequest] {
+        try await pool.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT podcasts.id, podcasts.feedURL AS address, links.movedFeedURL,
+                       saved.etag, saved.lastModified, saved.fingerprint
+                FROM podcasts
+                LEFT JOIN show_share_links links ON links.podcastID = podcasts.id
+                LEFT JOIN feed_validators saved ON saved.podcastID = podcasts.id
+                    AND saved.feedURL = podcasts.feedURL AND saved.parserVersion = ?
+                """, arguments: [FeedParser.version])
+            var savedByID: [UUID: Row] = [:]
+            var takenFeedKeys = Set<String>()
+            for row in rows {
+                savedByID[try StoredUUID.decode(row["id"], column: "podcasts.id")] = row
+                if let address = URL(string: row["address"]) { takenFeedKeys.insert(FeedURLNormalizer.key(for: address)) }
+            }
+            return podcasts.map { podcast in
+                let saved = savedByID[podcast.id]
+                let announced = (saved?["movedFeedURL"] as String?).flatMap { URL(string: $0) }
+                return FeedRefreshRequest(
+                    podcastID: podcast.id, feedURL: podcast.feedURL,
+                    etag: saved?["etag"], lastModified: saved?["lastModified"], fingerprint: saved?["fingerprint"],
+                    announcedURL: announced.flatMap { takenFeedKeys.contains(FeedURLNormalizer.key(for: $0)) ? nil : $0 },
+                    takenFeedKeys: takenFeedKeys
+                )
+            }
+        }
+    }
+
+    /// Where to read the feed at `url`: the current address if a stored show used to live at `url`.
+    public func currentFeedURL(for url: URL) async throws -> URL {
+        try await pool.read { db in try Self.podcastForFeed(url, db: db)?.feedURL ?? url }
+    }
+
+    /// The show at `feedURL`, now or before it moved.
+    static func podcastForFeed(_ feedURL: URL, db: Database) throws -> Podcast? {
+        if let exact = try Podcast.filter(Column("feedURL") == feedURL.absoluteString).fetchOne(db) {
+            return exact
+        }
+        let key = FeedURLNormalizer.key(for: feedURL)
+        if let sameFeed = try Podcast.order(Column("id")).fetchAll(db)
+            .first(where: { FeedURLNormalizer.key(for: $0.feedURL) == key }) {
+            return sameFeed
+        }
+        if let moved = try Podcast.fetchOne(db, sql: """
+            SELECT podcasts.* FROM podcasts JOIN former_feed_addresses ON podcastID = podcasts.id WHERE feedKey = ?
+            """, arguments: [key]) {
+            return moved
+        }
+        // A backup carries a moved show's ID, which was made from its first address, but not that address.
+        return try Podcast.fetchOne(db, key: FeedIDs.generatePodcastID(from: feedURL).uuidString)
+    }
+
+    /// Switches `podcast` to `url`, unless another show has that address. Its ID stays, and with it
+    /// everything that belongs to its episodes.
+    static func moveFeed(of podcast: inout Podcast, to url: URL, db: Database) throws -> Bool {
+        if let owner = try podcastForFeed(url, db: db), owner.id != podcast.id { return false }
+        try db.execute(sql: "INSERT OR REPLACE INTO former_feed_addresses (feedKey, podcastID) VALUES (?, ?)",
+                       arguments: [FeedURLNormalizer.key(for: podcast.feedURL), podcast.id.uuidString])
+        podcast.feedURL = url
+        return true
+    }
+
+    /// A nil `fingerprint` forgets what was saved, so the next refresh reads the feed in full.
+    static func saveValidators(
+        etag: String?, lastModified: String?, fingerprint: String?, for podcast: Podcast, db: Database
+    ) throws {
+        guard let fingerprint else {
+            return try db.execute(sql: "DELETE FROM feed_validators WHERE podcastID = ?", arguments: [podcast.id.uuidString])
+        }
+        try db.execute(sql: """
+            INSERT OR REPLACE INTO feed_validators (podcastID, feedURL, parserVersion, etag, lastModified, fingerprint)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """, arguments: [podcast.id.uuidString, podcast.feedURL.absoluteString, FeedParser.version,
+                             etag, lastModified, fingerprint])
+    }
+
+    /// The feed is the same, but the server may have new validators for it, and an episode dated
+    /// tomorrow may have arrived.
+    static func applyUnchanged(podcastID: UUID, validators: (etag: String?, lastModified: String?)?, db: Database) throws {
+        if let validators {
+            try db.execute(sql: """
+                UPDATE feed_validators SET etag = ?, lastModified = ?
+                WHERE podcastID = ? AND (etag IS NOT ? OR lastModified IS NOT ?)
+                """, arguments: [validators.etag, validators.lastModified, podcastID.uuidString,
+                                 validators.etag, validators.lastModified])
+        }
+        guard let latest = try latestEpisodeDate(podcastID: podcastID, db: db) else { return }
+        try db.execute(sql: "UPDATE podcasts SET lastEpisodeDate = ? WHERE id = ? AND lastEpisodeDate IS NOT ?",
+                       arguments: [latest, podcastID.uuidString, latest])
+    }
+
+    static func latestEpisodeDate(podcastID: UUID, db: Database) throws -> Date? {
+        try Date.fetchOne(db, sql: "SELECT MAX(publishedDate) FROM episodes WHERE podcastID = ? AND publishedDate <= ?",
+                          arguments: [podcastID.uuidString, ParsedFeed.latestPlausibleDate()])
+    }
+}

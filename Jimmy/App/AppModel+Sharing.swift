@@ -111,9 +111,11 @@ extension AppModel {
 
     private func parsedFeed(at feedURL: URL, podcastID: UUID) async -> ParsedFeed? {
         let url = FeedURLNormalizer.fetchableURL(for: feedURL)
-        guard case .fetched(let data, _, _)? = try? await feedFetcher.fetch(from: url, etag: nil, lastModified: nil) else {
+        guard case .fetched(let data, _, _, _)? = try? await feedFetcher.fetch(from: url, etag: nil, lastModified: nil) else {
             return nil
         }
-        return try? await Task.detached { try FeedParser.parse(data: data, podcastID: podcastID, feedURL: url) }.value
+        let parsed = try? await Task.detached { try FeedParser.parse(data: data, podcastID: podcastID, feedURL: url) }.value
+        // The part that is missing could be the publisher's request not to be listed.
+        return parsed?.isPartial == true ? nil : parsed
     }
 }

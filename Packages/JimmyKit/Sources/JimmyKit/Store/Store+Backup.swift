@@ -18,7 +18,14 @@ nonisolated extension Store {
     public func restore(podcasts: [Podcast], episodes: [Episode], progress: [Progress], bookmarks: [Bookmark]) async throws {
         try await pool.write { db in
             var reconciledFeeds: [UUID: URL] = [:]
-            for podcast in podcasts {
+            var podcastIDAliases: [UUID: UUID] = [:]
+            for var podcast in podcasts {
+                // The same show can have another ID or address here if its feed has moved.
+                if let local = try Self.podcastForFeed(podcast.feedURL, db: db) {
+                    podcastIDAliases[podcast.id] = local.id
+                    podcast.id = local.id
+                    podcast.feedURL = local.feedURL
+                }
                 let id = podcast.id.uuidString
                 // Keep reconciling on later imports, after the first import cleared the source flag.
                 if try Bool.fetchOne(db, sql: """
@@ -36,6 +43,7 @@ nonisolated extension Store {
 
             var episodeIDAliases: [UUID: UUID] = [:]
             for var episode in episodes {
+                episode.podcastID = episode.podcastID.map { podcastIDAliases[$0] ?? $0 }
                 if let podcastID = episode.podcastID, let feedURL = reconciledFeeds[podcastID] {
                     let backupID = episode.id
                     // Prefer the explicitly retained row, even if another same-feed row is

@@ -60,15 +60,6 @@ nonisolated extension Store {
         }
     }
 
-    static func podcastForFeed(_ feedURL: URL, db: Database) throws -> Podcast? {
-        if let exact = try Podcast.filter(Column("feedURL") == feedURL.absoluteString).fetchOne(db) {
-            return exact
-        }
-        let key = FeedURLNormalizer.key(for: feedURL)
-        return try Podcast.order(Column("id")).fetchAll(db)
-            .first { FeedURLNormalizer.key(for: $0.feedURL) == key }
-    }
-
     static func isQueueOnlySource(_ id: UUID, db: Database) throws -> Bool {
         try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM queue_only_sources WHERE podcastID = ?)",
                           arguments: [id.uuidString]) ?? false

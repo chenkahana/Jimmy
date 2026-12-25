@@ -103,7 +103,7 @@ public nonisolated struct FeedExtrasLoader: Sendable {
         configuration.timeoutIntervalForResource = 20
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.bytes(from: url)
+        let (bytes, response) = try await session.bytes(from: SecureURL.upgraded(url))
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let responseURL = http.url, Store.feedExtrasURL(responseURL) != nil else { throw LoadError.unavailable }
         guard response.expectedContentLength <= Int64(maxBytes) else { throw LoadError.oversized }
