@@ -38,6 +38,8 @@ struct JimmyApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var appModel: AppModel
     @State private var themeStore: JimmyThemeStore
+    /// A link opened while the store couldn't be opened, handled once it can.
+    @State private var linkWaitingForStore: URL?
     private let showsPerformanceHUD = ProcessInfo.processInfo.environment["JIMMY_SHOW_PERF_HUD"] == "1"
     private let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
@@ -143,6 +145,9 @@ struct JimmyApp: App {
                     )
                 }
             }
+            .onOpenURL { url in
+                if case .ready = appModel.launchState { handleURL(url) } else { linkWaitingForStore = url }
+            }
             .font(.jimmy(.body))
             .environment(appModel)
             .environment(themeStore)
@@ -184,9 +189,10 @@ struct JimmyApp: App {
             if !isRunningUnitTests {
                 initializeServices()
             }
-        }
-        .onOpenURL { url in
-            handleURL(url)
+            if let url = linkWaitingForStore {
+                linkWaitingForStore = nil
+                handleURL(url)
+            }
         }
         .task(id: scenePhase) {
             await refreshWhileActive()
@@ -316,17 +322,12 @@ struct JimmyApp: App {
             return
         }
 
-        // Fallback: handle file imports and legacy subscribe URLs
+        // Fallback: handle file imports
         Task {
             if url.isFileURL, Onboarding.isImportFile(url) {
                 Onboarding.shared.present(files: [url])
             } else if url.isFileURL {
                 await LocalAudioImporter.shared.handleSharedFile(from: url)
-            } else if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                      let queryItems = components.queryItems,
-                      let feedURLString = queryItems.first(where: { $0.name == "url" })?.value,
-                      let feedURL = URL(string: feedURLString) {
-                _ = try? await AppModel.current?.subscribe(feedURL: feedURL)
             }
         }
     }

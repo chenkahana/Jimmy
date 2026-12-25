@@ -56,7 +56,11 @@ struct AppShell: View {
         }
         .modifier(OutcomeAnnouncements())
         .modifier(PlaybackFailureAlert(isEnabled: shell.presentation != .nowPlaying))
-        .toastHost(bottomInset: appModel.playback?.currentEpisode != nil ? 148 : 96)
+        .modifier(LinkFollowStatus(
+            isCovered: onboarding.isPresented || shell.sheet != nil || shell.presentation != nil,
+            bottomInset: toastInset
+        ))
+        .toastHost(bottomInset: toastInset)
         .nowPlayingZoomPresentation(
             isPresented: shell.presentation == .nowPlaying,
             onDismiss: { shell.clearPresentation() },
@@ -119,6 +123,8 @@ struct AppShell: View {
             }
         }
     }
+
+    private var toastInset: CGFloat { appModel.playback?.currentEpisode != nil ? 148 : 96 }
 
     @ViewBuilder
     private var settingsRoot: some View {

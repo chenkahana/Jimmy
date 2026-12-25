@@ -7,7 +7,8 @@ enum DeepLink: Equatable {
     case queue
     case discover
     case nowPlaying
-    case subscribe(URL)
+    /// nil when the link has no web address to follow.
+    case subscribe(URL?)
     case library
     case settings
 }

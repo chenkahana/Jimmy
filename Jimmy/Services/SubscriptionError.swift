@@ -11,6 +11,8 @@ enum SubscriptionError: Error, LocalizedError, Equatable {
     case notSubscribed
     case notFound
     case timeout
+    /// A link to follow a show that has no web address in it.
+    case invalidLink
     case unknownError(String)
 
     var errorDescription: String? {
@@ -27,6 +29,8 @@ enum SubscriptionError: Error, LocalizedError, Equatable {
             return "Podcast not found. Please try again."
         case .timeout:
             return "Operation timed out. Please try again."
+        case .invalidLink:
+            return String(localized: "This link doesn't have a podcast address in it.")
         case .unknownError(let message):
             return "An error occurred: \(message)"
         }
@@ -46,6 +50,8 @@ enum SubscriptionError: Error, LocalizedError, Equatable {
             return "Make sure the podcast URL is correct."
         case .timeout:
             return "Try again with a better internet connection."
+        case .invalidLink:
+            return nil
         case .unknownError:
             return "Try again or contact support if the problem persists."
         }
@@ -56,6 +62,10 @@ enum SubscriptionError: Error, LocalizedError, Equatable {
     static func mapping(_ error: Error) -> SubscriptionError {
         if let subscriptionError = error as? SubscriptionError {
             return subscriptionError
+        }
+        // An error with its own text already says what went wrong; don't guess from the words in it.
+        if let description = (error as? LocalizedError)?.errorDescription {
+            return .unknownError(description)
         }
         if error.localizedDescription.contains("network") || error.localizedDescription.contains("internet") {
             return .networkError(error.localizedDescription)
@@ -88,6 +98,8 @@ struct SubscriptionErrorHandler {
             return "\(podcastTitle) not found. Please try again."
         case .timeout:
             return "Subscription to \(podcastTitle) timed out. Please try again."
+        case .invalidLink:
+            return String(localized: "This link doesn't have a podcast address in it.")
         case .unknownError(let message):
             return "Failed to subscribe to \(podcastTitle): \(message)"
         }
