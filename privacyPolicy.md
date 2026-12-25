@@ -9,7 +9,7 @@ Jimmy keeps your podcast library, queue, downloads, playback progress, bookmarks
 - **Assistant.** Apple’s on-device model runs the assistant in Jimmy. If an action searches for a podcast or looks up a show to follow, Jimmy may send the search term to Apple’s podcast directory.
 - **Feedback.** If you submit feedback, Jimmy sends the name and comments you enter to Chen Kahana through a service hosted by Google. Chen uses them to read your feedback and fix problems. Feedback is optional.
   Chen keeps feedback until he deletes it.
-- **Sync and backups.** If iCloud Sync is enabled and available, Jimmy can read an existing sync record from your Apple Account. Backups you export are saved or shared where you choose.
+- **Backups.** Backups you export are saved or shared where you choose.
 - **Diagnostics.** Apple may share crash or performance reports according to your iOS settings. Jimmy does not upload its local diagnostic logs.
 
 Uninstalling Jimmy removes its local app data. It doesn’t delete exported backups or feedback you already sent. Questions about privacy or feedback: [open a GitHub issue](https://github.com/chenkahana/Jimmy/issues), but don’t include private information in a public issue.

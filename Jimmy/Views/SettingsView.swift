@@ -42,7 +42,6 @@ struct SettingsView: View {
             librarySection
             sharingSection
             // One file importer per view: SwiftUI drops all but one when they share a view.
-            syncSection
                 .fileImporter(
                     isPresented: $showingBackupImport,
                     allowedContentTypes: [.json]
@@ -248,17 +247,6 @@ struct SettingsView: View {
                    + "Apple Podcasts links are looked up by show title; private feeds are never looked up or shared.")
         }
         .pickerStyle(.menu)
-    }
-
-    private var syncSection: some View {
-        Section {
-            Toggle("iCloud Sync", isOn: $viewModel.iCloudSyncEnabled)
-        } header: {
-            Text("Sync")
-        } footer: {
-            footer("Keeps the shows you follow, your queue and where you are in each episode "
-                   + "the same on all your devices.")
-        }
     }
 
     private var backupSection: some View {

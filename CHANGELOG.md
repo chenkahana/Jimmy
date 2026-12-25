@@ -16,6 +16,10 @@ All notable changes to Jimmy are recorded here. The format follows
 - If iOS restarts its audio service, the episode stays at its position and Play works again without reopening Jimmy.
 - The progress bar and time left on an episode's page move while that episode plays.
 
+### Removed
+
+- Removed the iCloud Sync switch because it did not sync your library. Export and restore backups still work.
+
 ## [7.3.2] - 2026-12-22
 
 ### Added

@@ -641,16 +641,6 @@
         }
       }
     },
-    "iCloud Sync": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סנכרון iCloud"
-          }
-        }
-      }
-    },
     "Sync & Backup": {
       "localizations": {
         "he": {

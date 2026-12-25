@@ -44,7 +44,6 @@ progress, downloads and listening stats live on your device, and nothing is uplo
 | **Bring your library** | First-run onboarding imports from Apple Podcasts (a four-tap Shortcut), Spotify, Overcast, Pocket Casts, Castro or any OPML file. |
 | **On-device AI** | Up Next suggestions ranked from your own listening, and an assistant that acts on requests ("play the latest episode of…", "sleep in 20 minutes"). Apple's on-device model only; nothing goes to a server. |
 | **Apple Watch and CarPlay** | The watch shows Now Playing, Queue and Recent and controls the phone; CarPlay browses the queue and library. |
-| **iCloud sync (optional)** | Carries subscriptions, queue order and progress to your other devices through your own iCloud account. |
 | **Private by design** | No accounts, analytics or crash-reporting SDKs. Feeds are fetched straight from each show's host. |
 
 ## Screenshots
@@ -143,8 +142,8 @@ Ideas welcome: open a [feature request](https://github.com/chenkahana/Jimmy/issu
 
 ## Privacy
 
-Jimmy collects no data. Your library stays on your device, optional iCloud sync goes through your own iCloud
-account, and there are no accounts, analytics or crash-reporting SDKs. Read the full
+Your library stays on your device. Jimmy has no accounts, analytics or crash-reporting SDKs.
+If you choose to send feedback, Jimmy sends the name and comments you enter. Read the full
 [privacy policy](docs/privacy.md).
 
 ## Contributing
