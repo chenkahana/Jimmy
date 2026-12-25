@@ -437,15 +437,8 @@ private struct QueueSlidingTitle: View {
 
     private var label: Text { Text(verbatim: title.split(whereSeparator: \.isNewline).joined(separator: " ")) }
 
-    private var isRightToLeft: Bool {
-        for scalar in title.unicodeScalars where CharacterSet.letters.contains(scalar) {
-            switch scalar.value {
-            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1E800...0x1EEFF: return true
-            default: return false
-            }
-        }
-        return uiDirection == .rightToLeft
-    }
+    /// The title runs against the interface, such as an English title in Hebrew.
+    private var isOpposed: Bool { title.readingDirection(default: uiDirection) != uiDirection }
 
     var body: some View {
         // Use a constant one-line typographic box, regardless of the true title's script or length.
@@ -460,12 +453,13 @@ private struct QueueSlidingTitle: View {
                         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                             let offset = travel(excess: excess, time: context.date.timeIntervalSince(epoch))
                             label.lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                                .position(x: isRightToLeft ? width - textWidth / 2 + offset : textWidth / 2 - offset,
+                                // SwiftUI mirrors x in a right-to-left interface.
+                                .position(x: isOpposed ? width - textWidth / 2 + offset : textWidth / 2 - offset,
                                           y: height / 2)
                         }
                     } else {
                         label.lineLimit(1).truncationMode(.tail)
-                            .frame(width: width, height: height, alignment: isRightToLeft != (uiDirection == .rightToLeft) ? .trailing : .leading)
+                            .frame(width: width, height: height, alignment: isOpposed ? .trailing : .leading)
                     }
                 }
                 .clipped()
