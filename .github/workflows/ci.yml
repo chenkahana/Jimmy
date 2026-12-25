@@ -67,6 +67,26 @@ jobs:
             [[ -f "$app/$name" && ! -L "$app/$name" ]]
             cmp -s "Jimmy/Resources/$name" "$app/$name"
           done
+      - name: Check app-owned privacy manifests in the built bundles
+        shell: bash
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import plistlib
+
+          app = Path("build/DerivedData/Build/Products/Debug-iphonesimulator/Jimmy.app")
+          bundles = {
+              "Jimmy": app,
+              "JimmyWidgets": app / "PlugIns/JimmyWidgets.appex",
+              "JimmyWatch": app / "Watch/JimmyWatch.app",
+          }
+          for target, bundle in bundles.items():
+              source = Path(target) / "PrivacyInfo.xcprivacy"
+              bundled = bundle / "PrivacyInfo.xcprivacy"
+              if plistlib.loads(bundled.read_bytes()) != plistlib.loads(source.read_bytes()):
+                  raise SystemExit(f"Privacy manifest differs from source: {bundled}")
+              print(f"Verified {bundled}")
+          PYCODE
       - name: Test
         id: jimmy_tests
         run: |
