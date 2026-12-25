@@ -10,6 +10,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 - When an episode can't play, Jimmy says why: you're offline, the audio isn't available, or something else went wrong. The message has Try Again, and Play Next when the Queue has another episode.
 - If iOS restarts its audio service, the episode stays at its position and Play works again without reopening Jimmy.
+- The progress bar and time left on an episode's page move while that episode plays.
 
 ## [7.3.2] - 2026-12-22
 

@@ -12,6 +12,8 @@ struct EpisodeDetailView: View {
     @StateObject private var bookmarkViewModel: BookmarkViewModel
     @Environment(AppModel.self) private var appModel
     @State private var isTitleVisible = true
+    /// The stored progress, newer than the state the page was opened with once playback has moved it.
+    @State private var savedProgress: JimmyKit.Progress?
 
     /// Show notes with tappable links and timestamps; `nil` when the feed has none.
     private let showNotes: AttributedString?
@@ -33,6 +35,14 @@ struct EpisodeDetailView: View {
 
     private var episode: Episode { episodeWithState.episode }
     private var title: String { episode.title.cleanedTitle }
+    private var isInPlayer: Bool { appModel.playback?.currentEpisode?.id == episode.id }
+    private var savedState: EpisodePageProgress {
+        EpisodePageProgress(
+            position: savedProgress?.position ?? episodeWithState.playbackState.position,
+            duration: episode.duration ?? savedProgress?.duration,
+            isFinished: savedProgress?.isFinished ?? episodeWithState.playbackState.finished
+        )
+    }
 
     var body: some View {
         ScrollView {
@@ -50,6 +60,12 @@ struct EpisodeDetailView: View {
         .jimmyThemeCanvas()
         .navigationTitle(isTitleVisible ? "" : title)
         .navigationBarTitleDisplayMode(.inline)
+        // Playback saves before it moves on, so the stored value is current once this episode has left the player.
+        .task(id: isInPlayer) {
+            let progress = await appModel.progress(for: episode.id)
+            guard !Task.isCancelled, let progress else { return }
+            savedProgress = progress
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Share Episode", systemImage: "square.and.arrow.up") {
@@ -85,38 +101,11 @@ struct EpisodeDetailView: View {
                     .modifier(EpisodeSeenVisibility(
                         episodeID: episode.id, podcastID: episode.podcastID, enabled: marksEpisodeSeen && episode.isNew
                     ))
-                if !details.isEmpty {
-                    Text(details)
-                        .font(.jimmy(.footnote))
-                        .foregroundStyle(JimmyDesign.Palette.mutedText)
-                        .monospacedDigit()
-                }
+                EpisodePageDetails(episodeID: episode.id, publishedDate: episode.publishedDate, saved: savedState)
             }
 
-            if let duration = episode.duration, duration > 0,
-               episodeWithState.playbackState.position > 0, !episodeWithState.playbackState.finished {
-                ProgressView(value: min(episodeWithState.playbackState.position, duration), total: duration)
-                    .tint(Color.accentColor)
-                    .accessibilityHidden(true)
-            }
+            EpisodePageProgressBar(episodeID: episode.id, saved: savedState)
         }
-    }
-
-    /// "3d · 38 min left".
-    private var details: String {
-        var parts: [String] = []
-        if let date = episode.publishedDate {
-            parts.append(QueueTimeFormat.age(of: date))
-        }
-        let position = episodeWithState.playbackState.position
-        if episodeWithState.playbackState.finished {
-            parts.append("Played")
-        } else if let duration = episode.duration, duration > 0 {
-            parts.append(position > 0
-                ? "\(QueueTimeFormat.duration(max(duration - position, 0))) left"
-                : QueueTimeFormat.duration(duration))
-        }
-        return parts.joined(separator: " · ")
     }
 
     // MARK: - Actions
@@ -269,6 +258,77 @@ struct EpisodeDetailView: View {
         case .queued, .downloading: return "Cancel Download"
         case .done: return "Remove Download"
         case .failed, nil: return "Download"
+        }
+    }
+}
+
+/// How far the page's episode has been played: from the player while it holds the episode, else as saved.
+struct EpisodePageProgress: Equatable {
+    var position: TimeInterval
+    var duration: TimeInterval?
+    var isFinished: Bool
+
+    /// Reads the player's position, so call it only from a small view: it changes every second.
+    @MainActor
+    func live(for episodeID: UUID, in playback: Playback?) -> EpisodePageProgress {
+        guard let playback, playback.currentEpisode?.id == episodeID else { return self }
+        let position = playback.position
+        let duration = playback.duration ?? duration
+        let isFinished = if playback.isPlaying {
+            false
+        } else if position > 0 {
+            Progress.isFinished(position: position, duration: duration)
+        } else {
+            isFinished
+        }
+        return EpisodePageProgress(position: position, duration: duration, isFinished: isFinished)
+    }
+
+    /// The played fraction, only for a started, unfinished episode of known length.
+    var fraction: Double? {
+        guard !isFinished, position > 0, let duration, duration > 0 else { return nil }
+        return min(position / duration, 1)
+    }
+
+    /// "Played", "38 min left" or "58 min"; nil when the length is unknown.
+    var timeLabel: String? {
+        if isFinished { return "Played" }
+        guard let duration, duration > 0 else { return nil }
+        return position > 0
+            ? "\(QueueTimeFormat.duration(max(duration - position, 0))) left"
+            : QueueTimeFormat.duration(duration)
+    }
+}
+
+/// "3d · 38 min left". Its own view, as is the bar, so a playing episode redraws them and not the whole page.
+private struct EpisodePageDetails: View {
+    @Environment(AppModel.self) private var appModel
+    let episodeID: UUID
+    let publishedDate: Date?
+    let saved: EpisodePageProgress
+
+    var body: some View {
+        let time = saved.live(for: episodeID, in: appModel.playback).timeLabel
+        let parts = [publishedDate.map { QueueTimeFormat.age(of: $0) }, time].compactMap { $0 }
+        if !parts.isEmpty {
+            Text(parts.joined(separator: " · "))
+                .font(.jimmy(.footnote))
+                .foregroundStyle(JimmyDesign.Palette.mutedText)
+                .monospacedDigit()
+        }
+    }
+}
+
+private struct EpisodePageProgressBar: View {
+    @Environment(AppModel.self) private var appModel
+    let episodeID: UUID
+    let saved: EpisodePageProgress
+
+    var body: some View {
+        if let fraction = saved.live(for: episodeID, in: appModel.playback).fraction {
+            ProgressView(value: fraction)
+                .tint(Color.accentColor)
+                .accessibilityHidden(true)
         }
     }
 }
