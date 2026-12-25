@@ -36,12 +36,9 @@ targets:
       - path: Jimmy
         excludes:
           - Info.plist
-          - PrivacyInfo.xcprivacy
           - "*.entitlements"
           - Resources/catalog.generated.json
           - Resources/catalog.receipt.json
-      - path: Jimmy/PrivacyInfo.xcprivacy
-        buildPhase: resources
       - path: Jimmy/Resources/catalog.generated.json
         buildPhase: resources
       - path: Jimmy/Resources/catalog.receipt.json
@@ -88,9 +85,7 @@ targets:
     platform: iOS
     sources:
       - path: JimmyWidgets
-        excludes: [Info.plist, PrivacyInfo.xcprivacy]
-      - path: JimmyWidgets/PrivacyInfo.xcprivacy
-        buildPhase: resources
+        excludes: [Info.plist]
       - path: Shared/Typography/JimmyTypography.swift
       - path: Shared/Typography/JimmyUnavailableView.swift
       - path: Shared/Typography/Fonts
@@ -180,9 +175,7 @@ targets:
     platform: watchOS
     sources:
       - path: JimmyWatch
-        excludes: [Info.plist, PrivacyInfo.xcprivacy]
-      - path: JimmyWatch/PrivacyInfo.xcprivacy
-        buildPhase: resources
+        excludes: [Info.plist]
       - path: Shared/Typography/JimmyTypography.swift
       - path: Shared/Typography/JimmyUnavailableView.swift
       - path: Shared/Typography/Fonts

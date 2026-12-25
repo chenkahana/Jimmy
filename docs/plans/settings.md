@@ -22,13 +22,14 @@ The `ubiquity-kvstore-identifier` entitlement stays: removing it changes signing
 |---|---|---|
 | UserDefaults | app and JimmyKit preferences; app group written by `SharedDataStore` | CA92.1, 1C8F.1 |
 | UserDefaults | widget reads the app group (`WidgetData.swift:48`) | 1C8F.1 |
-| UserDefaults | watch: only through JimmyKit (`VolumeBoost`, `ShareSource`), if it survives linking | CA92.1 |
+| UserDefaults | watch: only in JimmyKit code it doesn't call; the Release binary has no reference to it | none |
 | Disk space | `FileStorage.swift:149`, refuses a write that doesn't fit | E174.1 |
 | File timestamps, boot time | not used; only sizes are read, and `ContinuousClock` isn't on Apple's list | none |
 
 The Release binaries decide, not only a source search: `nm` on each one for the listed symbols.
 Collected data: the feedback form sends a name and one comment, so Name and Customer Support, linked, not tracking.
-The CI step becomes a few lines of shell next to the theme bytes check.
+#243 also declared Other User Content for the same comment; dropped. XcodeGen bundles `.xcprivacy` files by itself, so
+`project.yml` doesn't change. The CI step becomes three `cmp` lines.
 
 ## #237 Restore writes any setting in the file
 
