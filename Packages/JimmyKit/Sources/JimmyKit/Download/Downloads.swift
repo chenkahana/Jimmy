@@ -39,8 +39,8 @@ public final class Downloads {
     private var backgroundEventsCompletion: (() -> Void)?
     private var pendingWrite: Task<Void, Never>?
     private var launchReconcile: Task<Void, Never>?
-    /// Episodes deleted from the library this session. A download of one can still finish, if its
-    /// file was already being moved into place when the download was cancelled.
+    /// Episodes whose downloads were removed, directly or because the episode left the library.
+    /// A completion already en route can still arrive after removal.
     private var deletedEpisodeIDs: Set<UUID> = []
 
     private var downloadsDirectory: URL {
@@ -119,6 +119,7 @@ public final class Downloads {
 
     /// Removes a downloaded (or in-flight) episode's file and record.
     public func delete(_ episodeID: UUID) {
+        deletedEpisodeIDs.insert(episodeID)
         activeTasks.removeValue(forKey: episodeID)?.cancel()
         if let url = fileURL(for: episodeID) {
             try? FileManager.default.removeItem(at: url)

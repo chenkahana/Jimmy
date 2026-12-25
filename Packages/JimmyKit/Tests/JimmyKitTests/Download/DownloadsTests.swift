@@ -145,26 +145,46 @@ struct DownloadsTests {
 
     // MARK: - Delete
 
-    @Test func deleteRemovesFileAndRecordAfterCompletion() async {
+    @Test func deleteRemovesFileAndRecordAfterCompletion() async throws {
         let (downloads, store, baseDirectory) = makeSUT()
         let episode = makeEpisode()
+        await downloads.pendingWritesFinished()
+        let relativePath = "Downloads/\(episode.id.uuidString).mp3"
+        let fileURL = baseDirectory.appendingPathComponent(relativePath)
         let data = Data(repeating: 0x1, count: 128)
-        DownloadStubURLProtocol.stub(url: episode.audioURL!, data: data)
-        defer { DownloadStubURLProtocol.removeStub(url: episode.audioURL!) }
-
-        downloads.download(episode)
-        await waitUntil { downloads.states[episode.id] == .done }
+        try data.write(to: fileURL)
+        // Deliver completion explicitly. The success integration test already covers URLSession.
+        await downloads.handleFinished(.init(episodeID: episode.id, relativePath: relativePath, byteCount: Int64(data.count)))
+        await downloads.pendingWritesFinished()
+        try #require(await store.record(for: episode.id)?.state == .done)
+        try #require(downloads.fileURL(for: episode.id) == fileURL)
 
         downloads.delete(episode.id)
 
         #expect(downloads.states[episode.id] == nil)
         #expect(downloads.fileURL(for: episode.id) == nil)
-        let fileURL = baseDirectory.appendingPathComponent("Downloads/\(episode.id.uuidString).mp3")
         #expect(!FileManager.default.fileExists(atPath: fileURL.path))
 
         await downloads.pendingWritesFinished()
-        let record = await store.record(for: episode.id)
-        #expect(record == nil)
+        #expect(await store.record(for: episode.id) == nil)
+    }
+
+    @Test func aCompletionArrivingAfterDeleteCannotBringTheDownloadBack() async throws {
+        let (downloads, store, baseDirectory) = makeSUT()
+        let episode = makeEpisode()
+        await downloads.pendingWritesFinished()
+        downloads.delete(episode.id)
+        let relativePath = "Downloads/\(episode.id.uuidString).mp3"
+        let fileURL = baseDirectory.appendingPathComponent(relativePath)
+        // URLSession moved the temporary file just before delivering its completion.
+        try Data([1]).write(to: fileURL)
+        await downloads.handleFinished(.init(episodeID: episode.id, relativePath: relativePath, byteCount: 1))
+        await downloads.pendingWritesFinished()
+
+        #expect(downloads.states[episode.id] == nil)
+        #expect(downloads.fileURL(for: episode.id) == nil)
+        #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+        #expect(await store.record(for: episode.id) == nil)
     }
 
     // MARK: - fileURL
