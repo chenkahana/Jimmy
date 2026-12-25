@@ -33,6 +33,52 @@ struct PlaybackFailureTests {
         #expect(PlaybackFailure.Reason(error: NSError(domain: AVFoundationErrorDomain, code: -11819)) == nil)
     }
 
+    // MARK: - An address that changed since the episode was loaded
+
+    @Test func tryAgainUsesTheNewAddressAtTheSamePositionAndAHealthyItemIsLeftAlone() async {
+        let (playback, engine, _) = makeSUT()
+        let episode = makeEpisode("A")
+        let moved = URL(string: "https://example.com/moved.mp3")
+        await playback.load(episode: episode, startPlaying: true)
+        await engine.simulateTimeUpdate(30)
+
+        playback.updateAudioURL(moved, for: UUID())
+        #expect(playback.currentEpisode == episode)
+        playback.updateAudioURL(moved, for: episode.id)
+        #expect(playback.isPlaying)
+        await playback.pause()
+        playback.play()
+        #expect(engine.loadedURLs == [episode.audioURL])
+        #expect(playback.position == 30)
+
+        await engine.simulateItemFailed(reason: .notAvailable)
+        playback.play()
+        #expect(engine.loadedURLs == [episode.audioURL, moved])
+        #expect(engine.loadedStartPositions.last == 30)
+        #expect(playback.failure == nil)
+    }
+
+    @Test func tryAgainFollowsAnAddressThatAppearedOrWentAway() async {
+        let (playback, engine, _) = makeSUT()
+        let episode = Episode(title: "A", audioURL: nil, duration: 100)
+        let failure = PlaybackFailure(episodeID: episode.id, reason: .notAvailable)
+        await playback.load(episode: episode, startPlaying: true)
+        #expect(playback.failure == failure)
+
+        playback.updateAudioURL(URL(string: "https://example.com/new.mp3"), for: episode.id)
+        playback.play()
+        #expect(playback.isPlaying)
+        #expect(playback.failure == nil)
+        #expect(engine.loadedURLs.count == 1)
+
+        await engine.simulateItemFailed()
+        playback.updateAudioURL(nil, for: episode.id)
+        playback.dismissFailure()
+        playback.play()
+        #expect(playback.failure == failure)
+        #expect(!playback.isPlaying)
+    }
+
     // MARK: - When it is published
 
     @Test func aFailedPlaySaysWhyAndTryingAgainClearsIt() async {
@@ -131,6 +177,28 @@ struct PlaybackFailureTests {
         #expect(playback.failure == PlaybackFailure(episodeID: second.id, reason: .notAvailable))
         #expect(playback.currentEpisode == second)
         #expect(!playback.isPlaying)
+    }
+
+    @Test func playSaysSoWhenTheAudioSessionIsRefusedButAnInterruptionEndingDoesNot() async {
+        let (playback, engine, _) = makeSUT()
+        let episode = makeEpisode("A")
+        await playback.load(episode: episode, startPlaying: true)
+        await playback.pause()
+        playback.activateAudioSessionForPlayback = { false }
+
+        playback.resumeAfterInterruption()
+        #expect(playback.failure == nil)
+        #expect(!playback.isPlaying)
+
+        playback.play()
+        #expect(playback.failure == PlaybackFailure(episodeID: episode.id, reason: .other))
+        #expect(!playback.isPlaying)
+        #expect(!engine.isPlaying)
+
+        playback.activateAudioSessionForPlayback = { true }
+        playback.resumeAfterInterruption()
+        #expect(playback.failure == nil)
+        #expect(playback.isPlaying)
     }
 
     @Test func aRealItemThatCannotLoadPublishesAFailure() async throws {

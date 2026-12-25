@@ -14,6 +14,9 @@ All notable changes to Jimmy are recorded here. The format follows
 - A failed download says why: no space, no connection, or a file that isn't available.
 - A missing file's error page is no longer saved as if it were the episode.
 - When an episode can't play, Jimmy says why: you're offline, the audio isn't available, or something else went wrong. The message has Try Again, and Play Next when the Queue has another episode.
+- After a refresh changes an episode's audio address, Try Again and Play use the new one and keep your place.
+- If iOS doesn't let Jimmy start audio, Jimmy says it couldn't play instead of doing nothing.
+- A message about an episode that can't play no longer closes Settings or another open sheet. It appears once you close it.
 - If iOS restarts its audio service, the episode stays at its position and Play works again without reopening Jimmy.
 - The progress bar and time left on an episode's page move while that episode plays.
 - A link that follows a show says what happened: the show is followed, you already follow it, or why it couldn't be. If it takes a moment, Jimmy says it's working on it.

@@ -5,7 +5,7 @@ import SwiftUI
 /// An alert, so VoiceOver reads it once by itself and it stays until it is answered.
 struct PlaybackFailureAlert: ViewModifier {
     @Environment(AppModel.self) private var appModel
-    /// Off while a screen presented on top shows this alert itself.
+    /// Off while something covers this screen, which the alert would close. Now Playing shows its own.
     var isEnabled = true
 
     func body(content: Content) -> some View {

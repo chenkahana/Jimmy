@@ -72,6 +72,10 @@ final class AppModel: Sendable {
     var lastObservedIsPlaying = false
     /// Avoids rewriting `lastPlayingEpisodeID` on every tick — only when the episode changes.
     var lastObservedEpisodeID: UUID?
+    /// Follows the stored address of the episode in the player, which a refresh can change.
+    @ObservationIgnored var storedAudioTask: Task<Void, Never>?
+    /// The loaded episode that `storedAudioTask` was started for.
+    @ObservationIgnored var storedAudioEpisode: (id: UUID, audioURL: URL?)?
     /// Now Playing artwork, fetched once per episode id and reused across position/rate updates.
     var nowPlayingArtworkCache: [UUID: MPMediaItemArtwork] = [:]
     /// Up to `WatchSessionState.maxRecentCount` distinct episodes that started playing this

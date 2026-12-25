@@ -55,9 +55,9 @@ struct AppShell: View {
             queueArtworkHandoff.playbackChanged(to: id)
         }
         .modifier(OutcomeAnnouncements())
-        .modifier(PlaybackFailureAlert(isEnabled: shell.presentation != .nowPlaying))
+        .modifier(PlaybackFailureAlert(isEnabled: !isCovered))
         .modifier(LinkFollowStatus(
-            isCovered: onboarding.isPresented || shell.sheet != nil || shell.presentation != nil,
+            isCovered: isCovered,
             bottomInset: toastInset
         ))
         .toastHost(bottomInset: toastInset)
@@ -122,6 +122,11 @@ struct AppShell: View {
                 .presentationDetents([.medium, .large])
             }
         }
+    }
+
+    /// Something is presented over the shell. An alert raised here would close it, so alerts wait.
+    private var isCovered: Bool {
+        onboarding.isPresented || shell.sheet != nil || shell.presentation != nil || audioImporter.pendingURL != nil
     }
 
     private var toastInset: CGFloat { appModel.playback?.currentEpisode != nil ? 148 : 96 }

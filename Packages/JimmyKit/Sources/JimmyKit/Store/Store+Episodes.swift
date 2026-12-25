@@ -12,6 +12,14 @@ nonisolated extension Store {
         try await pool.read { db in try Episode.fetchOne(db, key: id.uuidString) }
     }
 
+    /// An async sequence of one episode as stored, re-emitted when it changes; `nil` while it isn't stored.
+    public func observeEpisode(id: UUID) -> AsyncValueObservation<Episode?> {
+        ValueObservation
+            .tracking { db in try Episode.fetchOne(db, key: id.uuidString) }
+            .removeDuplicates()
+            .values(in: pool)
+    }
+
     /// An async sequence of `podcastID`'s episodes, newest first, each joined with its progress,
     /// queue membership, and download state. Re-emitted whenever any of those change. Lists across
     /// shows are in `Store+LibraryLists.swift`; the whole library is too much to read on every change.

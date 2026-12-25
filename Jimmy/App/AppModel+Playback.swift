@@ -264,6 +264,8 @@ extension AppModel {
             }
         }
 
+        followStoredAudio(ready)
+
         // A preview resumed from any control (mini player, lock screen), including after it ended
         // and cleared its marker, is what relaunch restores, as it is after a card Play.
         if playback.isStandalone, playback.currentEpisode?.id == PrivateHPRPreview.playbackID, playback.isPlaying {
@@ -275,6 +277,28 @@ extension AppModel {
         Task { @MainActor in await SharedDataStore.shared.updateWidgetData() }
 
         pushWatchState()
+    }
+
+    /// Started again whenever the player's own copy changes, since a Play can bring in an old one.
+    private func followStoredAudio(_ ready: Ready) {
+        let playback = ready.playback
+        let episode = playback.isStandalone ? nil : playback.currentEpisode
+        guard episode?.id != storedAudioEpisode?.id || episode?.audioURL != storedAudioEpisode?.audioURL else { return }
+        storedAudioTask?.cancel()
+        storedAudioTask = nil
+        storedAudioEpisode = episode.map { ($0.id, $0.audioURL) }
+        guard let episode else { return }
+        let stored = ready.store.observeEpisode(id: episode.id)
+        storedAudioTask = Task { [weak playback] in
+            do {
+                for try await stored in stored {
+                    guard !Task.isCancelled else { return }
+                    if let stored { playback?.updateAudioURL(stored.audioURL, for: stored.id) }
+                }
+            } catch {
+                // The observation stopped (e.g. the store closed); the player keeps the address it has.
+            }
+        }
     }
 
     private func syncNowPlaying(_ ready: Ready) {
