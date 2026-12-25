@@ -17,11 +17,12 @@ All notable changes to Jimmy are recorded here. The format follows
 - If iOS restarts its audio service, the episode stays at its position and Play works again without reopening Jimmy.
 - The progress bar and time left on an episode's page move while that episode plays.
 - A link that follows a show says what happened: the show is followed, you already follow it, or why it couldn't be. If it takes a moment, Jimmy says it's working on it.
+- Restoring a backup no longer adds an episode again if its audio address has changed since.
 - Restoring a backup only changes the settings a backup holds, and skips a value it can't use.
 - When a publisher changes an episode's audio address, Jimmy updates the episode instead of adding it again. Your place, played mark, download and Queue position stay.
 - Corrected episode titles and notes arrive with the next refresh.
 - Shows, artwork and audio with an old `http://` address load over a secure connection. If a show has no secure address, Jimmy says so.
-- A show that moves to a new feed address keeps updating there.
+- A show that moves to a new feed address keeps updating there, and goes back to the old address if the new one stops working.
 - A feed that hasn't changed is no longer read again on every refresh.
 - A web page can no longer be followed as a show.
 - One stray character or a cut-off download no longer hides a whole show.

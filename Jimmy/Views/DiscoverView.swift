@@ -411,7 +411,7 @@ struct DiscoverView: View {
     @ViewBuilder
     private var searchResults: some View {
         let hasFinished = !viewModel.isSearching && viewModel.lastCompletedQuery == query
-        let subscribedFeedURLs = viewModel.subscribedFeedURLs()
+        let followed = viewModel.followedFeedKeys()
         if hasFinished, viewModel.searchErrorMessage != nil {
             ContentUnavailableView {
                 JimmyEmptyStateLabel(title: Text("Couldn’t Search"), systemImage: "wifi.exclamationmark")
@@ -437,7 +437,7 @@ struct DiscoverView: View {
                         let sourceID = "discover-search-\(result.id)"
                         DiscoverSearchResultRow(
                             result: result,
-                            isSubscribed: subscribedFeedURLs.contains(result.feedURL),
+                            isSubscribed: followed.contains(FeedURLNormalizer.key(for: result.feedURL)),
                             isProcessing: viewModel.isProcessing(result),
                             onOpen: {
                                 rememberSearch(query)

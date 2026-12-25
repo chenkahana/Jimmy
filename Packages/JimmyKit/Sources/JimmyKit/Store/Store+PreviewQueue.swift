@@ -14,7 +14,10 @@ public nonisolated enum PreviewQueueResult: Equatable, Sendable {
 nonisolated extension Store {
     /// Local, atomic append from a preview. Once committed, Queue and Playback can read ordinary
     /// episode rows; no subscription, network work or playback request is part of this operation.
-    public func appendPreviewEpisode(_ episode: Episode, from source: Podcast) async throws -> PreviewQueueResult {
+    /// `guid` is the episode's publisher ID, if no other episode in the previewed feed has it.
+    public func appendPreviewEpisode(
+        _ episode: Episode, from source: Podcast, guid: String? = nil
+    ) async throws -> PreviewQueueResult {
         guard episode.audioURL != nil else { throw PreviewQueueError.missingAudio }
         let feedURL = FeedURLNormalizer.fetchableURL(for: source.feedURL)
         return try await pool.write { db in
@@ -33,9 +36,18 @@ nonisolated extension Store {
                                arguments: [podcastID.uuidString])
             }
             let retainedOnly = try Self.isQueueOnlySource(podcastID, db: db)
-            let resolved = try Self.resolveFeedEpisode(
-                episode, podcastID: podcastID, feedURL: feedURL, preferScopedID: retainedOnly, db: db
-            )
+            let resolved: (episode: Episode, isNew: Bool)
+            if let guid, let id = try Self.storedEpisodeID(guid: guid, like: episode, podcastID: podcastID, db: db),
+               let stored = try Episode.fetchOne(db, key: id.uuidString) {
+                // The stored audio address may have expired, and a queue-only source isn't refreshed.
+                try db.execute(sql: "UPDATE episodes SET audioURL = ? WHERE id = ? AND audioURL IS NOT ?",
+                               arguments: [episode.audioURL?.absoluteString, id.uuidString, episode.audioURL?.absoluteString])
+                resolved = (stored, false)
+            } else {
+                resolved = try Self.resolveFeedEpisode(
+                    episode, podcastID: podcastID, feedURL: feedURL, preferScopedID: retainedOnly, db: db
+                )
+            }
             if resolved.isNew {
                 var newEpisode = resolved.episode
                 // Queue has no subscription lookup for this feed. Preserve the existing preview
@@ -45,6 +57,7 @@ nonisolated extension Store {
                 try newEpisode.insert(db)
             }
             let id = resolved.episode.id
+            try Self.rememberFeedGUID(guid, for: id, replacing: false, db: db)
             if retainedOnly {
                 try db.execute(sql: "INSERT OR IGNORE INTO queue_retained_episodes (episodeID) VALUES (?)",
                                arguments: [id.uuidString])

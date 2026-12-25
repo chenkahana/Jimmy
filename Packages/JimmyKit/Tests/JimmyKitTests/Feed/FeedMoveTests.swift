@@ -216,6 +216,84 @@ extension StubbedNetworkTests {
         #expect(title(await refresh(old, announced: new, isDue: false)) == "B")
     }
 
+    // MARK: - Going back to a former address
+
+    private static let old = "https://a.example.com/feed", new = "https://b.example.com/feed"
+
+    private func followedShow() async throws -> (store: Store, show: Podcast) {
+        let store = try Store(path: FileManager.default.temporaryDirectory
+            .appendingPathComponent("jimmykit-move-\(UUID().uuidString).sqlite").path)
+        let url = URL(string: Self.old)!
+        let parsed = try FeedParser.parse(data: Self.feed("A"), podcastID: UUID(), feedURL: url)
+        return (store, try await store.subscribe(feedURL: url, parsed: parsed))
+    }
+
+    /// A whole refresh, from the store and back. Returns the show's address and whether its feed was read.
+    private func refresh(_ store: Store, now: Date = Date()) async throws -> (address: String, succeeded: Bool) {
+        let requests = try await store.feedRefreshRequests(for: try await store.podcasts(), now: now)
+        try await store.recordFeedDispatch(requests.map(\.podcastID), at: now)
+        let outcome = try #require(await FeedRefresher.refresh(requests, fetcher: FeedFetcher(session: .stubbed())).first)
+        try await store.apply(outcome)
+        let succeeded = if case .success = outcome.result { true } else { false }
+        return (try #require(try await store.podcasts().first?.feedURL.absoluteString), succeeded)
+    }
+
+    /// A permanent redirect to a signed address: it changes every time, and stops working.
+    @Test func aShowReturnsFromAnAddressThatExpiredAndStays() async throws {
+        let (store, show) = try await followedShow()
+        func signed(_ number: Int) -> String { "https://s3.example.com/feed.xml?expires=\(number)" }
+        _ = serve([Self.old: .redirect(301, to: signed(1)), signed(1): .ok(data: Self.feed("A1"))])
+        #expect(try await refresh(store) == (signed(1), true))
+
+        for number in 2...4 {
+            let requests = serve([Self.old: .redirect(301, to: signed(number)), signed(number): .ok(data: Self.feed("A\(number)"))])
+            #expect(try await refresh(store) == (Self.old, true))
+            #expect(requests.get().count == (number == 2 ? 3 : 2))
+        }
+        #expect(try await store.podcasts().map(\.id) == [show.id])
+        #expect(try await store.podcasts().map(\.title) == ["A4"])
+        #expect(try await store.currentFeedURL(for: URL(string: signed(1))!).absoluteString == Self.old)
+
+        // A redirect to somewhere else is still a move.
+        _ = serve([Self.old: .redirect(301, to: Self.new), Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store) == (Self.new, true))
+    }
+
+    @Test func anAnnouncedAddressThatFailedIsTriedAgainTheNextDay() async throws {
+        let (store, _) = try await followedShow()
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        let announcing = StubResponse.ok(data: Self.feed("A", newURL: Self.new))
+        _ = serve([Self.old: announcing, Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store, now: day) == (Self.new, true))
+
+        _ = serve([Self.old: announcing, Self.new: .status(503)])
+        #expect(try await refresh(store, now: day) == (Self.old, true))
+        let requests = serve([Self.old: announcing, Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store, now: day) == (Self.old, true))
+        #expect(requests.get().count == 1)
+        #expect(try await refresh(store, now: day.addingTimeInterval(86_400)) == (Self.new, true))
+    }
+
+    @Test func aFormerAddressIsReadOnlyWhenTheCurrentOneFails() async throws {
+        let (store, _) = try await followedShow()
+        _ = serve([Self.old: .redirect(301, to: Self.new), Self.new: .ok(data: Self.feed("B"))])
+        #expect(try await refresh(store) == (Self.new, true))
+
+        for answer in [StubResponse.ok(data: Self.feed("B2")), .ok(data: Self.feed("B2").dropLast(10)), .notModified()] {
+            let requests = serve([Self.old: .ok(data: Self.feed("A")), Self.new: answer])
+            #expect(try await refresh(store) == (Self.new, true))
+            #expect(requests.get().count == 1)
+        }
+        // Nothing complete at the old address either, so the show stays.
+        for answer in [StubResponse.status(410), .ok(data: Data("<html></html>".utf8)), .ok(data: Self.feed("A").dropLast(10))] {
+            _ = serve([Self.old: answer, Self.new: .status(404)])
+            #expect(try await refresh(store) == (Self.new, false))
+        }
+        // A web page where the feed was is a failure too.
+        _ = serve([Self.old: .ok(data: Self.feed("A")), Self.new: .ok(data: Data("<html></html>".utf8))])
+        #expect(try await refresh(store) == (Self.old, true))
+    }
+
     // MARK: - Unchanged feeds
 
     @Test func anIdenticalBodyIsNotParsedAgain() async {

@@ -209,14 +209,9 @@ class DiscoveryViewModel: ObservableObject {
         InteractionLatencyTracker.shared.end(latencyToken)
     }
 
-    /// Feed URLs of every subscribed show, for checking many rows against one set.
-    func subscribedFeedURLs() -> Set<URL> {
-        Set(AppModel.current?.podcasts.map(\.feedURL) ?? [])
-    }
-
-    /// `FeedURLNormalizer` keys of every subscribed show, so `http`/`https` and trailing-slash variants match.
+    /// `FeedURLNormalizer` keys of every subscribed show, at its current and former addresses.
     func followedFeedKeys() -> Set<String> {
-        Set(AppModel.current?.podcasts.map { FeedURLNormalizer.key(for: $0.feedURL) } ?? [])
+        AppModel.current?.followedFeedKeys ?? []
     }
 
     func isProcessing(feedURL: URL) -> Bool {

@@ -184,6 +184,8 @@ nonisolated enum Migrations {
                 );
                 CREATE TABLE former_feed_addresses (
                     feedKey TEXT NOT NULL PRIMARY KEY,
+                    feedURL TEXT NOT NULL,
+                    hasFailed BOOLEAN NOT NULL DEFAULT 0,
                     podcastID TEXT NOT NULL REFERENCES podcasts(id) ON DELETE CASCADE ON UPDATE CASCADE
                 );
                 CREATE INDEX former_feed_addresses_podcast ON former_feed_addresses(podcastID);

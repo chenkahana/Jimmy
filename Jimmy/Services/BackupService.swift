@@ -17,6 +17,8 @@ actor BackupService {
         let progress: [JimmyKit.Progress]
         let bookmarks: [JimmyKit.Bookmark]
         let settings: [String: String]
+        /// Publisher IDs by episode ID. Nil in backups from 7.3.2 and earlier.
+        let episodeGUIDs: [String: String]?
     }
 
     // MARK: - Export
@@ -41,7 +43,9 @@ actor BackupService {
             episodes: episodes,
             progress: progress,
             bookmarks: bookmarks,
-            settings: await BackupSettings.export(from: .standard)
+            settings: await BackupSettings.export(from: .standard),
+            episodeGUIDs: Dictionary(uniqueKeysWithValues: try await store.episodeGUIDs()
+                .filter { episodeIDs.contains($0.key) }.map { ($0.key.uuidString, $0.value) })
         )
 
         let encoder = JSONEncoder()
@@ -69,11 +73,13 @@ actor BackupService {
         decoder.dateDecodingStrategy = .iso8601
         let backup = try decoder.decode(BackupData.self, from: data)
 
+        let guids = (backup.episodeGUIDs ?? [:]).compactMap { id, guid in UUID(uuidString: id).map { ($0, guid) } }
         try await store.restore(
             podcasts: backup.podcasts,
             episodes: backup.episodes,
             progress: backup.progress,
-            bookmarks: backup.bookmarks
+            bookmarks: backup.bookmarks,
+            guids: Dictionary(guids, uniquingKeysWith: { first, _ in first })
         )
 
         await BackupSettings.restore(backup.settings, to: .standard)

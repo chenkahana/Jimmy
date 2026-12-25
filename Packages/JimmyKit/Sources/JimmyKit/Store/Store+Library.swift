@@ -128,7 +128,9 @@ nonisolated extension Store {
 
             var updated = podcast
             var isMoving = false
-            if let newURL = outcome.movedTo { isMoving = try Self.moveFeed(of: &updated, to: newURL, db: db) }
+            if let newURL = outcome.movedTo {
+                isMoving = try Self.moveFeed(of: &updated, to: newURL, oldAddressFailed: outcome.isReturn, db: db)
+            }
 
             let insertedIDs = try Self.merge(
                 parsed, into: updated, insertsNew: true, updatesExisting: true, isMoving: isMoving, db: db
@@ -182,53 +184,16 @@ nonisolated extension Store {
         }
     }
 
-    // MARK: - Matching feed items to stored episodes
+    // MARK: - Merging a feed into stored episodes
 
-    private struct FeedItem {
-        let episode: Episode
-        let guid: String?
-        /// False if the feed uses the GUID for several items. It must not cause an arbitrary merge
-        /// between their listener histories.
-        let hasUniqueGUID: Bool
-    }
-
-    private struct TitleAndDate: Hashable {
-        let title: String
-        let second: Int
-
-        init?(_ title: String, _ date: Date?) {
-            guard let date else { return nil }
-            self.title = title
-            second = Int(date.timeIntervalSince1970.rounded())
-        }
-    }
-
-    private static func feedItems(_ parsed: ParsedFeed) -> [FeedItem] {
-        let aligned = parsed.publisherItemGUIDs.count == parsed.episodes.count
-        let guids = parsed.episodes.enumerated().map { index, episode -> String? in
-            let candidate = aligned ? parsed.publisherItemGUIDs[index]
-                : parsed.guids[episode.id] ?? parsed.links[episode.id]?.guid
-            guard let candidate, !candidate.isEmpty else { return nil }
-            return candidate
-        }
-        let counts = Dictionary(grouping: guids.compactMap { $0 }, by: { $0 }).mapValues { $0.count }
-        return zip(parsed.episodes, guids).map { episode, guid in
-            FeedItem(episode: episode, guid: guid, hasUniqueGUID: guid.map { counts[$0] == 1 } ?? false)
-        }
-    }
-
-    /// Brings `podcast`'s stored episodes up to date with `parsed`.
+    /// Brings `podcast`'s stored episodes up to date with `parsed`. `Store+EpisodeMatching` has the rules.
     /// - Returns: The IDs of inserted episodes.
     @discardableResult
     private static func merge(
         _ parsed: ParsedFeed, into podcast: Podcast, insertsNew: Bool, updatesExisting: Bool,
         isMoving: Bool = false, db: Database
     ) throws -> [UUID] {
-        let items = feedItems(parsed)
-        let enclosureByGUID = Dictionary(
-            items.filter(\.hasUniqueGUID).compactMap { item in item.guid.map { ($0, item.episode.audioURL) } },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let list = EpisodeList(parsed)
         var insertedIDs: [UUID] = []
         // The first item to claim a row keeps it. Otherwise two items with one enclosure would take
         // turns rewriting the row on every refresh.
@@ -236,113 +201,51 @@ nonisolated extension Store {
         // Read only when an item has no other match, and before anything is inserted.
         var renamed: [TitleAndDate: UUID]?
 
-        for item in items {
+        for item in list.items {
             let parsedID = item.episode.id
-            var (episode, isNew, acceptsMetadata) = try resolvePublisherEpisode(
-                item, enclosureByGUID: enclosureByGUID, podcast: podcast, db: db
-            )
-            var replacesGUID = false
-            if isNew {
-                if renamed == nil { renamed = try episodesMissing(from: items, podcastID: podcast.id, isMoving: isMoving, db: db) }
-                if let key = TitleAndDate(item.episode.title, item.episode.publishedDate),
-                   let match = renamed?[key], !claimed.contains(match) {
-                    episode.id = match
-                    isNew = false
-                    replacesGUID = true
+            var match = try storedEpisode(for: item, in: list, podcast: podcast, db: db)
+            if case .none = match {
+                if renamed == nil {
+                    renamed = try episodesMissing(from: list, podcastID: podcast.id, ignoresOtherGUIDs: isMoving, db: db)
+                }
+                if let key = TitleAndDate(item.episode), let id = renamed?[key], !claimed.contains(id) {
+                    match = .same(id, replacesGUID: true)
                 }
             }
-            guard acceptsMetadata, !isNew || insertsNew, claimed.insert(episode.id).inserted else { continue }
-            if isNew {
+
+            let id: UUID
+            var replacesGUID = false
+            switch match {
+            case .same(let storedID, let replaces):
+                guard claimed.insert(storedID).inserted else { continue }
+                (id, replacesGUID) = (storedID, replaces)
+                if updatesExisting { try updatePublisherMetadata(item.episode, for: id, db: db) }
+            case .none:
+                guard insertsNew, let newID = try unusedEpisodeID(for: item, feedURL: podcast.feedURL, db: db) else { continue }
+                id = newID
+                var episode = item.episode
+                episode.id = id
+                episode.podcastID = podcast.id
                 try episode.insert(db)
-                insertedIDs.append(episode.id)
-            } else if updatesExisting {
-                try updatePublisherMetadata(item.episode, for: episode.id, db: db)
+                claimed.insert(id)
+                insertedIDs.append(id)
+            case .otherAtSameAddress(let storedID):
+                // The publisher no longer identifies this audio the same way, so the Apple listing
+                // that was verified for it is no longer safe to share.
+                try db.execute(sql: """
+                    UPDATE episode_share_links SET appleURL = NULL, appleCheckedAt = NULL
+                    WHERE episodeID = ? AND (appleURL IS NOT NULL OR appleCheckedAt IS NOT NULL)
+                    """, arguments: [storedID.uuidString])
+                continue
             }
-            try rememberFeedGUID(item.guid, for: episode.id, replacing: replacesGUID, db: db)
-            try recordFeedExtras(from: parsed, parsedID: parsedID, for: episode.id, db: db)
-            try recordEpisodeLinks(parsed.links[parsedID], for: episode.id, db: db)
+            try rememberFeedGUID(item.guid, for: id, replacing: replacesGUID, db: db)
+            try recordFeedExtras(from: parsed, parsedID: parsedID, for: id, db: db)
+            try recordEpisodeLinks(parsed.links[parsedID], for: id, db: db)
         }
         return insertedIDs
     }
 
-    /// Stored episodes that no item names by GUID or enclosure, by title and exact date, for an item
-    /// whose enclosure changed before its GUID was known. Leaves out a title and date that several
-    /// items or several rows share. A row with a GUID counts only while the show is moving, when a new
-    /// host may have given every item a new GUID.
-    private static func episodesMissing(
-        from items: [FeedItem], podcastID: UUID, isMoving: Bool, db: Database
-    ) throws -> [TitleAndDate: UUID] {
-        let guids = Set(items.compactMap(\.guid))
-        let enclosures = Set(items.compactMap { $0.episode.audioURL?.absoluteString })
-        let itemCounts = Dictionary(items.compactMap { TitleAndDate($0.episode.title, $0.episode.publishedDate) }
-            .map { ($0, 1) }, uniquingKeysWith: +)
-
-        var rowsByKey: [TitleAndDate: [Row]] = [:]
-        let rows = try Row.fetchAll(db, sql: """
-            SELECT id, title, publishedDate, audioURL, feedGUID FROM episodes
-            WHERE podcastID = ? AND publishedDate IS NOT NULL
-            """, arguments: [podcastID.uuidString])
-        for row in rows {
-            guard let key = TitleAndDate(row["title"], row["publishedDate"]), itemCounts[key] == 1 else { continue }
-            rowsByKey[key, default: []].append(row)
-        }
-        return try rowsByKey.compactMapValues { rows in
-            guard rows.count == 1, let row = rows.first else { return nil }
-            if let enclosure: String = row["audioURL"], enclosures.contains(enclosure) { return nil }
-            if let guid: String = row["feedGUID"], !isMoving || guids.contains(guid) { return nil }
-            return try StoredUUID.decode(row["id"], column: "episodes.id")
-        }
-    }
-
-    private static func resolvePublisherEpisode(
-        _ item: FeedItem, enclosureByGUID: [String: URL?], podcast: Podcast, db: Database
-    ) throws -> (episode: Episode, isNew: Bool, acceptsMetadata: Bool) {
-        if let guid = item.guid, item.hasUniqueGUID {
-            let matches = try Episode.fetchAll(
-                db.cachedStatement(sql: "SELECT * FROM episodes WHERE podcastID = ? AND feedGUID = ? LIMIT 2"),
-                arguments: [podcast.id.uuidString, guid]
-            )
-            if matches.count == 1 { return (matches[0], false, true) }
-        }
-        func newEpisode(guid: String) -> Episode {
-            var episode = item.episode
-            episode.id = FeedIDs.generateFeedScopedEpisodeID(feedURL: podcast.feedURL, guid: guid)
-            episode.podcastID = podcast.id
-            return episode
-        }
-        let resolved: (episode: Episode, isNew: Bool)
-        do {
-            resolved = try resolveFeedEpisode(
-                item.episode, podcastID: podcast.id, feedURL: podcast.feedURL, preferScopedID: false, db: db
-            )
-        } catch PreviewQueueError.identityCollision {
-            // The ID made from this enclosure belongs to an episode that has moved to another one.
-            guard let guid = item.guid, item.hasUniqueGUID else { return (item.episode, false, false) }
-            return (newEpisode(guid: guid), true, true)
-        }
-        if !resolved.isNew, let guid = item.guid,
-           let previous = try String.fetchOne(
-               db.cachedStatement(sql: "SELECT feedGUID FROM episodes WHERE id = ? AND feedGUID IS NOT NULL"),
-               arguments: [resolved.episode.id.uuidString]
-           ), previous != guid {
-            // The stored episode is in the feed at another address, so this is a new item that took over
-            // the old one: a fixed "latest episode" address, for example.
-            if item.hasUniqueGUID, let current = enclosureByGUID[previous], current != item.episode.audioURL {
-                return (newEpisode(guid: guid), true, true)
-            }
-            // A publisher reused the enclosure or changed its GUID. Do not relabel the
-            // listener's episode as the other item. The prior Apple verification is no longer
-            // safe to surface once the publisher no longer identifies the enclosure the same way.
-            try db.execute(sql: """
-                UPDATE episode_share_links SET appleURL = NULL, appleCheckedAt = NULL
-                WHERE episodeID = ? AND (appleURL IS NOT NULL OR appleCheckedAt IS NOT NULL)
-                """, arguments: [resolved.episode.id.uuidString])
-            return (resolved.episode, false, false)
-        }
-        return (resolved.episode, resolved.isNew, true)
-    }
-
-    private static func rememberFeedGUID(_ guid: String?, for id: UUID, replacing: Bool, db: Database) throws {
+    static func rememberFeedGUID(_ guid: String?, for id: UUID, replacing: Bool, db: Database) throws {
         guard let guid else { return }
         try db.cachedStatement(sql: """
             UPDATE episodes SET feedGUID = ? WHERE id = ? AND (feedGUID IS NULL OR (? AND feedGUID <> ?))

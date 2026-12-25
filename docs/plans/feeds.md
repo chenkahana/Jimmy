@@ -16,9 +16,10 @@ Working document for this PR, removed before review. Paths are under `Packages/J
 
 ## Design
 
-**Matching (#220).** Order: GUID, audio URL or ID, then title plus exact date. The last step applies only when exactly one
-stored row and exactly one feed item have that title and date, the row's audio URL is not in the feed, and the row has no
-GUID. While a show is moving address, a stored GUID the new feed doesn't contain also counts as unknown. Two items that
+**Matching (#220).** The rules are the table at the top of `Store/Store+EpisodeMatching.swift`: GUID, audio address or ID,
+then title plus exact date. Copies that 7.3.2 left behind are updated one at a time, not merged (#244). A GUID the publisher
+reuses for another episode doesn't match, and a new GUID for the same audio replaces the old one if title or date also match.
+Previews and restores use the same rules, so backups now carry GUIDs (`episodeGUIDs`, optional). Two items that
 resolve to one row: the first wins, so they don't take turns rewriting it. Writes happen only where a value differs. IDs
 don't change, so a download (`Downloads/<episode id>`), progress and queue place stay valid.
 
@@ -45,6 +46,11 @@ changed" (once a day) or fails (at once). A move needs a complete, parsed feed. 
 has, a temporary redirect. `apply` switches `feedURL` in the same transaction as the episodes and remembers the old
 address in `former_feed_addresses`. `podcastForFeed` looks there, and at the ID derived from the address, so following the
 old or the new address finds the moved show. Restoring a backup maps shows by address the same way.
+When the current address fails, up to three former ones are read, and the show moves back to the first that has a complete
+feed. The address it left is marked as failed: redirects to it (query ignored, for signed addresses) are read through
+without moving again, and an announcement of it is tried once a day as before. Discover and show pages compare with every
+address a followed show has or had. Not done: a show can't move to an address that only a queue-only source has, because that
+means merging two shows' episodes and queue entries.
 
 **Broken feeds (#229, #232).** Root must be `rss`, `rdf:RDF` or `feed`, else `FeedError.notAFeed`. On an XML error, escape
 stray `&` (outside CDATA, comments, declarations; valid references kept) and parse once more. If that also fails, return

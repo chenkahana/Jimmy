@@ -24,7 +24,14 @@ nonisolated extension Store {
                 savedByID[try StoredUUID.decode(row["id"], column: "podcasts.id")] = row
                 if let address = URL(string: row["address"]) { takenFeedKeys.insert(FeedURLNormalizer.key(for: address)) }
             }
+            var formerByID: [UUID: [(url: URL, hasFailed: Bool)]] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT * FROM former_feed_addresses ORDER BY rowid DESC") {
+                guard let url = URL(string: row["feedURL"]), !takenFeedKeys.contains(row["feedKey"]) else { continue }
+                formerByID[try StoredUUID.decode(row["podcastID"], column: "former_feed_addresses.podcastID"), default: []]
+                    .append((url, row["hasFailed"]))
+            }
             return podcasts.map { podcast in
+                let former = formerByID[podcast.id] ?? []
                 let saved = savedByID[podcast.id]
                 let lastAttempt: Date? = saved?["attemptedAt"]
                 let announced = (saved?["movedFeedURL"] as String?).flatMap { URL(string: $0) }
@@ -33,7 +40,8 @@ nonisolated extension Store {
                     etag: saved?["etag"], lastModified: saved?["lastModified"], fingerprint: saved?["fingerprint"],
                     announcedURL: announced.flatMap { takenFeedKeys.contains(FeedURLNormalizer.key(for: $0)) ? nil : $0 },
                     isAnnouncedURLDue: lastAttempt.map { !Calendar.current.isDate($0, inSameDayAs: now) } ?? true,
-                    takenFeedKeys: takenFeedKeys
+                    takenFeedKeys: takenFeedKeys, formerURLs: former.map(\.url),
+                    failedURLs: former.filter(\.hasFailed).map(\.url)
                 )
             }
         }
@@ -42,6 +50,18 @@ nonisolated extension Store {
     /// Where to read the feed at `url`: the current address if a stored show used to live at `url`.
     public func currentFeedURL(for url: URL) async throws -> URL {
         try await pool.read { db in try Self.podcastForFeed(url, db: db)?.feedURL ?? url }
+    }
+
+    /// `FeedURLNormalizer` keys of every address a followed show has or had.
+    public func followedFeedKeys() async throws -> Set<String> {
+        try await pool.read { db in
+            let isFollowed = "NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id)"
+            let current = try String.fetchAll(db, sql: "SELECT feedURL FROM podcasts WHERE \(isFollowed)")
+            let former = try String.fetchAll(db, sql: """
+                SELECT feedKey FROM former_feed_addresses JOIN podcasts ON podcasts.id = podcastID WHERE \(isFollowed)
+                """)
+            return Set(current.compactMap { URL(string: $0) }.map(FeedURLNormalizer.key) + former)
+        }
     }
 
     /// The show at `feedURL`, now or before it moved.
@@ -64,11 +84,14 @@ nonisolated extension Store {
     }
 
     /// Switches `podcast` to `url`, unless another show has that address. Its ID stays, and with it
-    /// everything that belongs to its episodes.
-    static func moveFeed(of podcast: inout Podcast, to url: URL, db: Database) throws -> Bool {
+    /// everything that belongs to its episodes. The old address stays known, in case the new one fails.
+    static func moveFeed(of podcast: inout Podcast, to url: URL, oldAddressFailed: Bool = false, db: Database) throws -> Bool {
         if let owner = try podcastForFeed(url, db: db), owner.id != podcast.id { return false }
-        try db.execute(sql: "INSERT OR REPLACE INTO former_feed_addresses (feedKey, podcastID) VALUES (?, ?)",
-                       arguments: [FeedURLNormalizer.key(for: podcast.feedURL), podcast.id.uuidString])
+        try db.execute(sql: "DELETE FROM former_feed_addresses WHERE feedKey = ?", arguments: [FeedURLNormalizer.key(for: url)])
+        try db.execute(sql: """
+            INSERT OR REPLACE INTO former_feed_addresses (feedKey, feedURL, hasFailed, podcastID) VALUES (?, ?, ?, ?)
+            """, arguments: [FeedURLNormalizer.key(for: podcast.feedURL), podcast.feedURL.absoluteString,
+                             oldAddressFailed, podcast.id.uuidString])
         podcast.feedURL = url
         return true
     }

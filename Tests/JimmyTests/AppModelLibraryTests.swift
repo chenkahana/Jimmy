@@ -295,7 +295,58 @@ final class AppModelLibraryTests: XCTestCase {
         XCTAssertEqual(episodes.map(\.title), ["Episode 2", "Episode 1"])
     }
 
+    func testAMovedShowIsFollowedAtItsOldAddressToo() async throws {
+        let oldURL = URL(string: "https://example.com/old.xml")!
+        let newURL = URL(string: "https://example.com/new.xml")!
+        let model = makeModel { _ in .ok(Self.feedXML(episodeCount: 1, newFeedURL: newURL)) }
+        AppModel.current = model
+        defer { AppModel.current = nil }
+        let podcast = try await model.subscribe(feedURL: oldURL)
+        await model.refreshAll()
+        await waitUntil { model.podcasts.first?.feedURL == newURL }
+
+        let discovery = DiscoveryViewModel(directory: PodcastDirectory(), chartsCacheURL: nil)
+        XCTAssertEqual(discovery.followedFeedKeys(), Set([oldURL, newURL].map(FeedURLNormalizer.key)))
+
+        // The new address is gone and the old one works again: following still finds the show.
+        LibraryStubURLProtocol.handler = { request in
+            request.url == oldURL ? .ok(Self.feedXML(episodeCount: 1)) : .httpError(statusCode: 410)
+        }
+        let followed = try await model.subscribe(feedURL: oldURL)
+        XCTAssertEqual(followed.id, podcast.id)
+
+        await model.unsubscribe(podcast.id)
+        await waitUntil { model.podcasts.isEmpty }
+        XCTAssertEqual(discovery.followedFeedKeys(), [])
+    }
+
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline, !condition() { try? await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertTrue(condition())
+    }
+
     // MARK: - Unfollowed preview Queue
+
+    func testAPreviewOfAFollowedShowAddsTheStoredEpisodeWhenItsAudioAddressChanged() async throws {
+        let feedURL = URL(string: "https://example.com/feed.xml")!
+        @Sendable func feed(_ token: Int) -> LibraryStubURLProtocol.Response {
+            .ok(Data("""
+                <rss version="2.0"><channel><title>Show</title><item><title>One</title><guid>g1</guid>
+                <enclosure url="https://example.com/1.mp3?t=\(token)" type="audio/mpeg"/></item></channel></rss>
+                """.utf8))
+        }
+        let model = makeModel { _ in feed(1) }
+        let podcast = try await model.subscribe(feedURL: feedURL)
+        LibraryStubURLProtocol.handler = { _ in feed(2) }
+        let preview = try await model.previewPodcast(feedURL: feedURL)
+        let result = try await model.appendPreviewEpisode(preview.episodes[0], from: preview.podcast.asLegacyPodcast())
+
+        let stored = try await XCTUnwrap(model.readyStore).episodes(podcastID: podcast.id)
+        XCTAssertEqual(stored.count, 1)
+        XCTAssertEqual(result, .appended(stored[0].id))
+        XCTAssertEqual(stored[0].audioURL?.query, "t=2")
+    }
 
     func testAppendPreviewCommitsWithoutFetchingOrFollowing() async throws {
         let requests = RequestCounter()
