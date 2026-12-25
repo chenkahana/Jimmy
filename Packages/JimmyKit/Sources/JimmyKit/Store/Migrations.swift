@@ -167,6 +167,32 @@ nonisolated enum Migrations {
                     AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id);
                 """)
         }
+        migrator.registerMigration("v33_feed_refresh_state") { db in
+            // `feed_validators` starts empty, so the first refresh reads every feed in full and can
+            // fill in publisher IDs before they are needed.
+            try db.execute(sql: """
+                CREATE TABLE feed_validators (
+                    podcastID TEXT NOT NULL PRIMARY KEY REFERENCES podcasts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+                    feedURL TEXT NOT NULL,
+                    parserVersion INTEGER NOT NULL,
+                    etag TEXT,
+                    lastModified TEXT,
+                    fingerprint TEXT NOT NULL
+                );
+                CREATE TABLE former_feed_addresses (
+                    feedKey TEXT NOT NULL PRIMARY KEY,
+                    podcastID TEXT NOT NULL REFERENCES podcasts(id) ON DELETE CASCADE ON UPDATE CASCADE
+                );
+                CREATE INDEX former_feed_addresses_podcast ON former_feed_addresses(podcastID);
+                CREATE INDEX episodes_podcast_audio ON episodes(podcastID, audioURL);
+                """)
+            let limit = ParsedFeed.latestPlausibleDate()
+            try db.execute(sql: """
+                UPDATE podcasts SET lastEpisodeDate = (
+                    SELECT MAX(publishedDate) FROM episodes WHERE podcastID = podcasts.id AND publishedDate <= ?
+                ) WHERE lastEpisodeDate > ?
+                """, arguments: [limit, limit])
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

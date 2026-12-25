@@ -17,7 +17,7 @@ nonisolated extension Store {
         guard transcriptURL != nil || chaptersURL != nil else { return }
         // Missing fields on an ordinary refresh do not discard previously available extras. A
         // declared replacement invalidates only its own cache, never playback/legacy details.
-        try db.execute(sql: """
+        try db.cachedStatement(sql: """
             INSERT INTO episode_feed_extras (episodeID, transcriptURL, transcriptFormat, chaptersURL)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(episodeID) DO UPDATE SET
@@ -32,7 +32,7 @@ nonisolated extension Store {
             WHERE (excluded.transcriptURL IS NOT NULL AND
                    (excluded.transcriptURL IS NOT transcriptURL OR excluded.transcriptFormat IS NOT transcriptFormat))
                OR (excluded.chaptersURL IS NOT NULL AND excluded.chaptersURL IS NOT chaptersURL)
-            """, arguments: [id.uuidString, transcriptURL?.absoluteString,
+            """).execute(arguments: [id.uuidString, transcriptURL?.absoluteString,
                               transcriptURL == nil ? nil : transcript?.format.rawValue, chaptersURL?.absoluteString])
     }
 

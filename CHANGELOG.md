@@ -6,6 +6,17 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- When a publisher changes an episode's audio address, Jimmy updates the episode instead of adding it again. Your place, played mark, download and Queue position stay.
+- Corrected episode titles and notes arrive with the next refresh.
+- Shows, artwork and downloads with an old `http://` address load over a secure connection. If a show has no secure address, Jimmy says so.
+- A show that moves to a new feed address keeps updating there.
+- A feed that hasn't changed is no longer read again on every refresh.
+- A web page can no longer be followed as a show.
+- One stray character or a cut-off download no longer hides a whole show.
+- An episode dated far in the future no longer keeps its show first in Library.
+
 ## [7.3.2] - 2026-12-22
 
 ### Added
