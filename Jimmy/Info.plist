@@ -42,12 +42,6 @@
 		<string>Nunito-Bold.ttf</string>
 		<string>Nunito-SemiBold.ttf</string>
 	</array>
-	<!-- Some publishers serve audio from hosts without HTTPS. This covers AVFoundation streaming only. -->
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoadsForMedia</key>
-		<true/>
-	</dict>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>podcasts</string>

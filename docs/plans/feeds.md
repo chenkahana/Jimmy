@@ -25,12 +25,14 @@ don't change, so a download (`Downloads/<episode id>`), progress and queue place
 **Secure addresses (#222).** `SecureURL.upgraded(_:)` turns `http://host/...` into `https://`, leaving other ports alone.
 `FeedFetcher` uses it for the request and for redirects. If the secure address can't be loaded, it throws
 `insecureAddress` with a readable message; offline and timeouts stay what they are. The parser upgrades artwork.
-Streaming plain `http` audio needs `NSAllowsArbitraryLoadsForMedia` (Info.plist). Downloads aren't covered by that
-exception and must call the helper (lane B). `FeedURLNormalizer.key` treats http and https as one feed. IDs hashed from
+Streaming
+and downloads must call the helper too (lanes B and C). `NSAllowsArbitraryLoadsForMedia` was tried and left out: on the
+iOS 27.2 simulator AVPlayer still refused a plain `http` MP3 with it (-1022), while the `https` address played.
+`FeedURLNormalizer.key` treats http and https as one feed. IDs hashed from
 the old key keep using the old key.
 
-**Unchanged feeds (#226).** Migration v33 adds `feed_validators` (podcastID, feedURL, parserVersion, lastModified,
-bodyHash). `Store.feedRefreshRequests(for:)` sends validators, ETag included, only if the row was written for this address
+**Unchanged feeds (#226).** Migration v33 adds `feed_validators` (podcastID, feedURL, parserVersion, etag,
+lastModified, fingerprint). `Store.feedRefreshRequests(for:)` sends validators, ETag included, only if the row was written for this address
 by this `FeedParser.version`. So a 7.3.2 database has none and does one full refresh (GUID backfill), and raising the
 version makes every feed parse again. Same hash: no parsing, only changed validators are saved. `lastFetched` is only a
 fallback for refresh order, which uses the attempt recorded at dispatch, so a 304 doesn't write it. New index
@@ -39,7 +41,7 @@ fallback for refresh order, which uses the attempt recorded at dispatch, so a 30
 **Moves (#225).** The fetcher reports the address reached by an unbroken run of 301/308 at the start of the redirects;
 validators are not forwarded across such a hop, so the new address answers in full. The refresher follows
 `itunes:new-feed-url` (at most 5 steps) after a normal answer, and the saved one when the old address answers "not
-changed" or fails. A move needs a complete, parsed feed. No move for: the same address, a loop, an address another show
+changed" (once a day) or fails (at once). A move needs a complete, parsed feed. No move for: the same address, a loop, an address another show
 has, a temporary redirect. `apply` switches `feedURL` in the same transaction as the episodes and remembers the old
 address in `former_feed_addresses`. `podcastForFeed` looks there, and at the ID derived from the address, so following the
 old or the new address finds the moved show. Restoring a backup maps shows by address the same way.
