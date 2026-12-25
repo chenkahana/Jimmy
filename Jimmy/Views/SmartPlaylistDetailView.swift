@@ -1,3 +1,4 @@
+import JimmyKit
 import SwiftUI
 
 /// These are the five rule-based playlists seeded in every library. Each row opens the live
@@ -20,59 +21,70 @@ struct SmartPlaylistsView: View {
     }
 }
 
-/// Episode list for a selected smart playlist
+/// The episodes a smart playlist selects, kept current: marking one played can take it off the list.
 struct SmartPlaylistDetailView: View {
-    @StateObject private var viewModel: SmartPlaylistViewModel
+    let playlistType: SmartPlaylistType
 
-    init(playlistType: SmartPlaylistType) {
-        self._viewModel = StateObject(wrappedValue: SmartPlaylistViewModel(playlistType: playlistType))
-    }
+    @Environment(AppModel.self) private var appModel
+    @State private var episodeIDs: [UUID]?
+    @State private var items: [JimmyKit.EpisodeListItem]?
+    @State private var openedItem: JimmyKit.EpisodeListItem?
 
     var body: some View {
         Group {
-            if viewModel.isLoading {
+            if let items {
+                if items.isEmpty { emptyPlaylist } else { list(items) }
+            } else {
                 DelayedProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if viewModel.episodes.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: viewModel.playlistType.icon)
-                        .font(.largeTitle)
-                        .imageScale(.large)
-                        .foregroundStyle(.tertiary)
-                    Text("No episodes")
-                        .font(.jimmy(.headline))
-                    Text("Episodes matching this playlist's criteria will appear here")
-                        .font(.jimmy(.subheadline))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(viewModel.episodes, id: \.episode.id) { ewps in
-                    NavigationLink(destination: EpisodeDetailView(episodeWithState: ewps, marksEpisodeSeen: true)) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(ewps.episode.title)
-                                .font(.jimmy(.subheadline))
-                                .lineLimit(2)
-                                .modifier(EpisodeSeenVisibility(
-                                    episodeID: ewps.episode.id, podcastID: ewps.episode.podcastID, enabled: ewps.episode.isNew
-                                ))
-                            if let date = ewps.episode.publishedDate {
-                                Text(date, style: .date)
-                                    .font(.jimmy(.caption))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                .listStyle(.insetGrouped)
             }
         }
-        .navigationTitle(viewModel.playlistType.title)
+        .jimmyThemeCanvas(scrolls: true)
+        .navigationTitle(playlistType.title)
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable {
-            await viewModel.loadEpisodes()
+        .task {
+            guard let store = appModel.readyStore else { return }
+            do {
+                for try await ids in store.observeEpisodeIDs(matching: playlistType.rule) { episodeIDs = ids }
+            } catch {
+                // The observation stopped (e.g. the store closed); the list just stops updating.
+            }
         }
+        .episodeItems(for: episodeIDs, in: $items)
+        .navigationDestination(item: $openedItem) { item in
+            EpisodeDetailView(episodeWithState: item.asLegacyEpisodeWithPlaybackState(), marksEpisodeSeen: true)
+        }
+    }
+
+    private func list(_ items: [JimmyKit.EpisodeListItem]) -> some View {
+        let podcasts = Dictionary(appModel.podcasts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return List {
+            ForEach(items) { item in
+                LibraryEpisodeRow(item: item, podcast: item.episode.podcastID.flatMap { podcasts[$0] }) {
+                    openedItem = item
+                }
+                .listRowInsets(.horizontal, JimmyDesign.Spacing.lg)
+            }
+            .listSectionSeparator(.hidden, edges: .top)
+        }
+        .listStyle(.plain)
+        .refreshable { await appModel.refreshAll() }
+    }
+
+    private var emptyPlaylist: some View {
+        VStack(spacing: 12) {
+            Image(systemName: playlistType.icon)
+                .font(.largeTitle)
+                .imageScale(.large)
+                .foregroundStyle(.tertiary)
+            Text("No episodes")
+                .font(.jimmy(.headline))
+            Text("Episodes matching this playlist's criteria will appear here")
+                .font(.jimmy(.subheadline))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
