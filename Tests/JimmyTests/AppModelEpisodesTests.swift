@@ -116,8 +116,10 @@ final class AppModelEpisodesTests: XCTestCase {
         let model = makeModel()
         guard case .ready = model.launchState else { return XCTFail("store should open") }
         let episodeID = try await insertEpisode(into: model, title: "Streamed Episode")
+        let inserted = await model.episode(id: episodeID)
+        let podcastID = try XCTUnwrap(inserted?.podcastID)
 
-        guard let stream = model.observeEpisodes(podcastID: nil) else {
+        guard let stream = model.observeEpisodes(podcastID: podcastID) else {
             return XCTFail("store should be ready")
         }
 

@@ -299,6 +299,72 @@ final class QueueInteractionTests: XCTestCase {
     }
 
     @MainActor
+    func testClearPlayedCanBeUndone() {
+        continueAfterFailure = false
+        let app = openQueue(fixture: "playback-queue")
+        let first = row("The first light", in: app)
+        let second = row("Under the canopy", in: app)
+        let third = row("Across the ridgeline", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 15), app.debugDescription)
+        let undo = app.buttons["Undo"]
+
+        clearPlayed(in: app)
+        XCTAssertFalse(undo.waitForExistence(timeout: 1), "Nothing was played, so there is nothing to undo")
+
+        for episode in [first, third] {
+            markPlayed(episode, in: app)
+        }
+        clearPlayed(in: app)
+        XCTAssertTrue(app.staticTexts["Removed 2 episodes"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(first.exists)
+        XCTAssertFalse(third.exists)
+        capture("Clear Played with Undo", in: app)
+        undo.tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(third.waitForExistence(timeout: 5), app.debugDescription)
+        assertOrder(first, second, third)
+        XCTAssertFalse(undo.exists)
+        capture("Clear Played undone", in: app)
+    }
+
+    @MainActor
+    func testUndoStaysWhenClearPlayedEmptiesTheQueue() {
+        continueAfterFailure = false
+        let app = openQueue(fixture: "theme-preview")
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "episode.row."))
+        XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 15), app.debugDescription)
+        let before = (0..<3).map { rows.element(boundBy: $0).identifier }
+        for identifier in before {
+            markPlayed(app.buttons[identifier], in: app)
+        }
+
+        clearPlayed(in: app)
+        XCTAssertTrue(app.staticTexts["Queue Is Empty"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Removed 3 episodes"].exists)
+        capture("Clear Played emptied the Queue", in: app)
+        app.buttons["Undo"].tap()
+
+        XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual((0..<3).map { rows.element(boundBy: $0).identifier }, before)
+    }
+
+    /// A freshly booted simulator can drop the first swipe, so it is made again if no button appears.
+    @MainActor
+    private func markPlayed(_ episode: XCUIElement, in app: XCUIApplication) {
+        let button = app.buttons["Mark Played"]
+        episode.swipeRight()
+        if !button.waitForExistence(timeout: 5) { episode.swipeRight() }
+        XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
+        button.tap()
+    }
+
+    @MainActor
+    private func clearPlayed(in app: XCUIApplication) {
+        app.buttons["shell.more"].tap()
+        app.buttons["Clear Played"].tap()
+    }
+
+    @MainActor
     private func awaitTitleMotion() {
         // Let the real simulator animation advance past its initial reading pause without a touch.
         let elapsed = expectation(description: "Queue title advanced past the reading pause")

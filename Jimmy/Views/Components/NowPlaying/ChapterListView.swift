@@ -84,7 +84,7 @@ struct ChapterRow: View {
     private var detail: String {
         let start = formatTimestamp(chapter.start)
         guard let length, length > 0 else { return start }
-        return "\(start) · \(max(1, Int((length / 60).rounded()))) min"
+        return QueueTimeFormat.line([start, String(localized: "\(max(1, Int((length / 60).rounded()))) min")])
     }
 
     private func formatTimestamp(_ seconds: TimeInterval) -> String {

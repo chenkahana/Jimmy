@@ -45,10 +45,10 @@ struct EpisodeRowModel: Equatable {
 
     /// "Played", "38 min left" or "58 min"; nil when the length is unknown.
     var timeLabel: String? {
-        if isPlayed { return "Played" }
+        if isPlayed { return String(localized: "Played") }
         guard let duration, duration.isFinite, duration > 0 else { return nil }
         if progress != nil {
-            return "\(QueueTimeFormat.duration(max(0, duration - position))) left"
+            return QueueTimeFormat.timeLeft(duration - position)
         }
         return QueueTimeFormat.duration(duration)
     }
@@ -85,9 +85,9 @@ struct EpisodeRowModel: Equatable {
         if let show = visibleShowTitle(for: style) { parts.append(show) }
         parts += detailParts(for: style, omitsPlayed: omitsPlayed)
         if isCurrent {
-            parts.append(isPlaying ? "Playing" : "Paused")
+            parts.append(isPlaying ? String(localized: "Playing") : String(localized: "Paused"))
         } else if style.marksUnplayed, !isPlayed, progress == nil {
-            parts.append("Unplayed")
+            parts.append(String(localized: "Unplayed"))
         }
         if let reason { parts.append(reason) }
         return parts.joined(separator: ", ")
@@ -329,7 +329,10 @@ struct EpisodeRow<Trailing: View>: View {
                     if let show {
                         Text(QueueTimeFormat.line([show]))
                             .lineLimit(1)
-                        if !details.isEmpty { Text(" · ") }
+                        if !details.isEmpty {
+                            // Padding, not spaces: a right-to-left text loses the one at its edge.
+                            Text(verbatim: "·").padding(.horizontal, 3)
+                        }
                     }
                     Text(details)
                         .lineLimit(1)
@@ -434,15 +437,8 @@ private struct QueueSlidingTitle: View {
 
     private var label: Text { Text(verbatim: title.split(whereSeparator: \.isNewline).joined(separator: " ")) }
 
-    private var isRightToLeft: Bool {
-        for scalar in title.unicodeScalars where CharacterSet.letters.contains(scalar) {
-            switch scalar.value {
-            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1E800...0x1EEFF: return true
-            default: return false
-            }
-        }
-        return uiDirection == .rightToLeft
-    }
+    /// The title runs against the interface, such as an English title in Hebrew.
+    private var isOpposed: Bool { title.readingDirection(default: uiDirection) != uiDirection }
 
     var body: some View {
         // Use a constant one-line typographic box, regardless of the true title's script or length.
@@ -457,12 +453,13 @@ private struct QueueSlidingTitle: View {
                         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                             let offset = travel(excess: excess, time: context.date.timeIntervalSince(epoch))
                             label.lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                                .position(x: isRightToLeft ? width - textWidth / 2 + offset : textWidth / 2 - offset,
+                                // SwiftUI mirrors x in a right-to-left interface.
+                                .position(x: isOpposed ? width - textWidth / 2 + offset : textWidth / 2 - offset,
                                           y: height / 2)
                         }
                     } else {
                         label.lineLimit(1).truncationMode(.tail)
-                            .frame(width: width, height: height, alignment: isRightToLeft != (uiDirection == .rightToLeft) ? .trailing : .leading)
+                            .frame(width: width, height: height, alignment: isOpposed ? .trailing : .leading)
                     }
                 }
                 .clipped()

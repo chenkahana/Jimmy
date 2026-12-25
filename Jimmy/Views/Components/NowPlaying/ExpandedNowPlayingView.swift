@@ -111,6 +111,7 @@ struct ExpandedNowPlayingView: View {
         .environment(\.colorScheme, backdrop?.colorScheme ?? colorScheme)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { playerSize = $0 }
         .coordinateSpace(.named(Self.space))
+        .modifier(PlaybackFailureAlert())
     }
 
     private static let space = "player"
@@ -283,7 +284,8 @@ struct ExpandedNowPlayingView: View {
             if !dynamicTypeSize.isAccessibilitySize {
                 let time = scrubPosition ?? appModel.playback?.position ?? 0
                 let chapter = chapters.last { $0.start <= time }
-                Text(chapter?.title ?? (appModel.playback?.isPlaying == true ? "Now Playing" : "Paused"))
+                Text(chapter?.title ?? (appModel.playback?.isPlaying == true
+                    ? String(localized: "Now Playing") : String(localized: "Paused")))
                     .font(.jimmy(.caption, weight: .semibold))
                     .tracking(1.2)
                     .textCase(.uppercase)
@@ -401,7 +403,7 @@ struct ExpandedNowPlayingView: View {
             PlaybackSeekSlider(
                 position: position,
                 duration: max(duration, 1),
-                spokenValue: "\(formatTime(position)) of \(formatTime(duration))",
+                spokenValue: String(localized: "\(formatTime(position)) of \(formatTime(duration))"),
                 onPreview: { scrubPosition = $0 },
                 onCommit: { target in
                     viewModel.seek(to: target)
@@ -477,6 +479,8 @@ struct ExpandedNowPlayingView: View {
             }
             .accessibilityLabel("Skip forward \(forward) seconds")
         }
+        // Back, play, forward stay in this order in right-to-left languages too, so the arrows point outward.
+        .environment(\.layoutDirection, .leftToRight)
         .buttonStyle(BounceButtonStyle())
         .sensoryFeedback(.impact(weight: .light, intensity: 0.5), trigger: skipsBack)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.5), trigger: skipsForward)
@@ -630,7 +634,7 @@ struct ExpandedNowPlayingView: View {
 
     private var sleepLabel: String {
         switch appModel.playback?.sleepTimerMode {
-        case nil: return "Sleep"
+        case nil: return String(localized: "Sleep")
         case .endOfEpisode: return SleepTimerPreset.endOfEpisode.label
         default:
             let total = Int(max(0, appModel.playback?.sleepTimerRemaining ?? 0))
@@ -672,7 +676,7 @@ private struct PlaybackSeekSlider: UIViewRepresentable {
         slider.maximumTrackTintColor = .clear
         let thumb = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 32)).image { _ in }
         slider.setThumbImage(thumb, for: .normal)
-        slider.accessibilityLabel = "Playback position"
+        slider.accessibilityLabel = String(localized: "Playback position")
         slider.accessibilityIdentifier = "Playback position"
         slider.addTarget(slider, action: #selector(Control.touchUp), for: [.touchUpInside, .touchUpOutside])
         return slider

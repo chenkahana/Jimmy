@@ -52,7 +52,7 @@ struct ResolvedPodcastDetailView: View {
 
     @State private var resolvedPodcast: Podcast?
     @State private var isLoading = true
-    @State private var errorMessage: String?
+    @State private var errorMessage: LocalizedStringKey?
 
     var body: some View {
         Group {
@@ -119,7 +119,7 @@ struct ResolvedEpisodeDetailView: View {
 
     @State private var resolvedEpisode: EpisodeWithPlaybackState?
     @State private var isLoading = true
-    @State private var errorMessage: String?
+    @State private var errorMessage: LocalizedStringKey?
 
     var body: some View {
         Group {
@@ -187,8 +187,8 @@ struct ResolvedEpisodeDetailView: View {
 }
 
 struct LibraryRouteLoadingView: View {
-    let title: String
-    let subtitle: String
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
 
     var body: some View {
         ZStack {
@@ -209,9 +209,9 @@ struct LibraryRouteLoadingView: View {
 }
 
 struct LibraryRouteUnavailableView: View {
-    let title: String
-    let subtitle: String
-    let buttonTitle: String
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
+    let buttonTitle: LocalizedStringKey
     let action: () -> Void
 
     var body: some View {

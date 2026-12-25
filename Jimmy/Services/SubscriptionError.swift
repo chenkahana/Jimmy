@@ -11,43 +11,49 @@ enum SubscriptionError: Error, LocalizedError, Equatable {
     case notSubscribed
     case notFound
     case timeout
+    /// A link to follow a show that has no web address in it.
+    case invalidLink
     case unknownError(String)
 
     var errorDescription: String? {
         switch self {
         case .networkError:
-            return "Network error. Please check your connection and try again."
+            return String(localized: "Network error. Please check your connection and try again.")
         case .databaseError:
-            return "Unable to save subscription. Please try again."
+            return String(localized: "Unable to save subscription. Please try again.")
         case .alreadySubscribed:
-            return "You're already subscribed to this podcast."
+            return String(localized: "You're already subscribed to this podcast.")
         case .notSubscribed:
-            return "You're not subscribed to this podcast."
+            return String(localized: "You're not subscribed to this podcast.")
         case .notFound:
-            return "Podcast not found. Please try again."
+            return String(localized: "Podcast not found. Please try again.")
         case .timeout:
-            return "Operation timed out. Please try again."
+            return String(localized: "Operation timed out. Please try again.")
+        case .invalidLink:
+            return String(localized: "This link doesn't have a podcast address in it.")
         case .unknownError(let message):
-            return "An error occurred: \(message)"
+            return String(localized: "An error occurred: \(message)")
         }
     }
 
     var recoverySuggestion: String? {
         switch self {
         case .networkError:
-            return "Check your internet connection and try again."
+            return String(localized: "Check your internet connection and try again.")
         case .databaseError:
-            return "Try restarting the app or contact support if the problem persists."
+            return String(localized: "Try restarting the app or contact support if the problem persists.")
         case .alreadySubscribed:
-            return "You can find this podcast in your library."
+            return String(localized: "You can find this podcast in your library.")
         case .notSubscribed:
-            return "Subscribe to this podcast first."
+            return String(localized: "Subscribe to this podcast first.")
         case .notFound:
-            return "Make sure the podcast URL is correct."
+            return String(localized: "Make sure the podcast URL is correct.")
         case .timeout:
-            return "Try again with a better internet connection."
+            return String(localized: "Try again with a better internet connection.")
+        case .invalidLink:
+            return nil
         case .unknownError:
-            return "Try again or contact support if the problem persists."
+            return String(localized: "Try again or contact support if the problem persists.")
         }
     }
 
@@ -56,6 +62,10 @@ enum SubscriptionError: Error, LocalizedError, Equatable {
     static func mapping(_ error: Error) -> SubscriptionError {
         if let subscriptionError = error as? SubscriptionError {
             return subscriptionError
+        }
+        // An error with its own text already says what went wrong; don't guess from the words in it.
+        if let description = (error as? LocalizedError)?.errorDescription {
+            return .unknownError(description)
         }
         if error.localizedDescription.contains("network") || error.localizedDescription.contains("internet") {
             return .networkError(error.localizedDescription)
@@ -77,19 +87,21 @@ struct SubscriptionErrorHandler {
     static func handle(_ error: SubscriptionError, for podcastTitle: String) -> String {
         switch error {
         case .networkError:
-            return "Network error while subscribing to \(podcastTitle). Please check your connection and try again."
+            return String(localized: "Network error while subscribing to \(podcastTitle). Please check your connection and try again.")
         case .databaseError:
-            return "Unable to save subscription to \(podcastTitle). Please try again."
+            return String(localized: "Unable to save subscription to \(podcastTitle). Please try again.")
         case .alreadySubscribed:
-            return "You're already subscribed to \(podcastTitle)."
+            return String(localized: "You're already subscribed to \(podcastTitle).")
         case .notSubscribed:
-            return "You're not subscribed to \(podcastTitle)."
+            return String(localized: "You're not subscribed to \(podcastTitle).")
         case .notFound:
-            return "\(podcastTitle) not found. Please try again."
+            return String(localized: "\(podcastTitle) not found. Please try again.")
         case .timeout:
-            return "Subscription to \(podcastTitle) timed out. Please try again."
+            return String(localized: "Subscription to \(podcastTitle) timed out. Please try again.")
+        case .invalidLink:
+            return String(localized: "This link doesn't have a podcast address in it.")
         case .unknownError(let message):
-            return "Failed to subscribe to \(podcastTitle): \(message)"
+            return String(localized: "Failed to subscribe to \(podcastTitle): \(message)")
         }
     }
 

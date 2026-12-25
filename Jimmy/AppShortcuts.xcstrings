@@ -1,0 +1,92 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Play my queue in ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Play my queue in ${applicationName}",
+              "Play ${applicationName}",
+              "Resume ${applicationName}"
+            ]
+          }
+        },
+        "he": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "ניגון התור שלי ב-${applicationName}",
+              "הפעלת ${applicationName}",
+              "המשך ניגון ב-${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Play the next episode in ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Play the next episode in ${applicationName}",
+              "Next episode in ${applicationName}"
+            ]
+          }
+        },
+        "he": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "ניגון הפרק הבא ב-${applicationName}",
+              "הפרק הבא ב-${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Skip forward in ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Skip forward in ${applicationName}"
+            ]
+          }
+        },
+        "he": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "דילוג קדימה ב-${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Skip back in ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Skip back in ${applicationName}"
+            ]
+          }
+        },
+        "he": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "דילוג אחורה ב-${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

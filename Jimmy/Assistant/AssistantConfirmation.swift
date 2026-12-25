@@ -10,9 +10,9 @@ enum AssistantPendingAction: Sendable, Equatable {
     var confirmationPrompt: String {
         switch self {
         case .clearQueue:
-            return "Clear the entire queue?"
+            return String(localized: "Clear the entire queue?")
         case .unsubscribe(_, let podcastTitle):
-            return "Unsubscribe from \(podcastTitle)?"
+            return String(localized: "Unsubscribe from \(podcastTitle)?")
         }
     }
 }

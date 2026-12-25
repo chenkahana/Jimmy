@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "JimmyKit",
+    defaultLocalization: "en",
     platforms: [.iOS(.v27), .watchOS(.v27), .macOS(.v26)],
     products: [.library(name: "JimmyKit", targets: ["JimmyKit"])],
     dependencies: [

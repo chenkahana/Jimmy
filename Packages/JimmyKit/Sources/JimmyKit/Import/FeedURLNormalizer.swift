@@ -3,8 +3,8 @@ import Foundation
 /// Comparison keys and de-duplication for feed URLs discovered during import.
 ///
 /// Two URLs are considered the same feed when they agree after: lowercasing the scheme
-/// and host, dropping a trailing slash from the path, and treating `feed://`, `itpc://`,
-/// and `pcast://` as `https://`.
+/// and host, dropping a trailing slash from the path, and treating `http://`, `feed://`,
+/// `itpc://`, and `pcast://` as `https://`.
 public nonisolated enum FeedURLNormalizer {
     /// `url` with a `feed://`, `itpc://` or `pcast://` scheme replaced by `https://`, so it can be fetched.
     public static func fetchableURL(for url: URL) -> URL {
@@ -16,6 +16,16 @@ public nonisolated enum FeedURLNormalizer {
 
     /// The comparison key: two URLs with the same key are the same feed.
     public static func key(for url: URL) -> String {
+        identityKey(for: SecureURL.upgraded(url))
+    }
+
+    /// The key without the query, which is where an address keeps an expiry time or a signature.
+    static func keyWithoutQuery(for url: URL) -> String {
+        String(key(for: url).prefix { $0 != "?" })
+    }
+
+    /// The key without the `http` rule. Stored episode IDs are hashed from it, so it must not change.
+    static func identityKey(for url: URL) -> String {
         var scheme = (url.scheme ?? "").lowercased()
         switch scheme {
         case "feed", "itpc", "pcast":

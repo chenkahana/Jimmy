@@ -87,7 +87,7 @@ private struct DiscoverShowRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(index.map { "Number \($0): \(result.title), \(subtitle)" }
+            .accessibilityLabel(index.map { String(localized: "Number \($0): \(result.title), \(subtitle)") }
                                 ?? "\(result.title), \(subtitle)")
 
             DiscoverSubscribeButton(
@@ -124,7 +124,7 @@ struct DiscoverSearchResultRow: View {
     let onSubscribe: () -> Void
 
     var body: some View {
-        DiscoverShowRow(index: nil, result: result, subtitle: "\(result.author) · \(result.genre)",
+        DiscoverShowRow(index: nil, result: result, subtitle: QueueTimeFormat.line([result.author, DiscoverTopic.title(result.genre)]),
                         isSubscribed: isSubscribed, isProcessing: isProcessing,
                         onOpen: onOpen, onSubscribe: onSubscribe)
     }

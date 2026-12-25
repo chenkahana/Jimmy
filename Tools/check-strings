@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""After a build, fail if the compiler extracted a text that its target's string catalog doesn't have."""
+import json, pathlib, sys
+
+root = pathlib.Path(__file__).resolve().parent.parent
+builds = root / "build/DerivedData/Build/Intermediates.noindex"
+missing = 0
+for target, catalog in {
+    "Jimmy": "Jimmy", "JimmyWidgets": "JimmyWidgets", "JimmyWatch": "JimmyWatch",
+    "JimmyKit-t": "Packages/JimmyKit/Sources/JimmyKit",
+}.items():
+    known = json.loads((root / catalog / "Localizable.xcstrings").read_text())["strings"]
+    # Oldest first: a file built for two architectures has two copies, and one may be from before an edit.
+    files = sorted(builds.glob(f"*/*/{target}.build/Objects-normal/*/*.stringsdata"), key=lambda file: file.stat().st_mtime)
+    if not files:
+        sys.exit(f"No extracted strings for {target}. Run `make build` first.")
+    newest = {data["source"]: data["tables"].get("Localizable", []) for data in (json.loads(file.read_text()) for file in files)}
+    # An incremental build keeps the data of files that were deleted or renamed.
+    extracted = {entry["key"]: source for source, entries in newest.items() if pathlib.Path(source).exists() for entry in entries}
+    for key in sorted(extracted.keys() - known.keys()):
+        print(f"{extracted[key]}: {key!r} is not in {catalog}/Localizable.xcstrings", file=sys.stderr)
+        missing += 1
+sys.exit(1 if missing else 0)

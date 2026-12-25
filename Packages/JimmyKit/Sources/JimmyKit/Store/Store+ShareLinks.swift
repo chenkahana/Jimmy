@@ -118,14 +118,14 @@ nonisolated extension Store {
     }
 
     static func recordEpisodeLinks(_ links: EpisodeShareLinks?, for id: UUID, db: Database) throws {
-        try db.execute(sql: """
+        try db.cachedStatement(sql: """
             INSERT INTO episode_share_links (episodeID, guid, pageURL, spotifyURL) VALUES (?, ?, ?, ?)
             ON CONFLICT(episodeID) DO UPDATE SET
                 appleURL = CASE WHEN excluded.guid IS guid THEN appleURL ELSE NULL END,
                 guid = excluded.guid, pageURL = excluded.pageURL, spotifyURL = COALESCE(spotifyURL, excluded.spotifyURL)
             WHERE excluded.guid IS NOT guid OR excluded.pageURL IS NOT pageURL
                OR (spotifyURL IS NULL AND excluded.spotifyURL IS NOT NULL)
-            """, arguments: [id.uuidString, links?.guid, links?.pageURL?.absoluteString, links?.spotifyURL?.absoluteString])
+            """).execute(arguments: [id.uuidString, links?.guid, links?.pageURL?.absoluteString, links?.spotifyURL?.absoluteString])
     }
 
     private static func isFresh(_ date: Date?, now: Date) -> Bool {

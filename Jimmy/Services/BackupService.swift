@@ -17,6 +17,8 @@ actor BackupService {
         let progress: [JimmyKit.Progress]
         let bookmarks: [JimmyKit.Bookmark]
         let settings: [String: String]
+        /// Publisher IDs by episode ID. Nil in backups from 7.3.2 and earlier.
+        let episodeGUIDs: [String: String]?
     }
 
     // MARK: - Export
@@ -35,24 +37,15 @@ actor BackupService {
         let progress = try await store.allProgress().filter { episodeIDs.contains($0.episodeID) }
         let bookmarks = try await store.allBookmarks().filter { episodeIDs.contains($0.episodeID) }
 
-        // Collect relevant UserDefaults settings
-        let settingsKeys = ["playbackSpeed", "skipForwardDuration", "skipBackwardDuration",
-                           "appearanceMode", "episodeSwipeAction", "queueSwipeAction",
-                           "autoRestoreLastEpisode", "highContrastMode", "volumeBoost", "voiceClarity", "skipSilence"]
-        var settings: [String: String] = [:]
-        for key in settingsKeys {
-            if let value = UserDefaults.standard.object(forKey: key) {
-                settings[key] = "\(value)"
-            }
-        }
-
         let backup = BackupData(
             createdAt: Date(),
             podcasts: podcasts,
             episodes: episodes,
             progress: progress,
             bookmarks: bookmarks,
-            settings: settings
+            settings: await BackupSettings.export(from: .standard),
+            episodeGUIDs: Dictionary(uniqueKeysWithValues: try await store.episodeGUIDs()
+                .filter { episodeIDs.contains($0.key) }.map { ($0.key.uuidString, $0.value) })
         )
 
         let encoder = JSONEncoder()
@@ -80,23 +73,16 @@ actor BackupService {
         decoder.dateDecodingStrategy = .iso8601
         let backup = try decoder.decode(BackupData.self, from: data)
 
+        let guids = (backup.episodeGUIDs ?? [:]).compactMap { id, guid in UUID(uuidString: id).map { ($0, guid) } }
         try await store.restore(
             podcasts: backup.podcasts,
             episodes: backup.episodes,
             progress: backup.progress,
-            bookmarks: backup.bookmarks
+            bookmarks: backup.bookmarks,
+            guids: Dictionary(guids, uniquingKeysWith: { first, _ in first })
         )
 
-        // Restore settings
-        for (key, value) in backup.settings {
-            if let doubleValue = Double(value) {
-                UserDefaults.standard.set(doubleValue, forKey: key)
-            } else if value == "true" || value == "false" {
-                UserDefaults.standard.set(value == "true", forKey: key)
-            } else {
-                UserDefaults.standard.set(value, forKey: key)
-            }
-        }
+        await BackupSettings.restore(backup.settings, to: .standard)
 
         return (podcasts: backup.podcasts.count, episodes: backup.episodes.count)
     }

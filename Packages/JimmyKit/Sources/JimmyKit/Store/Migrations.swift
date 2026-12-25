@@ -156,6 +156,55 @@ nonisolated enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("v32_episode_feed_guid") { db in
+            try db.execute(sql: """
+                ALTER TABLE episodes ADD COLUMN feedGUID TEXT;
+                UPDATE episodes SET feedGUID = (
+                    SELECT NULLIF(guid, '') FROM episode_share_links WHERE episodeID = episodes.id
+                ) WHERE id IN (SELECT episodeID FROM episode_share_links WHERE guid IS NOT NULL);
+                CREATE INDEX episodes_feed_guid ON episodes(podcastID, feedGUID) WHERE feedGUID IS NOT NULL;
+                UPDATE podcasts SET etag = NULL WHERE etag IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id);
+                """)
+        }
+        migrator.registerMigration("v33_download_failure_reason") { db in
+            try db.execute(sql: "ALTER TABLE downloads ADD COLUMN failureReason TEXT")
+        }
+        migrator.registerMigration("v33_feed_refresh_state") { db in
+            // `feed_validators` starts empty, so the first refresh reads every feed in full and can
+            // fill in publisher IDs before they are needed.
+            try db.execute(sql: """
+                CREATE TABLE feed_validators (
+                    podcastID TEXT NOT NULL PRIMARY KEY REFERENCES podcasts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+                    feedURL TEXT NOT NULL,
+                    parserVersion INTEGER NOT NULL,
+                    etag TEXT,
+                    lastModified TEXT,
+                    fingerprint TEXT NOT NULL
+                );
+                CREATE TABLE former_feed_addresses (
+                    feedKey TEXT NOT NULL PRIMARY KEY,
+                    feedURL TEXT NOT NULL,
+                    hasFailed BOOLEAN NOT NULL DEFAULT 0,
+                    podcastID TEXT NOT NULL REFERENCES podcasts(id) ON DELETE CASCADE ON UPDATE CASCADE
+                );
+                CREATE INDEX former_feed_addresses_podcast ON former_feed_addresses(podcastID);
+                CREATE INDEX episodes_podcast_audio ON episodes(podcastID, audioURL);
+                """)
+            let limit = ParsedFeed.latestPlausibleDate()
+            try db.execute(sql: """
+                UPDATE podcasts SET lastEpisodeDate = (
+                    SELECT MAX(publishedDate) FROM episodes WHERE podcastID = podcasts.id AND publishedDate <= ?
+                ) WHERE lastEpisodeDate > ?
+                """, arguments: [limit, limit])
+        }
+        migrator.registerMigration("v34_episode_date_indexes") { db in
+            // The newest episodes of the library, and each show's new-episode count, without reading every row.
+            try db.execute(sql: """
+                CREATE INDEX episodes_published ON episodes(publishedDate DESC);
+                CREATE INDEX episodes_show_published ON episodes(podcastID, publishedDate DESC, isNew);
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

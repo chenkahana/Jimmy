@@ -264,6 +264,8 @@ extension AppModel {
             }
         }
 
+        followStoredAudio(ready)
+
         // A preview resumed from any control (mini player, lock screen), including after it ended
         // and cleared its marker, is what relaunch restores, as it is after a card Play.
         if playback.isStandalone, playback.currentEpisode?.id == PrivateHPRPreview.playbackID, playback.isPlaying {
@@ -275,6 +277,28 @@ extension AppModel {
         Task { @MainActor in await SharedDataStore.shared.updateWidgetData() }
 
         pushWatchState()
+    }
+
+    /// Started again whenever the player's own copy changes, since a Play can bring in an old one.
+    private func followStoredAudio(_ ready: Ready) {
+        let playback = ready.playback
+        let episode = playback.isStandalone ? nil : playback.currentEpisode
+        guard episode?.id != storedAudioEpisode?.id || episode?.audioURL != storedAudioEpisode?.audioURL else { return }
+        storedAudioTask?.cancel()
+        storedAudioTask = nil
+        storedAudioEpisode = episode.map { ($0.id, $0.audioURL) }
+        guard let episode else { return }
+        let stored = ready.store.observeEpisode(id: episode.id)
+        storedAudioTask = Task { [weak playback] in
+            do {
+                for try await stored in stored {
+                    guard !Task.isCancelled else { return }
+                    if let stored { playback?.updateAudioURL(stored.audioURL, for: stored.id) }
+                }
+            } catch {
+                // The observation stopped (e.g. the store closed); the player keeps the address it has.
+            }
+        }
     }
 
     private func syncNowPlaying(_ ready: Ready) {
@@ -314,7 +338,7 @@ extension AppModel {
     }
 
     private static func loadArtworkImage(from url: URL) async -> UIImage? {
-        let request = URLRequest(url: url, timeoutInterval: 5.0)
+        let request = URLRequest(url: SecureURL.upgraded(url), timeoutInterval: 5.0)
         guard let (data, _) = try? await URLSession.shared.data(for: request) else { return nil }
         return UIImage(data: data)
     }
@@ -338,6 +362,20 @@ extension AppModel {
         let request = playRequestCount
         await writeQueue(for: request) { await $0.moveToBottom(current.id) }
         return request == playRequestCount
+    }
+
+    /// What Play Next goes on to when `episodeID` can't play: the first later Queue entry with
+    /// audio, as auto-play picks it.
+    func nextPlayableInQueue(after episodeID: UUID) -> JimmyKit.Episode? {
+        guard let playback, !playback.isStandalone else { return nil }
+        let start = queue.firstIndex { $0.id == episodeID }.map { $0 + 1 } ?? 0
+        return queue[start...].first { playback.resolveAudioURL($0) != nil }
+    }
+
+    /// Starts that episode, and sends the one that failed to the end of the queue, as Next does.
+    func playNextInQueue(afterFailureOf episodeID: UUID) async {
+        guard let next = nextPlayableInQueue(after: episodeID), await play(next) else { return }
+        await writeQueue(for: playRequestCount) { await $0.moveToBottom(episodeID) }
     }
 }
 

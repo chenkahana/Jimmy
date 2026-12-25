@@ -5,16 +5,28 @@ import Foundation
 enum QueueTimeFormat {
     /// Joins the parts of a metadata line. Each part is wrapped in a Unicode isolate, so a Hebrew or
     /// Arabic show title can't reorder the numbers next to it ("7 min left" must not lose its 7).
-    static func line(_ parts: [String]) -> String {
-        parts.map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · ")
+    ///
+    /// The isolates also hide the text that would tell the line its own direction, so in a right-to-left
+    /// interface a mark says it. Without it the parts run left to right.
+    static func line(_ parts: [String], rightToLeft: Bool = isRightToLeft) -> String {
+        guard !parts.isEmpty else { return "" }
+        return (rightToLeft ? "\u{200F}" : "") + parts.map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · ")
     }
+
+    /// Whether the app itself, not the phone's region, is in a right-to-left language.
+    static let isRightToLeft = Bundle.main.preferredLocalizations.first
+        .map { Locale.Language(identifier: $0).characterDirection == .rightToLeft } ?? false
 
     static func duration(_ seconds: TimeInterval) -> String {
         let totalMinutes = max(1, Int((seconds / 60).rounded(.up)))
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
-        if hours == 0 { return "\(minutes) min" }
-        return minutes == 0 ? "\(hours) h" : "\(hours) h \(minutes) min"
+        if hours == 0 { return String(localized: "\(minutes) min") }
+        return minutes == 0 ? String(localized: "\(hours) h") : String(localized: "\(hours) h \(minutes) min")
+    }
+
+    static func timeLeft(_ seconds: TimeInterval) -> String {
+        String(localized: "\(duration(max(0, seconds))) left")
     }
 
     static func age(of date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
@@ -25,9 +37,9 @@ enum QueueTimeFormat {
         ).day ?? 0
         switch days {
         case ..<1:
-            return "Today"
+            return String(localized: "Today")
         case 1..<7:
-            return "\(days)d"
+            return String(localized: "\(days)d")
         default:
             let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
             return sameYear

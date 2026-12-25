@@ -12,10 +12,11 @@ struct LibraryView: View {
     @State private var searchText: String = ""
     @State private var isAddingSamplePodcasts = false
 
-    @State private var allEpisodeItems: [JimmyKit.EpisodeListItem] = []
     @State private var newEpisodeCounts: [UUID: Int] = [:]
-    @State private var isLoadingEpisodes = false
-    @State private var episodesObservationTask: Task<Void, Never>?
+    /// The newest episodes that match, and the search they answer. Nil until the first answer.
+    @State private var recent: (search: String, ids: [UUID])?
+    @State private var recentItems: [JimmyKit.EpisodeListItem]?
+    @State private var downloadItems: [JimmyKit.EpisodeListItem]?
 
     @State private var selectedDestination: LibraryNavigationDestination?
     @Namespace private var libraryNamespace
@@ -74,7 +75,6 @@ struct LibraryView: View {
                 }
             }
             .onAppear {
-                startObservingEpisodesIfNeeded()
                 Task {
                     await handlePendingContentRouteIfNeeded()
                     await validateAndPreloadArtwork()
@@ -87,9 +87,11 @@ struct LibraryView: View {
                 guard shell.selectedTab == .library, shell.pendingContentRoute == nil else { return }
                 selectedDestination = nil
             }
-            .onChange(of: jimmyKitPodcasts) { _, podcasts in
-                newEpisodeCounts = LibraryShowCell.newEpisodeCounts(episodes: allEpisodeItems, podcasts: podcasts)
-            }
+            // One narrow read per view mode, only while it shows.
+            .task(id: viewMode) { await followNewEpisodeCounts() }
+            .task(id: viewMode == .episodes ? searchText : nil) { await followRecentEpisodes() }
+            .episodeItems(for: viewMode == .episodes ? recent?.ids : nil, in: $recentItems)
+            .task(id: viewMode == .downloads ? downloadIDs : nil) { await followDownloads() }
             .navigationDestination(item: $selectedDestination) { destination in
                 switch destination {
                 case .podcast(let podcastID, let cachedPodcast, let sourceID):
@@ -111,7 +113,7 @@ struct LibraryView: View {
                 }
             }
             .alert(
-                "Unfollow \(podcastToUnsubscribe?.title ?? "Show")?",
+                "Unfollow \(podcastToUnsubscribe?.title ?? String(localized: "Show"))?",
                 isPresented: Binding(
                     get: { podcastToUnsubscribe != nil },
                     set: { if !$0 { podcastToUnsubscribe = nil } }
@@ -120,7 +122,7 @@ struct LibraryView: View {
             ) { podcast in
                 Button("Cancel", role: .cancel) {}
                 Button("Unfollow", role: .destructive) {
-                    Task { await unsubscribe(podcast.id) }
+                    Task { await appModel.unsubscribe(podcast.id) }
                 }
             } message: { _ in
                 Text("This will remove the podcast from your library and delete all downloaded episodes.")
@@ -142,11 +144,24 @@ struct LibraryView: View {
         }
     }
 
-    /// Every episode matching the search text (episode or show title), for Downloads.
-    private var searchedEpisodeItems: [JimmyKit.EpisodeListItem] {
-        guard !searchText.isEmpty else { return allEpisodeItems }
+    private var isLoadingEpisodes: Bool {
+        switch viewMode {
+        case .shows: false
+        case .episodes: recentItems == nil
+        case .downloads: downloadItems == nil
+        }
+    }
+
+    private var downloadIDs: Set<UUID> {
+        Set((appModel.downloads?.states ?? [:]).keys)
+    }
+
+    /// The downloads matching the search text (episode or show title). Few enough to filter here.
+    private var searchedDownloadItems: [JimmyKit.EpisodeListItem] {
+        let items = downloadItems ?? []
+        guard !searchText.isEmpty else { return items }
         let showTitles = Dictionary(jimmyKitPodcasts.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
-        return allEpisodeItems.filter { item in
+        return items.filter { item in
             item.episode.title.localizedCaseInsensitiveContains(searchText)
                 || (item.episode.podcastID.flatMap { showTitles[$0] }?.localizedCaseInsensitiveContains(searchText) ?? false)
         }
@@ -157,17 +172,9 @@ struct LibraryView: View {
     }
 
     private func openEpisode(_ item: JimmyKit.EpisodeListItem, sourceID: String) {
-        let episode = item.asLegacyEpisode()
-        let episodeWithState = EpisodeWithPlaybackState(
-            episode: episode,
-            playbackState: PlaybackState(
-                episodeID: episode.id,
-                position: item.progress?.position ?? 0,
-                finished: item.progress?.isFinished ?? false,
-                updatedAt: Date()
-            )
+        selectedDestination = .episode(
+            id: item.id, cachedEpisode: item.asLegacyEpisodeWithPlaybackState(), sourceID: sourceID
         )
-        selectedDestination = .episode(id: episode.id, cachedEpisode: episodeWithState, sourceID: sourceID)
     }
 
     private var filteredPodcasts: [JimmyKit.Podcast] {
@@ -179,72 +186,53 @@ struct LibraryView: View {
         }
     }
 
-    /// The 100 most recent episodes, narrowed by the search text (episode or show title). The scan
-    /// stops at the 100th match.
-    private var recentEpisodeItems: [JimmyKit.EpisodeListItem] {
-        Array(allEpisodeItems.lazy.filter(episodeSearchFilter()).prefix(100))
-    }
-
-    private var hasRecentEpisodes: Bool {
-        allEpisodeItems.contains(where: episodeSearchFilter())
-    }
-
-    private func episodeSearchFilter() -> (JimmyKit.EpisodeListItem) -> Bool {
-        guard !searchText.isEmpty else { return { _ in true } }
-        let text = searchText
-        let matchingShowIDs = Set(filteredPodcasts.map(\.id))
-        return { item in
-            item.episode.title.localizedCaseInsensitiveContains(text) ||
-            item.episode.podcastID.map(matchingShowIDs.contains) == true
-        }
-    }
-
-    private func unsubscribe(_ podcastID: UUID) async {
-        await appModel.unsubscribe(podcastID)
-        allEpisodeItems.removeAll { $0.episode.podcastID == podcastID }
-    }
-
     #if DEBUG
     private func deleteAllPodcasts() async {
         for podcast in jimmyKitPodcasts {
             await appModel.unsubscribe(podcast.id)
         }
-        allEpisodeItems = []
     }
     #endif
 
     private func refreshLibrary() async {
-        // `apply`'s writes land in the store, which `episodesObservationTask` is already
-        // subscribed to — no separate reload needed once this returns.
+        // `apply`'s writes land in the store, which the list on screen already observes, so there is
+        // no separate reload.
         await appModel.refreshAll()
     }
 
-    /// Subscribes once to every episode across the whole library (joined with progress, queue
-    /// membership, and download state), for the "Episodes" view mode and the grid's new-episode
-    /// counts — re-emitted live as any of that changes, straight from `AppModel`'s `Store`.
-    private func startObservingEpisodesIfNeeded() {
-        guard episodesObservationTask == nil else { return }
-        guard let stream = appModel.observeEpisodes(podcastID: nil) else { return }
-
-        isLoadingEpisodes = true
-        episodesObservationTask = Task {
-            do {
-                for try await items in stream {
-                    allEpisodeItems = items
-                    // The stream re-emits on every progress save, so count off the main actor and
-                    // only touch the grid when a count changed.
-                    let podcasts = jimmyKitPodcasts
-                    let counts = await Task.detached(priority: .utility) {
-                        LibraryShowCell.newEpisodeCounts(episodes: items, podcasts: podcasts)
-                    }.value
-                    if counts != newEpisodeCounts { newEpisodeCounts = counts }
-                    isLoadingEpisodes = false
-                }
-            } catch {
-                logger.error("LibraryView: observeEpisodes stopped: \(error)")
-                isLoadingEpisodes = false
-            }
+    private func followNewEpisodeCounts() async {
+        guard viewMode == .shows, let store = appModel.readyStore else { return }
+        do {
+            for try await counts in store.observeNewEpisodeCounts() { newEpisodeCounts = counts }
+        } catch {
+            logStopped(error)
         }
+    }
+
+    private func followRecentEpisodes() async {
+        guard viewMode == .episodes, let store = appModel.readyStore else { return }
+        let search = searchText
+        do {
+            // Waits for a pause in typing. Clearing the search answers at once.
+            if !search.isEmpty, search != recent?.search { try await Task.sleep(for: .milliseconds(250)) }
+            for try await ids in store.observeRecentEpisodeIDs(matching: search) { recent = (search, ids) }
+        } catch {
+            logStopped(error)
+        }
+    }
+
+    private func followDownloads() async {
+        guard viewMode == .downloads, let store = appModel.readyStore else { return }
+        do {
+            for try await items in store.observeLibraryEpisodes(among: downloadIDs) { downloadItems = items }
+        } catch {
+            logStopped(error)
+        }
+    }
+
+    private func logStopped(_ error: any Error) {
+        guard !Task.isCancelled else { return }
+        logger.error("LibraryView: an observation stopped: \(error)")
     }
 
     // MARK: - Chrome
@@ -262,7 +250,7 @@ struct LibraryView: View {
 
     private var refreshErrorsRow: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Couldn't refresh ^[\(appModel.lastRefreshErrors.count) show](inflect: true).")
+            Text("Couldn't refresh \(appModel.lastRefreshErrors.count) shows.")
                 .foregroundStyle(.secondary)
             Spacer(minLength: JimmyDesign.Spacing.sm)
             Button("Try Again") {
@@ -277,11 +265,11 @@ struct LibraryView: View {
     @ViewBuilder
     private var mainContentView: some View {
         if jimmyKitPodcasts.isEmpty {
-            if isLoadingEpisodes {
+            if appModel.hasLoadedPodcasts {
+                emptyStateView
+            } else {
                 // Nothing until the store answers, rather than a spinner that replaces the page.
                 Color.clear
-            } else {
-                emptyStateView
             }
         } else if viewMode == .shows {
             ScrollView {
@@ -306,7 +294,7 @@ struct LibraryView: View {
                     if viewMode == .episodes {
                         episodesList
                     } else {
-                        LibraryDownloadsList(items: searchedEpisodeItems, podcasts: jimmyKitPodcasts, onOpen: openEpisode)
+                        LibraryDownloadsList(items: searchedDownloadItems, podcasts: jimmyKitPodcasts, onOpen: openEpisode)
                     }
                 }
                 .listRowInsets(.horizontal, JimmyDesign.Spacing.lg)
@@ -334,7 +322,7 @@ struct LibraryView: View {
                 ContentUnavailableView.search(text: searchText)
             }
         case .downloads:
-            if !isLoadingEpisodes && !searchedEpisodeItems.contains(where: { appModel.downloadState(for: $0.id) != nil }) {
+            if !isLoadingEpisodes && !searchedDownloadItems.contains(where: { appModel.downloadState(for: $0.id) != nil }) {
                 if searchText.isEmpty {
                     JimmyUnavailableView(
                         "No Downloads",
@@ -346,15 +334,16 @@ struct LibraryView: View {
                 }
             }
         case .episodes:
-            if !isLoadingEpisodes && !hasRecentEpisodes {
-                if searchText.isEmpty {
+            // Names the search that was run, which trails the one being typed.
+            if let recent, recentItems?.isEmpty == true {
+                if recent.search.isEmpty {
                     JimmyUnavailableView(
                         "No Episodes",
                         systemImage: "waveform",
                         description: Text("Episodes from the shows you follow appear here.")
                     )
                 } else {
-                    ContentUnavailableView.search(text: searchText)
+                    ContentUnavailableView.search(text: recent.search)
                 }
             }
         }
@@ -406,69 +395,15 @@ struct LibraryView: View {
 
 extension LibraryView {
 
-    /// The most recent episodes across shows, as list rows that swipe like a show page's: queue actions from the
-    /// leading edge, Mark Played and Download from the trailing edge.
+    /// The most recent episodes across shows.
     private var episodesList: some View {
-        let items = recentEpisodeItems
         let podcastsByID = Dictionary(jimmyKitPodcasts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return ForEach(items) { item in
-            let podcast = item.episode.podcastID.flatMap { podcastsByID[$0] }
+        return ForEach(recentItems ?? []) { item in
             let sourceID = "library-episode-\(item.episode.id.uuidString)"
-            let episode = item.asLegacyEpisode()
-            let playedLabel = episode.status.contains(.played) ? "Mark Unplayed" : "Mark Played"
-            let playedImage = episode.status.contains(.played) ? "circle" : "checkmark.circle"
-            EpisodeRow(
-                style: .library,
-                model: EpisodeRowModel(
-                    item: item,
-                    showTitle: podcast?.title,
-                    showArtworkURL: podcast?.artworkURL,
-                    playback: appModel.playback
-                ),
-                marksSeenWhenVisible: true,
-                onOpen: { openEpisode(item, sourceID: sourceID) },
-                trailing: { EmptyView() }
-            )
+            LibraryEpisodeRow(item: item, podcast: item.episode.podcastID.flatMap { podcastsByID[$0] }) {
+                openEpisode(item, sourceID: sourceID)
+            }
             .matchedTransitionSource(id: sourceID, in: libraryNamespace)
-            .swipeActions(edge: .leading) {
-                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                    Task { await appModel.playNext(item.episode.id) }
-                }
-                .tint(JimmyDesign.SwipeTint.playNext)
-                Button("Add to Queue", systemImage: "text.badge.plus") { addToQueue(episode) }
-                    .tint(JimmyDesign.SwipeTint.queue)
-            }
-            .swipeActions(edge: .trailing) {
-                Button(playedLabel, systemImage: playedImage) { toggleFinished(episode) }
-                    .tint(JimmyDesign.SwipeTint.played)
-                EpisodeDownloadButton(episode: item.episode)
-            }
-            .contextMenu {
-                Button("Play", systemImage: "play") {
-                    Task { await playEpisode(episode) }
-                }
-                Button("Add to Queue", systemImage: "text.badge.plus") {
-                    addToQueue(episode)
-                }
-                Button(playedLabel, systemImage: playedImage) {
-                    toggleFinished(episode)
-                }
-                ShareLinkButtons(target: .episode(item.episode))
-            }
-        }
-    }
-
-    private var recentEpisodesWithState: [EpisodeWithPlaybackState] {
-        Array(allEpisodeItems.prefix(100)).map { item in
-            EpisodeWithPlaybackState(
-                episode: item.asLegacyEpisode(),
-                playbackState: PlaybackState(
-                    episodeID: item.episode.id,
-                    position: item.progress?.position ?? 0,
-                    finished: item.progress?.isFinished ?? false,
-                    updatedAt: Date()
-                )
-            )
         }
     }
 
@@ -493,25 +428,7 @@ extension LibraryView {
         )
     }
 
-    // MARK: - Episode Actions
-
-    private func playEpisode(_ episode: Jimmy.Episode) async {
-        await appModel.play(episode.asPlaybackEpisode())
-    }
-
-    private func addToQueue(_ episode: Jimmy.Episode) {
-        Task { await appModel.enqueue(episode.id) }
-    }
-
-    private func toggleFinished(_ episode: Jimmy.Episode) {
-        Task {
-            if episode.status.contains(.played) {
-                await appModel.markUnplayed(episode.id)
-            } else {
-                await appModel.markPlayed(episode.id)
-            }
-        }
-    }
+    // MARK: - Content Routes
 
     @MainActor
     private func handlePendingContentRouteIfNeeded() async {
@@ -525,7 +442,7 @@ extension LibraryView {
 
         case .episode(let episodeID):
             viewMode = .episodes
-            let cachedEpisode = recentEpisodesWithState.first(where: { $0.episode.id == episodeID })
+            let cachedEpisode = recentItems?.first { $0.id == episodeID }?.asLegacyEpisodeWithPlaybackState()
             selectedDestination = .episode(id: episodeID, cachedEpisode: cachedEpisode, sourceID: "library-episode-\(episodeID.uuidString)")
         }
 
@@ -569,7 +486,6 @@ extension LibraryView {
                 group.addTask { _ = try? await appModel.subscribe(feedURL: feedURL) }
             }
         }
-        // `episodesObservationTask` (started in `.onAppear`) picks up the newly-subscribed
-        // podcasts' episodes on its own — no separate reload needed.
+        // The list on screen observes the store, so the new shows' episodes need no separate reload.
     }
 }

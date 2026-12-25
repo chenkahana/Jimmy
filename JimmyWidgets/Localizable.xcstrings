@@ -1,0 +1,229 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Up Next": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הבאים בתור"
+          }
+        }
+      }
+    },
+    "Queue Is Empty": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התור ריק"
+          }
+        }
+      }
+    },
+    "Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהשמעה"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בהשהיה"
+          }
+        }
+      }
+    },
+    "Play Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון התור"
+          }
+        }
+      }
+    },
+    "Play My Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון התור שלי"
+          }
+        }
+      }
+    },
+    "Plays the first episode in your queue from where you left off.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון הפרק הראשון בתור מהמקום שבו ההאזנה הופסקה."
+          }
+        }
+      }
+    },
+    "Pauses the episode that's playing.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השהיית הפרק שמתנגן."
+          }
+        }
+      }
+    },
+    "Skips forward by your skip interval.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג קדימה לפי מרווח הדילוג שנבחר."
+          }
+        }
+      }
+    },
+    "Skips back by your skip interval.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג אחורה לפי מרווח הדילוג שנבחר."
+          }
+        }
+      }
+    },
+    "Play Next Episode": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון הפרק הבא"
+          }
+        }
+      }
+    },
+    "Plays the next episode in your queue. The one you skip keeps its place and moves to the end of the queue.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון הפרק הבא בתור. המיקום בפרק שדולג נשמר, והפרק עובר לסוף התור."
+          }
+        }
+      }
+    },
+    "Play or Pause Queue": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון או השהיה של התור"
+          }
+        }
+      }
+    },
+    "Your queue is empty.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התור ריק."
+          }
+        }
+      }
+    },
+    "There's nothing after this episode in your queue.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים נוספים בתור אחרי הפרק הזה."
+          }
+        }
+      }
+    },
+    "Now Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מתנגן כעת"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "השהיה"
+          }
+        }
+      }
+    },
+    "Play": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון"
+          }
+        }
+      }
+    },
+    "Skip Back": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג אחורה"
+          }
+        }
+      }
+    },
+    "Skip Forward": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג קדימה"
+          }
+        }
+      }
+    },
+    "What's playing and what's next in your queue.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מה מתנגן ומה הפרק הבא בתור."
+          }
+        }
+      }
+    },
+    "Plays or pauses your queue.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניגון או השהיה של התור."
+          }
+        }
+      }
+    },
+    "Jimmy": {
+      "shouldTranslate": false
+    }
+  },
+  "version": "1.0"
+}

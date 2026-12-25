@@ -18,11 +18,13 @@ final class ShowUpdatedLabelTests: XCTestCase {
     func testUnderAnHourIsJustNow() { XCTAssertEqual(label(600), "Updated just now") }
     func testFutureDateIsJustNow() { XCTAssertEqual(label(-500), "Updated just now") }
     func testHoursAreRelative() {
-        let text = label(5 * 3600)
-        XCTAssertTrue(text?.hasPrefix("Updated ") == true)
-        XCTAssertTrue(text?.contains("5") == true)
+        XCTAssertEqual(label(3600), "Updated 1h ago")
+        XCTAssertEqual(label(5 * 3600), "Updated 5h ago")
     }
-    func testDaysAreRelative() { XCTAssertTrue(label(3 * 86_400)?.contains("3") == true) }
+    func testDaysAreRelative() {
+        XCTAssertEqual(label(86_400), "Updated 1d ago")
+        XCTAssertEqual(label(3 * 86_400), "Updated 3d ago")
+    }
     func testOlderThanAWeekIsADate() {
         let text = label(20 * 86_400)
         XCTAssertTrue(text?.hasPrefix("Updated ") == true)

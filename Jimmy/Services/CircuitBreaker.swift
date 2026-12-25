@@ -14,7 +14,7 @@ enum CircuitBreakerError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .hostCircuitOpen(let host):
-            return "Circuit breaker is open for host: \(host)"
+            return String(localized: "Circuit breaker is open for host: \(host)")
         }
     }
 }

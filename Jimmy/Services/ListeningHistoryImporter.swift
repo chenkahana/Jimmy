@@ -99,7 +99,7 @@ enum ListeningHistoryImporter {
     @concurrent
     private nonisolated static func feed(for podcast: JimmyKit.Podcast) async -> ParsedFeed? {
         let fetched = try? await FeedFetcher().fetch(from: podcast.feedURL, etag: nil, lastModified: nil)
-        guard case .fetched(let data, _, _) = fetched else { return nil }
+        guard case .fetched(let data, _, _, _) = fetched else { return nil }
         return try? FeedParser.parse(data: data, podcastID: podcast.id, feedURL: podcast.feedURL)
     }
 }

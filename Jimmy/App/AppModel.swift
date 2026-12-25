@@ -42,6 +42,11 @@ final class AppModel: Sendable {
     /// The subscribed podcasts, kept current by `store.observePodcasts()` — see
     /// `AppModel+Library.swift`. Empty (rather than stale) whenever `launchState` isn't `.ready`.
     private(set) var podcasts: [JimmyKit.Podcast] = []
+    /// `FeedURLNormalizer` keys of every address the subscribed podcasts have or had, so a directory that still
+    /// lists a show's old address finds it followed.
+    private(set) var followedFeedKeys: Set<String> = []
+    /// Publisher IDs of the previewed episodes by podcast and episode, for `appendPreviewEpisode`.
+    @ObservationIgnored var previewGUIDs: [UUID: [UUID: String]] = [:]
     /// False until `podcasts` holds the store's first snapshot, so an empty library can be told apart from
     /// one that hasn't loaded yet.
     private(set) var hasLoadedPodcasts = false
@@ -67,6 +72,10 @@ final class AppModel: Sendable {
     var lastObservedIsPlaying = false
     /// Avoids rewriting `lastPlayingEpisodeID` on every tick — only when the episode changes.
     var lastObservedEpisodeID: UUID?
+    /// Follows the stored address of the episode in the player, which a refresh can change.
+    @ObservationIgnored var storedAudioTask: Task<Void, Never>?
+    /// The loaded episode that `storedAudioTask` was started for.
+    @ObservationIgnored var storedAudioEpisode: (id: UUID, audioURL: URL?)?
     /// Now Playing artwork, fetched once per episode id and reused across position/rate updates.
     var nowPlayingArtworkCache: [UUID: MPMediaItemArtwork] = [:]
     /// Up to `WatchSessionState.maxRecentCount` distinct episodes that started playing this
@@ -85,9 +94,8 @@ final class AppModel: Sendable {
     /// The last Queue write Play or Next started; the next one waits for it, so they land in order.
     var playQueueWrite: Task<Void, Never>?
 
-    /// Old singletons that can't read the environment (episode rows, `AppDataDocument`'s iCloud
-    /// sync, ...) reach the queue and `playback` through this until
-    /// they're deleted in later PRs. `WatchConnectivityService` and `CarPlayManager` reach it the
+    /// Old singletons that can't read the environment (episode rows, ...) reach the queue and
+    /// `playback` through this until they're deleted in later PRs. `WatchConnectivityService` and `CarPlayManager` reach it the
     /// same way, permanently — both are session/scene delegates with no SwiftUI environment of
     /// their own to read from. Set once, in `JimmyApp.init()`.
     static weak var current: AppModel?
@@ -147,6 +155,7 @@ final class AppModel: Sendable {
         podcastsObservationTask?.cancel()
         podcastsObservationTask = nil
         podcasts = []
+        followedFeedKeys = []
         hasLoadedPodcasts = false
 
         guard case .ready(let ready) = launchState else { return }
@@ -154,8 +163,11 @@ final class AppModel: Sendable {
         podcastsObservationTask = Task { [weak self] in
             do {
                 for try await podcasts in store.observePodcasts() {
+                    // A move changes the podcast too, so former addresses need no observation of their own.
+                    let keys = (try? await store.followedFeedKeys()) ?? Set(podcasts.map { FeedURLNormalizer.key(for: $0.feedURL) })
                     guard let self, !Task.isCancelled else { return }
                     self.podcasts = podcasts
+                    self.followedFeedKeys = keys
                     self.hasLoadedPodcasts = true
                 }
             } catch {
@@ -208,7 +220,7 @@ final class AppModel: Sendable {
                     let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
                     return documentsDirectory?.appendingPathComponent(audioURL.path)
                 }
-                return downloads.fileURL(for: episode.id) ?? episode.audioURL
+                return downloads.fileURL(for: episode.id) ?? episode.audioURL.map(SecureURL.upgraded)
             }
             playback.beginNaturalQueueHandoff = { QueueHandoffBackgroundTime.begin() }
             let audioSession = AudioSessionController(playback: playback)
@@ -384,9 +396,25 @@ extension AppModel {
 
     /// Removes `episodeID` from the queue, if present.
     func dequeue(_ episodeID: UUID) async {
+        await dequeue([episodeID])
+    }
+
+    /// Removes all of `episodeIDs` from the queue at once.
+    func dequeue(_ episodeIDs: [UUID]) async {
         guard let readyStore else { return }
-        try? await readyStore.dequeue(episodeID)
-        NotificationCenter.default.post(name: .episodeRemovedFromQueue, object: episodeID)
+        try? await readyStore.dequeue(episodeIDs)
+        for episodeID in episodeIDs {
+            NotificationCenter.default.post(name: .episodeRemovedFromQueue, object: episodeID)
+        }
+    }
+
+    /// Undoes a removal: puts `episodeIDs` back where they were in `order`, the whole queue before it.
+    func restoreToQueue(_ episodeIDs: [UUID], order: [UUID]) async {
+        guard let readyStore else { return }
+        let restored = (try? await readyStore.restoreToQueue(Set(episodeIDs), order: order)) ?? []
+        for episodeID in restored {
+            NotificationCenter.default.post(name: .episodeAddedToQueue, object: episodeID)
+        }
     }
 
     /// Removes every queued episode belonging to `podcastID` (e.g. on unsubscribe).

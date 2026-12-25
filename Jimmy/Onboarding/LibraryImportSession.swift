@@ -50,8 +50,8 @@ final class LibraryImportSession {
         let (combined, unreadable) = await Self.read(files)
         if combined.isEmpty {
             phase = .failed(unreadable > 0
-                ? "Jimmy couldn't read that file. Choose an OPML file or your app's export."
-                : "That file has no shows in it.")
+                ? String(localized: "Jimmy couldn't read that file. Choose an OPML file or your app's export.")
+                : String(localized: "That file has no shows in it."))
             return
         }
         await run(combined, model: model)
@@ -82,12 +82,12 @@ final class LibraryImportSession {
         do {
             let result = try await fetch()
             guard !result.isEmpty else {
-                phase = .failed("There are no saved shows in that account.")
+                phase = .failed(String(localized: "There are no saved shows in that account."))
                 return
             }
             await run(result, model: model)
         } catch {
-            phase = .failed("Couldn't reach Spotify. Check your connection and try again.")
+            phase = .failed(String(localized: "Couldn't reach Spotify. Check your connection and try again."))
         }
     }
 
@@ -97,8 +97,8 @@ final class LibraryImportSession {
         let result = LinkTextParser.parse(pastedText, oneShowPerLine: fromShortcut)
         guard !result.isEmpty else {
             phase = .failed(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "The shortcut didn't get any shows from Apple Podcasts. You can import an export file from a Mac instead."
-                : "There are no show links in what came through.")
+                ? String(localized: "The shortcut didn't get any shows from Apple Podcasts. You can import an export file from a Mac instead.")
+                : String(localized: "There are no show links in what came through."))
             return
         }
         await run(result, model: model)

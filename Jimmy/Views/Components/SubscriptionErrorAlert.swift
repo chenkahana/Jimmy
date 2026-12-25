@@ -40,7 +40,7 @@ private func isRetryableError(_ error: SubscriptionError) -> Bool {
     switch error {
     case .networkError, .databaseError, .timeout, .unknownError, .notFound:
         return true
-    case .alreadySubscribed, .notSubscribed:
+    case .alreadySubscribed, .notSubscribed, .invalidLink:
         return false
     }
 }

@@ -12,6 +12,7 @@ public final class AudioSessionController {
     private weak var playback: Playback?
     private var interruptionObserver: NSObjectProtocol?
     private var routeChangeObserver: NSObjectProtocol?
+    private var mediaServicesResetObserver: NSObjectProtocol?
     private var hasActivatedForPlayback = false
 
     public init(playback: Playback) {
@@ -28,6 +29,9 @@ public final class AudioSessionController {
         }
         if let routeChangeObserver {
             NotificationCenter.default.removeObserver(routeChangeObserver)
+        }
+        if let mediaServicesResetObserver {
+            NotificationCenter.default.removeObserver(mediaServicesResetObserver)
         }
     }
 
@@ -68,6 +72,18 @@ public final class AudioSessionController {
             let action = AudioSessionLogic.action(for: event)
             Task { @MainActor [weak self] in
                 await self?.apply(action)
+            }
+        }
+
+        mediaServicesResetObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                // The session lost its category and activation too; the next Play sets both again.
+                self?.hasActivatedForPlayback = false
+                await self?.playback?.recoverFromMediaServicesReset()
             }
         }
     }

@@ -12,7 +12,7 @@ public nonisolated enum ShareSource: String, CaseIterable, Identifiable, Sendabl
         switch self {
         case .applePodcasts: "Apple Podcasts"
         case .spotify: "Spotify"
-        case .rss: "RSS / Publisher Site"
+        case .rss: String(localized: "RSS / Publisher Site", bundle: .module)
         }
     }
 

@@ -172,6 +172,62 @@ struct StoreLibraryTests {
         #expect(updatedPodcast?.etag == "\"abc123\"")
     }
 
+    @Test(arguments: ["https://cdn.example.com/episode.mp3?token=renewed", "https://new-host.example.com/media.mp3",
+                      "https://cdn.example.com/episode.mp3?token=old"])
+    func refreshReusesPublisherGUIDWhenTheEnclosureOrTitleChanges(_ correctedURL: String) async throws {
+        let (store, path) = try makeStore()
+        let feedURL = URL(string: "https://publisher.example.com/feed.xml")!
+        func read(_ title: String, _ audio: String) throws -> ParsedFeed {
+            let rss = """
+                <rss version="2.0"><channel><title>Fixture Show</title>
+                <item><title>\(title)</title><guid isPermaLink="false">publisher-item-1</guid>
+                <pubDate>Tue, 14 Nov 2023 22:13:20 GMT</pubDate><description>Notes for \(title)</description>
+                <enclosure url="\(audio)" type="audio/mpeg" length="32000"/>
+                </item></channel></rss>
+                """
+            return try FeedParser.parse(data: Data(rss.utf8), podcastID: FeedIDs.generatePodcastID(from: feedURL), feedURL: feedURL)
+        }
+        let initial = try read("Old title", "https://cdn.example.com/episode.mp3?token=old")
+        let podcast = try await store.subscribe(feedURL: feedURL, parsed: initial)
+        let id = try #require(try await store.episodes(podcastID: podcast.id).first?.id)
+        try await store.enqueue(id, at: 1)
+        try await store.markEpisodeSeen(id, podcastID: podcast.id)
+        try await store.saveProgress(Progress(episodeID: id, position: 37, duration: 600, isFinished: true))
+
+        let refreshed = try read("Corrected title", correctedURL)
+        #expect(try await store.apply(.init(podcastID: podcast.id, result: .success(.updated(refreshed, etag: nil, lastModified: nil)))).isEmpty)
+        let reopened = try Store(path: path)
+        let rows = try await reopened.episodes(podcastID: podcast.id)
+        #expect(rows.map(\.id) == [id])
+        #expect(rows.first?.title == "Corrected title")
+        #expect(rows.first?.description == "Notes for Corrected title")
+        #expect(rows.first?.audioURL?.absoluteString == correctedURL)
+        #expect(rows.first?.isNew == false)
+        #expect(try await reopened.progress(for: id)?.position == 37)
+        #expect(try await reopened.progress(for: id)?.isFinished == true)
+        #expect(try await reopened.queue().map(\.id) == [id])
+    }
+
+    @Test func theSamePublisherGUIDDoesNotJoinDifferentFeeds() async throws {
+        let (store, _) = try makeStore()
+        func feed(_ name: String, _ audio: String) -> (URL, ParsedFeed) {
+            let feedURL = URL(string: "https://example.com/\(name).xml")!
+            let url = URL(string: "https://example.com/\(audio).mp3")!
+            let id = FeedIDs.generateEpisodeID(feedURL: feedURL, audioURL: url, title: name, publishedDate: nil)
+            return (feedURL, ParsedFeed(podcast: .init(title: name), episodes: [Episode(id: id, title: name, audioURL: url)],
+                                        publisherItemGUIDs: ["reused-guid"]))
+        }
+        let (firstURL, first) = feed("First", "one")
+        let (secondURL, second) = feed("Second", "two")
+        let one = try await store.subscribe(feedURL: firstURL, parsed: first)
+        let two = try await store.subscribe(feedURL: secondURL, parsed: second)
+        let (_, updated) = feed("Second", "three")
+        #expect(try await store.apply(.init(podcastID: two.id, result: .success(.updated(updated, etag: nil, lastModified: nil)))).isEmpty)
+        #expect(try await store.episodes(podcastID: one.id).map(\.id) == first.episodes.map(\.id))
+        #expect(try await store.episodes(podcastID: two.id).map(\.id) == second.episodes.map(\.id))
+        #expect(try await store.episodes(podcastID: two.id).first?.audioURL == updated.episodes.first?.audioURL)
+    }
+
     @Test func applySkipsAnEpisodeAnOlderBuildSavedUnderARandomID() async throws {
         let (store, path) = try makeStore()
         let feedURL = URL(string: "https://libsyn-example.libsyn.com/feed.xml")!

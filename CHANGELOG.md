@@ -6,6 +6,40 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The whole app is in Hebrew on a Hebrew iPhone: every screen, message and count, plus widgets, the watch app, Siri phrases and CarPlay. Before, most of it was in English.
+- A long episode title that scrolls starts at its beginning in the Queue, the mini player and Now Playing, also when it's Hebrew in an English app or English in a Hebrew one.
+- Unfollowing a show deletes its downloaded files too. Files left behind by earlier versions are removed at launch.
+- Downloaded episodes no longer take up space in iCloud and device backups. Imported audio is still backed up.
+- A failed download says why: no space, no connection, or a file that isn't available.
+- A missing file's error page is no longer saved as if it were the episode.
+- When an episode can't play, Jimmy says why: you're offline, the audio isn't available, or something else went wrong. The message has Try Again, and Play Next when the Queue has another episode.
+- After a refresh changes an episode's audio address, Try Again and Play use the new one and keep your place.
+- If iOS doesn't let Jimmy start audio, Jimmy says it couldn't play instead of doing nothing.
+- A message about an episode that can't play no longer closes Settings or another open sheet. It appears once you close it.
+- If iOS restarts its audio service, the episode stays at its position and Play works again without reopening Jimmy.
+- The progress bar and time left on an episode's page move while that episode plays.
+- A link that follows a show says what happened: the show is followed, you already follow it, or why it couldn't be. If it takes a moment, Jimmy says it's working on it.
+- Restoring a backup no longer adds an episode again if its audio address has changed since.
+- Restoring a backup only changes the settings a backup holds, and skips a value it can't use.
+- When a publisher changes an episode's audio address, Jimmy updates the episode instead of adding it again. Your place, played mark, download and Queue position stay.
+- Import Show List (JSON) no longer opens the file picker again while it imports.
+- Corrected episode titles and notes arrive with the next refresh.
+- Shows, artwork and audio with an old `http://` address load over a secure connection. If a show has no secure address, Jimmy says so.
+- A show that moves to a new feed address keeps updating there, and goes back to the old address if the new one stops working.
+- A feed that hasn't changed is no longer read again on every refresh.
+- A web page can no longer be followed as a show.
+- One stray character or a cut-off download no longer hides a whole show.
+- An episode dated far in the future no longer keeps its show first in Library.
+- Library opens quickly and stays light during playback, however many episodes your shows have. It no longer reads every episode each time your position is saved.
+- Clear Played in the Queue shows Undo, which puts every episode back in its place. Undo also stays when the Queue is empty.
+- Smart playlists show artwork, the show's name and your progress, with the same swipes and menu as Library. The list updates as you listen.
+
+### Removed
+
+- The iCloud Sync switch in Settings. It never synced anything. Full backups still export and restore.
+
 ## [7.3.2] - 2026-12-22
 
 ### Added

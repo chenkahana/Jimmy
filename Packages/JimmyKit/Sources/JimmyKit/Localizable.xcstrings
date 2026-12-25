@@ -1,0 +1,384 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Updated just now": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עודכן עכשיו"
+          }
+        }
+      }
+    },
+    "updatedOnDate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עודכן ב-%@"
+          }
+        }
+      }
+    },
+    "This show's feed is damaged and can't be read.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפיד של התוכנית פגום ולא ניתן לקריאה."
+          }
+        }
+      }
+    },
+    "This address isn't a podcast feed.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הכתובת הזו היא לא פיד של פודקאסט."
+          }
+        }
+      }
+    },
+    "The show's server sent an answer Jimmy can't read.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התקבלה מהשרת של התוכנית תשובה שלא ניתן לקרוא."
+          }
+        }
+      }
+    },
+    "The show's server answered with an error (%lld).": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התקבלה שגיאה מהשרת של התוכנית (%lld)."
+          }
+        }
+      }
+    },
+    "This show's address isn't secure, and there is no secure version of it.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הכתובת של התוכנית לא מאובטחת, ואין לה גרסה מאובטחת."
+          }
+        }
+      }
+    },
+    "RSS / Publisher Site": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אתר המפרסם / RSS"
+          }
+        }
+      }
+    },
+    "Apple Podcasts has no match for this episode.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק הזה לא נמצא ב-Apple Podcasts."
+          }
+        }
+      }
+    },
+    "Apple Podcasts has no match for this show.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכנית הזו לא נמצאה ב-Apple Podcasts."
+          }
+        }
+      }
+    },
+    "Apple Podcasts has more than one match for this episode, so Jimmy can't tell which is right.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נמצאה ב-Apple Podcasts יותר מתוצאה אחת לפרק הזה, ואי אפשר לדעת מהי הנכונה."
+          }
+        }
+      }
+    },
+    "Apple Podcasts has more than one match for this show, so Jimmy can't tell which is right.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נמצאה ב-Apple Podcasts יותר מתוצאה אחת לתוכנית הזו, ואי אפשר לדעת מהי הנכונה."
+          }
+        }
+      }
+    },
+    "Apple Podcasts couldn't be reached. Check your connection and try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן להתחבר ל-Apple Podcasts. יש לבדוק את החיבור לאינטרנט ולנסות שוב."
+          }
+        }
+      }
+    },
+    "Apple Podcasts is limiting lookups right now. Try again in a minute.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש כרגע הגבלה על חיפושים ב-Apple Podcasts. אפשר לנסות שוב בעוד דקה."
+          }
+        }
+      }
+    },
+    "This show's feed is private or isn't on the web, so Jimmy won't share it.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפיד של התוכנית פרטי או לא זמין ברשת, ולכן Jimmy לא ישתף אותו."
+          }
+        }
+      }
+    },
+    "The publisher doesn't give this episode its own web page.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין לפרק הזה דף משלו באתר המפרסם."
+          }
+        }
+      }
+    },
+    "Jimmy doesn't have a Spotify link for this episode.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין ב-Jimmy קישור ל-Spotify עבור הפרק הזה."
+          }
+        }
+      }
+    },
+    "Jimmy doesn't have a Spotify link for this show.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין ב-Jimmy קישור ל-Spotify עבור התוכנית הזו."
+          }
+        }
+      }
+    },
+    "Jimmy couldn't read this show's feed to find its links. Check your connection and try again.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן לקרוא את הפיד של התוכנית כדי למצוא קישורים. יש לבדוק את החיבור לאינטרנט ולנסות שוב."
+          }
+        }
+      }
+    },
+    "That isn't an open.spotify.com link to an episode.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זה לא קישור open.spotify.com לפרק."
+          }
+        }
+      }
+    },
+    "That isn't an open.spotify.com link to a show.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זה לא קישור open.spotify.com לתוכנית."
+          }
+        }
+      }
+    },
+    "Episode on Apple Podcasts": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק ב-Apple Podcasts"
+          }
+        }
+      }
+    },
+    "Episode on Spotify": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפרק ב-Spotify"
+          }
+        }
+      }
+    },
+    "Episode Web Page": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דף הפרק באינטרנט"
+          }
+        }
+      }
+    },
+    "Show on Apple Podcasts": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכנית ב-Apple Podcasts"
+          }
+        }
+      }
+    },
+    "Show on Spotify": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התוכנית ב-Spotify"
+          }
+        }
+      }
+    },
+    "Show Website": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אתר התוכנית"
+          }
+        }
+      }
+    },
+    "Show RSS Feed": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פיד ה-RSS של התוכנית"
+          }
+        }
+      }
+    },
+    "Updated %lldh ago": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Updated %lldh ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Updated %lldh ago"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "עודכן לפני שעה"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "עודכן לפני שעתיים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "עודכן לפני %lld שעות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Updated %lldd ago": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Updated %lldd ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Updated %lldd ago"
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "עודכן לפני יום"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "עודכן לפני יומיים"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "עודכן לפני %lld ימים"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -18,10 +18,9 @@ extension AppModel {
         return try? await readyStore.progress(for: episodeID)
     }
 
-    /// An async sequence of `podcastID`'s episodes — or, with `podcastID` nil, every episode
-    /// across the whole library — each joined with progress, queue membership, and download
-    /// state. `nil` while the store isn't ready.
-    func observeEpisodes(podcastID: UUID?) -> AsyncValueObservation<[JimmyKit.EpisodeListItem]>? {
+    /// An async sequence of `podcastID`'s episodes, each joined with progress, queue membership,
+    /// and download state. `nil` while the store isn't ready.
+    func observeEpisodes(podcastID: UUID) -> AsyncValueObservation<[JimmyKit.EpisodeListItem]>? {
         readyStore?.observeEpisodes(podcastID: podcastID)
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import JimmyKit
 
 /// Parses jimmy:// URLs and dispatches navigation to the correct tab/view
 final class DeepLinkRouter {
@@ -44,16 +45,21 @@ final class DeepLinkRouter {
                 return .podcast(id)
             }
         case "subscribe":
-            if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-               let feedURLString = components.queryItems?.first(where: { $0.name == "url" })?.value,
-               let feedURL = URL(string: feedURLString) {
-                return .subscribe(feedURL)
-            }
+            return .subscribe(feedURL(in: url))
         default:
             break
         }
 
-        return nil
+        // Links that name a feed under any other host have always followed it too.
+        return feedURL(in: url).map { .subscribe($0) }
+    }
+
+    private func feedURL(in link: URL) -> URL? {
+        let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems
+        guard let text = items?.first(where: { $0.name == "url" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let url = URL(string: text).map(FeedURLNormalizer.fetchableURL(for:)),
+              ["http", "https"].contains(url.scheme?.lowercased()), url.host()?.isEmpty == false else { return nil }
+        return url
     }
 
     // MARK: - Navigation Dispatch
@@ -77,10 +83,11 @@ final class DeepLinkRouter {
         case .podcast(let id):
             ShellStore.shared.navigate(to: .podcast(id))
         case .subscribe(let feedURL):
-            Task {
-                _ = try? await AppModel.current?.subscribe(feedURL: feedURL)
-            }
+            // Library is where the show lands, so nothing should stay on top of it.
+            ShellStore.shared.sheet = nil
+            ShellStore.shared.clearPresentation()
             ShellStore.shared.navigate(to: .library)
+            Task { await LinkFollower.shared.follow(feedURL) }
         }
     }
 }

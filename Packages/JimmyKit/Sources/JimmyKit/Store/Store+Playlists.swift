@@ -14,8 +14,7 @@ nonisolated extension Store {
     /// membership, and download state like any other episode list.
     public func episodes(matching rule: PlaylistRule, limit: Int = 50) async throws -> [EpisodeListItem] {
         try await pool.read { db in
-            let episodes = try Self.fetchEpisodes(matching: rule, limit: limit, db: db)
-            return try Self.wrapAsListItems(episodes, db: db)
+            try Self.fetchEpisodeListItems(ids: Self.fetchEpisodeIDs(matching: rule, limit: limit, db: db), db: db)
         }
     }
 
@@ -47,19 +46,19 @@ nonisolated extension Store {
         }
     }
 
-    private static func fetchEpisodes(matching rule: PlaylistRule, limit: Int, db: Database) throws -> [Episode] {
+    static func fetchEpisodeIDs(matching rule: PlaylistRule, limit: Int, db: Database) throws -> [UUID] {
         switch rule {
         case .recentlyAdded:
-            return try Episode.fetchAll(db, sql: """
-                SELECT e.* FROM episodes e
+            return try fetchEpisodeIDs(db, sql: """
+                SELECT e.id AS id FROM episodes e
                 WHERE NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
                 ORDER BY publishedDate DESC
                 LIMIT ?
                 """, arguments: [limit])
 
         case .inProgress:
-            return try Episode.fetchAll(db, sql: """
-                SELECT e.* FROM episodes e
+            return try fetchEpisodeIDs(db, sql: """
+                SELECT e.id AS id FROM episodes e
                 JOIN progress p ON e.id = p.episodeID
                 WHERE p.position > 0 AND p.isFinished = 0
                 ORDER BY p.updatedAt DESC
@@ -67,8 +66,8 @@ nonisolated extension Store {
                 """, arguments: [limit])
 
         case .downloaded:
-            return try Episode.fetchAll(db, sql: """
-                SELECT e.* FROM episodes e
+            return try fetchEpisodeIDs(db, sql: """
+                SELECT e.id AS id FROM episodes e
                 JOIN downloads d ON e.id = d.episodeID
                 WHERE d.state = ?
                 ORDER BY e.publishedDate DESC
@@ -76,8 +75,8 @@ nonisolated extension Store {
                 """, arguments: [DownloadState.done.rawValue, limit])
 
         case .unplayed:
-            return try Episode.fetchAll(db, sql: """
-                SELECT e.* FROM episodes e
+            return try fetchEpisodeIDs(db, sql: """
+                SELECT e.id AS id FROM episodes e
                 LEFT JOIN progress p ON e.id = p.episodeID
                 WHERE p.isFinished IS NOT 1
                 AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = e.podcastID)
@@ -86,11 +85,9 @@ nonisolated extension Store {
                 """, arguments: [limit])
 
         case .starred:
-            return try Episode
-                .filter(Column("starred") == true)
-                .order(Column("publishedDate").desc)
-                .limit(limit)
-                .fetchAll(db)
+            return try fetchEpisodeIDs(db, sql: """
+                SELECT id FROM episodes WHERE starred = 1 ORDER BY publishedDate DESC LIMIT ?
+                """, arguments: [limit])
         }
     }
 }

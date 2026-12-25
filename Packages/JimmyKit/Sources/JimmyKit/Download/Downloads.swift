@@ -38,6 +38,10 @@ public final class Downloads {
     // handler straight through without a crossing-isolation conversion.
     private var backgroundEventsCompletion: (() -> Void)?
     private var pendingWrite: Task<Void, Never>?
+    private var launchReconcile: Task<Void, Never>?
+    /// Episodes whose downloads were removed, directly or because the episode left the library.
+    /// A completion already en route can still arrive after removal.
+    private var deletedEpisodeIDs: Set<UUID> = []
 
     private var downloadsDirectory: URL {
         baseDirectory.appendingPathComponent("Downloads", isDirectory: true)
@@ -51,16 +55,18 @@ public final class Downloads {
         self.store = store
         self.baseDirectory = baseDirectory
 
+        let downloadsDirectory = baseDirectory.appendingPathComponent("Downloads", isDirectory: true)
+        try? DownloadSessionDelegate.prepareDirectory(downloadsDirectory)
         let delegate = DownloadSessionDelegate(
-            downloadsDirectory: baseDirectory.appendingPathComponent("Downloads", isDirectory: true),
+            downloadsDirectory: downloadsDirectory,
             onProgress: { [weak self] episodeID, fraction in
                 Task { @MainActor in self?.progress[episodeID] = fraction }
             },
             onFinished: { [weak self] finished in
                 Task { @MainActor in await self?.handleFinished(finished) }
             },
-            onFailed: { [weak self] episodeID in
-                Task { @MainActor in await self?.handleFailed(episodeID) }
+            onFailed: { [weak self] episodeID, failure in
+                Task { @MainActor in await self?.handleFailed(episodeID, failure) }
             },
             onBackgroundEventsFinished: { [weak self] in
                 Task { @MainActor in self?.completeBackgroundEvents() }
@@ -70,7 +76,8 @@ public final class Downloads {
 
         // The first entry in the write queue, so every later save or delete waits until the
         // records on disk have been read and reconciled.
-        pendingWrite = Task { [weak self] in await self?.reconcileAtLaunch() }
+        launchReconcile = Task { [weak self] in await self?.reconcileAtLaunch() }
+        pendingWrite = launchReconcile
     }
 
     // MARK: - Public API
@@ -81,8 +88,9 @@ public final class Downloads {
         guard let url = episode.audioURL else { return }
         guard activeTasks[episode.id] == nil else { return }
         if states[episode.id] == .done { return }
+        deletedEpisodeIDs.remove(episode.id)
 
-        let task = session.downloadTask(with: url)
+        let task = session.downloadTask(with: SecureURL.upgraded(url))
         task.taskDescription = episode.id.uuidString
         activeTasks[episode.id] = task
         progress[episode.id] = 0
@@ -111,6 +119,7 @@ public final class Downloads {
 
     /// Removes a downloaded (or in-flight) episode's file and record.
     public func delete(_ episodeID: UUID) {
+        deletedEpisodeIDs.insert(episodeID)
         activeTasks.removeValue(forKey: episodeID)?.cancel()
         if let url = fileURL(for: episodeID) {
             try? FileManager.default.removeItem(at: url)
@@ -121,12 +130,38 @@ public final class Downloads {
         write { [store] in try? await store.deleteDownload(episodeID) }
     }
 
+    /// Cancels the downloads of episodes just deleted from the library and deletes their files.
+    /// `playing`'s file stays, since the player may read it again; the next launch removes it.
+    public func removeDownloads(ofDeletedEpisodes episodeIDs: [UUID], playing: UUID? = nil) async {
+        deletedEpisodeIDs.formUnion(episodeIDs)
+        // Before the reconcile there are no known records or running tasks to remove.
+        await launchReconcile?.value
+        for episodeID in episodeIDs where deletedEpisodeIDs.contains(episodeID) {
+            guard activeTasks[episodeID] != nil || recordsByEpisode[episodeID] != nil else { continue }
+            let recordedPath = recordsByEpisode[episodeID]?.relativePath
+            cancel(episodeID)
+            // Records carried over from the oldest builds can point at imported audio, which can't
+            // be downloaded again.
+            guard episodeID != playing, recordedPath == Self.relativePath(for: episodeID) else { continue }
+            removeFile(of: episodeID)
+        }
+    }
+
+    private func removeFile(of episodeID: UUID) {
+        try? FileManager.default.removeItem(at: baseDirectory.appendingPathComponent(Self.relativePath(for: episodeID)))
+    }
+
     /// The on-disk location of `episodeID`'s downloaded file, resolved against `baseDirectory`,
     /// or `nil` if there's no record for it or its file is missing.
     public func fileURL(for episodeID: UUID) -> URL? {
         guard let record = recordsByEpisode[episodeID] else { return nil }
         let url = baseDirectory.appendingPathComponent(record.relativePath)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Why `episodeID`'s last download failed, or `nil` if it didn't fail or nothing was reported.
+    public func failure(for episodeID: UUID) -> DownloadFailure? {
+        recordsByEpisode[episodeID]?.failure
     }
 
     /// Stores `completion` to be called once the background session's queued delegate callbacks
@@ -154,8 +189,17 @@ public final class Downloads {
     }
 
     // MARK: - Delegate callbacks (already hopped to the main actor)
+    //
+    // Both wait for the launch reconcile: a background download that ended while the app was closed
+    // reports here at once, and the reconcile would then overwrite the result with a plain failure.
+    // Internal (not `private`) so tests can deliver a result that early.
 
-    private func handleFinished(_ finished: DownloadSessionDelegate.FinishedDownload) async {
+    func handleFinished(_ finished: DownloadSessionDelegate.FinishedDownload) async {
+        await launchReconcile?.value
+        guard !deletedEpisodeIDs.contains(finished.episodeID) else {
+            removeFile(of: finished.episodeID)
+            return
+        }
         activeTasks.removeValue(forKey: finished.episodeID)
         progress[finished.episodeID] = 1
         states[finished.episodeID] = .done
@@ -171,10 +215,13 @@ public final class Downloads {
         onDownloadFinished?(finished.episodeID, baseDirectory.appendingPathComponent(finished.relativePath))
     }
 
-    private func handleFailed(_ episodeID: UUID) async {
+    func handleFailed(_ episodeID: UUID, _ failure: DownloadFailure) async {
+        await launchReconcile?.value
         // A task that `cancel` or `delete` already dropped reports a cancellation error here; that
         // isn't a failure, and recording one would bring back the record the user just removed.
-        guard activeTasks.removeValue(forKey: episodeID) != nil else { return }
+        // A failure from while the app was closed has no task here, only a record without a reason.
+        let awaitsReason = recordsByEpisode[episodeID].map { $0.state != .done && $0.failure == nil } ?? false
+        guard activeTasks.removeValue(forKey: episodeID) != nil || awaitsReason else { return }
         states[episodeID] = .failed
         var record = recordsByEpisode[episodeID] ?? Download(
             episodeID: episodeID,
@@ -183,6 +230,7 @@ public final class Downloads {
             updatedAt: Date()
         )
         record.state = .failed
+        record.failure = failure
         record.updatedAt = Date()
         recordsByEpisode[episodeID] = record
         write { [store] in try? await store.saveDownload(record) }
@@ -207,6 +255,7 @@ public final class Downloads {
             guard (try? await store.saveDownload(record)) != nil else { continue }
             existing.append(record)
         }
+        await removeLeftoverFiles(recorded: Set(existing.map(\.episodeID)))
         for record in existing {
             recordsByEpisode[record.episodeID] = record
             states[record.episodeID] = record.state
@@ -263,6 +312,31 @@ public final class Downloads {
                 state: .done,
                 updatedAt: Date()
             )
+        }
+    }
+
+    /// Deletes the files that unfollowing a show left behind in builds that didn't clean up, or when
+    /// the app was closed halfway. Only files Jimmy itself named, and only when the store is sure.
+    private func removeLeftoverFiles(recorded: Set<UUID>) async {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: downloadsDirectory,
+            includingPropertiesForKeys: [.isRegularFileKey]
+        )) ?? []
+        var candidates: [UUID: URL] = [:]
+        for file in files {
+            guard let episodeID = UUID(uuidString: file.deletingPathExtension().lastPathComponent),
+                  file.lastPathComponent == "\(episodeID.uuidString).mp3",
+                  !recorded.contains(episodeID),
+                  (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+            else { continue }
+            candidates[episodeID] = file
+        }
+        guard !candidates.isEmpty,
+              let gone = try? await store.episodesGoneFromLibrary(among: Set(candidates.keys)) else { return }
+        // A download started since the files were listed owns its file.
+        for episodeID in gone where activeTasks[episodeID] == nil && recordsByEpisode[episodeID] == nil {
+            guard let file = candidates[episodeID] else { continue }
+            try? FileManager.default.removeItem(at: file)
         }
     }
 

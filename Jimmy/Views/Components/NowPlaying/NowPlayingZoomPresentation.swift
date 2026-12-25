@@ -9,7 +9,7 @@ import UIKit
 /// when opening, wherever the tab bar has put it. Closing uses a single artwork view that follows the finger
 /// into the mini player. Under Reduce Motion, and on iPad, Now Playing opens as a standard sheet.
 extension View {
-    /// `onDismiss` runs once a swipe-down has closed it. Read `isPresented` in `body`, so SwiftUI tracks it.
+    /// `onDismiss` runs once it has gone from the screen, however it was closed. Read `isPresented` in `body`, so SwiftUI tracks it.
     func nowPlayingZoomPresentation<Content: View>(
         isPresented: Bool,
         onDismiss: @escaping () -> Void,
@@ -122,6 +122,7 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
 
         func update(isPresented: Bool, from presenter: UIViewController) {
             self.presenter = presenter
+            let isCancelled = wantsPresentation && !isPresented && presented == nil
             wantsPresentation = isPresented
             if let presented {
                 if !isPresented {
@@ -130,6 +131,12 @@ struct NowPlayingZoomPresenter<Content: View>: UIViewControllerRepresentable {
                 }
             } else if isPresented {
                 present(newController(), from: presenter)
+            } else if isCancelled {
+                // Closed before UIKit ever showed it, so nothing else will report that it has gone.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.wantsPresentation else { return }
+                    self.onDismissed?()
+                }
             }
         }
 

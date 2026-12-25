@@ -46,8 +46,9 @@ public protocol PlayerEngine: AnyObject {
 
     /// Called when the loaded item can't be loaded or stops partway, such as a stream whose
     /// request failed. The item is stopped and stays unplayable until the next `load`.
-    /// The time is where it stopped, or nil if it hadn't started or a seek was still landing.
-    var onItemFailed: ((TimeInterval?) async -> Void)? { get set }
+    /// The time is where it stopped, or nil if it hadn't started or a seek was still landing. The
+    /// reason is nil when the listener needn't be told (see `PlaybackFailure.Reason.init(error:)`).
+    var onItemFailed: ((TimeInterval?, PlaybackFailure.Reason?) async -> Void)? { get set }
 
     /// Load a new item for playback, replacing whatever was loaded before. Does not start playing.
     /// `startPosition` is where a resumed episode should pick up (0 for a fresh one); a real

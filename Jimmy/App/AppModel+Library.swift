@@ -10,43 +10,48 @@ extension AppModel {
     func subscribe(feedURL: URL) async throws -> JimmyKit.Podcast {
         guard let readyStore else { throw AppModelError.storeNotReady }
 
-        let fetchableURL = FeedURLNormalizer.fetchableURL(for: feedURL)
-        let fetchResult = try await feedFetcher.fetch(from: fetchableURL, etag: nil, lastModified: nil)
-
-        let data: Data
-        let etag: String?
-        switch fetchResult {
-        case .notModified:
-            // Can't happen on a first fetch (no validators were sent), but a podcast with no
-            // episodes yet is a better outcome than crashing on it.
-            data = Data()
-            etag = nil
-        case .fetched(let fetchedData, let fetchedETag, _):
-            data = fetchedData
-            etag = fetchedETag
+        // A followed show may have moved since `feedURL` was published, and the old address may be gone.
+        let address = FeedURLNormalizer.fetchableURL(for: feedURL)
+        let currentURL = try await readyStore.currentFeedURL(for: address)
+        let feed: ReadFeed
+        do {
+            feed = try await readFeed(at: currentURL)
+        } catch {
+            // Or the new address is gone and the old one works again. The next refresh moves the show back.
+            guard currentURL != address, let old = try? await readFeed(at: address),
+                  try await readyStore.sharesEpisode(old.parsed, withShowAt: address) else { throw error }
+            return try await readyStore.subscribe(feedURL: address, parsed: old.parsed)
         }
+        return try await readyStore.subscribe(feedURL: currentURL, parsed: feed.parsed, etag: feed.etag,
+                                              lastModified: feed.lastModified, fingerprint: feed.fingerprint)
+    }
 
-        let podcastID = FeedIDs.generatePodcastID(from: fetchableURL)
-        let parsed = try FeedParser.parse(data: data, podcastID: podcastID, feedURL: fetchableURL)
-        return try await readyStore.subscribe(feedURL: fetchableURL, parsed: parsed, etag: etag)
+    private struct ReadFeed {
+        let parsed: ParsedFeed
+        let etag: String?
+        let lastModified: String?
+        let fingerprint: String
+    }
+
+    private func readFeed(at url: URL) async throws -> ReadFeed {
+        // With no validators sent, a server has nothing to answer "not modified" to. An empty document is
+        // then reported as a broken feed.
+        var data = Data(), etag: String?, lastModified: String?
+        if case .fetched(let body, let newETag, let newLastModified, _) =
+            try await feedFetcher.fetch(from: url, etag: nil, lastModified: nil) {
+            (data, etag, lastModified) = (body, newETag, newLastModified)
+        }
+        let parsed = try FeedParser.parse(data: data, podcastID: FeedIDs.generatePodcastID(from: url), feedURL: url)
+        return ReadFeed(parsed: parsed, etag: etag, lastModified: lastModified, fingerprint: FeedParser.fingerprint(of: data))
     }
 
     /// Fetches and parses `feedURL` without saving anything — for a Discover search result's
     /// preview, shown before the user has subscribed.
     func previewPodcast(feedURL: URL) async throws -> (podcast: JimmyKit.Podcast, episodes: [JimmyKit.Episode]) {
         let fetchableURL = FeedURLNormalizer.fetchableURL(for: feedURL)
-        let fetchResult = try await feedFetcher.fetch(from: fetchableURL, etag: nil, lastModified: nil)
-
-        let data: Data
-        switch fetchResult {
-        case .notModified:
-            data = Data()
-        case .fetched(let fetchedData, _, _):
-            data = fetchedData
-        }
-
+        let parsed = try await readFeed(at: fetchableURL).parsed
         let podcastID = FeedIDs.generatePodcastID(from: fetchableURL)
-        let parsed = try FeedParser.parse(data: data, podcastID: podcastID, feedURL: fetchableURL)
+        previewGUIDs[podcastID] = parsed.uniqueGUIDs
         let title = parsed.podcast.title ?? fetchableURL.absoluteString
         let podcast = JimmyKit.Podcast(
             id: podcastID,
@@ -56,7 +61,7 @@ extension AppModel {
             description: parsed.podcast.description ?? "",
             feedURL: fetchableURL,
             artworkURL: parsed.podcast.artworkURL,
-            lastEpisodeDate: parsed.episodes.compactMap(\.publishedDate).max()
+            lastEpisodeDate: parsed.latestEpisodeDate()
         )
         return (podcast, parsed.episodes)
     }
@@ -75,12 +80,14 @@ extension AppModel {
             author: podcast.author, description: podcast.description, feedURL: podcast.feedURL,
             artworkURL: podcast.artworkURL
         )
-        return try await readyStore.appendPreviewEpisode(episode, from: source)
+        return try await readyStore.appendPreviewEpisode(episode, from: source, guid: previewGUIDs[podcast.id]?[episode.id])
     }
 
-    /// Remove subscription-only episodes while keeping explicitly retained Queue references.
+    /// Remove subscription-only episodes and their downloads while keeping explicitly retained
+    /// Queue references.
     func unsubscribe(_ podcastID: UUID) async {
-        try? await readyStore?.unsubscribe(podcastID)
+        guard let deletedIDs = try? await readyStore?.unsubscribe(podcastID) else { return }
+        await downloads?.removeDownloads(ofDeletedEpisodes: deletedIDs, playing: playback?.currentEpisode?.id)
     }
 
     /// Refresh all followed shows. A second trigger joins the same pass instead of
@@ -134,8 +141,13 @@ extension AppModel {
             ordered = fetchable
         }
         guard !Task.isCancelled else { return false }
-        let requests = ordered.map {
-            FeedRefreshRequest(podcastID: $0.id, feedURL: $0.feedURL, etag: $0.etag)
+        let requests: [FeedRefreshRequest]
+        do {
+            requests = try await readyStore.feedRefreshRequests(for: ordered)
+        } catch {
+            Logger(subsystem: "com.chenkahana.Jimmy", category: "FeedRefresh")
+                .error("Could not read feed state for refresh: \(error.localizedDescription)")
+            return false
         }
         let queueEnabled = Set(ordered.filter(\.autoAddToQueue).map(\.id))
         var errors: [UUID: String] = scope == .library ? [:] : lastRefreshErrors

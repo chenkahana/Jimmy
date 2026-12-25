@@ -18,7 +18,7 @@ struct PodcastEpisodeListView: View {
             let visible = filteredAndSorted(items)
             if visible.isEmpty {
                 JimmyUnavailableView(
-                    items.isEmpty ? "No Episodes" : "No \(filterOption.rawValue) Episodes",
+                    items.isEmpty ? "No Episodes" : filterOption.emptyTitle,
                     systemImage: "list.bullet",
                     description: items.isEmpty ? Text("Episodes appear here when the show publishes them.") : nil
                 )
@@ -102,7 +102,7 @@ struct PodcastEpisodeListView: View {
                systemImage: isFinished ? "circle" : "checkmark.circle") {
             toggleFinished()
         }
-        EpisodeDownloadButton(episode: item.episode)
+        EpisodeDownloadButton(episode: item.episode, showsFailureReason: true)
         ShareLinkButtons(target: .episode(item.episode))
     }
 

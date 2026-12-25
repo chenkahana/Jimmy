@@ -76,7 +76,7 @@ final class SuggestionsViewModel {
             limit: 10
         )
         var upNextItems = upNextCandidates.map { candidate -> SuggestionItem in
-            let showTitle = podcastTitlesByID[candidate.podcastID] ?? "this show"
+            let showTitle = podcastTitlesByID[candidate.podcastID] ?? String(localized: "this show")
             return SuggestionItem(
                 id: "episode-\(candidate.episode.id.uuidString)",
                 kind: .episode(candidate.episode, showTitle: showTitle),
@@ -151,17 +151,16 @@ final class SuggestionsViewModel {
 
     private static func plainReason(for candidate: UpNextSuggestion, showTitle: String) -> String {
         if candidate.isInProgress {
-            return "Picking up where you left off in \(showTitle)."
+            return String(localized: "Picking up where you left off in \(showTitle).")
         }
         if candidate.finishedCountForShow > 0 {
-            let episodeWord = candidate.finishedCountForShow == 1 ? "episode" : "episodes"
-            return "Because you've finished \(candidate.finishedCountForShow) \(episodeWord) of \(showTitle)."
+            return String(localized: "Because you've finished \(candidate.finishedCountForShow) episodes of \(showTitle).")
         }
-        return "From \(showTitle), in your library."
+        return String(localized: "From \(showTitle), in your library.")
     }
 
     private static func plainReason(for show: SuggestedShowResult, seed: String) -> String {
-        "Because you listen to \(seed)."
+        String(localized: "Because you listen to \(seed).")
     }
 
     // MARK: - Model prompts

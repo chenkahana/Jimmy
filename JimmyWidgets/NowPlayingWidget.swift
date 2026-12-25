@@ -41,7 +41,7 @@ struct NowPlayingWidgetView: View {
 
     @Environment(\.widgetFamily) private var family
 
-    private var title: String { data?.nowPlayingTitle ?? data?.upNext.first?.title ?? "Queue Is Empty" }
+    private var title: String { data?.nowPlayingTitle ?? data?.upNext.first?.title ?? String(localized: "Queue Is Empty") }
     private var show: String? { data?.nowPlayingPodcast ?? data?.upNext.first?.podcastTitle }
     private var isPlaying: Bool { data?.isPlaying ?? false }
     private var progress: Double? { data?.nowPlayingProgress }

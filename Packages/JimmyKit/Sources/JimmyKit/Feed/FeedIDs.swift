@@ -41,9 +41,15 @@ nonisolated public enum FeedIDs: Sendable {
     /// Separate identity namespace for newly retained posts or legacy cross-feed collisions.
     /// Length-prefix the normalized feed to avoid ambiguous concatenation.
     static func generateFeedScopedEpisodeID(feedURL: URL, audioURL: URL?, fallbackID: UUID) -> UUID {
-        let feed = FeedURLNormalizer.key(for: feedURL)
+        let feed = FeedURLNormalizer.identityKey(for: feedURL)
         let item = audioURL.map { "enclosure:" + $0.absoluteString } ?? "id:" + fallbackID.uuidString
         return generateDeterministicUUID(from: "queue-preview-v1:\(feed.utf8.count):\(feed)\(item)")
+    }
+
+    /// For an item whose enclosure address was already used by other episodes of the same feed.
+    static func generateFeedScopedEpisodeID(feedURL: URL, detail: String) -> UUID {
+        let feed = FeedURLNormalizer.identityKey(for: feedURL)
+        return generateDeterministicUUID(from: "feed-item-v1:\(feed.utf8.count):\(feed)\(detail)")
     }
 
     // MARK: - Private Implementation
