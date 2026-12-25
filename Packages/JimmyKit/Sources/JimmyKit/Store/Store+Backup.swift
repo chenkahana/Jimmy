@@ -92,6 +92,10 @@ nonisolated extension Store {
             }
             for var entry in progress {
                 entry.episodeID = episodeIDAliases[entry.episodeID] ?? entry.episodeID
+                // Listened to since the backup, maybe on another device. An older place would go to all of them.
+                if let syncedAt = try Int64.fetchOne(db, sql: "SELECT changedAt FROM sync_positions WHERE episodeID = ?",
+                                                     arguments: [entry.episodeID.uuidString]),
+                   Double(syncedAt) / 1000 > entry.updatedAt.timeIntervalSince1970 { continue }
                 try entry.save(db)
             }
             for var bookmark in bookmarks {

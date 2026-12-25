@@ -166,6 +166,7 @@ extension AppModel {
         guard !Task.isCancelled else { return false }
         lastRefreshErrors = errors
         completed = true
+        await cloudSync.feedsWereRefreshed()
         return true
     }
 
@@ -190,10 +191,13 @@ extension AppModel {
             }
             guard autoAddPodcastIDs.contains(outcome.podcastID) else { return }
             let maxAutoAddPerRefresh = 5
+            // Played or removed on another device before this one had them.
+            let done = cloudSync.isOn ? (try? await readyStore.episodesDoneElsewhere(newEpisodeIDs)) ?? [] : []
             for episodeID in newEpisodeIDs {
                 guard autoAddedCount < maxAutoAddPerRefresh else { return }
-                guard !isQueued(episodeID) else { continue }
-                await enqueue(episodeID)
+                guard !isQueued(episodeID), !done.contains(episodeID) else { continue }
+                try? await readyStore.enqueueAutomatically(episodeID)
+                NotificationCenter.default.post(name: .episodeAddedToQueue, object: episodeID)
                 autoAddedCount += 1
             }
         }

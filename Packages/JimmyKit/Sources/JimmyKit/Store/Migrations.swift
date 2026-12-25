@@ -205,6 +205,27 @@ nonisolated enum Migrations {
                 CREATE INDEX episodes_show_published ON episodes(podcastID, publishedDate DESC, isNew);
                 """)
         }
+        migrator.registerMigration("v35_icloud_sync") { db in
+            // Kept with the library it describes: a new or reset library must not look like one whose shows
+            // were all unfollowed.
+            try db.execute(sql: """
+                CREATE TABLE sync_state (
+                    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+                    device TEXT NOT NULL,
+                    document BLOB NOT NULL,
+                    seen BLOB NOT NULL
+                );
+                CREATE TABLE sync_positions (
+                    episodeID TEXT NOT NULL PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE ON UPDATE CASCADE,
+                    seconds INTEGER NOT NULL,
+                    isFinished BOOLEAN NOT NULL,
+                    changedAt INTEGER NOT NULL
+                );
+                CREATE TABLE sync_auto_queued (
+                    episodeID TEXT NOT NULL PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE ON UPDATE CASCADE
+                );
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

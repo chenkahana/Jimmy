@@ -111,7 +111,7 @@ each saying what comes over; one `.glassProminent` action at the bottom; Skip in
 numbered steps and one action (Choose File, Paste, Sign In). The import lists every show, with artwork filling in as
 each is added, under "Found 42 shows" and a progress bar. It ends with what came over and Open Queue or Open Library.
 
-**Settings.** `Form` with sections Appearance, Playback, Library, Sharing, Backup & Transfer, Assistant, About, and
+**Settings.** `Form` with sections Appearance, Playback, Library, Sharing, Sync, Backup & Transfer, Assistant, About, and
 the destructive action last. Explanations go in section footers. The version appears once, in About.
 
 ## iPhone Duo

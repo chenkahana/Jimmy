@@ -7,7 +7,7 @@
 **A queue-centric podcast player for iPhone.**
 
 One queue drives everything: save an episode from anywhere and it's the next thing that plays. Subscriptions,
-progress, downloads and listening stats live on your device, and nothing is uploaded anywhere.
+progress, downloads and listening stats live on your device, and nothing is uploaded unless you turn on iCloud Sync.
 
 ![iOS 27+](https://img.shields.io/badge/iOS-27%2B-000000?logo=apple)
 ![watchOS 27+](https://img.shields.io/badge/watchOS-27%2B-000000?logo=apple)
@@ -42,6 +42,7 @@ progress, downloads and listening stats live on your device, and nothing is uplo
 | **Bookmarks and listening stats** | Save timestamped bookmarks and see your listening stats. |
 | **Downloads** | Episodes download in the background and play from disk, so the queue survives a bad connection. |
 | **Bring your library** | First-run onboarding imports from Apple Podcasts (a four-tap Shortcut), Spotify, Overcast, Pocket Casts, Castro or any OPML file. |
+| **iCloud Sync (optional)** | Keeps your shows, queue and place in each episode the same on all your devices, through your own iCloud account. |
 | **On-device AI** | Up Next suggestions ranked from your own listening, and an assistant that acts on requests ("play the latest episode of…", "sleep in 20 minutes"). Apple's on-device model only; nothing goes to a server. |
 | **Apple Watch and CarPlay** | The watch shows Now Playing, Queue and Recent and controls the phone; CarPlay browses the queue and library. |
 | **Private by design** | No accounts, analytics or crash-reporting SDKs. Feeds are fetched straight from each show's host. |
@@ -142,7 +143,7 @@ Ideas welcome: open a [feature request](https://github.com/chenkahana/Jimmy/issu
 
 ## Privacy
 
-Your library stays on your device. Jimmy has no accounts, analytics or crash-reporting SDKs.
+Your library stays on your device, and in your own iCloud account if you turn on iCloud Sync. Jimmy has no accounts, analytics or crash-reporting SDKs.
 If you choose to send feedback, Jimmy sends the name and comments you enter. Read the full
 [privacy policy](docs/privacy.md).
 
