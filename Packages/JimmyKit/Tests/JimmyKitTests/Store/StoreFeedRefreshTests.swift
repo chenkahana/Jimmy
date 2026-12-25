@@ -273,7 +273,7 @@ struct StoreFeedRefreshTests {
     @Test func aBackupFromAnotherDeviceMapsToTheMovedShow() async throws {
         let store = try makeStore()
         let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g1")]))
-        try await store.apply(updated(show, parsed([Item(guid: "g1")], at: Self.newURL), movedTo: Self.newURL))
+        try await store.apply(updated(show, parsed([Item(guid: "g1")], at: Self.newURL), fingerprint: "f", movedTo: Self.newURL))
 
         // One backup from before the move, and one from a device that followed the new address directly.
         let direct = Podcast(id: FeedIDs.generatePodcastID(from: Self.newURL), title: "Show", cleanTitle: "Show", author: "", feedURL: Self.newURL)
@@ -283,6 +283,8 @@ struct StoreFeedRefreshTests {
 
         #expect(try await store.podcasts().map(\.id) == [show.id])
         #expect(try await store.podcast(id: show.id)?.feedURL == Self.newURL)
+        let stored = try await store.podcasts()
+        #expect(try await store.feedRefreshRequests(for: stored).map(\.fingerprint) == [nil])
         #expect(try await store.episodes(podcastID: show.id).count == 2)
     }
 
