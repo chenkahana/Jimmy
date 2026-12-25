@@ -16,12 +16,11 @@ public nonisolated enum ShowUpdatedLabel {
             return String(localized: "Updated just now", bundle: .module)
         }
         if age < 7 * 86_400 {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.locale = locale
-            formatter.calendar = calendar
-            formatter.unitsStyle = .abbreviated
-            let relative = formatter.localizedString(for: date, relativeTo: now)
-            return String(localized: "Updated \(relative)", bundle: .module)
+            // Not RelativeDateTimeFormatter: in Hebrew it writes one and two twice, "לפני יומיים (2)".
+            let hours = Int(age / 3600)
+            return hours < 24
+                ? String(localized: "Updated \(hours)h ago", bundle: .module)
+                : String(localized: "Updated \(hours / 24)d ago", bundle: .module)
         }
         var style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar)
         if calendar.isDate(date, equalTo: now, toGranularity: .year) {

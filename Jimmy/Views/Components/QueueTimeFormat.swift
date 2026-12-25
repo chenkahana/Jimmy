@@ -5,9 +5,17 @@ import Foundation
 enum QueueTimeFormat {
     /// Joins the parts of a metadata line. Each part is wrapped in a Unicode isolate, so a Hebrew or
     /// Arabic show title can't reorder the numbers next to it ("7 min left" must not lose its 7).
-    static func line(_ parts: [String]) -> String {
-        parts.map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · ")
+    ///
+    /// The isolates also hide the text that would tell the line its own direction, so in a right-to-left
+    /// interface a mark says it. Without it the parts run left to right.
+    static func line(_ parts: [String], rightToLeft: Bool = isRightToLeft) -> String {
+        guard !parts.isEmpty else { return "" }
+        return (rightToLeft ? "\u{200F}" : "") + parts.map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · ")
     }
+
+    /// Whether the app itself, not the phone's region, is in a right-to-left language.
+    static let isRightToLeft = Bundle.main.preferredLocalizations.first
+        .map { Locale.Language(identifier: $0).characterDirection == .rightToLeft } ?? false
 
     static func duration(_ seconds: TimeInterval) -> String {
         let totalMinutes = max(1, Int((seconds / 60).rounded(.up)))

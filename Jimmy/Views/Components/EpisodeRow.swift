@@ -329,7 +329,10 @@ struct EpisodeRow<Trailing: View>: View {
                     if let show {
                         Text(QueueTimeFormat.line([show]))
                             .lineLimit(1)
-                        if !details.isEmpty { Text(" · ") }
+                        if !details.isEmpty {
+                            // Padding, not spaces: a right-to-left text loses the one at its edge.
+                            Text(verbatim: "·").padding(.horizontal, 3)
+                        }
                     }
                     Text(details)
                         .lineLimit(1)

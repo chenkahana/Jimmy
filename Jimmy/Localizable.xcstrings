@@ -1293,16 +1293,6 @@
         }
       }
     },
-    "%lld hr %lld min": {
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld שע׳ %2$lld דק׳"
-          }
-        }
-      }
-    },
     "%@ left": {
       "localizations": {
         "he": {
@@ -1476,7 +1466,7 @@
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "+5 דק׳"
+            "value": "‏‎+5 דק׳"
           }
         }
       }
@@ -1486,7 +1476,7 @@
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "+15 דק׳"
+            "value": "‏‎+15 דק׳"
           }
         }
       }
@@ -6497,9 +6487,6 @@
     " ": {
       "shouldTranslate": false
     },
-    " · ": {
-      "shouldTranslate": false
-    },
     "%@, %@": {
       "shouldTranslate": false
     },
@@ -6542,6 +6529,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "אין תשובה מ-%@ כרגע. אפשר לנסות שוב בעוד רגע."
+          }
+        }
+      }
+    },
+    "%@ hr %lld min": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ שע׳ %2$lld דק׳"
           }
         }
       }

@@ -14,6 +14,7 @@ struct PodcastHeader: View {
     /// The cover's side when it sits beside the text; `nil` stacks the full-width hero above it.
     var wideArtworkSide: CGFloat?
 
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var isDescriptionExpanded = false
     @State private var fullDescriptionHeight: CGFloat = 0
     @State private var shownDescriptionHeight: CGFloat = 0
@@ -67,7 +68,11 @@ struct PodcastHeader: View {
                             .accessibilityIdentifier("podcast.title.hero")
                     }
                 }
-                .onScrollVisibilityChange(threshold: 0.25) { isTitleVisible = $0 }
+                .onScrollVisibilityChange(threshold: 0.25) { if layoutDirection == .leftToRight { isTitleVisible = $0 } }
+                // In a right-to-left list the scroll visibility says hidden from the start, so the height decides.
+                .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY > $0.size.height * 0.25 } action: {
+                    if layoutDirection == .rightToLeft { isTitleVisible = $0 }
+                }
             if !podcast.author.isEmpty {
                 Text(podcast.author)
                     .font(.jimmy(.body))
