@@ -184,6 +184,31 @@ struct StoreFeedRefreshTests {
         #expect(try await request().etag == nil)
     }
 
+    @Test func aShowWithoutEpisodesIsReadInFull() async throws {
+        let store = try makeStore()
+        let feed = parsed([Item(guid: "g1")])
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: feed, etag: "e1", lastModified: "m1", fingerprint: "f1")
+        try await store.pool.write { db in try db.execute(sql: "DELETE FROM episodes") }
+
+        let request = try #require(try await store.feedRefreshRequests(for: [show]).first)
+        #expect([request.etag, request.lastModified, request.fingerprint] == [nil, nil, nil])
+        #expect(try await store.apply(updated(show, feed, etag: "e1", fingerprint: "f1")).count == 1)
+        #expect(try await store.feedRefreshRequests(for: [show]).first?.fingerprint == "f1")
+    }
+
+    @Test func aSavedNewAddressIsDueOnceADay() async throws {
+        let store = try makeStore()
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g1")], newFeedURL: Self.newURL))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func isDue(_ date: Date) async throws -> Bool? {
+            try await store.feedRefreshRequests(for: [show], now: date).first?.isAnnouncedURLDue
+        }
+        #expect(try await isDue(now) == true)
+        try await store.recordFeedDispatch([show.id], at: now)
+        #expect(try await isDue(now) == false)
+        #expect(try await isDue(now.addingTimeInterval(86_400)) == true)
+    }
+
     @Test func aPartialFeedAddsEpisodesButForgetsValidatorsAndKeepsLinks() async throws {
         let store = try makeStore()
         let first = parsed([Item(guid: "g1")], newFeedURL: Self.newURL)

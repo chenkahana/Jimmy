@@ -4,16 +4,19 @@ import GRDB
 /// What a refresh needs to know about a feed besides its episodes: whether it changed, and where it lives.
 nonisolated extension Store {
     /// Requests for `podcasts`, in the same order. Validators are included only if they were saved for
-    /// the show's current address by this version of the parser, so anything else is read in full.
-    public func feedRefreshRequests(for podcasts: [Podcast]) async throws -> [FeedRefreshRequest] {
+    /// the show's current address by this version of the parser, so anything else is read in full. So is
+    /// a show with no stored episodes: a "not changed" answer would never bring them back.
+    public func feedRefreshRequests(for podcasts: [Podcast], now: Date = Date()) async throws -> [FeedRefreshRequest] {
         try await pool.read { db in
             let rows = try Row.fetchAll(db, sql: """
-                SELECT podcasts.id, podcasts.feedURL AS address, links.movedFeedURL,
+                SELECT podcasts.id, podcasts.feedURL AS address, links.movedFeedURL, attempts.attemptedAt,
                        saved.etag, saved.lastModified, saved.fingerprint
                 FROM podcasts
                 LEFT JOIN show_share_links links ON links.podcastID = podcasts.id
                 LEFT JOIN feed_validators saved ON saved.podcastID = podcasts.id
                     AND saved.feedURL = podcasts.feedURL AND saved.parserVersion = ?
+                    AND EXISTS (SELECT 1 FROM episodes WHERE podcastID = podcasts.id)
+                LEFT JOIN feed_refresh_attempts attempts ON attempts.podcastID = podcasts.id
                 """, arguments: [FeedParser.version])
             var savedByID: [UUID: Row] = [:]
             var takenFeedKeys = Set<String>()
@@ -23,11 +26,13 @@ nonisolated extension Store {
             }
             return podcasts.map { podcast in
                 let saved = savedByID[podcast.id]
+                let lastAttempt: Date? = saved?["attemptedAt"]
                 let announced = (saved?["movedFeedURL"] as String?).flatMap { URL(string: $0) }
                 return FeedRefreshRequest(
                     podcastID: podcast.id, feedURL: podcast.feedURL,
                     etag: saved?["etag"], lastModified: saved?["lastModified"], fingerprint: saved?["fingerprint"],
                     announcedURL: announced.flatMap { takenFeedKeys.contains(FeedURLNormalizer.key(for: $0)) ? nil : $0 },
+                    isAnnouncedURLDue: lastAttempt.map { !Calendar.current.isDate($0, inSameDayAs: now) } ?? true,
                     takenFeedKeys: takenFeedKeys
                 )
             }

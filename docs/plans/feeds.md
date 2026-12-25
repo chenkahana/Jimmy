@@ -41,7 +41,7 @@ fallback for refresh order, which uses the attempt recorded at dispatch, so a 30
 **Moves (#225).** The fetcher reports the address reached by an unbroken run of 301/308 at the start of the redirects;
 validators are not forwarded across such a hop, so the new address answers in full. The refresher follows
 `itunes:new-feed-url` (at most 5 steps) after a normal answer, and the saved one when the old address answers "not
-changed" or fails. A move needs a complete, parsed feed. No move for: the same address, a loop, an address another show
+changed" (once a day) or fails (at once). A move needs a complete, parsed feed. No move for: the same address, a loop, an address another show
 has, a temporary redirect. `apply` switches `feedURL` in the same transaction as the episodes and remembers the old
 address in `former_feed_addresses`. `podcastForFeed` looks there, and at the ID derived from the address, so following the
 old or the new address finds the moved show. Restoring a backup maps shows by address the same way.

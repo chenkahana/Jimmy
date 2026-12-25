@@ -23,11 +23,11 @@ extension StubbedNetworkTests {
         return requests
     }
 
-    private func refresh(_ address: String, announced: String? = nil, taken: [String] = [],
+    private func refresh(_ address: String, announced: String? = nil, isDue: Bool = true, taken: [String] = [],
                          etag: String? = nil, fingerprint: String? = nil) async -> FeedRefreshOutcome {
         let request = FeedRefreshRequest(
             podcastID: UUID(), feedURL: URL(string: address)!, etag: etag, fingerprint: fingerprint,
-            announcedURL: announced.flatMap { URL(string: $0) },
+            announcedURL: announced.flatMap { URL(string: $0) }, isAnnouncedURLDue: isDue,
             takenFeedKeys: Set(([address] + taken).map { FeedURLNormalizer.key(for: URL(string: $0)!) })
         )
         return await FeedRefresher.refresh([request], fetcher: FeedFetcher(session: .stubbed()))[0]
@@ -195,6 +195,25 @@ extension StubbedNetworkTests {
         let outcome = await refresh("https://a.example.com/feed", announced: "https://b.example.com/feed")
         #expect(title(outcome) == "B")
         #expect(outcome.movedTo?.absoluteString == "https://b.example.com/feed")
+    }
+
+    @Test func aSavedNewAddressAlreadyTriedTodayWaitsWhileTheOldOneWorks() async {
+        let old = "https://a.example.com/feed", new = "https://b.example.com/feed"
+        let body = Self.feed("A", newURL: new)
+        for answer in [StubResponse.notModified(), .ok(data: body)] {
+            let requests = serve([old: answer, new: .ok(data: Self.feed("B"))])
+            let outcome = await refresh(old, announced: new, isDue: false, fingerprint: FeedParser.fingerprint(of: body))
+            #expect(outcome.movedTo == nil)
+            #expect(requests.get().count == 1)
+        }
+        // Changed, but with the same announcement.
+        let requests = serve([old: .ok(data: body), new: .ok(data: Self.feed("B"))])
+        #expect(title(await refresh(old, announced: new, isDue: false)) == "A")
+        #expect(requests.get().count == 1)
+        // A new announcement, and a dead old address, don't wait.
+        #expect(title(await refresh(old, announced: "https://c.example.com/feed", isDue: false)) == "B")
+        _ = serve([new: .ok(data: Self.feed("B"))])
+        #expect(title(await refresh(old, announced: new, isDue: false)) == "B")
     }
 
     // MARK: - Unchanged feeds
