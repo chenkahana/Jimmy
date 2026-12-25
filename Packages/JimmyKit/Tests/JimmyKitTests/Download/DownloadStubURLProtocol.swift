@@ -9,11 +9,11 @@ import Foundation
 /// rather than `@unchecked Sendable` on the type itself.
 nonisolated final class DownloadStubURLProtocol: URLProtocol {
     private static let lock = NSLock()
-    private nonisolated(unsafe) static var stubs: [URL: Result<Data, Error>] = [:]
+    private nonisolated(unsafe) static var stubs: [URL: Result<(status: Int, data: Data), Error>] = [:]
 
-    static func stub(url: URL, data: Data) {
+    static func stub(url: URL, status: Int = 200, data: Data) {
         lock.lock(); defer { lock.unlock() }
-        stubs[url] = .success(data)
+        stubs[url] = .success((status, data))
     }
 
     static func stub(url: URL, error: Error) {
@@ -28,7 +28,7 @@ nonisolated final class DownloadStubURLProtocol: URLProtocol {
         stubs.removeValue(forKey: url)
     }
 
-    private static func result(for url: URL) -> Result<Data, Error>? {
+    private static func result(for url: URL) -> Result<(status: Int, data: Data), Error>? {
         lock.lock(); defer { lock.unlock() }
         return stubs[url]
     }
@@ -51,10 +51,10 @@ nonisolated final class DownloadStubURLProtocol: URLProtocol {
             return
         }
         switch result {
-        case .success(let data):
+        case .success((let status, let data)):
             let response = HTTPURLResponse(
                 url: url,
-                statusCode: 200,
+                statusCode: status,
                 httpVersion: nil,
                 headerFields: ["Content-Length": "\(data.count)"]
             )!

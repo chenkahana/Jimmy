@@ -218,8 +218,9 @@ public final class Downloads {
         await launchReconcile?.value
         // A task that `cancel` or `delete` already dropped reports a cancellation error here; that
         // isn't a failure, and recording one would bring back the record the user just removed.
-        let hasUnfinishedRecord = recordsByEpisode[episodeID].map { $0.state != .done } ?? false
-        guard activeTasks.removeValue(forKey: episodeID) != nil || hasUnfinishedRecord else { return }
+        // A failure from while the app was closed has no task here, only a record without a reason.
+        let awaitsReason = recordsByEpisode[episodeID].map { $0.state != .done && $0.failure == nil } ?? false
+        guard activeTasks.removeValue(forKey: episodeID) != nil || awaitsReason else { return }
         states[episodeID] = .failed
         var record = recordsByEpisode[episodeID] ?? Download(
             episodeID: episodeID,
