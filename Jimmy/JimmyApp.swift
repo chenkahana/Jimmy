@@ -227,7 +227,6 @@ struct JimmyApp: App {
             // Network (needed for data fetching, but not blocking UI)
             _ = UnifiedNetworkService.shared
 
-            
             let bgElapsed = CFAbsoluteTimeGetCurrent() - bgStart
             Self.logger.info("Background services initialized in \(String(format: "%.3f", bgElapsed))s")
         }

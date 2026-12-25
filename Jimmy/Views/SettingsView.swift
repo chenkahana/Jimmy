@@ -40,8 +40,8 @@ struct SettingsView: View {
             appearanceSection
             playbackSection
             librarySection
-            sharingSection
             // One file importer per view: SwiftUI drops all but one when they share a view.
+            sharingSection
                 .fileImporter(
                     isPresented: $showingBackupImport,
                     allowedContentTypes: [.json]

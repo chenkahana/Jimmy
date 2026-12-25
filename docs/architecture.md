@@ -78,6 +78,6 @@ Downloads are stored as files in the app's documents directory, in a folder left
 ### Privacy and security
 
 - No analytics, crash reporting or third-party SDKs that collect data.
-- No accounts or sign-in. All data stays on the device.
+- No accounts or sign-in. The library stays on the device; only feedback someone chooses to send leaves it.
 - Feeds are fetched directly from podcast hosts; no proxy or aggregation service is used.
 - See [privacy.md](privacy.md) for the user-facing policy.

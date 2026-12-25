@@ -18,7 +18,7 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ### Removed
 
-- Removed the iCloud Sync switch because it did not sync your library. Export and restore backups still work.
+- The iCloud Sync switch in Settings. It never synced anything. Full backups still export and restore.
 
 ## [7.3.2] - 2026-12-22
 
