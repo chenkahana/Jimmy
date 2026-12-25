@@ -37,6 +37,7 @@ public nonisolated final class Store: Sendable {
             // pool's transaction to finish instead of immediately failing with `SQLITE_BUSY`.
             var configuration = Configuration()
             configuration.busyMode = .timeout(5)
+            configuration.prepareDatabase { db in db.add(function: Self.containsText) }
             pool = try DatabasePool(path: path, configuration: configuration)
         } catch {
             throw StoreError.openFailed(underlying: String(describing: error))

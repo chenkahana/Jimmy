@@ -170,6 +170,13 @@ nonisolated enum Migrations {
         migrator.registerMigration("v33_download_failure_reason") { db in
             try db.execute(sql: "ALTER TABLE downloads ADD COLUMN failureReason TEXT")
         }
+        migrator.registerMigration("v34_episode_date_indexes") { db in
+            // The newest episodes of the library, and each show's new-episode count, without reading every row.
+            try db.execute(sql: """
+                CREATE INDEX episodes_published ON episodes(publishedDate DESC);
+                CREATE INDEX episodes_show_published ON episodes(podcastID, publishedDate DESC, isNew);
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

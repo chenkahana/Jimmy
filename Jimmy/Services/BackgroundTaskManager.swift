@@ -133,9 +133,9 @@ final class BackgroundTaskManager: ObservableObject {
     private func performRefresh(model: AppModel?) async -> Bool {
         guard let model, let store = model.readyStore, !Task.isCancelled else { return false }
         let feedCount = (try? await store.subscriptionsForRefresh().count) ?? 0
-        let episodesBefore = (try? await store.allEpisodes().count) ?? 0
+        let episodesBefore = (try? await store.episodeCount(matching: .recentlyAdded)) ?? 0
         let completed = await model.refreshAll()
-        let episodesAfter = (try? await store.allEpisodes().count) ?? 0
+        let episodesAfter = (try? await store.episodeCount(matching: .recentlyAdded)) ?? 0
         Self.logger.info("Background refresh fetched \(feedCount) feeds - \(episodesAfter - episodesBefore) new episodes, \(episodesAfter) episodes in library")
         guard completed && !Task.isCancelled else { return false }
         lastBackgroundRefresh = Date()
