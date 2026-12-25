@@ -156,6 +156,17 @@ nonisolated enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("v32_episode_feed_guid") { db in
+            try db.execute(sql: """
+                ALTER TABLE episodes ADD COLUMN feedGUID TEXT;
+                UPDATE episodes SET feedGUID = (
+                    SELECT NULLIF(guid, '') FROM episode_share_links WHERE episodeID = episodes.id
+                ) WHERE id IN (SELECT episodeID FROM episode_share_links WHERE guid IS NOT NULL);
+                CREATE INDEX episodes_feed_guid ON episodes(podcastID, feedGUID) WHERE feedGUID IS NOT NULL;
+                UPDATE podcasts SET etag = NULL WHERE etag IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM queue_only_sources WHERE podcastID = podcasts.id);
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists
