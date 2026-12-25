@@ -9,6 +9,7 @@ All notable changes to Jimmy are recorded here. The format follows
 ### Fixed
 
 - Unfollowing a show deletes its downloaded files too. Files left behind by earlier versions are removed at launch.
+- Downloaded episodes no longer take up space in iCloud and device backups. Imported audio is still backed up.
 
 ## [7.3.2] - 2026-12-22
 

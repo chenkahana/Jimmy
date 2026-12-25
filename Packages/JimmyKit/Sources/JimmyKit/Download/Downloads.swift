@@ -55,8 +55,10 @@ public final class Downloads {
         self.store = store
         self.baseDirectory = baseDirectory
 
+        let downloadsDirectory = baseDirectory.appendingPathComponent("Downloads", isDirectory: true)
+        try? DownloadSessionDelegate.prepareDirectory(downloadsDirectory)
         let delegate = DownloadSessionDelegate(
-            downloadsDirectory: baseDirectory.appendingPathComponent("Downloads", isDirectory: true),
+            downloadsDirectory: downloadsDirectory,
             onProgress: { [weak self] episodeID, fraction in
                 Task { @MainActor in self?.progress[episodeID] = fraction }
             },

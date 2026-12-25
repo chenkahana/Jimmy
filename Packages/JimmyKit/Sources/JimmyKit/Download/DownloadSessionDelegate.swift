@@ -43,7 +43,7 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
         let fileName = "\(episodeID.uuidString).mp3"
         let destination = downloadsDirectory.appendingPathComponent(fileName)
         do {
-            try FileManager.default.createDirectory(at: downloadsDirectory, withIntermediateDirectories: true)
+            try Self.prepareDirectory(downloadsDirectory)
             if FileManager.default.fileExists(atPath: destination.path) {
                 try FileManager.default.removeItem(at: destination)
             }
@@ -81,6 +81,17 @@ nonisolated final class DownloadSessionDelegate: NSObject, URLSessionDownloadDel
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         onBackgroundEventsFinished()
+    }
+
+    /// Creates the downloads folder if needed and keeps it out of iCloud and device backups, since
+    /// episodes can be downloaded again. Imported audio can't, and lives in a folder of its own.
+    static func prepareDirectory(_ directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var directory = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        // Better a download that is backed up than none.
+        try? directory.setResourceValues(values)
     }
 
     private static func episodeID(from task: URLSessionTask) -> UUID? {
