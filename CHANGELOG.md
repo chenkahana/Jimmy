@@ -15,6 +15,9 @@ All notable changes to Jimmy are recorded here. The format follows
 - When an episode can't play, Jimmy says why: you're offline, the audio isn't available, or something else went wrong. The message has Try Again, and Play Next when the Queue has another episode.
 - If iOS restarts its audio service, the episode stays at its position and Play works again without reopening Jimmy.
 - The progress bar and time left on an episode's page move while that episode plays.
+- Library opens quickly and stays light during playback, however many episodes your shows have. It no longer reads every episode each time your position is saved.
+- Clear Played in the Queue shows Undo, which puts every episode back in its place. Undo also stays when the Queue is empty.
+- Smart playlists show artwork, the show's name and your progress, with the same swipes and menu as Library. The list updates as you listen.
 
 ## [7.3.2] - 2026-12-22
 
