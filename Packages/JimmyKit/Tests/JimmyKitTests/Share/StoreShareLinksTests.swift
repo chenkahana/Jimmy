@@ -88,7 +88,7 @@ struct StoreShareLinksTests {
             _ = try await store.apply(FeedRefreshOutcome(podcastID: podcast.id, result: .success(.updated(replaced, etag: nil, lastModified: nil))))
             let afterReplacement = try await store.shareLinks(episodeID: id)
             #expect(afterReplacement?.appleURL == nil)
-            #expect(afterReplacement?.guid == "a")
+            #expect(afterReplacement?.guid == "b")
             #expect(afterReplacement?.spotifyURL == spotify)
             #expect(try await store.episode(id: id)?.audioURL == first.episodes.first?.audioURL)
         }

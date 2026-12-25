@@ -155,6 +155,118 @@ struct StoreFeedRefreshTests {
         #expect(try await store.downloads().map(\.relativePath) == ["Downloads/\(id).mp3"])
     }
 
+    enum Listened: CaseIterable { case queued, progress, download, starred, bookmark }
+
+    /// 7.3.2 added an episode again whenever its audio address changed, and gave every copy the same GUID.
+    @Test(arguments: Listened.allCases)
+    func anEpisodeStoredTwiceIsNotAddedAgain(_ listened: Listened) async throws {
+        let store = try makeStore()
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g", audio: "https://old.example.com/1.mp3?t=1")]))
+        let first = try #require(try await store.episodes(podcastID: show.id).first)
+        let second = Episode(podcastID: show.id, title: "One", audioURL: URL(string: "https://old.example.com/1.mp3?t=2"),
+                             publishedDate: first.publishedDate, fetchedAt: Date(timeIntervalSinceNow: 60))
+        try await store.pool.write { db in
+            try second.insert(db)
+            try db.execute(sql: "UPDATE episodes SET feedGUID = 'g'")
+        }
+        func refresh(_ token: Int) async throws {
+            let feed = parsed([Item(guid: "g", audio: "https://old.example.com/1.mp3?t=\(token)")])
+            #expect(try await store.apply(updated(show, feed)).isEmpty)
+        }
+        func tokens() async throws -> [String?] {
+            [try await store.episode(id: first.id), try await store.episode(id: second.id)].map { $0?.audioURL?.query }
+        }
+
+        // The oldest, then the one with the item's address, then the one that was listened to.
+        try await refresh(3)
+        #expect(try await tokens() == ["t=3", "t=2"])
+        try await refresh(2)
+        #expect(try await tokens() == ["t=3", "t=2"])
+        switch listened {
+        case .queued: try await store.enqueue(second.id, at: 1)
+        case .progress: try await store.saveProgress(Progress(episodeID: second.id, position: 5, duration: 100, isFinished: false))
+        case .download: try await store.saveDownload(Download(episodeID: second.id, relativePath: "Downloads/a.mp3", state: .done))
+        case .starred: try await store.pool.write { db in
+            try db.execute(sql: "UPDATE episodes SET starred = 1 WHERE id = ?", arguments: [second.id.uuidString])
+        }
+        case .bookmark: try await store.pool.write { db in try Bookmark(episodeID: second.id, timestamp: 1, note: "").insert(db) }
+        }
+        for token in 4...6 { try await refresh(token) }
+        #expect(try await tokens() == ["t=3", "t=6"])
+        #expect(try await store.episodes(podcastID: show.id).count == 2)
+    }
+
+    @Test func aReusedGUIDDoesNotReplaceTheLastEpisode() async throws {
+        let store = try makeStore()
+        func day(_ number: Int, title: String? = nil, audio: String? = nil) -> ParsedFeed {
+            parsed([Item(title: title ?? "Day \(number)", guid: "latest", audio: audio ?? "https://old.example.com/\(number).mp3",
+                         date: Date(timeIntervalSince1970: 1_700_000_000 + Double(number) * 86_400))])
+        }
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: day(1))
+        let first = try #require(try await store.episodes(podcastID: show.id).first?.id)
+        try await store.enqueue(first, at: 1)
+        try await store.saveProgress(Progress(episodeID: first, position: 0, duration: 100, isFinished: true))
+
+        let second = try #require(try await store.apply(updated(show, day(2))).first)
+        #expect(try await store.apply(updated(show, day(2))).isEmpty)
+        #expect(try await store.apply(updated(show, day(2, title: "Day 2, corrected"))).isEmpty)
+        #expect(try await store.apply(updated(show, day(3))).count == 1)
+
+        #expect(try await store.episodes(podcastID: show.id).map(\.title) == ["Day 3", "Day 2, corrected", "Day 1"])
+        #expect(try await store.progress(for: first)?.isFinished == true)
+        #expect(try await store.progress(for: second) == nil)
+        #expect(try await store.queue().map(\.id) == [first])
+
+        // The first episode moves, and later ones get its old address, which every ID so far was made from.
+        #expect(try await store.apply(updated(show, day(1, audio: "https://old.example.com/moved-1.mp3"))).isEmpty)
+        let reused = "https://old.example.com/1.mp3"
+        #expect(try await store.apply(updated(show, day(4, audio: reused))).count == 1)
+        #expect(try await store.apply(updated(show, day(4, audio: "https://old.example.com/moved-4.mp3"))).isEmpty)
+        #expect(try await store.apply(updated(show, day(5, audio: reused))).count == 1)
+        #expect(try await store.apply(updated(show, day(5, audio: "https://old.example.com/moved-5.mp3"))).isEmpty)
+        #expect(try await store.apply(updated(show, day(6, audio: reused))).count == 1)
+        #expect(try await store.episodes(podcastID: show.id).count == 6)
+        #expect(try await store.episode(id: first)?.title == "Day 1")
+    }
+
+    @Test func oneGUIDForEveryItemIdentifiesNone() async throws {
+        let store = try makeStore()
+        func feed(_ token: Int) -> ParsedFeed {
+            parsed([Item(guid: "show", audio: "https://old.example.com/1.mp3?t=\(token)"),
+                    Item(title: "Two", guid: "show", audio: "https://old.example.com/2.mp3?t=\(token)")])
+        }
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: feed(1))
+        for token in 2...3 { #expect(try await store.apply(updated(show, feed(token))).isEmpty) }
+        #expect(Set(try await store.episodes(podcastID: show.id).compactMap { $0.audioURL?.query }) == ["t=3"])
+    }
+
+    @Test(arguments: [("One, corrected", 1_700_000_000.0), ("One", 1_700_500_000)])
+    func aNewGUIDForTheSameEpisodeIsSaved(_ title: String, _ date: Double) async throws {
+        let store = try makeStore()
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "old")]))
+        let id = try #require(try await store.episodes(podcastID: show.id).first?.id)
+        let changed = Item(title: title, guid: "new", date: Date(timeIntervalSince1970: date))
+        #expect(try await store.apply(updated(show, parsed([changed]))).isEmpty)
+        #expect(try await store.episode(id: id)?.title == title)
+        #expect(try await guids(store) == ["new"])
+
+        var moved = changed
+        moved.audio = "https://cdn.example.com/1.mp3"
+        #expect(try await store.apply(updated(show, parsed([moved]))).isEmpty)
+        #expect(try await store.episodes(podcastID: show.id).map(\.id) == [id])
+    }
+
+    /// The stored episode has dropped out of the feed, and another one has its fixed address.
+    @Test func anotherEpisodeAtAFixedAddressDoesNotRelabelTheStoredOne() async throws {
+        let store = try makeStore()
+        let latest = "https://old.example.com/latest.mp3"
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g1", audio: latest)]))
+        let next = parsed([Item(title: "Two", guid: "g2", audio: latest, date: Date(timeIntervalSince1970: 1_700_086_400))])
+        try await store.apply(updated(show, next))
+        #expect(try await store.episodes(podcastID: show.id).map(\.title) == ["One"])
+        #expect(try await guids(store) == ["g1"])
+    }
+
     // MARK: - Validators
 
     @Test func validatorsAreSentBackUntilTheAddressOrTheParserChanges() async throws {
@@ -311,6 +423,79 @@ struct StoreFeedRefreshTests {
         let stored = try await store.podcasts()
         #expect(try await store.feedRefreshRequests(for: stored).map(\.fingerprint) == [nil])
         #expect(try await store.episodes(podcastID: show.id).count == 2)
+    }
+
+    /// The backup names the episode by its first audio address, this device by its current one.
+    @Test(arguments: ["https://cdn.example.com/1.mp3", "https://cdn.example.com/1.mp3?t=2"])
+    func aRestoreFindsAnEpisodeWhoseAudioAddressChanged(_ localAudio: String) async throws {
+        let backup = try makeStore(), store = try makeStore()
+        let backupShow = try await backup.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g1")]))
+        try await backup.apply(updated(backupShow, parsed([Item(guid: "g1", audio: "https://cdn.example.com/1.mp3")])))
+        let backupID = try #require(try await backup.episodes(podcastID: backupShow.id).first?.id)
+
+        let feed = parsed([Item(guid: "g1", audio: localAudio)])
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: feed)
+        let id = try #require(try await store.episodes(podcastID: show.id).first?.id)
+        #expect(id != backupID)
+        let bookmark = Bookmark(episodeID: backupID, timestamp: 3, note: "Here")
+        for _ in 0..<2 {
+            try await store.restore(
+                podcasts: [backupShow], episodes: try await backup.allEpisodes(),
+                progress: [Progress(episodeID: backupID, position: 50, duration: 100, isFinished: false)],
+                bookmarks: [bookmark]
+            )
+        }
+        try await store.apply(updated(show, feed))
+        #expect(try await store.episodes(podcastID: show.id).map(\.id) == [id])
+        #expect(try await store.episode(id: id)?.audioURL?.absoluteString == localAudio)
+        #expect(try await store.progress(for: id)?.position == 50)
+        #expect(try await store.bookmarks(for: id).map(\.note) == ["Here"])
+    }
+
+    /// Nothing but the publisher's ID is the same.
+    @Test func aRestoreMatchesByPublisherID() async throws {
+        let backup = try makeStore(), store = try makeStore()
+        let day = Date(timeIntervalSince1970: 1_700_000_000)
+        let backupShow = try await backup.subscribe(feedURL: Self.feedURL, parsed: parsed([
+            Item(guid: "g1", date: nil), Item(title: "Gone", guid: "g0", audio: "https://old.example.com/0.mp3", date: day),
+        ]))
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([
+            Item(title: "One, corrected", guid: "g1", audio: "https://cdn.example.com/1.mp3", date: day),
+        ]))
+        let id = try #require(try await store.episodes(podcastID: show.id).first?.id)
+        try await store.restore(podcasts: [backupShow], episodes: try await backup.allEpisodes(), progress: [], bookmarks: [],
+                                guids: try await backup.episodeGUIDs())
+        let ids = try await store.episodes(podcastID: show.id).map(\.id)
+        #expect(ids.count == 2 && ids.contains(id))
+        #expect(Set(try await store.episodeGUIDs().values) == ["g0", "g1"])
+    }
+
+    @Test func aBackupFromAfterAMoveKeepsTheOldAddressKnown() async throws {
+        let store = try makeStore()
+        var show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g1")]))
+        show.feedURL = Self.newURL
+        try await store.restore(podcasts: [show], episodes: [], progress: [], bookmarks: [])
+        #expect(try await store.feedRefreshRequests(for: [show]).first?.formerURLs == [Self.feedURL])
+    }
+
+    // MARK: - Adding a preview to the Queue
+
+    @Test func aPreviewFindsTheStoredEpisodeByPublisherID() async throws {
+        let store = try makeStore()
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g1")]))
+        let id = try #require(try await store.episodes(podcastID: show.id).first?.id)
+        let fresh = parsed([Item(guid: "g1", audio: "https://old.example.com/1.mp3?t=2")]).episodes[0]
+        #expect(try await store.appendPreviewEpisode(fresh, from: show, guid: "g1") == .appended(id))
+        #expect(try await store.episodes(podcastID: show.id).map(\.audioURL) == [fresh.audioURL])
+
+        // A reused publisher ID is another episode, and a new row remembers its ID.
+        let other = parsed([Item(title: "Two", guid: "g1", audio: "https://old.example.com/2.mp3", date: Date(timeIntervalSince1970: 1_700_086_400))])
+        guard case .appended(let second) = try await store.appendPreviewEpisode(other.episodes[0], from: show, guid: "g1") else {
+            Issue.record("expected a new entry")
+            return
+        }
+        #expect(second != id)
+        #expect(try await guids(store) == ["g1", "g1"])
     }
 
     // MARK: - Future dates
