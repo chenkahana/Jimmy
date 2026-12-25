@@ -18,7 +18,7 @@ Working document for this PR, removed before review. Paths are under `Packages/J
 
 **Matching (#220).** The rules are the table at the top of `Store/Store+EpisodeMatching.swift`: GUID, audio address or ID,
 then title plus exact date. Copies that 7.3.2 left behind are updated one at a time, not merged (#244). A GUID the publisher
-reuses for another episode doesn't match, and a new GUID for the same audio replaces the old one if title or date also match.
+reuses for another episode doesn't match (so a repost with new audio and a clearly later date is a new episode, as in 7.3.2), and a new GUID for the same audio replaces the old one if title or date also match.
 Previews and restores use the same rules, so backups now carry GUIDs (`episodeGUIDs`, optional). Two items that
 resolve to one row: the first wins, so they don't take turns rewriting it. Writes happen only where a value differs. IDs
 don't change, so a download (`Downloads/<episode id>`), progress and queue place stay valid.
@@ -47,8 +47,9 @@ has, a temporary redirect. `apply` switches `feedURL` in the same transaction as
 address in `former_feed_addresses`. `podcastForFeed` looks there, and at the ID derived from the address, so following the
 old or the new address finds the moved show. Restoring a backup maps shows by address the same way.
 When the current address fails, up to three former ones are read, and the show moves back to the first that has a complete
-feed. The address it left is marked as failed: redirects to it (query ignored, for signed addresses) are read through
-without moving again, and an announcement of it is tried once a day as before. Discover and show pages compare with every
+feed that has one of the show's stored GUIDs or audio addresses, because the old domain can belong to someone else by now.
+The address it left is marked as failed: redirects to it (query ignored, for signed addresses) are read through without
+moving again. It is tried once a day, with the same check, and the show goes back when it works. Discover and show pages compare with every
 address a followed show has or had. Not done: a show can't move to an address that only a queue-only source has, because that
 means merging two shows' episodes and queue entries.
 

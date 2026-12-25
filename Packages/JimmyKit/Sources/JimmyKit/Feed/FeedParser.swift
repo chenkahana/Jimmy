@@ -53,6 +53,12 @@ nonisolated public struct ParsedFeed: Sendable {
     /// The document broke off or broke down partway, so later episodes and show fields may be missing.
     public var isPartial = false
 
+    /// Whether any item has a GUID or audio address in `known`.
+    func hasItem(in known: Set<String>) -> Bool {
+        publisherItemGUIDs.contains { $0.map(known.contains) ?? false }
+            || episodes.contains { $0.audioURL.map { known.contains($0.absoluteString) } ?? false }
+    }
+
     /// The GUIDs that only one episode has, by episode ID.
     public var uniqueGUIDs: [UUID: String] {
         let counts = Dictionary(publisherItemGUIDs.compactMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)

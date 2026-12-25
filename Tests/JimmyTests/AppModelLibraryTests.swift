@@ -315,6 +315,24 @@ final class AppModelLibraryTests: XCTestCase {
         let followed = try await model.subscribe(feedURL: oldURL)
         XCTAssertEqual(followed.id, podcast.id)
 
+        // Another show at the old address must not become a new address for this one.
+        LibraryStubURLProtocol.handler = { request in
+            guard request.url == oldURL else { return .httpError(statusCode: 410) }
+            return .ok(Data("""
+                <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Unrelated</title>
+                <itunes:new-feed-url>https://example.com/unrelated.xml</itunes:new-feed-url><item><title>Buy</title>
+                <enclosure url="https://example.com/unrelated.mp3" type="audio/mpeg"/></item></channel></rss>
+                """.utf8))
+        }
+        do {
+            _ = try await model.subscribe(feedURL: oldURL)
+            XCTFail("expected the failure of the show's own address")
+        } catch {
+            XCTAssertEqual(error as? FeedFetchError, .http(statusCode: 410))
+        }
+        let links = try await XCTUnwrap(model.readyStore).shareLinks(podcastID: podcast.id)
+        XCTAssertNotEqual(links?.movedFeedURL?.lastPathComponent, "unrelated.xml")
+
         await model.unsubscribe(podcast.id)
         await waitUntil { model.podcasts.isEmpty }
         XCTAssertEqual(discovery.followedFeedKeys(), [])
