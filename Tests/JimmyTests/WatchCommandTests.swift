@@ -99,7 +99,9 @@ final class WatchCommandTests: XCTestCase {
 
     func testPlayCommandResumesPlayback() async throws {
         let (model, episodes) = try await makeModelWithEpisodes(1)
-        await model.play(episodes[0], startPlaying: false)
+        var episode = episodes[0]
+        episode.audioURL = try makeSilentAudioFile()
+        await model.play(episode, startPlaying: false)
         XCTAssertEqual(model.playback?.isPlaying, false)
 
         await model.apply(.play)
