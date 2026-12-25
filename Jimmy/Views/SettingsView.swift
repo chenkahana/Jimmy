@@ -18,6 +18,7 @@ struct SettingsView: View {
     @Environment(JimmyThemeStore.self) private var themeStore
     @AppStorage(ShareSource.defaultsKey) private var shareSource = ShareSource.rss
     @State private var showingBackupImport = false
+    @State private var showingJSONImport = false
     @State private var importPill: ImportPillState?
     @State private var sharedFile: SharedFile?
     @State private var showingAssistant = false
@@ -64,7 +65,7 @@ struct SettingsView: View {
                 }
             backupSection
                 .fileImporter(
-                    isPresented: $viewModel.isJSONImporting,
+                    isPresented: $showingJSONImport,
                     allowedContentTypes: [.json, .plainText, .data, .text]
                 ) { result in
                     switch result {
@@ -267,7 +268,7 @@ struct SettingsView: View {
                 showingAppleHistoryImport = true
             }
             progressButton("Import Show List (JSON)", isLoading: viewModel.isJSONImporting) {
-                viewModel.isJSONImporting = true
+                showingJSONImport = true
             }
             Button("Export Subscriptions (OPML)") {
                 exportSubscriptions()

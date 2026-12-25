@@ -24,6 +24,7 @@ All notable changes to Jimmy are recorded here. The format follows
 - Restoring a backup no longer adds an episode again if its audio address has changed since.
 - Restoring a backup only changes the settings a backup holds, and skips a value it can't use.
 - When a publisher changes an episode's audio address, Jimmy updates the episode instead of adding it again. Your place, played mark, download and Queue position stay.
+- Import Show List (JSON) no longer opens the file picker again while it imports.
 - Corrected episode titles and notes arrive with the next refresh.
 - Shows, artwork and audio with an old `http://` address load over a secure connection. If a show has no secure address, Jimmy says so.
 - A show that moves to a new feed address keeps updating there, and goes back to the old address if the new one stops working.
