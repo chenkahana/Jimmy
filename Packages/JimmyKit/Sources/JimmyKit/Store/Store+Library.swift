@@ -217,8 +217,13 @@ nonisolated extension Store {
            let previous = try String.fetchOne(db, sql: "SELECT feedGUID FROM episodes WHERE id = ? AND feedGUID IS NOT NULL",
                                              arguments: [resolved.episode.id.uuidString]),
            previous != guid {
-            // A publisher reused the enclosure for a separately named item. Keep the existing
-            // association rather than relabeling that listener history as the other item.
+            // A publisher reused the enclosure or changed its GUID. Do not relabel the
+            // listener's episode as the other item. The prior Apple verification is no longer
+            // safe to surface once the publisher no longer identifies the enclosure the same way.
+            try db.execute(sql: """
+                UPDATE episode_share_links SET appleURL = NULL, appleCheckedAt = NULL
+                WHERE episodeID = ? AND (appleURL IS NOT NULL OR appleCheckedAt IS NOT NULL)
+                """, arguments: [resolved.episode.id.uuidString])
             return (resolved.episode, false, false)
         }
         return (resolved.episode, resolved.isNew, true)

@@ -26,7 +26,14 @@ struct LegacyCompatibilityTests {
         let pool = try DatabasePool(path: path)
         defer { try? pool.close() }
         return try pool.read { db in
-            try Row.fetchAll(db, sql: "SELECT * FROM \(table) ORDER BY rowid")
+            // v32 adds a nullable publisher identifier, without changing the legacy columns.
+            // Compare every old field rather than counting that intended schema addition as data loss.
+            let legacyColumns = try db.columns(in: table)
+                .map(\.name)
+                .filter { table != "episodes" || $0 != "feedGUID" }
+                .map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+                .joined(separator: ", ")
+            return try Row.fetchAll(db, sql: "SELECT \(legacyColumns) FROM \(table) ORDER BY rowid")
         }
     }
 
