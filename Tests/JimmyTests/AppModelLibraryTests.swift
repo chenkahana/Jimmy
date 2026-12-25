@@ -257,6 +257,44 @@ final class AppModelLibraryTests: XCTestCase {
         await waitForQueueCount(model, toEqual: 1)
     }
 
+    func testRefreshSendsTheSavedLastModifiedDate() async throws {
+        let sent = SentHeaders()
+        let model = makeModel { request in
+            sent.record(request.value(forHTTPHeaderField: "If-Modified-Since"))
+            return .ok(Self.feedXML(episodeCount: 1), headers: ["Last-Modified": "Mon, 01 Jan 2024 00:00:00 GMT"])
+        }
+        let podcast = try await model.subscribe(feedURL: URL(string: "https://example.com/conditional.xml")!)
+        await model.refreshAll()
+        await model.refresh(podcast.id)
+        XCTAssertEqual(sent.values, [nil, "Mon, 01 Jan 2024 00:00:00 GMT", "Mon, 01 Jan 2024 00:00:00 GMT"])
+    }
+
+    func testFollowingAMovedShowsOldAddressReturnsTheMovedShow() async throws {
+        let oldURL = URL(string: "https://example.com/old.xml")!
+        let newURL = URL(string: "https://example.com/new.xml")!
+        let model = makeModel { _ in .ok(Self.feedXML(episodeCount: 1)) }
+        let podcast = try await model.subscribe(feedURL: oldURL)
+
+        LibraryStubURLProtocol.handler = { request in
+            .ok(Self.feedXML(episodeCount: request.url == newURL ? 2 : 1, newFeedURL: newURL))
+        }
+        await model.refreshAll()
+        LibraryStubURLProtocol.handler = { request in
+            request.url == newURL ? .ok(Self.feedXML(episodeCount: 2, newFeedURL: newURL)) : .httpError(statusCode: 410)
+        }
+        await model.refreshAll()
+        XCTAssertTrue(model.lastRefreshErrors.isEmpty)
+
+        let followed = try await model.subscribe(feedURL: oldURL)
+        XCTAssertEqual(followed.id, podcast.id)
+        XCTAssertEqual(followed.feedURL, newURL)
+        let store = try XCTUnwrap(model.readyStore)
+        let shows = try await store.podcasts()
+        let episodes = try await store.episodes(podcastID: podcast.id)
+        XCTAssertEqual(shows.count, 1)
+        XCTAssertEqual(episodes.map(\.title), ["Episode 2", "Episode 1"])
+    }
+
     // MARK: - Unfollowed preview Queue
 
     func testAppendPreviewCommitsWithoutFetchingOrFollowing() async throws {
@@ -285,7 +323,8 @@ final class AppModelLibraryTests: XCTestCase {
 
     // MARK: - Fixtures
 
-    private nonisolated static func feedXML(episodeCount: Int, titlePrefix: String = "Episode") -> Data {
+    private nonisolated static func feedXML(episodeCount: Int, titlePrefix: String = "Episode", newFeedURL: URL? = nil) -> Data {
+        let move = newFeedURL.map { "<itunes:new-feed-url>\($0.absoluteString)</itunes:new-feed-url>" } ?? ""
         let items = (1...episodeCount).map { index in
             """
             <item>
@@ -297,8 +336,9 @@ final class AppModelLibraryTests: XCTestCase {
         }.joined()
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
-        <rss version="2.0"><channel>
+        <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
           <title>Sample Show</title>
+          \(move)
           <description>A sample show for tests</description>
           \(items)
         </channel></rss>
@@ -314,6 +354,14 @@ private nonisolated final class RequestCounter: @unchecked Sendable {
 
     nonisolated func record() { lock.lock(); defer { lock.unlock() }; value += 1 }
     nonisolated var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+}
+
+private nonisolated final class SentHeaders: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sent: [String?] = []
+
+    nonisolated func record(_ value: String?) { lock.lock(); defer { lock.unlock() }; sent.append(value) }
+    nonisolated var values: [String?] { lock.lock(); defer { lock.unlock() }; return sent }
 }
 
 /// Allows a test to deliver a network response exactly after a separate assertion.
@@ -347,7 +395,7 @@ final class HeldRefreshResponse: @unchecked Sendable {
 /// reaching the network.
 final class LibraryStubURLProtocol: URLProtocol, @unchecked Sendable {
     enum Response {
-        case ok(Data)
+        case ok(Data, headers: [String: String] = [:])
         case httpError(statusCode: Int)
         case heldHTTPError(HeldRefreshResponse)
     }
@@ -373,8 +421,8 @@ final class LibraryStubURLProtocol: URLProtocol, @unchecked Sendable {
         let url = request.url ?? URL(string: "https://example.com")!
 
         switch response {
-        case .ok(let data):
-            let httpResponse = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        case .ok(let data, let headers):
+            let httpResponse = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
             client?.urlProtocol(self, didReceive: httpResponse, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
             client?.urlProtocolDidFinishLoading(self)

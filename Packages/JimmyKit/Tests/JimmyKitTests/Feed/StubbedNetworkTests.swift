@@ -21,13 +21,14 @@ struct StubbedNetworkTests {
 
         let result = try await makeFetcher().fetch(from: URL(string: "https://example.com/feed.xml")!, etag: nil, lastModified: nil)
 
-        guard case let .fetched(data, etag, lastModified) = result else {
+        guard case let .fetched(data, etag, lastModified, permanentURL) = result else {
             Issue.record("expected .fetched, got \(result)")
             return
         }
         #expect(data == body)
         #expect(etag == "\"abc123\"")
         #expect(lastModified == "Wed, 01 Jan 2025 00:00:00 GMT")
+        #expect(permanentURL == nil)
     }
 
     @Test func notModifiedReturnsNotModifiedCase() async throws {

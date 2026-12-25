@@ -93,6 +93,16 @@ final class StubURLProtocol: URLProtocol {
                 client?.urlProtocol(self, didLoad: data)
                 client?.urlProtocolDidFinishLoading(self)
 
+            case .redirect(let statusCode, let location):
+                var next = request
+                next.url = location
+                if let url = request.url, let redirect = HTTPURLResponse(
+                    url: url, statusCode: statusCode, httpVersion: "HTTP/1.1",
+                    headerFields: ["Location": location.absoluteString]
+                ) {
+                    client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: redirect)
+                }
+
             case .failure(let error):
                 client?.urlProtocol(self, didFailWithError: error)
             }
@@ -138,6 +148,7 @@ final class LockedBox<Value>: @unchecked Sendable {
 struct StubResponse: Sendable {
     enum Outcome: Sendable {
         case success(statusCode: Int, headers: [String: String], data: Data)
+        case redirect(statusCode: Int, location: URL)
         case failure(Error)
     }
 
@@ -154,6 +165,10 @@ struct StubResponse: Sendable {
 
     static func status(_ code: Int, delay: TimeInterval = 0) -> StubResponse {
         StubResponse(outcome: .success(statusCode: code, headers: [:], data: Data()), delay: delay)
+    }
+
+    static func redirect(_ code: Int, to location: String) -> StubResponse {
+        StubResponse(outcome: .redirect(statusCode: code, location: URL(string: location)!))
     }
 
     static func timeout(delay: TimeInterval = 0) -> StubResponse {
