@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The result of parsing one RSS 2.0 or Atom feed document.
@@ -41,7 +42,7 @@ nonisolated public struct ParsedFeed: Sendable {
     /// `podcast:chapters` URL (a chapters-JSON file, fetched and parsed separately) for
     /// episodes that declared one, keyed by that episode's id.
     public var chaptersURLs: [UUID: URL]
-    /// The item's `<guid>` (RSS) or `<id>` (Atom), keyed by that episode's id. Not stored: other
+    /// The item's `<guid>` (RSS) or `<id>` (Atom), keyed by that episode's id. Other
     /// apps' history names episodes by it, so an import reads it from a fresh fetch.
     public var guids: [UUID: String]
     /// Publisher IDs in `episodes` order, before the enclosure-derived UUID map can alias items.
@@ -49,6 +50,8 @@ nonisolated public struct ParsedFeed: Sendable {
     /// Each episode's GUID and own public page, for sharing. Items that share an episode id but
     /// disagree get neither, and a page several items point at isn't any one episode's.
     public var links: [UUID: EpisodeShareLinks]
+    /// The document broke off or broke down partway, so later episodes and show fields may be missing.
+    public var isPartial = false
 
     public init(
         podcast: PodcastInfo,
@@ -67,6 +70,15 @@ nonisolated public struct ParsedFeed: Sendable {
         self.publisherItemGUIDs = publisherItemGUIDs
         self.links = links
     }
+
+    /// The newest episode date, leaving out dates more than a day ahead: one episode dated 2099 would
+    /// otherwise keep its show first in the Library until then.
+    public func latestEpisodeDate(now: Date = Date()) -> Date? {
+        let limit = Self.latestPlausibleDate(now: now)
+        return episodes.compactMap(\.publishedDate).filter { $0 <= limit }.max()
+    }
+
+    static func latestPlausibleDate(now: Date = Date()) -> Date { now.addingTimeInterval(86_400) }
 }
 
 /// Errors thrown by ``FeedParser``.
@@ -74,6 +86,17 @@ nonisolated public enum FeedError: Error, Sendable, Equatable {
     /// The XML could not be parsed to completion. `reason` is the underlying
     /// `XMLParser` error description, kept for diagnostics/logging.
     case malformed(reason: String)
+    /// The document isn't RSS or Atom: a web page, for example.
+    case notAFeed
+}
+
+extension FeedError: LocalizedError {
+    public nonisolated var errorDescription: String? {
+        switch self {
+        case .malformed: String(localized: "This show's feed is damaged and can't be read.")
+        case .notAFeed: String(localized: "This address isn't a podcast feed.")
+        }
+    }
 }
 
 /// Streaming RSS 2.0 / Atom parser.
@@ -83,11 +106,9 @@ nonisolated public enum FeedError: Error, Sendable, Equatable {
 /// a second in-memory copy as an XML tree.
 ///
 /// ## Policy decisions (see Feed/ README / PR description for detail)
-/// - **Malformed XML**: today's real refresh path (`FetchWorker` → `ConcreteRSSParser`)
-///   resolves its parsing continuation only from `parserDidEndDocument`; any
-///   `parseErrorOccurred` call throws and the caller (`FetchWorker`) discards everything
-///   parsed so far for that feed. This parser matches that: on a parse error we throw
-///   ``FeedError/malformed(reason:)`` and return no episodes at all — not a partial list.
+/// - **Malformed XML**: stray `&` characters are escaped and the document is parsed once more.
+///   If it still fails, the episodes that were complete are returned with
+///   ``ParsedFeed/isPartial`` set. With none, it throws ``FeedError/malformed(reason:)``.
 /// - **Items without a playable enclosure**: kept, with `audioURL == nil`, rather than
 ///   dropped. `ConcreteRSSParser` technically falls back to the item's `<link>` as an
 ///   `audioURL` when there's no enclosure, which usually makes the item survive anyway —
@@ -97,6 +118,14 @@ nonisolated public enum FeedError: Error, Sendable, Equatable {
 ///   plain `<description>` (richer HTML body — a common RSS convention); falls back to
 ///   `<description>` when there's no `content:encoded`.
 nonisolated public enum FeedParser: Sendable {
+    /// Raise this when a parser change should reach feeds that haven't changed: saved validators from
+    /// another version aren't used, so every feed is fetched and parsed again.
+    static let version = 1
+
+    public static func fingerprint(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// Parses `data` as an RSS 2.0 or Atom feed.
     ///
     /// - Parameters:
@@ -104,18 +133,28 @@ nonisolated public enum FeedParser: Sendable {
     ///   - podcastID: The id to stamp onto every parsed `Episode.podcastID`.
     ///   - feedURL: The feed's own URL — used as an input to episode/podcast ID
     ///     generation and as the base for relative chapter/transcript links.
-    /// - Throws: ``FeedError/malformed(reason:)`` if the XML cannot be parsed.
+    /// - Throws: ``FeedError/malformed(reason:)`` if no episode can be read from broken XML, and
+    ///   ``FeedError/notAFeed`` if the document is something else.
     public static nonisolated func parse(data: Data, podcastID: UUID, feedURL: URL) throws -> ParsedFeed {
+        var (handler, error) = run(data, podcastID: podcastID, feedURL: feedURL)
+        if error != nil, handler.hasFeedRoot, let repaired = StrayAmpersands.escaped(in: data) {
+            (handler, error) = run(repaired, podcastID: podcastID, feedURL: feedURL)
+        }
+        guard handler.hasFeedRoot else { throw FeedError.notAFeed }
+        var result = handler.makeResult()
+        if let error {
+            guard !result.episodes.isEmpty else { throw FeedError.malformed(reason: error) }
+            result.isPartial = true
+        }
+        return result
+    }
+
+    private static func run(_ data: Data, podcastID: UUID, feedURL: URL) -> (FeedXMLHandler, error: String?) {
         let handler = FeedXMLHandler(podcastID: podcastID, feedURL: feedURL)
         let xmlParser = XMLParser(data: data)
         xmlParser.delegate = handler
-
-        guard xmlParser.parse() else {
-            let reason = xmlParser.parserError?.localizedDescription ?? "Unknown XML parsing error"
-            throw FeedError.malformed(reason: reason)
-        }
-
-        return handler.makeResult()
+        guard !xmlParser.parse() else { return (handler, nil) }
+        return (handler, xmlParser.parserError?.localizedDescription ?? "Unknown XML parsing error")
     }
 }
 
@@ -127,6 +166,8 @@ nonisolated public enum FeedParser: Sendable {
 private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private let podcastID: UUID
     private let feedURL: URL
+
+    private(set) var hasFeedRoot = false
 
     private var elementStack: [String] = []
     private var textBuffer = ""
@@ -181,8 +222,8 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
                 title: podcastTitle.isEmpty ? nil : podcastTitle,
                 author: podcastAuthor.isEmpty ? nil : podcastAuthor,
                 description: podcastDescription.isEmpty ? nil : podcastDescription,
-                artworkURL: podcastArtworkURLString.flatMap { URL(string: $0) },
-                newFeedURL: newFeedURLString.flatMap { URL(string: $0) },
+                artworkURL: podcastArtworkURLString.flatMap { URL(string: $0) }.map(SecureURL.upgraded),
+                newFeedURL: webURL(newFeedURLString),
                 siteURL: PublicLink.page(webURL(siteURLString)),
                 isUnlisted: isUnlisted
             ),
@@ -217,6 +258,10 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
         qualifiedName qName: String?,
         attributes attributeDict: [String: String] = [:]
     ) {
+        if !hasFeedRoot {
+            hasFeedRoot = ["rss", "rdf:rdf", "feed"].contains(elementName.lowercased())
+            guard hasFeedRoot else { return parser.abortParsing() }
+        }
         elementStack.append(elementName)
         textBuffer = ""
 
@@ -377,10 +422,9 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
-        // XMLParser calls this once and stops; FeedParser.parse(_:) surfaces it via the
-        // `xmlParser.parse()` return value / `parserError`, so there is nothing to do here
-        // beyond letting the error propagate. We deliberately do not stash any
-        // episodes parsed so far — see the malformed-XML policy note on FeedParser.
+        // XMLParser calls this once and stops; FeedParser.parse(_:) reads it from the
+        // `xmlParser.parse()` return value / `parserError`. An item still open here was never
+        // finished, so it isn't in `episodes`.
     }
 
     // MARK: - Episode construction
@@ -427,7 +471,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
             audioURL: audioURL,
             publishedDate: publishedDate,
             duration: FeedDurationParser.duration(from: durationText),
-            artworkURL: artworkURLString.flatMap { URL(string: $0) },
+            artworkURL: artworkURLString.flatMap { URL(string: $0) }.map(SecureURL.upgraded),
             description: description.isEmpty ? nil : description
         )
         episodes.append(episode)
