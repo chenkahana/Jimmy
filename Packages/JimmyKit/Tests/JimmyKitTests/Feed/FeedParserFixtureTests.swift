@@ -186,11 +186,11 @@ struct FeedParserFixtureTests {
 
     // MARK: - Malformed XML
 
-    @Test func malformedXMLThrowsAndDiscardsEverything() throws {
+    @Test func malformedXMLKeepsTheEpisodesThatWereComplete() throws {
         let data = try FeedFixtures.data("22_malformed_xml_unclosed_tag.xml")
-        #expect(throws: FeedError.self) {
-            _ = try FeedParser.parse(data: data, podcastID: FeedFixtures.samplePodcastID, feedURL: FeedFixtures.sampleFeedURL)
-        }
+        let parsed = try FeedParser.parse(data: data, podcastID: FeedFixtures.samplePodcastID, feedURL: FeedFixtures.sampleFeedURL)
+        #expect(parsed.isPartial)
+        #expect(parsed.episodes.map(\.title) == ["Episode 1: Valid"])
     }
 
     // MARK: - Performance

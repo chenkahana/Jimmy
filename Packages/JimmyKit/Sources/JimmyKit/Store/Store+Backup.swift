@@ -36,6 +36,8 @@ nonisolated extension Store {
                     reconciledFeeds[podcast.id] = podcast.feedURL
                 }
                 try podcast.save(db)
+                // A backup can be older than the last refresh, or hold fewer episodes. Read the feed in full next time.
+                try Self.saveValidators(etag: nil, lastModified: nil, fingerprint: nil, for: podcast, db: db)
                 if reconciledFeeds[podcast.id] != nil {
                     try db.execute(sql: "DELETE FROM queue_only_sources WHERE podcastID = ?", arguments: [id])
                 }
