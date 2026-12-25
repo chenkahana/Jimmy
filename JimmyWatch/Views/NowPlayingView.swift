@@ -43,6 +43,8 @@ struct NowPlayingView: View {
                     }
                     .accessibilityLabel("Skip Forward")
                 }
+                // The same order in right-to-left languages, so the arrows point outward.
+                .environment(\.layoutDirection, .leftToRight)
                 .buttonStyle(.plain)
             }
             .padding()
