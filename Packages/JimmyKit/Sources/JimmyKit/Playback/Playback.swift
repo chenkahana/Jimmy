@@ -342,6 +342,20 @@ public final class Playback {
         play()
     }
 
+    /// Replaces the player after iOS restarted its audio service, which leaves the old one dead.
+    /// The episode stays at its position, paused, until the listener presses Play.
+    func recoverFromMediaServicesReset() async {
+        guard hasLoadedPlayableItem, let url = standalone?.file ?? currentEpisode.flatMap(resolveAudioURL) else { return }
+        endNaturalHandoff()
+        clearPendingSkip()
+        isPlaying = false
+        itemFailed = false
+        // At once rather than on the next Play, so nothing the dead item still reports moves the position.
+        engine.load(url: url, startPosition: position)
+        engine.setSilenceRanges(silenceRanges, enabled: skipSilenceEnabled)
+        await flush()
+    }
+
     public func pause() async {
         endNaturalHandoff()
         clearPendingSkip()
