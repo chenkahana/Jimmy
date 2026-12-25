@@ -3,8 +3,8 @@ import SwiftUI
 /// A system empty state: a symbol, a title, one sentence about what will appear, and at most two actions.
 struct EmptyStateView: View {
     let icon: String
-    let title: String
-    let subtitle: String
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
     var primaryAction: JimmyEmptyStateAction?
     var secondaryAction: JimmyEmptyStateAction?
 

@@ -45,10 +45,10 @@ struct EpisodeRowModel: Equatable {
 
     /// "Played", "38 min left" or "58 min"; nil when the length is unknown.
     var timeLabel: String? {
-        if isPlayed { return "Played" }
+        if isPlayed { return String(localized: "Played") }
         guard let duration, duration.isFinite, duration > 0 else { return nil }
         if progress != nil {
-            return "\(QueueTimeFormat.duration(max(0, duration - position))) left"
+            return QueueTimeFormat.timeLeft(duration - position)
         }
         return QueueTimeFormat.duration(duration)
     }
@@ -85,9 +85,9 @@ struct EpisodeRowModel: Equatable {
         if let show = visibleShowTitle(for: style) { parts.append(show) }
         parts += detailParts(for: style, omitsPlayed: omitsPlayed)
         if isCurrent {
-            parts.append(isPlaying ? "Playing" : "Paused")
+            parts.append(isPlaying ? String(localized: "Playing") : String(localized: "Paused"))
         } else if style.marksUnplayed, !isPlayed, progress == nil {
-            parts.append("Unplayed")
+            parts.append(String(localized: "Unplayed"))
         }
         if let reason { parts.append(reason) }
         return parts.joined(separator: ", ")

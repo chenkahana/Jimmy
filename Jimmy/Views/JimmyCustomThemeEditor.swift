@@ -82,7 +82,7 @@ struct JimmyCustomThemeEditor: View {
     }
     private var palette: JimmyThemePalette? { try? checked.get() }
     private var appearance: JimmyThemeAppearance? {
-        palette.map { .init(name: trimmedName.isEmpty ? "Custom Theme" : trimmedName, scheme: scheme, palette: $0) }
+        palette.map { .init(name: trimmedName.isEmpty ? String(localized: "Custom Theme") : trimmedName, scheme: scheme, palette: $0) }
     }
 
     private var validationMessage: LocalizedStringKey {

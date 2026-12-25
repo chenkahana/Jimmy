@@ -56,13 +56,13 @@ struct FeedbackFormView: View {
             isSubmitting = false
             if success {
                 // Close as soon as the send completes; VoiceOver hears the outcome the screen no longer shows.
-                AccessibilityService.shared.announce("Feedback sent")
+                AccessibilityService.shared.announce(String(localized: "Feedback sent"))
                 dismiss()
             } else {
                 if let message = message, !message.isEmpty {
-                    statusMessage = "Error: \(message)"
+                    statusMessage = String(localized: "Error: \(message)")
                 } else {
-                    statusMessage = "Submission failed. Please try again."
+                    statusMessage = String(localized: "Submission failed. Please try again.")
                 }
             }
         }

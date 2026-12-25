@@ -1,0 +1,56 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSAppleMusicUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To import your Apple Podcasts subscriptions"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לייבוא המינויים שלך מ-Apple Podcasts"
+          }
+        }
+      }
+    },
+    "Audio File": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קובץ שמע"
+          }
+        }
+      }
+    },
+    "Opus Audio File": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קובץ שמע Opus"
+          }
+        }
+      }
+    },
+    "OPML Subscription List": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רשימת מינויים OPML"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

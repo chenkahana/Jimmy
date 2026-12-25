@@ -23,7 +23,8 @@ struct PlaybackFailureAlert: ViewModifier {
                 Task { appModel.playback?.play() }
             }
             if appModel.nextPlayableInQueue(after: failure.episodeID) != nil {
-                Button("Play Next") {
+                Button(LocalizedStringResource("playbackFailure.playNext", defaultValue: "Play Next",
+                                               comment: "Skips the episode that failed and plays the next one in the Queue")) {
                     Task { await appModel.playNextInQueue(afterFailureOf: failure.episodeID) }
                 }
             }

@@ -110,7 +110,7 @@ struct PreviewPodcastDetailView: View {
             .listRowSeparator(.hidden)
         } else if filteredAndSortedEpisodes.isEmpty {
             JimmyUnavailableView(
-                episodes.isEmpty ? "No Episodes" : "No \(filterOption.rawValue) Episodes",
+                episodes.isEmpty ? "No Episodes" : filterOption.emptyTitle,
                 systemImage: "list.bullet",
                 description: episodes.isEmpty ? Text("Episodes appear here when the show publishes them.") : nil
             )
@@ -165,8 +165,8 @@ struct PreviewPodcastDetailView: View {
             Task {
                 do {
                     switch try await appModel.appendPreviewEpisode(episode.asPlaybackEpisode(), from: podcast) {
-                    case .appended: ToastCenter.shared.show("Added to Queue")
-                    case .alreadyQueued: ToastCenter.shared.show("Already in Queue")
+                    case .appended: ToastCenter.shared.show(String(localized: "Added to Queue"))
+                    case .alreadyQueued: ToastCenter.shared.show(String(localized: "Already in Queue"))
                     }
                 } catch {
                     logger.error("Couldn't persist preview episode in Queue: \(error)")
@@ -403,12 +403,12 @@ private struct PodcastPage<Rows: View>: View {
                 Menu("Filter and Sort", systemImage: "line.3.horizontal.decrease") {
                     Picker("Filter", selection: $filterOption) {
                         ForEach([PodcastDetailViewModel.EpisodeFilter.all, .unplayed, .played]) { option in
-                            Text(option == .all ? "All Episodes" : option.rawValue).tag(option)
+                            Text(option.title).tag(option)
                         }
                     }
                     Picker("Sort", selection: $sortOrder) {
                         ForEach([PodcastDetailViewModel.EpisodeSortOrder.newestFirst, .oldestFirst]) { order in
-                            Text(order.rawValue).tag(order)
+                            Text(order.title).tag(order)
                         }
                     }
                 }

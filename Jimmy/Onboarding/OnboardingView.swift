@@ -241,10 +241,12 @@ struct ImportSourceView: View {
                 } header: {
                     Text("With a Mac")
                 } footer: {
-                    Text("On any Mac signed in with your Apple ID, the free Podcast Export app reads "
-                        + "your Apple Podcasts library, played episodes included. Share its OPML and "
-                        + "Listening History.json to Jimmy, and your shows, played episodes and "
-                        + "progress all come over.")
+                    Text("""
+                        On any Mac signed in with your Apple ID, the free Podcast Export app reads \
+                        your Apple Podcasts library, played episodes included. Share its OPML and \
+                        Listening History.json to Jimmy, and your shows, played episodes and \
+                        progress all come over.
+                        """)
                 }
             }
 
@@ -253,8 +255,10 @@ struct ImportSourceView: View {
                     Button(source.startTitle) { openURL(startURL) }
                 } footer: {
                     if source == .applePodcasts {
-                        Text("Shows with a private feed aren't in the Apple Podcasts directory, "
-                            + "so the shortcut can't bring them.")
+                        Text("""
+                            Shows with a private feed aren't in the Apple Podcasts directory, \
+                            so the shortcut can't bring them.
+                            """)
                     }
                 }
             }
@@ -273,7 +277,7 @@ struct ImportSourceView: View {
         }
     }
 
-    private var stepsHeader: String {
+    private var stepsHeader: LocalizedStringKey {
         source == .spotify && SpotifyConfig.isConfigured ? "Without Signing In" : "Steps"
     }
 
@@ -329,7 +333,7 @@ struct ImportSourceView: View {
                 additionalHeaderFields: [:]
             )
             guard let code = api.authorizationCode(from: callback, expectedState: state) else {
-                signInError = "Spotify didn't confirm the sign-in. Try again."
+                signInError = String(localized: "Spotify didn't confirm the sign-in. Try again.")
                 return
             }
             onStart { session, model in

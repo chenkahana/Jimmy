@@ -19,9 +19,9 @@ nonisolated public enum FeedFetchError: Error, Sendable, Equatable {
 extension FeedFetchError: LocalizedError {
     public nonisolated var errorDescription: String? {
         switch self {
-        case .invalidResponse: String(localized: "The show's server sent an answer Jimmy can't read.")
-        case .http(let statusCode): String(localized: "The show's server answered with an error (\(statusCode)).")
-        case .insecureAddress: String(localized: "This show's address isn't secure, and there is no secure version of it.")
+        case .invalidResponse: String(localized: "The show's server sent an answer Jimmy can't read.", bundle: .module)
+        case .http(let statusCode): String(localized: "The show's server answered with an error (\(statusCode)).", bundle: .module)
+        case .insecureAddress: String(localized: "This show's address isn't secure, and there is no secure version of it.", bundle: .module)
         }
     }
 }

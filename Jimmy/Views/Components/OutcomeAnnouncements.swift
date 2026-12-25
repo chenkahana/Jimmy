@@ -14,9 +14,9 @@ struct OutcomeAnnouncements: ViewModifier {
                 for (episodeID, state) in new
                 where (state == .done || state == .failed) && (old[episodeID] == .queued || old[episodeID] == .downloading) {
                     Task {
-                        let title = await appModel.episode(id: episodeID)?.title ?? "Episode"
+                        let title = await appModel.episode(id: episodeID)?.title ?? String(localized: "Episode")
                         AccessibilityService.shared.announce(
-                            state == .done ? "Downloaded \(title)" : "Couldn't download \(title)"
+                            state == .done ? String(localized: "Downloaded \(title)") : String(localized: "Couldn't download \(title)")
                         )
                     }
                 }
@@ -31,7 +31,7 @@ struct OutcomeAnnouncements: ViewModifier {
                 case .endOfEpisode: !(appModel.playback?.isPlaying ?? false)
                 }
                 sleepRemaining = nil
-                if ranOut { AccessibilityService.shared.announce("Sleep timer ended") }
+                if ranOut { AccessibilityService.shared.announce(String(localized: "Sleep timer ended")) }
             }
     }
 }

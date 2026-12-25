@@ -21,13 +21,13 @@ class FeedbackService {
     ///   - completion: Called with a success flag and an optional message on failure
     func submit(name: String, notes: String, completion: @escaping (Bool, String?) -> Void) {
         guard let url = endpointURL else {
-            completion(false, "No endpoint URL configured")
+            completion(false, String(localized: "No endpoint URL configured"))
             return
         }
 
         let payload = ["name": name, "notes": notes]
         guard let httpBody = try? JSONSerialization.data(withJSONObject: payload) else {
-            completion(false, "Failed to encode payload")
+            completion(false, String(localized: "Failed to encode payload"))
             return
         }
 

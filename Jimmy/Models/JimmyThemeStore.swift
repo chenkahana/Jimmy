@@ -66,7 +66,7 @@ nonisolated struct JimmyThemeAppearance: Equatable, Sendable {
     var scheme: JimmyThemeScheme?
     var palette: JimmyThemePalette?
 
-    static let system = Self(name: "System", scheme: nil, palette: nil)
+    static let system = Self(name: String(localized: "System"), scheme: nil, palette: nil)
 }
 
 extension JimmyThemeAppearance {
@@ -138,13 +138,13 @@ extension JimmyThemeAppearance {
     }
 
     var active: JimmyThemeAppearance { preview ?? (appearance(for: committed) ?? .system) }
-    var selectedName: String { appearance(for: committed)?.name ?? "System" }
+    var selectedName: String { appearance(for: committed)?.name ?? JimmyThemeAppearance.system.name }
 
     func appearance(for choice: JimmyThemeChoice) -> JimmyThemeAppearance? {
         switch choice {
         case .system: .system
-        case .nativeLight: .init(name: "Light", scheme: .light, palette: nil)
-        case .nativeDark: .init(name: "Dark", scheme: .dark, palette: nil)
+        case .nativeLight: .init(name: String(localized: "Light"), scheme: .light, palette: nil)
+        case .nativeDark: .init(name: String(localized: "Dark"), scheme: .dark, palette: nil)
         case .preset(let id): presets.first { $0.id == id }.map { .init(name: $0.name, scheme: $0.scheme, palette: $0.palette) }
         case .custom(let id): custom.first { $0.id == id }.map { .init(name: $0.name, scheme: $0.scheme, palette: $0.palette) }
         }

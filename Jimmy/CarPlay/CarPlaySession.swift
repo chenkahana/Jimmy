@@ -82,12 +82,12 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
         self.nowPlayingTemplate = nowPlayingTemplate
         self.playOrder = playOrder
         queueTemplate = Self.tab(
-            "Queue", symbol: "list.bullet",
-            empty: "Your queue is empty", hint: "Episodes you add on iPhone appear here."
+            String(localized: "Queue"), symbol: "list.bullet",
+            empty: String(localized: "Your queue is empty"), hint: String(localized: "Episodes you add on iPhone appear here.")
         )
         libraryTemplate = Self.tab(
-            "Library", symbol: "square.stack",
-            empty: "No shows yet", hint: "Shows you follow on iPhone appear here."
+            String(localized: "Library"), symbol: "square.stack",
+            empty: String(localized: "No shows yet"), hint: String(localized: "Shows you follow on iPhone appear here.")
         )
         super.init()
         refreshQueue()
@@ -163,7 +163,7 @@ final class CarPlaySession: NSObject, CPTabBarTemplateDelegate {
               interfaceController.templates.count < limits.templateDepth else { return false }
 
         let template = CPListTemplate(title: podcast.title, sections: [section(for: rows)])
-        template.emptyViewTitleVariants = ["No episodes"]
+        template.emptyViewTitleVariants = [String(localized: "No episodes")]
         let pushed = (try? await interfaceController.pushTemplate(template, animated: true)) ?? false
         guard pushed, isActive else { return false }
         pushedEpisodeList = (template, rows)

@@ -228,7 +228,7 @@ struct QueueView: View {
                     if removal.episodes.count == 1, let episode = removal.episodes.first {
                         Text("Removed “\(episode.title)”")
                     } else {
-                        Text("Removed ^[\(removal.episodes.count) episode](inflect: true)")
+                        Text("Removed \(removal.episodes.count) episodes")
                     }
                 }
                 .lineLimit(1)
@@ -449,7 +449,7 @@ struct QueueView: View {
 
     /// "4 episodes · 2 h 14 min left"
     private var summary: some View {
-        let count = episodes.count == 1 ? "1 episode" : "\(episodes.count) episodes"
+        let count = String(localized: "\(episodes.count) episodes")
         let remaining = episodes
             .filter { !$0.status.contains(.played) }
             .reduce(0) { $0 + $1.remainingTime }
@@ -457,10 +457,10 @@ struct QueueView: View {
             HStack(spacing: JimmyDesign.Spacing.lg) {
                 Label(count, systemImage: "list.bullet")
                 if remaining > 0 {
-                    Label("\(QueueTimeFormat.duration(remaining)) left", systemImage: "clock")
+                    Label(QueueTimeFormat.timeLeft(remaining), systemImage: "clock")
                 }
             }
-            Text(remaining > 0 ? "\(count) · \(QueueTimeFormat.duration(remaining)) left" : count)
+            Text(remaining > 0 ? QueueTimeFormat.line([count, QueueTimeFormat.timeLeft(remaining)]) : count)
         }
         .font(.jimmy(.subheadline, weight: .medium))
         .monospacedDigit()
@@ -594,7 +594,7 @@ extension QueueView {
         removeButton(episode)
     }
 
-    private func heading(_ text: String, icon: String) -> some View {
+    private func heading(_ text: LocalizedStringKey, icon: String) -> some View {
         Label(text, systemImage: icon)
             .font(.jimmy(.headline, weight: .bold))
             .foregroundStyle(palette.text, palette.muted)

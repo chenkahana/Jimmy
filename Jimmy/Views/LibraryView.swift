@@ -113,7 +113,7 @@ struct LibraryView: View {
                 }
             }
             .alert(
-                "Unfollow \(podcastToUnsubscribe?.title ?? "Show")?",
+                "Unfollow \(podcastToUnsubscribe?.title ?? String(localized: "Show"))?",
                 isPresented: Binding(
                     get: { podcastToUnsubscribe != nil },
                     set: { if !$0 { podcastToUnsubscribe = nil } }
@@ -250,7 +250,7 @@ struct LibraryView: View {
 
     private var refreshErrorsRow: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Couldn't refresh ^[\(appModel.lastRefreshErrors.count) show](inflect: true).")
+            Text("Couldn't refresh \(appModel.lastRefreshErrors.count) shows.")
                 .foregroundStyle(.secondary)
             Spacer(minLength: JimmyDesign.Spacing.sm)
             Button("Try Again") {

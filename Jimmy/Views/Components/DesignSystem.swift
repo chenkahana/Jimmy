@@ -175,7 +175,7 @@ extension View {
 }
 
 struct JimmyButtonAction {
-    let label: String
+    let label: LocalizedStringKey
     let systemImage: String
     let action: () -> Void
 }
@@ -189,7 +189,7 @@ struct JimmyScreenBackground: View {
 }
 
 struct JimmyPrimaryButton: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     var isLoading: Bool = false
     let action: () -> Void

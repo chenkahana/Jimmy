@@ -25,13 +25,13 @@ private nonisolated extension SystemLanguageModel.Availability.UnavailableReason
     var assistantDescription: String {
         switch self {
         case .deviceNotEligible:
-            return "This device doesn't support Apple Intelligence."
+            return String(localized: "This device doesn't support Apple Intelligence.")
         case .appleIntelligenceNotEnabled:
-            return "Turn on Apple Intelligence in Settings to use the assistant."
+            return String(localized: "Turn on Apple Intelligence in Settings to use the assistant.")
         case .modelNotReady:
-            return "The on-device model is still downloading. Try again in a bit."
+            return String(localized: "The on-device model is still downloading. Try again in a bit.")
         @unknown default:
-            return "The assistant isn't available right now."
+            return String(localized: "The assistant isn't available right now.")
         }
     }
 }

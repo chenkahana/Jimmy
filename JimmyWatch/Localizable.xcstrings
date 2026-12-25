@@ -1,0 +1,86 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Open Jimmy on Your iPhone": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לפתוח את Jimmy ב-iPhone"
+          }
+        }
+      }
+    },
+    "Jimmy needs your iPhone nearby to show what's playing.": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כדי להציג מה מתנגן, ה-iPhone צריך להיות בקרבת מקום."
+          }
+        }
+      }
+    },
+    "Skip Back": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג אחורה"
+          }
+        }
+      }
+    },
+    "Skip Forward": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דילוג קדימה"
+          }
+        }
+      }
+    },
+    "Nothing Is Playing": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין השמעה כרגע"
+          }
+        }
+      }
+    },
+    "Queue Is Empty": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התור ריק"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסרה"
+          }
+        }
+      }
+    },
+    "No Recent Episodes": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין פרקים אחרונים"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

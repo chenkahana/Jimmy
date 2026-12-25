@@ -19,9 +19,9 @@ struct LibraryDownloadsList: View {
         if !done.isEmpty {
             Group {
                 if let bytesOnDevice {
-                    Text("^[\(done.count) episode](inflect: true) · \(bytesOnDevice.formatted(.byteCount(style: .file))) on this iPhone")
+                    Text("\(done.count) episodes · \(bytesOnDevice.formatted(.byteCount(style: .file))) on this iPhone")
                 } else {
-                    Text("^[\(done.count) episode](inflect: true) on this iPhone")
+                    Text("\(done.count) episodes on this iPhone")
                 }
             }
             .font(.jimmy(.footnote))
@@ -51,7 +51,7 @@ struct LibraryDownloadsList: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ rows: [JimmyKit.EpisodeListItem]) -> some View {
+    private func section(_ title: LocalizedStringKey, _ rows: [JimmyKit.EpisodeListItem]) -> some View {
         if !rows.isEmpty {
             Text(title)
                 .font(.jimmy(.headline))
@@ -208,7 +208,7 @@ private struct DownloadRow: View {
         var parts: [String] = []
         if let title = podcast?.title, !title.isEmpty { parts.append(title) }
         switch state {
-        case .queued: parts.append("Waiting")
+        case .queued: parts.append(String(localized: "Waiting"))
         case .downloading:
             parts.append(progress.formatted(.percent.precision(.fractionLength(0))))
         case .failed:
@@ -218,6 +218,6 @@ private struct DownloadRow: View {
                 parts.append(QueueTimeFormat.duration(duration))
             }
         }
-        return parts.joined(separator: " · ")
+        return QueueTimeFormat.line(parts)
     }
 }

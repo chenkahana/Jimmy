@@ -34,7 +34,7 @@
 | Discover | גילוי | | Podcast | פודקאסט |
 | Settings | הגדרות | | Follow / Unfollow | מעקב / הפסקת מעקב |
 | Play / Pause | ניגון / השהיה | | Following | במעקב |
-| Played / Unplayed | הושמע / לא הושמע | | Chapters | פרקי משנה |
+| Played / Unplayed | הושמע / לא הושמע | | Chapters | מקטעים |
 | Playback | השמעה | | Bookmark | סימנייה |
 | Download | הורדה | | Transcript | תמלול |
 | Now Playing / Up Next | מתנגן כעת / הבאים בתור | | Sleep timer | טיימר שינה |

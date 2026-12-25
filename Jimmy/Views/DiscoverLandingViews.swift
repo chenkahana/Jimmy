@@ -94,6 +94,14 @@ struct DiscoverShelf: View {
 
 // MARK: - Topics
 
+/// Apple names its topics in English for the chart Jimmy shows.
+enum DiscoverTopic {
+    /// The topic in the app's language; one Jimmy doesn't know keeps Apple's name.
+    static func title(_ name: String) -> String {
+        Bundle.main.localizedString(forKey: name, value: name, table: "Topics")
+    }
+}
+
 /// All plus every topic in the chart. The selected chip is filled, so the scope never depends on color alone.
 struct DiscoverTopicChips: View {
     let topics: [String]
@@ -102,9 +110,9 @@ struct DiscoverTopicChips: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: JimmyDesign.Spacing.sm) {
-                chip("All", isSelected: selection == nil) { selection = nil }
+                chip(String(localized: "All"), label: String(localized: "All Topics"), isSelected: selection == nil) { selection = nil }
                 ForEach(topics, id: \.self) { topic in
-                    chip(topic, isSelected: selection == topic) { selection = topic }
+                    chip(DiscoverTopic.title(topic), isSelected: selection == topic) { selection = topic }
                 }
             }
         }
@@ -112,7 +120,9 @@ struct DiscoverTopicChips: View {
         .scrollIndicators(.hidden)
     }
 
-    private func chip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func chip(
+        _ title: String, label: String? = nil, isSelected: Bool, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.jimmy(.subheadline))
@@ -123,7 +133,7 @@ struct DiscoverTopicChips: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title == "All" ? "All Topics" : title)
+        .accessibilityLabel(label ?? title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

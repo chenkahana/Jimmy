@@ -13,8 +13,12 @@ enum QueueTimeFormat {
         let totalMinutes = max(1, Int((seconds / 60).rounded(.up)))
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
-        if hours == 0 { return "\(minutes) min" }
-        return minutes == 0 ? "\(hours) h" : "\(hours) h \(minutes) min"
+        if hours == 0 { return String(localized: "\(minutes) min") }
+        return minutes == 0 ? String(localized: "\(hours) h") : String(localized: "\(hours) h \(minutes) min")
+    }
+
+    static func timeLeft(_ seconds: TimeInterval) -> String {
+        String(localized: "\(duration(max(0, seconds))) left")
     }
 
     static func age(of date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
@@ -25,9 +29,9 @@ enum QueueTimeFormat {
         ).day ?? 0
         switch days {
         case ..<1:
-            return "Today"
+            return String(localized: "Today")
         case 1..<7:
-            return "\(days)d"
+            return String(localized: "\(days)d")
         default:
             let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
             return sameYear

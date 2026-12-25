@@ -1,0 +1,72 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Soft black and silver": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שחור רך וכסף"
+          }
+        }
+      }
+    },
+    "Clear white and cobalt": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לבן נקי וקובלט"
+          }
+        }
+      }
+    },
+    "Charcoal, amber and steel blue": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פחם, ענבר וכחול פלדה"
+          }
+        }
+      }
+    },
+    "Midnight ink and electric mint": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דיו של חצות ומנטה חשמלית"
+          }
+        }
+      }
+    },
+    "Warm paper and aged copper": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נייר חם ונחושת עתיקה"
+          }
+        }
+      }
+    },
+    "Sea fog and deep teal": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערפל ים וטורקיז עמוק"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

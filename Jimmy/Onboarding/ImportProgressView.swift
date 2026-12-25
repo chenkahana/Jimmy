@@ -79,10 +79,10 @@ struct ImportProgressView: View {
 
     private var headline: String {
         switch session.phase {
-        case .idle, .reading: "Looking for your shows…"
-        case .addingShows, .importingHistory: "Found \(Self.count(session.rows.count, "show"))"
-        case .finished: session.addedCount == 0 ? "No shows added" : "Added \(Self.count(session.addedCount, "show"))"
-        case .failed: "Nothing imported"
+        case .idle, .reading: String(localized: "Looking for your shows…")
+        case .addingShows, .importingHistory: String(localized: "Found \(session.rows.count) shows")
+        case .finished: session.addedCount == 0 ? String(localized: "No shows added") : String(localized: "Added \(session.addedCount) shows")
+        case .failed: String(localized: "Nothing imported")
         }
     }
 
@@ -91,23 +91,21 @@ struct ImportProgressView: View {
         case .idle, .reading:
             return []
         case .addingShows:
-            return ["Adding \(session.doneCount) of \(session.rows.count)…"]
+            return [String(localized: "Adding \(session.doneCount) of \(session.rows.count)…")]
         case .importingHistory:
-            return ["Importing listening history…"]
+            return [String(localized: "Importing listening history…")]
         case .failed(let message):
             return [message]
         case .finished:
             var lines: [String] = []
             if session.playedCount > 0 {
-                lines.append("\(Self.count(session.playedCount, "episode")) marked played.")
+                lines.append(String(localized: "\(session.playedCount) episodes marked played."))
             }
             if session.queuedCount > 0 {
-                lines.append("\(Self.count(session.queuedCount, "episode")) to pick up, now in your Queue.")
+                lines.append(String(localized: "\(session.queuedCount) episodes to pick up, now in your Queue."))
             }
             if session.notFoundCount > 0 {
-                lines.append(session.notFoundCount == 1
-                    ? "1 show has no public feed we could find."
-                    : "\(session.notFoundCount.formatted()) shows have no public feed we could find.")
+                lines.append(String(localized: "\(session.notFoundCount) shows have no public feed we could find."))
             }
             return lines
         }
@@ -143,10 +141,6 @@ struct ImportProgressView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, JimmyDesign.Spacing.lg)
         .padding(.bottom, JimmyDesign.Spacing.sm)
-    }
-
-    static func count(_ value: Int, _ noun: String) -> String {
-        "\(value.formatted()) \(value == 1 ? noun : noun + "s")"
     }
 }
 

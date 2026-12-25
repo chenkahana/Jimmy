@@ -13,7 +13,7 @@ public nonisolated enum ShowUpdatedLabel {
         let age = now.timeIntervalSince(date)
         // A date in the future (clock skew, scheduled feed) reads as "just now".
         if age < 3600 {
-            return String(localized: "Updated just now")
+            return String(localized: "Updated just now", bundle: .module)
         }
         if age < 7 * 86_400 {
             let formatter = RelativeDateTimeFormatter()
@@ -21,13 +21,16 @@ public nonisolated enum ShowUpdatedLabel {
             formatter.calendar = calendar
             formatter.unitsStyle = .abbreviated
             let relative = formatter.localizedString(for: date, relativeTo: now)
-            return String(localized: "Updated \(relative)")
+            return String(localized: "Updated \(relative)", bundle: .module)
         }
         var style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar)
         if calendar.isDate(date, equalTo: now, toGranularity: .year) {
             style = Date.FormatStyle(locale: locale, calendar: calendar).month(.abbreviated).day()
         }
-        return String(localized: "Updated \(date.formatted(style))")
+        return String(
+            localized: "updatedOnDate", defaultValue: "Updated \(date.formatted(style))", bundle: .module,
+            comment: "The date of a show's latest episode, more than a week ago"
+        )
     }
 
     /// "9+" past nine so the pill never grows wide.

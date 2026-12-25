@@ -130,8 +130,8 @@ public nonisolated struct Episode: Identifiable, Codable, Equatable, Sendable, F
     /// Formatted remaining time string (e.g., "30:15 left")
     public var formattedRemainingTime: String {
         let remaining = remainingTime
-        guard remaining > 0 else { return "Finished" }
-        return "\(formatTime(remaining)) left"
+        guard remaining > 0 else { return String(localized: "Finished") }
+        return String(localized: "\(formatTime(remaining)) left")
     }
     
     /// Helper to format time intervals into human-readable strings

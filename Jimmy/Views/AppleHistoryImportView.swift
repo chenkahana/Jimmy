@@ -21,11 +21,15 @@ struct AppleHistoryImportView: View {
             Form {
                 Section {
                     step(1, "On your iPhone or Mac, sign in at [privacy.apple.com](https://privacy.apple.com).")
-                    step(2, "Choose Request a copy of your data, select Apple Media Services information, "
-                         + "and submit. Apple emails you when it's ready, usually within a few days.")
+                    step(2, """
+                        Choose Request a copy of your data, select Apple Media Services information, \
+                        and submit. Apple emails you when it's ready, usually within a few days.
+                        """)
                     step(3, "Download it and open the Apple Media Services zip in Files.")
-                    step(4, "In Stores Activity, then Apple TV and Podcast Information, "
-                         + "pick Podcasts Playstate.csv below.")
+                    step(4, """
+                        In Stores Activity, then Apple TV and Podcast Information, \
+                        pick Podcasts Playstate.csv below.
+                        """)
                 } header: {
                     Text("Get Your History From Apple")
                 }
@@ -42,8 +46,10 @@ struct AppleHistoryImportView: View {
                     }
                     .disabled(isImporting)
                 } footer: {
-                    footer("Only shows you follow in Jimmy get their history; Jimmy won't follow anything new. "
-                           + "A Listening History.json from Podcast Export on a Mac works too.")
+                    footer("""
+                        Only shows you follow in Jimmy get their history; Jimmy won't follow anything new. \
+                        A Listening History.json from Podcast Export on a Mac works too.
+                        """)
                 }
 
                 result
@@ -119,36 +125,36 @@ struct AppleHistoryImportView: View {
             do {
                 phase = .done(try await ListeningHistoryImporter.importHistory(from: url, model: model))
             } catch ImportError.malformed {
-                phase = .failed("That isn't a Podcasts Playstate.csv or Listening History.json file.")
+                phase = .failed(String(localized: "That isn't a Podcasts Playstate.csv or Listening History.json file."))
             } catch {
-                phase = .failed("Couldn't import: \(error.localizedDescription)")
+                phase = .failed(String(localized: "Couldn't import: \(error.localizedDescription)"))
             }
         }
     }
 
-    private func skippedReason(_ summary: HistoryOnlyImport.Summary) -> String {
+    private func skippedReason(_ summary: HistoryOnlyImport.Summary) -> LocalizedStringKey {
         var parts: [String] = []
         if summary.notFollowed > 0 {
-            parts.append("\(summary.notFollowed) from shows you don't follow in Jimmy")
+            parts.append(String(localized: "\(summary.notFollowed) from shows you don't follow in Jimmy"))
         }
         if summary.notFound > 0 {
-            parts.append("\(summary.notFound) no longer in their show's feed")
+            parts.append(String(localized: "\(summary.notFound) no longer in their show's feed"))
         }
-        return "Skipped: " + parts.joined(separator: ", ") + "."
+        return "Skipped: \(parts.joined(separator: ", "))."
     }
 
     /// `text` is Markdown, for the privacy.apple.com link.
-    private func step(_ number: Int, _ text: String) -> some View {
+    private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("\(number)")
                 .font(.jimmy(.subheadline, weight: .semibold))
                 .foregroundStyle(JimmyDesign.Palette.mutedText)
                 .monospacedDigit()
-            Text(LocalizedStringKey(text))
+            Text(text)
         }
     }
 
-    private func footer(_ text: String) -> some View {
+    private func footer(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.jimmy(.footnote))
             .foregroundStyle(JimmyDesign.Palette.mutedText)

@@ -78,17 +78,33 @@ public nonisolated enum ShareUnavailableReason: Sendable, Equatable {
     case feedUnreachable, invalidSpotifyLink
 
     public func message(isEpisode: Bool) -> String {
-        let item = isEpisode ? "episode" : "show"
-        return switch self {
-        case .notFound: "Apple Podcasts has no match for this \(item)."
-        case .ambiguous: "Apple Podcasts has more than one match for this \(item), so Jimmy can't tell which is right."
-        case .offline: "Apple Podcasts couldn't be reached. Check your connection and try again."
-        case .rateLimited: "Apple Podcasts is limiting lookups right now. Try again in a minute."
-        case .notPublic: "This show's feed is private or isn't on the web, so Jimmy won't share it."
-        case .noEpisodePage: "The publisher doesn't give this episode its own web page."
-        case .noSpotifyLink: "Jimmy doesn't have a Spotify link for this \(item)."
-        case .feedUnreachable: "Jimmy couldn't read this show's feed to find its links. Check your connection and try again."
-        case .invalidSpotifyLink: "That isn't an open.spotify.com link to \(isEpisode ? "an episode" : "a show")."
+        switch self {
+        case .notFound where isEpisode:
+            String(localized: "Apple Podcasts has no match for this episode.", bundle: .module)
+        case .notFound:
+            String(localized: "Apple Podcasts has no match for this show.", bundle: .module)
+        case .ambiguous where isEpisode:
+            String(localized: "Apple Podcasts has more than one match for this episode, so Jimmy can't tell which is right.", bundle: .module)
+        case .ambiguous:
+            String(localized: "Apple Podcasts has more than one match for this show, so Jimmy can't tell which is right.", bundle: .module)
+        case .offline:
+            String(localized: "Apple Podcasts couldn't be reached. Check your connection and try again.", bundle: .module)
+        case .rateLimited:
+            String(localized: "Apple Podcasts is limiting lookups right now. Try again in a minute.", bundle: .module)
+        case .notPublic:
+            String(localized: "This show's feed is private or isn't on the web, so Jimmy won't share it.", bundle: .module)
+        case .noEpisodePage:
+            String(localized: "The publisher doesn't give this episode its own web page.", bundle: .module)
+        case .noSpotifyLink where isEpisode:
+            String(localized: "Jimmy doesn't have a Spotify link for this episode.", bundle: .module)
+        case .noSpotifyLink:
+            String(localized: "Jimmy doesn't have a Spotify link for this show.", bundle: .module)
+        case .feedUnreachable:
+            String(localized: "Jimmy couldn't read this show's feed to find its links. Check your connection and try again.", bundle: .module)
+        case .invalidSpotifyLink where isEpisode:
+            String(localized: "That isn't an open.spotify.com link to an episode.", bundle: .module)
+        case .invalidSpotifyLink:
+            String(localized: "That isn't an open.spotify.com link to a show.", bundle: .module)
         }
     }
 }
@@ -179,19 +195,19 @@ public actor ShareLinkResolver {
         }
         let isEpisode = item.episode != nil
         if isEpisode {
-            if item.publicFeedURL != nil, source != .applePodcasts { add("Episode on Apple Podcasts", item.episode?.links.appleURL) }
-            if source != .spotify { add("Episode on Spotify", item.episode?.links.spotifyURL) }
-            if source != .rss { add("Episode Web Page", episodePage(item)) }
+            if item.publicFeedURL != nil, source != .applePodcasts { add(String(localized: "Episode on Apple Podcasts", bundle: .module), item.episode?.links.appleURL) }
+            if source != .spotify { add(String(localized: "Episode on Spotify", bundle: .module), item.episode?.links.spotifyURL) }
+            if source != .rss { add(String(localized: "Episode Web Page", bundle: .module), episodePage(item)) }
         }
         if item.publicFeedURL != nil, isEpisode || source != .applePodcasts {
-            add("Show on Apple Podcasts", item.showLinks.appleID.map(appleShowURL))
+            add(String(localized: "Show on Apple Podcasts", bundle: .module), item.showLinks.appleID.map(appleShowURL))
         }
-        if isEpisode || source != .spotify { add("Show on Spotify", item.showLinks.spotifyURL) }
+        if isEpisode || source != .spotify { add(String(localized: "Show on Spotify", bundle: .module), item.showLinks.spotifyURL) }
         if let feed = item.publicFeedURL {
             // Some feeds name themselves as the show's website.
             let site = publisherPage(item.showLinks.siteURL)
-            if site.map(PublicLink.key) != PublicLink.key(feed) { add("Show Website", site) }
-            if isEpisode || source != .rss { add("Show RSS Feed", feed) }
+            if site.map(PublicLink.key) != PublicLink.key(feed) { add(String(localized: "Show Website", bundle: .module), site) }
+            if isEpisode || source != .rss { add(String(localized: "Show RSS Feed", bundle: .module), feed) }
         }
         return found
     }
