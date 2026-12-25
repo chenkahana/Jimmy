@@ -15,6 +15,8 @@ struct AppShell: View {
     @State private var queueArtworkHandoff = QueueArtworkHandoff()
     @State private var miniPlayerArtwork = MiniPlayerArtwork()
     @State private var coverCollapse = NowPlayingCoverCollapse()
+    /// Still true while Now Playing animates away, when an alert raised over it would be lost.
+    @State private var isNowPlayingOnScreen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("selectedTab") private var savedTab = ShellTab.queue.rawValue
@@ -48,7 +50,10 @@ struct AppShell: View {
         .environment(queueArtworkHandoff)
         .overlay { QueueArtworkFlightOverlay(handoff: queueArtworkHandoff) }
         .onChange(of: shell.selectedTab) { _, _ in queueArtworkHandoff.invalidate() }
-        .onChange(of: shell.presentation) { _, _ in queueArtworkHandoff.invalidate() }
+        .onChange(of: shell.presentation) { _, presentation in
+            queueArtworkHandoff.invalidate()
+            if presentation == .nowPlaying { isNowPlayingOnScreen = true }
+        }
         .onChange(of: shell.sheet) { _, _ in queueArtworkHandoff.invalidate() }
         .onChange(of: reduceMotion) { _, _ in queueArtworkHandoff.invalidate() }
         .onChange(of: appModel.playback?.currentEpisode?.id) { _, id in
@@ -63,7 +68,10 @@ struct AppShell: View {
         .toastHost(bottomInset: toastInset)
         .nowPlayingZoomPresentation(
             isPresented: shell.presentation == .nowPlaying,
-            onDismiss: { shell.clearPresentation() },
+            onDismiss: {
+                shell.clearPresentation()
+                isNowPlayingOnScreen = false
+            },
             content: {
                 ExpandedNowPlayingView {
                     shell.clearPresentation()
@@ -126,7 +134,8 @@ struct AppShell: View {
 
     /// Something is presented over the shell. An alert raised here would close it, so alerts wait.
     private var isCovered: Bool {
-        onboarding.isPresented || shell.sheet != nil || shell.presentation != nil || audioImporter.pendingURL != nil
+        onboarding.isPresented || shell.sheet != nil || audioImporter.pendingURL != nil
+            || shell.presentation != nil || isNowPlayingOnScreen
     }
 
     private var toastInset: CGFloat { appModel.playback?.currentEpisode != nil ? 148 : 96 }

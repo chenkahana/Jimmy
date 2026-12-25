@@ -125,6 +125,33 @@ final class PlaybackFailureTests: XCTestCase {
         }
     }
 
+    func testAFailureJustAsACoverClosesIsStillShown() async throws {
+        let (model, episodes) = try await makeModel(hasAudio: [true])
+        await model.playback?.load(episode: episodes[0])
+        let root = try showShell(model)
+        try await Task.sleep(for: .milliseconds(500))
+        let covers: [(name: String, open: () -> Void, close: () -> Void)] = [
+            ("Now Playing", { ShellStore.shared.present(.nowPlaying) }, { ShellStore.shared.clearPresentation() }),
+            ("Settings", { ShellStore.shared.sheet = .settings }, { ShellStore.shared.sheet = nil })
+        ]
+        defer { LinkFollower.shared.outcome = nil }
+        for cover in covers {
+            for delay in [0, 100, 250] {
+                cover.open()
+                try await waitUntil { root.topPresented != nil }
+                try await Task.sleep(for: .milliseconds(800))
+                cover.close()
+                try await Task.sleep(for: .milliseconds(delay))
+                LinkFollower.shared.outcome = .failed(.invalidLink, feedURL: nil)
+                try await Task.sleep(for: .milliseconds(1500))
+                XCTAssertEqual(alert(over: root)?.title, "Subscription Error", "\(cover.name), \(delay) ms")
+                LinkFollower.shared.outcome = nil
+                try await waitUntil { root.topPresented == nil }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
     // MARK: - Try Again after a refresh
 
     func testTryAgainUsesTheAddressARefreshStoredAndKeepsThePosition() async throws {
