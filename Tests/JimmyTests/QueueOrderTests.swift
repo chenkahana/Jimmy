@@ -122,6 +122,19 @@ final class AppModelQueueTests: XCTestCase {
         await waitForQueue(model, toEqual: [ids[1]])
     }
 
+    func testRestoringSeveralEpisodesPutsThemBackWhileKeepingWhatWasAddedSince() async throws {
+        let (model, ids) = try await makeModelWithEpisodes(6)
+        for episodeID in ids.prefix(5) { await model.enqueue(episodeID) }
+        let order = Array(ids.prefix(5))
+        await model.dequeue([ids[0], ids[2], ids[4]])
+        await waitForQueue(model, toEqual: [ids[1], ids[3]])
+        await model.enqueue(ids[5])
+
+        await model.restoreToQueue([ids[0], ids[2], ids[4]], order: order)
+
+        await waitForQueue(model, toEqual: ids)
+    }
+
     func testDequeuingFromTheMiddleClosesTheGap() async throws {
         let (model, ids) = try await makeModelWithEpisodes(3)
         for (index, episodeID) in ids.enumerated() {
