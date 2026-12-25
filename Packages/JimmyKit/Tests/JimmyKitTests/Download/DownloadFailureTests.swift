@@ -122,6 +122,14 @@ struct DownloadFailureTests {
         #expect(await sut.store.record(for: sut.episode.id)?.failure == .noSpace)
     }
 
+    @Test func aKnownReasonIsNotReplacedByALateFailure() async throws {
+        let sut = try makeSUT { Download(episodeID: $0, relativePath: $1, state: .failed, failure: .noSpace) }
+
+        await sut.downloads.handleFailed(sut.episode.id, .other)
+
+        #expect(sut.downloads.failure(for: sut.episode.id) == .noSpace)
+    }
+
     @Test func aDownloadFinishedBeforeTheLaunchReconcileIsDone() async throws {
         let sut = try makeSUT { Download(episodeID: $0, relativePath: $1, state: .downloading) }
         try Data([1]).write(to: sut.file)

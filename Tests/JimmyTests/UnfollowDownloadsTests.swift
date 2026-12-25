@@ -104,20 +104,31 @@ final class UnfollowDownloadsTests: XCTestCase {
         XCTAssertEqual(values.isExcludedFromBackup, true)
     }
 
-    func testFailureMessageFollowsTheReasonAndGoesAwayOnRetry() async throws {
-        let episode = try await follow("failing").episode
-        XCTAssertNil(model.downloadFailureMessage(for: episode.id))
-
-        for (reason, message) in [
-            (DownloadFailure.noSpace, "Not enough space on this iPhone"),
+    func testFailureMessageFollowsTheSavedReasonAndGoesAwayOnRetry() async throws {
+        let expected: [(DownloadFailure?, String)] = [
+            (.noSpace, "Not enough space on this iPhone"),
             (.offline, "No internet connection"),
             (.notAvailable, "The audio file isn't available"),
-            (.other, "The download didn't finish")
-        ] {
-            model.download(episode)
-            XCTAssertNil(model.downloadFailureMessage(for: episode.id))
-            await model.downloads?.handleFailed(episode.id, reason)
-            XCTAssertEqual(model.downloadFailureMessage(for: episode.id), message)
+            (.other, "The download didn't finish"),
+            (nil, "The download didn't finish")
+        ]
+        var episodes: [JimmyKit.Episode] = []
+        for (index, (reason, _)) in expected.enumerated() {
+            let episode = try await follow("failing\(index)").episode
+            try await model.readyStore?.saveDownload(Download(
+                episodeID: episode.id, relativePath: "Downloads/\(episode.id.uuidString).mp3",
+                state: .failed, failure: reason
+            ))
+            episodes.append(episode)
         }
+
+        let relaunched = AppModel(databasePath: directory.appendingPathComponent("jimmy.db").path)
+        await relaunched.downloads?.pendingWritesFinished()
+
+        for (episode, (_, message)) in zip(episodes, expected) {
+            XCTAssertEqual(relaunched.downloadFailureMessage(for: episode.id), message)
+        }
+        relaunched.download(episodes[0])
+        XCTAssertNil(relaunched.downloadFailureMessage(for: episodes[0].id))
     }
 }
