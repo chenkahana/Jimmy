@@ -114,7 +114,7 @@ nonisolated extension Store {
                       audio != newAudio else { return true }
                 let hasOtherTitle = row["title"] != episode.title
                 guard let date: Date = row["publishedDate"], let newDate = episode.publishedDate else { return !hasOtherTitle }
-                // A show can give every episode the same title too, such as an hourly or daily bulletin.
+                // A show can give every episode the same title too, such as a daily bulletin.
                 let isLater = newDate.timeIntervalSince(date) >= 12 * 3600
                 return isSameDate(date, newDate) == true || !(hasOtherTitle || isLater)
             }
