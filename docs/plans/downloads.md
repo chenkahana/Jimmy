@@ -12,7 +12,7 @@ Paths below are relative to `Packages/JimmyKit/Sources/JimmyKit/` unless they st
 - **#224** `DownloadSessionDelegate` creates `Documents/Downloads` and nothing sets `isExcludedFromBackup`.
 - **#236** `didCompleteWithError` calls `onFailed(episodeID)` without the error, and `Download` has no field for it.
   Also: `didFinishDownloadingTo` never looks at the HTTP status, so a 404 page is saved as `<id>.mp3` and shown as
-  downloaded. The issue's assumption that this already fails does **not** hold.
+  downloaded.
 
 ## Where imported audio lives
 
@@ -35,7 +35,8 @@ only when the record's path is exactly the one Jimmy writes, `Downloads/<ID>.mp3
 - *App killed between the database write and the file delete:* the launch cleanup finds it.
 
 **Launch cleanup.** After adopting files, look at files with no record. Delete one only if all of these hold:
-- it is a regular file directly in `Downloads`, named exactly `<UPPERCASE UUID>.mp3`, with no running task;
+- it is a regular file directly in `Downloads`, named exactly `<UPPERCASE UUID>.mp3`, with no record and no
+  known running task;
 - the download records loaded, and the store read every episode ID without an error;
 - the library has at least one episode, and no show is still without episodes (a library reset, or an upgrade from the
   oldest builds, has shows whose episodes only come back with a refresh);
@@ -72,5 +73,6 @@ playback group and keep their plain Download button.
   that file; unrelated downloads stay.
 - Cleanup: removes only the exact names of missing episodes; keeps everything on a read error or an unsure library.
 - Backup: `resourceValues` says excluded for a new and an existing folder, and not for `ImportedAudio`.
-- Reason: error and status mapping, 404 leaves no file, retry clears it, a late result after launch keeps it.
+- Reason: error and status mapping, 404 leaves no file, retry clears it, a result that arrives before the launch
+  reconcile keeps its reason, a later failure doesn't replace a known one.
 - App: following, downloading and unfollowing through `AppModel` leaves no file; the messages.
