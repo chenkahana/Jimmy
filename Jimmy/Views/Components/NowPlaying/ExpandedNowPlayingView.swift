@@ -111,6 +111,7 @@ struct ExpandedNowPlayingView: View {
         .environment(\.colorScheme, backdrop?.colorScheme ?? colorScheme)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { playerSize = $0 }
         .coordinateSpace(.named(Self.space))
+        .modifier(PlaybackFailureAlert())
     }
 
     private static let space = "player"

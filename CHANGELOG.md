@@ -12,6 +12,9 @@ All notable changes to Jimmy are recorded here. The format follows
 - Downloaded episodes no longer take up space in iCloud and device backups. Imported audio is still backed up.
 - A failed download says why: no space, no connection, or a file that isn't available.
 - A missing file's error page is no longer saved as if it were the episode.
+- When an episode can't play, Jimmy says why: you're offline, the audio isn't available, or something else went wrong. The message has Try Again, and Play Next when the Queue has another episode.
+- If iOS restarts its audio service, the episode stays at its position and Play works again without reopening Jimmy.
+- The progress bar and time left on an episode's page move while that episode plays.
 
 ## [7.3.2] - 2026-12-22
 

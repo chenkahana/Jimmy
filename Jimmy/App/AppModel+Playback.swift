@@ -339,6 +339,20 @@ extension AppModel {
         await writeQueue(for: request) { await $0.moveToBottom(current.id) }
         return request == playRequestCount
     }
+
+    /// What Play Next goes on to when `episodeID` can't play: the first later Queue entry with
+    /// audio, as auto-play picks it.
+    func nextPlayableInQueue(after episodeID: UUID) -> JimmyKit.Episode? {
+        guard let playback, !playback.isStandalone else { return nil }
+        let start = queue.firstIndex { $0.id == episodeID }.map { $0 + 1 } ?? 0
+        return queue[start...].first { playback.resolveAudioURL($0) != nil }
+    }
+
+    /// Starts that episode, and sends the one that failed to the end of the queue, as Next does.
+    func playNextInQueue(afterFailureOf episodeID: UUID) async {
+        guard let next = nextPlayableInQueue(after: episodeID), await play(next) else { return }
+        await writeQueue(for: playRequestCount) { await $0.moveToBottom(episodeID) }
+    }
 }
 
 /// iOS may suspend the app when the old audio ends before the successor starts. This assertion
