@@ -45,47 +45,6 @@ struct StoreDownloadCleanupTests {
         #expect(try await store.unsubscribe(podcast.id).isEmpty)
     }
 
-    // MARK: - episodesGoneFromLibrary
-
-    @Test func onlyMissingEpisodesAreGone() async throws {
-        let store = try makeStore()
-        let (_, ids) = try await follow("a", episodes: 2, in: store)
-        let missing = UUID()
-        #expect(try await store.episodesGoneFromLibrary(among: [ids[0], missing]) == [missing])
-    }
-
-    @Test func anEmptyLibraryProvesNothing() async throws {
-        #expect(try await makeStore().episodesGoneFromLibrary(among: [UUID()]).isEmpty)
-    }
-
-    @Test func aShowStillWaitingForItsEpisodesProvesNothing() async throws {
-        let store = try makeStore()
-        _ = try await follow("a", episodes: 1, in: store)
-        _ = try await follow("b", episodes: 0, in: store)
-        #expect(try await store.episodesGoneFromLibrary(among: [UUID()]).isEmpty)
-    }
-
-    @Test func anIDStoredInLowercaseStillCounts() async throws {
-        let store = try makeStore()
-        let (podcast, _) = try await follow("a", episodes: 1, in: store)
-        let id = UUID()
-        try await store.pool.write { db in
-            try db.execute(sql: "INSERT INTO episodes (id, podcastID, title) VALUES (?, ?, 'E')",
-                           arguments: [id.uuidString.lowercased(), podcast.id.uuidString])
-        }
-        #expect(try await store.episodesGoneFromLibrary(among: [id]).isEmpty)
-    }
-
-    @Test func anUnreadableIDThrowsRatherThanMissing() async throws {
-        let store = try makeStore()
-        let (podcast, _) = try await follow("a", episodes: 1, in: store)
-        try await store.pool.write { db in
-            try db.execute(sql: "INSERT INTO episodes (id, podcastID, title) VALUES ('broken', ?, 'E')",
-                           arguments: [podcast.id.uuidString])
-        }
-        await #expect(throws: StoreError.self) { try await store.episodesGoneFromLibrary(among: [UUID()]) }
-    }
-
     // MARK: - Failure reason
 
     @Test func theReasonIsSavedClearedAndToleratesUnknownValues() async throws {

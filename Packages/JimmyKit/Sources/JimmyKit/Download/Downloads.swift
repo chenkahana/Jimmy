@@ -131,7 +131,7 @@ public final class Downloads {
     }
 
     /// Cancels the downloads of episodes just deleted from the library and deletes their files.
-    /// `playing`'s file stays, since the player may read it again; the next launch removes it.
+    /// `playing`'s file stays, since the player may read it again.
     public func removeDownloads(ofDeletedEpisodes episodeIDs: [UUID], playing: UUID? = nil) async {
         deletedEpisodeIDs.formUnion(episodeIDs)
         // Before the reconcile there are no known records or running tasks to remove.
@@ -255,7 +255,6 @@ public final class Downloads {
             guard (try? await store.saveDownload(record)) != nil else { continue }
             existing.append(record)
         }
-        await removeLeftoverFiles(recorded: Set(existing.map(\.episodeID)))
         for record in existing {
             recordsByEpisode[record.episodeID] = record
             states[record.episodeID] = record.state
@@ -312,31 +311,6 @@ public final class Downloads {
                 state: .done,
                 updatedAt: Date()
             )
-        }
-    }
-
-    /// Deletes the files that unfollowing a show left behind in builds that didn't clean up, or when
-    /// the app was closed halfway. Only files Jimmy itself named, and only when the store is sure.
-    private func removeLeftoverFiles(recorded: Set<UUID>) async {
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: downloadsDirectory,
-            includingPropertiesForKeys: [.isRegularFileKey]
-        )) ?? []
-        var candidates: [UUID: URL] = [:]
-        for file in files {
-            guard let episodeID = UUID(uuidString: file.deletingPathExtension().lastPathComponent),
-                  file.lastPathComponent == "\(episodeID.uuidString).mp3",
-                  !recorded.contains(episodeID),
-                  (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
-            else { continue }
-            candidates[episodeID] = file
-        }
-        guard !candidates.isEmpty,
-              let gone = try? await store.episodesGoneFromLibrary(among: Set(candidates.keys)) else { return }
-        // A download started since the files were listed owns its file.
-        for episodeID in gone where activeTasks[episodeID] == nil && recordsByEpisode[episodeID] == nil {
-            guard let file = candidates[episodeID] else { continue }
-            try? FileManager.default.removeItem(at: file)
         }
     }
 
