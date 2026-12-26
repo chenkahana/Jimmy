@@ -76,10 +76,12 @@ public nonisolated struct SyncDocument: Equatable, Sendable {
     static func episodeKeys(guid: String?, audioURL: String?, title: String, date: Date?) -> [String] {
         var keys: [String] = []
         if let guid, !guid.isEmpty { keys.append(hash("g:" + guid)) }
-        if let audioURL { keys.append(hash("a:" + audioURL)) }
+        if let audioURL { keys.append(addressKey(audioURL)) }
         if keys.isEmpty { keys.append(hash("t:\(title)\n\(date.map { Int64($0.timeIntervalSince1970.rounded()) } ?? 0)")) }
         return keys
     }
+
+    static func addressKey(_ audioURL: String) -> String { hash("a:" + audioURL) }
 
     /// Places in `shows` by address key.
     var showIndexes: [String: Int] {

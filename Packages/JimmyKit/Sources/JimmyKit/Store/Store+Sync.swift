@@ -228,20 +228,29 @@ private nonisolated struct LibrarySync {
     static func episodes(
         _ db: Database, where condition: String, arguments: StatementArguments = StatementArguments()
     ) throws -> [Episode] {
+        var former: [String: [String]] = [:]
+        for row in try Row.fetchAll(db, sql: """
+            SELECT f.episodeID, f.audioURL FROM episode_former_addresses f JOIN episodes e ON e.id = f.episodeID
+            JOIN podcasts ON podcasts.id = e.podcastID WHERE (\(condition))
+            AND NOT EXISTS (SELECT 1 FROM episodes o WHERE o.podcastID = e.podcastID AND o.audioURL = f.audioURL)
+            """, arguments: arguments) {
+            former[row["episodeID"], default: []].append(row["audioURL"])
+        }
         // A publisher ID given to different episodes identifies none of them.
-        try Row.fetchAll(db, sql: """
+        return try Row.fetchAll(db, sql: """
             SELECT e.id, e.title, e.audioURL, e.publishedDate, podcasts.feedURL,
                 CASE WHEN EXISTS (SELECT 1 FROM episodes o WHERE o.podcastID = e.podcastID AND o.feedGUID = e.feedGUID
                                   AND o.title <> e.title) THEN NULL ELSE e.feedGUID END AS guid
             FROM episodes e JOIN podcasts ON podcasts.id = e.podcastID WHERE \(condition) ORDER BY e.fetchedAt, e.id
-            """, arguments: arguments).compactMap(Self.episode)
+            """, arguments: arguments).compactMap { try Self.episode($0, formerAddresses: former[$0["id"]] ?? []) }
     }
 
-    private static func episode(_ row: Row) throws -> Episode? {
+    private static func episode(_ row: Row, formerAddresses: [String]) throws -> Episode? {
         guard let url = URL(string: row["feedURL"]), ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
         return Episode(
             id: try StoredUUID.decode(row["id"], column: "episodes.id"), feedKey: FeedURLNormalizer.key(for: url),
             keys: SyncDocument.episodeKeys(guid: row["guid"], audioURL: row["audioURL"], title: row["title"], date: row["publishedDate"])
+                + formerAddresses.map(SyncDocument.addressKey)
         )
     }
 

@@ -312,6 +312,44 @@ import Testing
         #expect(try await pad.store.episodesDoneElsewhere([try await pad.id("n2"), try await pad.id("n4")]).count == 2)
     }
 
+    /// The phone used the copy at the old address. The pad removes its own before the first sync.
+    @Test func aRemovedCopyStillGetsWhatAnotherDeviceDidWithIt() async throws {
+        let (phone, pad, cloud) = (try Device(), try Device(), Cloud())
+        let date = Self.date(0), feedURL = URL(string: "https://example.com/copies.xml")!
+        let current = Episode(title: "Copy", audioURL: URL(string: "https://example.com/new.mp3"), publishedDate: date)
+        let feed = ParsedFeed(podcast: .init(title: "Copies"), episodes: [current], publisherItemGUIDs: ["g"])
+        var shows: [Podcast] = []
+        for device in [phone, pad] {
+            let show = try await device.store.subscribe(feedURL: feedURL, parsed: feed)
+            let old = Episode(podcastID: show.id, title: "Copy", audioURL: URL(string: "https://example.com/old.mp3"), publishedDate: date)
+            try await device.store.pool.write { db in try old.insert(db) }
+            if device === phone {
+                try await phone.store.enqueue(old.id, at: 1)
+                try await phone.store.saveProgress(Progress(episodeID: old.id, position: 600, updatedAt: Self.date(1)))
+            }
+            shows.append(show)
+        }
+        try await phone.sync(cloud, at: 2)
+        _ = try await pad.store.apply(.init(podcastID: shows[1].id, result: .success(.updated(feed, etag: nil, lastModified: nil))))
+        #expect(try await pad.store.allEpisodes().count == 1)
+        try await pad.sync(cloud, at: 3)
+        #expect(try await pad.queue() == ["Copy"])
+        #expect(try await pad.place("Copy") == 600)
+        #expect(try await pad.sync(cloud, at: 4).upload == nil)
+
+        _ = try await phone.store.apply(.init(podcastID: shows[0].id, result: .success(.updated(feed, etag: nil, lastModified: nil))))
+        try await phone.sync(cloud, at: 5)
+        try await pad.sync(cloud, at: 6)
+        for device in [phone, pad] {
+            #expect(try await device.queue() == ["Copy"])
+            #expect(try await device.place("Copy") == 600)
+        }
+        try await pad.listen("Copy", to: 900, at: 10)
+        try await pad.sync(cloud, at: 11)
+        try await phone.sync(cloud, at: 12)
+        #expect(try await phone.place("Copy") == 900)
+    }
+
     @Test func aMovedFeedIsTheSameShow() async throws {
         let (phone, pad, cloud) = try await pair()
         let newURL = try #require(URL(string: "https://new.example.com/news"))

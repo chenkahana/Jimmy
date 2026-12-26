@@ -114,6 +114,25 @@ struct StoreFeedRefreshTests {
         #expect(left.first?.isNew == false)
     }
 
+    /// Older versions saved an empty place for every episode, which says nothing about listening.
+    @Test func anEmptyPlaceIsNoUse() async throws {
+        let (store, show, old, new) = try await storeWithCopies()
+        for id in [old, new] { try await store.saveProgress(Progress(episodeID: id, position: 0, duration: 100)) }
+        try await store.enqueue(new, at: 1)
+        #expect(try await store.apply(updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio)]))).isEmpty)
+        #expect(try await store.episodes(podcastID: show.id).map(\.id) == [new])
+    }
+
+    @Test func aCopyThatIsOpenStays() async throws {
+        let (store, show, old, new) = try await storeWithCopies()
+        let outcome = updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio)]))
+        try await store.enqueue(new, at: 1)
+        #expect(try await store.apply(outcome, openEpisodeIDs: [old]).isEmpty)
+        #expect(Set(try await store.episodes(podcastID: show.id).map(\.id)) == [old, new])
+        #expect(try await store.apply(outcome).isEmpty)
+        #expect(try await store.episodes(podcastID: show.id).map(\.id) == [new])
+    }
+
     @Test func copiesThatWereBothUsedStay() async throws {
         let (store, show, old, new) = try await storeWithCopies()
         try await store.saveProgress(Progress(episodeID: old, position: 50, duration: 100))

@@ -104,10 +104,11 @@ nonisolated extension Store {
     /// stored episode ID and all listener-owned state stay. Rows are written only where something
     /// differs, so a refresh that brings nothing new doesn't redraw every screen that observes them.
     ///
+    /// - Parameter openEpisodeIDs: Episodes that a screen or the player has now, which must stay.
     /// - Returns: The ids of episodes this call actually inserted (i.e. that weren't already in
     ///   the store), for callers that auto-add new episodes to the queue.
     @discardableResult
-    public func apply(_ outcome: FeedRefreshOutcome) async throws -> [UUID] {
+    public func apply(_ outcome: FeedRefreshOutcome, openEpisodeIDs: Set<UUID> = []) async throws -> [UUID] {
         guard case .success(let success) = outcome.result else { return [] }
 
         return try await pool.write { db in
@@ -132,6 +133,9 @@ nonisolated extension Store {
                 isMoving = try Self.moveFeed(of: &updated, to: newURL, oldAddressFailed: outcome.isReturn, db: db)
             }
 
+            if !parsed.isPartial {
+                try Self.removeUnusedCopies(of: EpisodeList(parsed), podcastID: podcast.id, openIDs: openEpisodeIDs, db: db)
+            }
             let insertedIDs = try Self.merge(
                 parsed, into: updated, insertsNew: true, updatesExisting: true, isMoving: isMoving, db: db
             )
@@ -194,7 +198,6 @@ nonisolated extension Store {
         isMoving: Bool = false, db: Database
     ) throws -> [UUID] {
         let list = EpisodeList(parsed)
-        if updatesExisting, !parsed.isPartial { try removeUnusedCopies(of: list, podcastID: podcast.id, db: db) }
         var insertedIDs: [UUID] = []
         // The first item to claim a row keeps it. Otherwise two items with one enclosure would take
         // turns rewriting the row on every refresh.
@@ -220,7 +223,16 @@ nonisolated extension Store {
             case .same(let storedID, let replaces):
                 guard claimed.insert(storedID).inserted else { continue }
                 (id, replacesGUID) = (storedID, replaces)
-                if updatesExisting { try updatePublisherMetadata(item.episode, for: id, db: db) }
+                if updatesExisting {
+                    // Until now the address was all that identified it, so another device may still use that.
+                    if item.guid != nil, let address = item.episode.audioURL?.absoluteString {
+                        try db.cachedStatement(sql: """
+                            INSERT OR IGNORE INTO episode_former_addresses (episodeID, audioURL)
+                            SELECT id, audioURL FROM episodes WHERE id = ? AND feedGUID IS NULL AND audioURL <> ?
+                            """).execute(arguments: [id.uuidString, address])
+                    }
+                    try updatePublisherMetadata(item.episode, for: id, db: db)
+                }
             case .none:
                 guard insertsNew, let newID = try unusedEpisodeID(for: item, feedURL: podcast.feedURL, db: db) else { continue }
                 id = newID
