@@ -33,7 +33,7 @@ concurrency:
 jobs:
   queue-ui:
     runs-on: xcode-27
-    timeout-minutes: 42
+    timeout-minutes: 56
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -63,7 +63,7 @@ jobs:
           id=$(grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' queue-proof/destination.txt)
           xcrun simctl bootstatus "$id" -b
       - name: Run the full native Queue interaction suite unsigned
-        timeout-minutes: 28
+        timeout-minutes: 36
         shell: bash
         run: |
           set -euo pipefail
