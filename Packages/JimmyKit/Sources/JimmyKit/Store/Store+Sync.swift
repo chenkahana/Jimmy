@@ -397,7 +397,9 @@ private nonisolated struct LibrarySync {
             let unplayed = Set(ids(episode.feedKey, episode.keys).filter {
                 episode.formerKeys.contains($0.key) && document.positions[$0]?.isWorthAdding == false
             }.map(\.key))
-            let names = names(episode.feedKey, episode.keys.filter { !unplayed.contains($0) }, in: document.positions)
+            var names = names(episode.feedKey, episode.keys.filter { !unplayed.contains($0) }, in: document.positions)
+            // Under a former address alone, a later "unplayed" would be ignored everywhere.
+            if names.allSatisfy({ episode.formerKeys.contains($0.key) }) { names += ids(episode.feedKey, episode.keys).prefix(1) }
             for name in names {
                 document.positions[name] = document.positions[name].map { SyncDocument.latest($0, place) } ?? place
             }
