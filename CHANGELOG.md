@@ -6,6 +6,8 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+## [7.4.0] - 2026-12-26
+
 ### Added
 
 - iCloud Sync, in Settings, keeps the shows you follow, your Queue, played marks and your place in each episode the same on all your devices. It's off until you turn it on.
