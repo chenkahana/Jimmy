@@ -170,6 +170,12 @@ extension AppModel {
         return true
     }
 
+    /// The episodes whose ID the player, the next launch or an open page still uses.
+    private var openEpisodeIDs: Set<UUID> {
+        let lastPlayed = UserDefaults.standard.string(forKey: PrivateHPRPreview.lastEpisodeKey).flatMap(UUID.init(uuidString:))
+        return Set([playback?.currentEpisode?.id, lastPlayed].compactMap { $0 } + openEpisodePages.allObjects.map(\.episode.id))
+    }
+
     private func apply(
         _ outcome: FeedRefreshOutcome,
         readyStore: Store,
@@ -183,7 +189,7 @@ extension AppModel {
         case .success:
             let newEpisodeIDs: [UUID]
             do {
-                newEpisodeIDs = try await readyStore.apply(outcome)
+                newEpisodeIDs = try await readyStore.apply(outcome, openEpisodeIDs: openEpisodeIDs)
                 errors[outcome.podcastID] = nil
             } catch {
                 errors[outcome.podcastID] = String(describing: error)

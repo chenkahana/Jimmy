@@ -226,6 +226,17 @@ nonisolated enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("v36_episode_copies") { db in
+            // The next refresh reads every feed in full, which removes the unused copies of its episodes.
+            try db.execute(sql: """
+                CREATE TABLE episode_former_addresses (
+                    episodeID TEXT NOT NULL REFERENCES episodes(id) ON DELETE CASCADE ON UPDATE CASCADE,
+                    audioURL TEXT NOT NULL,
+                    PRIMARY KEY (episodeID, audioURL)
+                ) WITHOUT ROWID;
+                DELETE FROM feed_validators;
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists

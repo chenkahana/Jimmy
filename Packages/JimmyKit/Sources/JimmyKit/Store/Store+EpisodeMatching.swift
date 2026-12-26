@@ -181,6 +181,71 @@ nonisolated extension Store {
         }
     }
 
+    /// 7.3.2 and earlier added an episode again whenever its audio address changed. Deletes the copies that hold
+    /// nothing of the listener's, so the rules above find the one that is left and bring it up to date.
+    ///
+    /// Copies have the title and date of one item in the feed, and no other GUID or item's audio address. One of
+    /// them has that item's GUID or address, so the others are its past. If the listener used several, all stay.
+    /// - Parameter openIDs: Episodes that a screen or the player has now. They count as used.
+    /// - Returns: Whether that alone kept a copy, so the feed has to be read in full again.
+    static func removeUnusedCopies(
+        of list: EpisodeList, podcastID: UUID, openIDs: Set<UUID>, db: Database
+    ) throws -> Bool {
+        let repeatedDates = try Set(Date.fetchAll(db, sql: """
+            SELECT publishedDate FROM episodes WHERE podcastID = ? AND publishedDate IS NOT NULL
+            GROUP BY publishedDate HAVING COUNT(*) > 1
+            """, arguments: [podcastID.uuidString]).map(TitleAndDate.second))
+        guard !repeatedDates.isEmpty else { return false }
+
+        var keptOpenCopy = false
+        let openTexts = Set(openIDs.map(\.uuidString))
+        var rowsByKey: [TitleAndDate: [Row]] = [:]
+        for row in try Row.fetchAll(db, sql: """
+            SELECT id, title, publishedDate, audioURL, feedGUID, isNew IS 0 AS isSeen, starred
+                OR EXISTS (SELECT 1 FROM queue WHERE episodeID = episodes.id)
+                OR EXISTS (SELECT 1 FROM queue_retained_episodes WHERE episodeID = episodes.id)
+                OR EXISTS (SELECT 1 FROM progress WHERE episodeID = episodes.id AND (position > 0 OR isFinished))
+                OR EXISTS (SELECT 1 FROM downloads WHERE episodeID = episodes.id)
+                OR EXISTS (SELECT 1 FROM bookmarks WHERE episodeID = episodes.id) AS isUsed
+            FROM episodes WHERE podcastID = ? AND publishedDate IS NOT NULL ORDER BY fetchedAt, id
+            """, arguments: [podcastID.uuidString]) {
+            guard let key = TitleAndDate(row["title"], row["publishedDate"]), repeatedDates.contains(key.second) else { continue }
+            rowsByKey[key, default: []].append(row)
+        }
+        for item in list.items {
+            guard let key = TitleAndDate(item.episode), list.titleCounts[key] == 1,
+                  let rows = rowsByKey[key], rows.count > 1 else { continue }
+            let address = item.episode.audioURL?.absoluteString
+            let areCopies = rows.allSatisfy { row in
+                let guid: String? = row["feedGUID"], enclosure: String? = row["audioURL"]
+                return (guid == nil || guid == item.guid)
+                    && (enclosure == address || enclosure.map(list.enclosures.contains) != true)
+            }
+            let hasCurrent = rows.contains { row in
+                (address != nil && row["audioURL"] == address) || (item.guid != nil && row["feedGUID"] == item.guid)
+            }
+            guard areCopies, hasCurrent else { continue }
+            let used = rows.filter { row in row["isUsed"] || openTexts.contains(row["id"]) }
+            if used.count > 1, rows.filter({ $0["isUsed"] }).count <= 1 { keptOpenCopy = true }
+            guard used.count <= 1,
+                  let kept = used.first ?? rows.first(where: { $0["audioURL"] == address }) ?? rows.first else { continue }
+            let keptID: String = kept["id"]
+            if rows.contains(where: { $0["isSeen"] }) {
+                try db.execute(sql: "UPDATE episodes SET isNew = 0 WHERE id = ?", arguments: [keptID])
+            }
+            for row in rows where row["id"] != keptID {
+                // Another device may know the episode only by this address.
+                try db.execute(sql: """
+                    INSERT OR IGNORE INTO episode_former_addresses (episodeID, audioURL)
+                    SELECT :kept, audioURL FROM episodes WHERE id = :copy AND audioURL IS NOT NULL
+                    UNION SELECT :kept, audioURL FROM episode_former_addresses WHERE episodeID = :copy
+                    """, arguments: ["kept": keptID, "copy": row["id"] as String])
+                _ = try Episode.deleteOne(db, key: row["id"] as String)
+            }
+        }
+        return keptOpenCopy
+    }
+
     /// An ID for a new row. The parser makes it from the audio address alone, so it can belong to an episode
     /// of another show, or to one of this show that has moved to another address. Nil if every ID is taken.
     static func unusedEpisodeID(for item: ListedEpisode, feedURL: URL, db: Database) throws -> UUID? {

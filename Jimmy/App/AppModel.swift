@@ -58,6 +58,7 @@ final class AppModel: Sendable {
     /// `AppModel+Library.swift`, so this can't be `private(set)` (that's file-scoped, not
     /// type-scoped) — every other `AppModel+*.swift` extension can set it too, by convention only.
     var lastRefreshErrors: [UUID: String] = [:]
+    @ObservationIgnored let openEpisodePages = NSHashTable<EpisodeDetailViewModel>.weakObjects()
 
     @ObservationIgnored let feedPriorityHintUpdater = FeedPriorityHintUpdater()
 

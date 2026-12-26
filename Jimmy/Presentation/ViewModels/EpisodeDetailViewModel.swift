@@ -22,6 +22,7 @@ class EpisodeDetailViewModel: ObservableObject {
     init(episode: Episode) {
         self.episode = episode
 
+        AppModel.current?.openEpisodePages.add(self)
         setupBindings()
         loadInitialData()
     }

@@ -312,6 +312,128 @@ import Testing
         #expect(try await pad.store.episodesDoneElsewhere([try await pad.id("n2"), try await pad.id("n4")]).count == 2)
     }
 
+    /// The phone used the copy at the old address. The pad removes its own before the first sync.
+    @Test func aRemovedCopyStillGetsWhatAnotherDeviceDidWithIt() async throws {
+        let (phone, pad, cloud) = (try Device(), try Device(), Cloud())
+        let date = Self.date(0), feedURL = URL(string: "https://example.com/copies.xml")!
+        let current = Episode(title: "Copy", audioURL: URL(string: "https://example.com/new.mp3"), publishedDate: date)
+        let feed = ParsedFeed(podcast: .init(title: "Copies"), episodes: [current], publisherItemGUIDs: ["g"])
+        var shows: [Podcast] = []
+        for device in [phone, pad] {
+            let show = try await device.store.subscribe(feedURL: feedURL, parsed: feed)
+            let old = Episode(podcastID: show.id, title: "Copy", audioURL: URL(string: "https://example.com/old.mp3"), publishedDate: date)
+            try await device.store.pool.write { db in try old.insert(db) }
+            if device === phone {
+                try await phone.store.enqueue(old.id, at: 1)
+                try await phone.store.saveProgress(Progress(episodeID: old.id, position: 600, updatedAt: Self.date(1)))
+            }
+            shows.append(show)
+        }
+        try await phone.sync(cloud, at: 2)
+        _ = try await pad.store.apply(.init(podcastID: shows[1].id, result: .success(.updated(feed, etag: nil, lastModified: nil))))
+        #expect(try await pad.store.allEpisodes().count == 1)
+        try await pad.sync(cloud, at: 3)
+        #expect(try await pad.queue() == ["Copy"])
+        #expect(try await pad.place("Copy") == 600)
+        #expect(try await pad.sync(cloud, at: 4).upload == nil)
+
+        _ = try await phone.store.apply(.init(podcastID: shows[0].id, result: .success(.updated(feed, etag: nil, lastModified: nil))))
+        try await phone.sync(cloud, at: 5)
+        try await pad.sync(cloud, at: 6)
+        for device in [phone, pad] {
+            #expect(try await device.queue() == ["Copy"])
+            #expect(try await device.place("Copy") == 600)
+        }
+        try await pad.listen("Copy", to: 900, at: 10)
+        try await pad.sync(cloud, at: 11)
+        try await phone.sync(cloud, at: 12)
+        #expect(try await phone.place("Copy") == 900)
+        for (index, (from, to)) in [(phone, pad), (pad, phone)].enumerated() {
+            let time = 20 + Double(index) * 10
+            try await from.listen("Copy", to: 0, finished: true, at: time)
+            try await from.store.enqueue(try await from.id("Copy"), at: 1)
+            try await from.sync(cloud, at: time + 1)
+            try await to.sync(cloud, at: time + 2)
+            #expect(try await to.isPlayed("Copy"))
+            #expect(try await to.queue() == ["Copy"])
+            try await from.listen("Copy", to: 0, at: time + 3)
+            try await from.store.dequeue(try await from.id("Copy"))
+            try await from.sync(cloud, at: time + 4)
+            try await to.sync(cloud, at: time + 5)
+            #expect(try await !to.isPlayed("Copy"))
+            #expect(try await to.queue().isEmpty)
+        }
+    }
+
+    /// Played before the copies were joined, so the document knew it only by the old address.
+    @Test func unplayedAfterTheCopiesWereJoinedSyncs() async throws {
+        let (phone, pad, cloud) = (try Device(), try Device(), Cloud())
+        let date = Self.date(0), feedURL = URL(string: "https://example.com/copies.xml")!
+        let current = Episode(title: "Copy", audioURL: URL(string: "https://example.com/new.mp3"), publishedDate: date)
+        let feed = ParsedFeed(podcast: .init(title: "Copies"), episodes: [current], publisherItemGUIDs: ["g"])
+        var shows: [UUID] = []
+        for device in [phone, pad] {
+            let show = try await device.store.subscribe(feedURL: feedURL, parsed: feed)
+            let old = Episode(podcastID: show.id, title: "Copy", audioURL: URL(string: "https://example.com/old.mp3"), publishedDate: date)
+            try await device.store.pool.write { db in try old.insert(db) }
+            if device === phone {
+                try await phone.store.saveProgress(Progress(episodeID: old.id, position: 0, isFinished: true, updatedAt: Self.date(1)))
+            }
+            shows.append(show.id)
+        }
+        try await phone.sync(cloud, at: 2)
+        for (device, show) in zip([phone, pad], shows) {
+            _ = try await device.store.apply(.init(podcastID: show, result: .success(.updated(feed, etag: nil, lastModified: nil))))
+            try await device.sync(cloud, at: 3)
+            #expect(try await device.isPlayed("Copy"))
+        }
+        try await phone.listen("Copy", to: 0, at: 10)
+        try await phone.sync(cloud, at: 11)
+        try await pad.sync(cloud, at: 12)
+        #expect(try await !pad.isPlayed("Copy"))
+        #expect(try await phone.sync(cloud, at: 13).upload == nil)
+        #expect(try await pad.sync(cloud, at: 14).upload == nil)
+    }
+
+    /// Unplayed and removed from the Queue under the old address, later than what was done with the current one.
+    @Test(arguments: [true, false]) func aRemovedCopyUndoesNothing(onSameDevice: Bool) async throws {
+        let (phone, pad, cloud) = (try Device(), try Device(), Cloud())
+        let date = Self.date(0), feedURL = URL(string: "https://example.com/copies.xml")!
+        let current = Episode(title: "Copy", audioURL: URL(string: "https://example.com/new.mp3"), publishedDate: date)
+        let feed = ParsedFeed(podcast: .init(title: "Copies"), episodes: [current], publisherItemGUIDs: ["g"])
+        var ids: [ObjectIdentifier: (show: UUID, old: UUID, new: UUID)] = [:]
+        for device in [phone, pad] {
+            let show = try await device.store.subscribe(feedURL: feedURL, parsed: feed)
+            let new = try await device.id("Copy")
+            let old = Episode(podcastID: show.id, title: "Copy", audioURL: URL(string: "https://example.com/old.mp3"), publishedDate: date)
+            try await device.store.pool.write { db in try old.insert(db) }
+            ids[ObjectIdentifier(device)] = (show.id, old.id, new)
+        }
+        let here = try #require(ids[ObjectIdentifier(phone)])
+        try await phone.store.saveProgress(Progress(episodeID: here.new, position: 900, updatedAt: Self.date(1)))
+        try await phone.store.enqueue(here.new, at: 1)
+        try await phone.sync(cloud, at: 2)
+
+        let other = onSameDevice ? phone : pad
+        let old = try #require(ids[ObjectIdentifier(other)]).old
+        try await other.store.enqueue(old, at: 1)
+        try await other.store.saveProgress(Progress(episodeID: old, position: 0, isFinished: true, updatedAt: Self.date(10)))
+        try await other.sync(cloud, at: 11)
+        try await other.store.dequeue(old)
+        try await other.store.saveProgress(Progress(episodeID: old, position: 0, updatedAt: Self.date(12)))
+        try await other.sync(cloud, at: 13)
+
+        // Its copy here is unused, or was never touched.
+        _ = try await phone.store.apply(.init(podcastID: here.show, result: .success(.updated(feed, etag: nil, lastModified: nil))))
+        #expect(try await phone.store.allEpisodes().map(\.id) == [here.new])
+        for time in [20.0, 21] {
+            try await phone.sync(cloud, at: time)
+            #expect(try await phone.place("Copy") == 900)
+            #expect(try await phone.queue() == ["Copy"])
+        }
+        #expect(try await phone.sync(cloud, at: 22).upload == nil)
+    }
+
     @Test func aMovedFeedIsTheSameShow() async throws {
         let (phone, pad, cloud) = try await pair()
         let newURL = try #require(URL(string: "https://new.example.com/news"))
