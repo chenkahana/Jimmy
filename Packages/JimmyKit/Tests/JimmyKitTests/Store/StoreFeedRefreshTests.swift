@@ -90,6 +90,66 @@ struct StoreFeedRefreshTests {
         #expect(try await other.apply(updated(single, two)).count == 2)
     }
 
+    // MARK: - Copies that 7.3.2 and earlier added
+
+    private static let currentAudio = "https://cdn.example.com/1.mp3"
+
+    /// A show with one episode stored at its old address and again at its current one, as 7.3.2 left it.
+    private func storeWithCopies(oldGUID: String? = nil) async throws -> (store: Store, show: Podcast, old: UUID, new: UUID) {
+        let store = try makeStore()
+        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: oldGUID)]))
+        let old = try #require(try await store.episodes(podcastID: show.id).first?.id)
+        let copy = Episode(podcastID: show.id, title: "One", audioURL: URL(string: Self.currentAudio),
+                           publishedDate: Date(timeIntervalSince1970: 1_700_000_000))
+        try await store.pool.write { db in try copy.insert(db) }
+        return (store, show, old, copy.id)
+    }
+
+    @Test func withNoCopyInUseTheCurrentOneStaysAndIsNotNewAgain() async throws {
+        let (store, show, old, new) = try await storeWithCopies()
+        try await store.markEpisodeSeen(old, podcastID: show.id)
+        #expect(try await store.apply(updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio)]))).isEmpty)
+        let left = try await store.episodes(podcastID: show.id)
+        #expect(left.map(\.id) == [new])
+        #expect(left.first?.isNew == false)
+    }
+
+    @Test func copiesThatWereBothUsedStay() async throws {
+        let (store, show, old, new) = try await storeWithCopies()
+        try await store.saveProgress(Progress(episodeID: old, position: 50, duration: 100))
+        try await store.enqueue(new, at: 1)
+        for _ in 0..<2 {
+            #expect(try await store.apply(updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio)]))).isEmpty)
+        }
+        #expect(Set(try await store.episodes(podcastID: show.id).map(\.id)) == [old, new])
+        #expect(try await store.progress(for: old)?.position == 50)
+        #expect(try await store.queue().map(\.id) == [new])
+    }
+
+    @Test func episodesThatOnlyLookLikeCopiesStay() async throws {
+        // Another GUID.
+        var (store, show, _, _) = try await storeWithCopies(oldGUID: "other")
+        _ = try await store.apply(updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio)])))
+        #expect(try await store.episodes(podcastID: show.id).count == 2)
+
+        // Both are in the feed.
+        (store, show, _, _) = try await storeWithCopies()
+        _ = try await store.apply(updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio), Item(guid: "g2")])))
+        #expect(try await store.episodes(podcastID: show.id).count == 2)
+
+        // The other address belongs to an item with another title now.
+        (store, show, _, _) = try await storeWithCopies()
+        _ = try await store.apply(updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio), Item(title: "Two", guid: "g2")])))
+        #expect(try await store.episodes(podcastID: show.id).count == 2)
+
+        // A feed that was cut short can't tell.
+        (store, show, _, _) = try await storeWithCopies()
+        var partial = parsed([Item(guid: "g1", audio: Self.currentAudio)])
+        partial.isPartial = true
+        _ = try await store.apply(updated(show, partial))
+        #expect(try await store.episodes(podcastID: show.id).count == 2)
+    }
+
     @Test func anEpisodeWithAnotherStoredGUIDIsAnotherEpisode() async throws {
         let store = try makeStore()
         let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "morning")]))
@@ -157,43 +217,53 @@ struct StoreFeedRefreshTests {
 
     enum Listened: CaseIterable { case queued, progress, download, starred, bookmark }
 
-    /// 7.3.2 added an episode again whenever its audio address changed, and gave every copy the same GUID.
-    @Test(arguments: Listened.allCases)
-    func anEpisodeStoredTwiceIsNotAddedAgain(_ listened: Listened) async throws {
-        let store = try makeStore()
-        let show = try await store.subscribe(feedURL: Self.feedURL, parsed: parsed([Item(guid: "g", audio: "https://old.example.com/1.mp3?t=1")]))
-        let first = try #require(try await store.episodes(podcastID: show.id).first)
-        let second = Episode(podcastID: show.id, title: "One", audioURL: URL(string: "https://old.example.com/1.mp3?t=2"),
-                             publishedDate: first.publishedDate, fetchedAt: Date(timeIntervalSinceNow: 60))
-        try await store.pool.write { db in
-            try second.insert(db)
-            try db.execute(sql: "UPDATE episodes SET feedGUID = 'g'")
+    /// The older copy has the GUID if its page was ever shared, else none.
+    @Test(arguments: Listened.allCases, [nil, "g"])
+    func theCopyThatWasUsedStaysAndFollowsTheFeed(_ listened: Listened, oldGUID: String?) async throws {
+        let (store, show, old, new) = try await storeWithCopies(oldGUID: oldGUID)
+        try await listen(listened, to: old, in: store)
+        for audio in [Self.currentAudio, Self.currentAudio, "https://cdn.example.com/1.mp3?t=2"] {
+            #expect(try await store.apply(updated(show, parsed([Item(guid: "g", audio: audio)]))).isEmpty)
+            #expect(try await store.episodes(podcastID: show.id).map(\.id) == [old])
+            #expect(try await store.episode(id: old)?.audioURL?.absoluteString == audio)
         }
-        func refresh(_ token: Int) async throws {
-            let feed = parsed([Item(guid: "g", audio: "https://old.example.com/1.mp3?t=\(token)")])
-            #expect(try await store.apply(updated(show, feed)).isEmpty)
-        }
-        func tokens() async throws -> [String?] {
-            [try await store.episode(id: first.id), try await store.episode(id: second.id)].map { $0?.audioURL?.query }
-        }
-
-        // The oldest, then the one with the item's address, then the one that was listened to.
-        try await refresh(3)
-        #expect(try await tokens() == ["t=3", "t=2"])
-        try await refresh(2)
-        #expect(try await tokens() == ["t=3", "t=2"])
+        #expect(try await store.episode(id: new) == nil)
+        #expect(try await guids(store) == ["g"])
         switch listened {
-        case .queued: try await store.enqueue(second.id, at: 1)
-        case .progress: try await store.saveProgress(Progress(episodeID: second.id, position: 5, duration: 100, isFinished: false))
-        case .download: try await store.saveDownload(Download(episodeID: second.id, relativePath: "Downloads/a.mp3", state: .done))
+        case .queued: #expect(try await store.queue().map(\.id) == [old])
+        case .progress: #expect(try await store.progress(for: old)?.position == 5)
+        case .download: #expect(try await store.downloads().map(\.episodeID) == [old])
+        case .starred: #expect(try await store.episode(id: old)?.starred == true)
+        case .bookmark: #expect(try await store.bookmarks(for: old).count == 1)
+        }
+    }
+
+    /// Copies with different titles aren't known to be copies until the feed has renamed one.
+    @Test(arguments: Listened.allCases)
+    func amongEpisodesWithOneGUIDTheUsedOneIsUpdated(_ listened: Listened) async throws {
+        let (store, show, old, new) = try await storeWithCopies(oldGUID: "g")
+        try await store.pool.write { db in
+            try db.execute(sql: "UPDATE episodes SET feedGUID = 'g', title = 'Before' WHERE id = ?", arguments: [new.uuidString])
+        }
+        try await listen(listened, to: new, in: store)
+        let feed = parsed([Item(guid: "g", audio: "https://cdn.example.com/1.mp3?t=2")])
+        #expect(try await store.apply(updated(show, feed)).isEmpty)
+        #expect(try await store.episode(id: new)?.audioURL?.query == "t=2")
+        #expect(try await store.episode(id: old)?.audioURL?.absoluteString == "https://old.example.com/1.mp3")
+        #expect(try await store.apply(updated(show, feed)).isEmpty)
+        #expect(try await store.episodes(podcastID: show.id).map(\.id) == [new])
+    }
+
+    private func listen(_ listened: Listened, to id: UUID, in store: Store) async throws {
+        switch listened {
+        case .queued: try await store.enqueue(id, at: 1)
+        case .progress: try await store.saveProgress(Progress(episodeID: id, position: 5, duration: 100, isFinished: false))
+        case .download: try await store.saveDownload(Download(episodeID: id, relativePath: "Downloads/a.mp3", state: .done))
         case .starred: try await store.pool.write { db in
-            try db.execute(sql: "UPDATE episodes SET starred = 1 WHERE id = ?", arguments: [second.id.uuidString])
+            try db.execute(sql: "UPDATE episodes SET starred = 1 WHERE id = ?", arguments: [id.uuidString])
         }
-        case .bookmark: try await store.pool.write { db in try Bookmark(episodeID: second.id, timestamp: 1, note: "").insert(db) }
+        case .bookmark: try await store.pool.write { db in try Bookmark(episodeID: id, timestamp: 1, note: "").insert(db) }
         }
-        for token in 4...6 { try await refresh(token) }
-        #expect(try await tokens() == ["t=3", "t=6"])
-        #expect(try await store.episodes(podcastID: show.id).count == 2)
     }
 
     @Test func aReusedGUIDDoesNotReplaceTheLastEpisode() async throws {

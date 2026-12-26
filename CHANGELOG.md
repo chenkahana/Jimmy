@@ -6,6 +6,10 @@ All notable changes to Jimmy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Episodes that earlier versions added twice when their audio address changed appear once after the next refresh. The one you played, queued, downloaded, starred or bookmarked stays. If you used both, both stay.
+
 ## [7.4.0] - 2026-12-26
 
 ### Added

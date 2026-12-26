@@ -194,6 +194,7 @@ nonisolated extension Store {
         isMoving: Bool = false, db: Database
     ) throws -> [UUID] {
         let list = EpisodeList(parsed)
+        if updatesExisting, !parsed.isPartial { try removeUnusedCopies(of: list, podcastID: podcast.id, db: db) }
         var insertedIDs: [UUID] = []
         // The first item to claim a row keeps it. Otherwise two items with one enclosure would take
         // turns rewriting the row on every refresh.

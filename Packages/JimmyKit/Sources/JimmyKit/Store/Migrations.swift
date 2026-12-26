@@ -226,6 +226,10 @@ nonisolated enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("v36_reread_feeds") { db in
+            // The next refresh reads every feed in full, which removes the unused copies of its episodes.
+            try db.execute(sql: "DELETE FROM feed_validators")
+        }
     }
 
     // MARK: - v25_seed_smart_playlists
