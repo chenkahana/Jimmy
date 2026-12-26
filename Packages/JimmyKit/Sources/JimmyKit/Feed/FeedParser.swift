@@ -121,7 +121,8 @@ extension FeedError: LocalizedError {
 /// a second in-memory copy as an XML tree.
 ///
 /// ## Policy decisions (see Feed/ README / PR description for detail)
-/// - **Malformed XML**: stray `&` characters are escaped and the document is parsed once more.
+/// - **Malformed XML**: stray `&` characters are escaped and the document is parsed once more, then
+///   once with tags that a title never closes read as its text.
 ///   If it still fails, the episodes that were complete are returned with
 ///   ``ParsedFeed/isPartial`` set. With none, it throws ``FeedError/malformed(reason:)``.
 /// - **Items without a playable enclosure**: kept, with `audioURL == nil`, rather than
@@ -154,6 +155,12 @@ nonisolated public enum FeedParser: Sendable {
         var (handler, error) = run(data, podcastID: podcastID, feedURL: feedURL)
         if error != nil, handler.hasFeedRoot, let repaired = StrayAmpersands.escaped(in: data) {
             (handler, error) = run(repaired, podcastID: podcastID, feedURL: feedURL)
+        }
+        if error != nil, handler.hasFeedRoot,
+           let repaired = TitleMarkup.escaped(in: StrayAmpersands.escaped(in: data) ?? data) {
+            let retry = run(repaired, podcastID: podcastID, feedURL: feedURL)
+            // A feed that is also cut off, or broken elsewhere, keeps the attempt that read more.
+            if retry.error == nil || retry.0.episodeCount > handler.episodeCount { (handler, error) = retry }
         }
         guard handler.hasFeedRoot else { throw FeedError.notAFeed }
         var result = handler.makeResult()
@@ -220,6 +227,7 @@ private nonisolated final class FeedXMLHandler: NSObject, XMLParserDelegate {
     private var isUnlisted = false
 
     private var episodes: [Episode] = []
+    var episodeCount: Int { episodes.count }
     private var transcripts: [UUID: Transcript] = [:]
     private var chaptersURLs: [UUID: URL] = [:]
     private var guids: [UUID: String] = [:]

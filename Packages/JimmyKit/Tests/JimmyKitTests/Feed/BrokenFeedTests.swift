@@ -73,6 +73,114 @@ struct BrokenFeedTests {
         #expect(escaped("<a>&#; &#xZZ; &") == "<a>&amp;#; &amp;#xZZ; &amp;")
     }
 
+    // MARK: - Titles that look like markup
+
+    /// The stress-test feed from #232.
+    @Test func aTitleWithAStrayAmpersandAndAnUnclosedTagIsRead() throws {
+        let items = (0..<5).map { item($0, title: "Q&A \($0)") }.joined()
+        let parsed = try parse("<rss version=\"2.0\"><channel><title>Tom & Jerry <Show></title>\(items)</channel></rss>")
+        #expect(!parsed.isPartial)
+        #expect(parsed.podcast.title == "Tom & Jerry <Show>")
+        #expect(parsed.episodes.map(\.title) == (0..<5).map { "Q&A \($0)" })
+    }
+
+    @Test(arguments: ["I <3 radio", "1 < 2", "<Live> tonight", "Ends with <", "שיחה <חי>"])
+    func anEpisodeTitleThatLooksLikeMarkupIsRead(_ title: String) throws {
+        let parsed = try parse("""
+            <rss version="2.0"><channel><title>Show</title>\(item(1, title: title))\(item(2))</channel></rss>
+            """)
+        #expect(!parsed.isPartial)
+        #expect(parsed.episodes.map(\.title) == [title, "Episode 2"])
+    }
+
+    @Test func anITunesTitleThatLooksLikeMarkupIsRead() throws {
+        let parsed = try parse("""
+            <rss version="2.0"><channel><title>Show</title><item><title>A <Live></title>
+            <itunes:title>A <Live></itunes:title><guid>g1</guid></item>\(item(2))</channel></rss>
+            """)
+        #expect(!parsed.isPartial)
+        #expect(parsed.episodes.map(\.title) == ["A <Live>", "Episode 2"])
+    }
+
+    /// Repairing this would read episodes 2 and 3 as one.
+    @Test func aTitleThatIsNeverClosedIsNotRepaired() throws {
+        let parsed = try parse("""
+            <rss version="2.0"><channel><title>Show</title>\(item(1))
+            <item><title>Episode 2<guid>g2</guid></item>\(item(3))</channel></rss>
+            """)
+        #expect(parsed.isPartial)
+        #expect(parsed.episodes.map(\.title) == ["Episode 1"])
+    }
+
+    /// Anything that could be real markup, or another part of the feed, is left for the parser to judge.
+    @Test(arguments: [
+        "<title>Plain &lt;b></title>", "<title>A <b>bold <i>one</i></b><br/></title>", "<title>A <b>x</b> <Live></title>",
+        "<title><_b>k</_b> One</title>", "<title><a title=\"x/>y\">k</a> One</title>", "<title>Pre<?x y?>One</title>",
+        "<title><![CDATA[<Show>]]> <Live></title>", "<title>One <Live> <!-- x</title>", "<title>Never closed <b>",
+        "<title>One<guid>g1</guid><link>x</title>", "<title>One<enclosure url=\"x\"></title>", "<title>One<item><title>Two</title>",
+        "<title>One<published>2024-01-01</title>", "<title>Pre<br class = \"x>y\"/>One</title>", "<title>A <Live></title >",
+        "<title/><Live></title>", "<itunes:title /><Live></itunes:title>", "<description><p>One</description>", "<!-- <title><Show></title> -->",
+        "<description><![CDATA[<title><Show></title>]]></description>",
+    ])
+    func otherMarkupIsNotRepaired(_ xml: String) {
+        #expect(TitleMarkup.escaped(in: Data(xml.utf8)) == nil)
+    }
+
+    @Test func onlyTheTitleWithTheUnclosedTagIsRepaired() throws {
+        let xml = "<title>A <b>x</b></title><title type=\"text\"\n>Top <items></title><p><title/>"
+        let repaired = try #require(TitleMarkup.escaped(in: Data(xml.utf8)))
+        #expect(String(decoding: repaired, as: UTF8.self) == xml.replacingOccurrences(of: "<items>", with: "&lt;items>"))
+    }
+
+    /// The first tag has no `>` of its own, so the title after it isn't its text.
+    @Test func anUnfinishedTitleTagBeforeATitleIsSkipped() throws {
+        let xml = "<rss version=\"2.0\"><channel><title <title>Show <Live></title></channel></rss>"
+        let repaired = try #require(TitleMarkup.escaped(in: Data(xml.utf8)))
+        #expect(String(decoding: repaired, as: UTF8.self) == xml.replacingOccurrences(of: "<Live>", with: "&lt;Live>"))
+        #expect(throws: FeedError.self) { _ = try parse(xml) }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func manyUnfinishedTitleTagsAreReadOnce() {
+        let xml = String(repeating: "<title ", count: 300_000)
+        #expect(TitleMarkup.escaped(in: Data(xml.utf8)) == nil)
+    }
+
+    /// The parser keeps only the text after a nested tag. Whatever else is wrong with the feed, the
+    /// repair mustn't change that title.
+    @Test(arguments: [
+        ("", ["one", "Episode 2", "Episode 3"], false),
+        ("<item><title>Broken</title><description><p>x</description></item>", ["one", "Episode 2"], true),
+        ("<item><title>A <Live></title><guid>g9</guid></item>", ["one", "Episode 2", "A <Live>", "Episode 3"], false),
+        ("<item><title>A <Live></title><guid>g9</guid></item><item><title>Broken</title><description><p>x</description></item>",
+         ["one", "Episode 2", "A <Live>"], true),
+    ])
+    func aCompleteTitleWithMarkupIsNotChangedByAnErrorElsewhere(_ broken: String, titles: [String], isPartial: Bool) throws {
+        let parsed = try parse("""
+            <rss version="2.0"><channel><title>Show</title>\(item(1, title: "A <b>bold</b> one"))\(item(2))
+            \(broken)\(item(3))</channel></rss>
+            """)
+        #expect(parsed.isPartial == isPartial)
+        #expect(parsed.episodes.map(\.title) == titles)
+    }
+
+    @Test func aTitleThatSwallowedItsEpisodesFieldsIsNotRepaired() {
+        #expect(throws: FeedError.self) {
+            _ = try parse("""
+                <rss version="2.0"><channel><title>Show</title><item><title>One<guid>g1</guid>
+                <enclosure url="https://example.com/1.mp3"><link>x</link></title></item>\(item(2))</channel></rss>
+                """)
+        }
+    }
+
+    @Test func aCutOffFeedWithAnUnclosedTagInATitleKeepsItsCompleteEpisodes() throws {
+        let items = (1...20).map { item($0, title: [4: "A <b>bold</b> one", 5: "<Live> 5"][$0]) }.joined()
+        let whole = "<rss version=\"2.0\"><channel><title>Show</title>\(items)</channel></rss>"
+        let parsed = try parse(String(whole.dropLast(300)))
+        #expect(parsed.isPartial)
+        #expect((15..<20).contains(parsed.episodes.count))
+        #expect(parsed.episodes.prefix(5).map(\.title) == ["Episode 1", "Episode 2", "Episode 3", "one", "<Live> 5"])
+    }
+
     // MARK: - Cut-off feeds
 
     @Test func aCutOffFeedKeepsItsCompleteEpisodes() throws {

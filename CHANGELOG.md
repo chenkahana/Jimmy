@@ -37,6 +37,7 @@ All notable changes to Jimmy are recorded here. The format follows
 - Shows, artwork and audio with an old `http://` address load over a secure connection. If a show has no secure address, Jimmy says so.
 - A show that moves to a new feed address keeps updating there, and goes back to the old address if the new one stops working.
 - A feed that hasn't changed is no longer read again on every refresh.
+- A show still loads when a title in its feed contains something like an unclosed tag, such as `Tom & Jerry <Show>`.
 - A web page can no longer be followed as a show.
 - One stray character or a cut-off download no longer hides a whole show.
 - An episode dated far in the future no longer keeps its show first in Library.
