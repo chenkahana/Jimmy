@@ -40,7 +40,8 @@ nonisolated enum TitleMarkup {
         let rest = bytes[(index + 1)...]
         guard let name = ["title", "itunes:title"].first(where: { rest.starts(with: $0.utf8) }),
               let next = rest.dropFirst(name.utf8.count).first, " >\t\r\n".utf8.contains(next),
-              let open = rest.firstIndex(of: UInt8(ascii: ">")), bytes[open - 1] != UInt8(ascii: "/") else { return [] }
+              let open = rest.firstIndex(where: { "<>".utf8.contains($0) }), bytes[open] == UInt8(ascii: ">"),
+              bytes[open - 1] != UInt8(ascii: "/") else { return [] }
         let end = Array("</\(name)>".utf8)
         var tags: [Int] = []
         for position in (open + 1)..<bytes.count where bytes[position] == UInt8(ascii: "<") {

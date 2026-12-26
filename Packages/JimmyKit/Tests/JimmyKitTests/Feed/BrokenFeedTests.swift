@@ -132,6 +132,19 @@ struct BrokenFeedTests {
         #expect(String(decoding: repaired, as: UTF8.self) == xml.replacingOccurrences(of: "<items>", with: "&lt;items>"))
     }
 
+    /// The first tag has no `>` of its own, so the title after it isn't its text.
+    @Test func anUnfinishedTitleTagBeforeATitleIsSkipped() throws {
+        let xml = "<rss version=\"2.0\"><channel><title <title>Show <Live></title></channel></rss>"
+        let repaired = try #require(TitleMarkup.escaped(in: Data(xml.utf8)))
+        #expect(String(decoding: repaired, as: UTF8.self) == xml.replacingOccurrences(of: "<Live>", with: "&lt;Live>"))
+        #expect(throws: FeedError.self) { _ = try parse(xml) }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func manyUnfinishedTitleTagsAreReadOnce() {
+        let xml = String(repeating: "<title ", count: 300_000)
+        #expect(TitleMarkup.escaped(in: Data(xml.utf8)) == nil)
+    }
+
     /// The parser keeps only the text after a nested tag. Whatever else is wrong with the feed, the
     /// repair mustn't change that title.
     @Test(arguments: [
