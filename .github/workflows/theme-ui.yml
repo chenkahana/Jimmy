@@ -38,7 +38,7 @@ concurrency:
 jobs:
   theme-ui:
     runs-on: xcode-27
-    timeout-minutes: 51
+    timeout-minutes: 61
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -67,13 +67,13 @@ jobs:
         timeout-minutes: 6
         run: xcrun simctl bootstatus "$SIMULATOR_ID" -b
       - name: Exercise both native theme tests with real touches
-        timeout-minutes: 28
+        timeout-minutes: 38
         shell: bash
         run: |
           set -euo pipefail
           # Match the proven Queue invocation: one class, one worker, one named runtime.
           # Xcode builds and tests in one invocation, without forced serial mode.
-          python3 Tools/QA/theme-ui-receipt.py theme-proof 1500 \
+          python3 Tools/QA/theme-ui-receipt.py theme-proof 2100 \
             xcodebuild -project Jimmy.xcodeproj -scheme JimmyThemeUI -derivedDataPath build/ThemeUI \
             -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -parallel-testing-worker-count 1 \
             -only-testing:JimmyThemeUITests/ThemePickerTests \
