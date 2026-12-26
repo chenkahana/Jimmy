@@ -14,8 +14,6 @@ struct DownloadCleanupTests {
         try FileManager.default.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
     }
 
-    private struct ReadError: Error {}
-
     private func makeDownloads(_ store: any DownloadRecords) -> Downloads {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [DownloadStubURLProtocol.self]
@@ -59,7 +57,7 @@ struct DownloadCleanupTests {
         #expect(await store.record(for: kept)?.state == .done)
     }
 
-    @Test func theFileBeingPlayedStaysUntilTheNextLaunch() async throws {
+    @Test func theFileBeingPlayedStays() async throws {
         let playing = UUID()
         let file = try write(path(playing))
         let downloads = makeDownloads(FakeDownloadRecords([done(playing)]))
@@ -68,10 +66,6 @@ struct DownloadCleanupTests {
 
         #expect(exists(file))
         #expect(downloads.states[playing] == nil)
-
-        let relaunched = makeDownloads(FakeDownloadRecords(goneFromLibrary: .success([playing])))
-        await relaunched.pendingWritesFinished()
-        #expect(!exists(file))
     }
 
     @Test func importedAudioBehindAnOldRecordIsNeverDeleted() async throws {
@@ -138,56 +132,42 @@ struct DownloadCleanupTests {
         #expect(downloads.fileURL(for: episode.id) != nil)
     }
 
-    // MARK: - Leftovers at launch
+    // MARK: - Files without an episode at launch
 
-    @Test func launchRemovesOnlyJimmysOwnFilesOfMissingEpisodes() async throws {
-        let gone = UUID(), present = UUID(), otherFormat = UUID(), otherCase = UUID()
-        let goneFile = try write(path(gone))
-        let kept = try [
-            write(path(present)),
-            write("Downloads/notes.mp3"),
-            write("Downloads/\(otherFormat.uuidString).m4a"),
-            write("Downloads/\(otherCase.uuidString.lowercased()).mp3"),
-            write("Downloads/\(gone.uuidString) 2.mp3"),
-            write("ImportedAudio/\(gone.uuidString).mp3"),
-            write("\(gone.uuidString).mp3")
-        ]
-        let folderNamedLikeAFile = UUID()
-        let inside = try write("Downloads/\(folderNamedLikeAFile.uuidString).mp3/inside.mp3")
+    // A missing episode doesn't prove its show was unfollowed, so these files stay.
 
-        let store = FakeDownloadRecords(goneFromLibrary: .success([gone, otherFormat, otherCase, folderNamedLikeAFile]))
-        await makeDownloads(store).pendingWritesFinished()
-
-        #expect(!exists(goneFile))
-        for file in kept { #expect(exists(file), "\(file.lastPathComponent)") }
-        #expect(exists(inside))
-    }
-
-    @Test func launchKeepsEveryFileWhenTheLibraryCannotBeRead() async throws {
+    /// The old show list couldn't be read or was empty, so the library is empty but nothing was unfollowed.
+    @Test(arguments: ["not json", "[]"])
+    func filesAreKeptWhenTheOldShowListImportedNothing(_ showList: String) async throws {
+        let database = baseDirectory.appendingPathComponent("jimmy.db").path
         let file = try write(path(UUID()))
-        await makeDownloads(FakeDownloadRecords(goneFromLibrary: .failure(ReadError()))).pendingWritesFinished()
-        #expect(exists(file))
+        for launch in 1...3 {
+            let store = try Store(path: database, legacy: LegacyInput(savedPodcastsData: Data(showList.utf8)))
+            await makeDownloads(store).pendingWritesFinished()
+            #expect(exists(file), "launch \(launch)")
+        }
     }
 
-    /// The same cleanup against a real database, through a real unfollow by a version that left files.
-    @Test func launchCleansUpAfterAnOldUnfollowOnceTheLibraryHasEpisodes() async throws {
+    @Test func filesAreKeptInANewLibraryOnLaterLaunches() async throws {
+        let database = baseDirectory.appendingPathComponent("jimmy.db").path
+        let file = try write(path(UUID()))
+        for launch in 1...3 {
+            await makeDownloads(try Store(path: database)).pendingWritesFinished()
+            #expect(exists(file), "launch \(launch)")
+        }
+    }
+
+    /// A damaged library was reset and only one of its two shows has been followed again so far.
+    @Test func filesOfShowsNotYetFollowedAgainAreKept() async throws {
         let store = try Store(path: baseDirectory.appendingPathComponent("jimmy.db").path)
-        let leftover = try write(path(UUID()))
-
-        await makeDownloads(store).pendingWritesFinished()
-        #expect(exists(leftover), "an empty library proves nothing")
-
-        let feedURL = try #require(URL(string: "https://example.com/feed.xml"))
-        let episode = Episode(title: "E", audioURL: URL(string: "https://example.com/e.mp3"))
+        _ = try write("jimmy.db.broken-1766000000")
+        let waiting = try write(path(UUID()))
         _ = try await store.subscribe(
-            feedURL: feedURL, parsed: ParsedFeed(podcast: .init(title: "Show"), episodes: [episode])
+            feedURL: try #require(URL(string: "https://example.com/feed.xml")),
+            parsed: ParsedFeed(podcast: .init(title: "Show"), episodes: [Episode(title: "E", audioURL: URL(string: "https://example.com/e.mp3"))])
         )
-        let adopted = try write(path(episode.id))
-
         await makeDownloads(store).pendingWritesFinished()
-        #expect(!exists(leftover))
-        #expect(exists(adopted))
-        #expect(try await store.downloads().map(\.episodeID) == [episode.id])
+        #expect(exists(waiting))
     }
 
     // MARK: - Backups
