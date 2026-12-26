@@ -187,15 +187,17 @@ nonisolated extension Store {
     /// Copies have the title and date of one item in the feed, and no other GUID or item's audio address. One of
     /// them has that item's GUID or address, so the others are its past. If the listener used several, all stay.
     /// - Parameter openIDs: Episodes that a screen or the player has now. They count as used.
+    /// - Returns: Whether that alone kept a copy, so the feed has to be read in full again.
     static func removeUnusedCopies(
         of list: EpisodeList, podcastID: UUID, openIDs: Set<UUID>, db: Database
-    ) throws {
+    ) throws -> Bool {
         let repeatedDates = try Set(Date.fetchAll(db, sql: """
             SELECT publishedDate FROM episodes WHERE podcastID = ? AND publishedDate IS NOT NULL
             GROUP BY publishedDate HAVING COUNT(*) > 1
             """, arguments: [podcastID.uuidString]).map(TitleAndDate.second))
-        guard !repeatedDates.isEmpty else { return }
+        guard !repeatedDates.isEmpty else { return false }
 
+        var keptOpenCopy = false
         let openTexts = Set(openIDs.map(\.uuidString))
         var rowsByKey: [TitleAndDate: [Row]] = [:]
         for row in try Row.fetchAll(db, sql: """
@@ -222,8 +224,10 @@ nonisolated extension Store {
             let hasCurrent = rows.contains { row in
                 (address != nil && row["audioURL"] == address) || (item.guid != nil && row["feedGUID"] == item.guid)
             }
+            guard areCopies, hasCurrent else { continue }
             let used = rows.filter { row in row["isUsed"] || openTexts.contains(row["id"]) }
-            guard areCopies, hasCurrent, used.count <= 1,
+            if used.count > 1, rows.filter({ $0["isUsed"] }).count <= 1 { keptOpenCopy = true }
+            guard used.count <= 1,
                   let kept = used.first ?? rows.first(where: { $0["audioURL"] == address }) ?? rows.first else { continue }
             let keptID: String = kept["id"]
             if rows.contains(where: { $0["isSeen"] }) {
@@ -239,6 +243,7 @@ nonisolated extension Store {
                 _ = try Episode.deleteOne(db, key: row["id"] as String)
             }
         }
+        return keptOpenCopy
     }
 
     /// An ID for a new row. The parser makes it from the audio address alone, so it can belong to an episode

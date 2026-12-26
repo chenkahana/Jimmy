@@ -164,6 +164,9 @@ private nonisolated struct LibrarySync {
         let id: UUID
         let feedKey: String
         let keys: [String]
+        /// Those of `keys` it had at another address, maybe as a copy that is gone. What the document says under
+        /// these can add to what the listener did here, but not undo it.
+        let formerKeys: Set<String>
     }
 
     let db: Database
@@ -247,10 +250,12 @@ private nonisolated struct LibrarySync {
 
     private static func episode(_ row: Row, formerAddresses: [String]) throws -> Episode? {
         guard let url = URL(string: row["feedURL"]), ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
+        let formerKeys = formerAddresses.map(SyncDocument.addressKey)
         return Episode(
             id: try StoredUUID.decode(row["id"], column: "episodes.id"), feedKey: FeedURLNormalizer.key(for: url),
             keys: SyncDocument.episodeKeys(guid: row["guid"], audioURL: row["audioURL"], title: row["title"], date: row["publishedDate"])
-                + formerAddresses.map(SyncDocument.addressKey)
+                + formerKeys,
+            formerKeys: Set(formerKeys)
         )
     }
 
@@ -389,7 +394,11 @@ private nonisolated struct LibrarySync {
             if let last, last.isSamePlace(as: place) { continue }
             place.changedAt = max(min(Self.milliseconds(progress.updatedAt), now), (last?.changedAt ?? -1) + 1)
             try save(place, for: episode.id)
-            for name in names(episode.feedKey, episode.keys, in: document.positions) {
+            let unplayed = Set(ids(episode.feedKey, episode.keys).filter {
+                episode.formerKeys.contains($0.key) && document.positions[$0]?.isWorthAdding == false
+            }.map(\.key))
+            let names = names(episode.feedKey, episode.keys.filter { !unplayed.contains($0) }, in: document.positions)
+            for name in names {
                 document.positions[name] = document.positions[name].map { SyncDocument.latest($0, place) } ?? place
             }
         }
@@ -443,7 +452,9 @@ private nonisolated struct LibrarySync {
             changed.append(progress)
         }
         for (episode, progress) in positions where episode.id != playingID {
-            let places = ids(episode.feedKey, episode.keys).compactMap { document.positions[$0] }
+            let places = ids(episode.feedKey, episode.keys).compactMap { id in
+                document.positions[id].flatMap { $0.isWorthAdding || !episode.formerKeys.contains(id.key) ? $0 : nil }
+            }
             guard let first = places.first else { continue }
             let place = places.dropFirst().reduce(first) { SyncDocument.latest($0, $1) }
             if !place.isSamePlace(as: Position(progress)) { try apply(place, to: episode.id, replacing: progress) }
@@ -461,7 +472,10 @@ private nonisolated struct LibrarySync {
     mutating func applyQueue(playingID: UUID?) throws -> Bool {
         var kept = Set<UUID>()
         for (id, episode) in queue {
-            let names = episode.map { ids($0.feedKey, $0.keys) } ?? []
+            var names = episode.map { ids($0.feedKey, $0.keys) } ?? []
+            if let episode, names.contains(where: { !episode.formerKeys.contains($0.key) && document.queue[$0] != nil }) {
+                names.removeAll { episode.formerKeys.contains($0.key) && document.queue[$0]?.isQueued == false }
+            }
             // Imported audio is in no document. The playing episode stays until it ends or another is played.
             if queueItem(names)?.isQueued ?? true || id == playingID { kept.insert(id) }
         }

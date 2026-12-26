@@ -133,8 +133,9 @@ nonisolated extension Store {
                 isMoving = try Self.moveFeed(of: &updated, to: newURL, oldAddressFailed: outcome.isReturn, db: db)
             }
 
+            var keptOpenCopy = false
             if !parsed.isPartial {
-                try Self.removeUnusedCopies(of: EpisodeList(parsed), podcastID: podcast.id, openIDs: openEpisodeIDs, db: db)
+                keptOpenCopy = try Self.removeUnusedCopies(of: EpisodeList(parsed), podcastID: podcast.id, openIDs: openEpisodeIDs, db: db)
             }
             let insertedIDs = try Self.merge(
                 parsed, into: updated, insertsNew: true, updatesExisting: true, isMoving: isMoving, db: db
@@ -157,7 +158,7 @@ nonisolated extension Store {
             // What was read at an address the show couldn't move to says nothing about its own address.
             let isOwnFeed = outcome.movedTo == nil || isMoving
             try Self.saveValidators(etag: etag, lastModified: lastModified,
-                                    fingerprint: isOwnFeed ? outcome.fingerprint : nil, for: updated, db: db)
+                                    fingerprint: isOwnFeed && !keptOpenCopy ? outcome.fingerprint : nil, for: updated, db: db)
             return insertedIDs
         }
     }

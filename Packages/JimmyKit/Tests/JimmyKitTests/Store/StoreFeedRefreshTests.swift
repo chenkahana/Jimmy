@@ -125,12 +125,14 @@ struct StoreFeedRefreshTests {
 
     @Test func aCopyThatIsOpenStays() async throws {
         let (store, show, old, new) = try await storeWithCopies()
-        let outcome = updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio)]))
+        let outcome = updated(show, parsed([Item(guid: "g1", audio: Self.currentAudio)]), etag: "e", fingerprint: "f")
         try await store.enqueue(new, at: 1)
         #expect(try await store.apply(outcome, openEpisodeIDs: [old]).isEmpty)
         #expect(Set(try await store.episodes(podcastID: show.id).map(\.id)) == [old, new])
+        #expect(try await store.feedRefreshRequests(for: [show]).first?.etag == nil, "Read in full until the copy is gone")
         #expect(try await store.apply(outcome).isEmpty)
         #expect(try await store.episodes(podcastID: show.id).map(\.id) == [new])
+        #expect(try await store.feedRefreshRequests(for: [show]).first?.etag == "e")
     }
 
     @Test func copiesThatWereBothUsedStay() async throws {
