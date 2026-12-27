@@ -153,7 +153,7 @@ struct StoreLibraryListsTests {
         let recent = try await plan(Store.recentEpisodeIDsSQL(searching: false), [100])
         let search = try await plan(Store.recentEpisodeIDsSQL(searching: true), ["a", "a", "a", 100])
         for list in [recent, search] {
-            #expect(list.contains("USING INDEX episodes_published"))
+            #expect(list.contains("USING COVERING INDEX episodes_published"))
             #expect(!list.contains("TEMP B-TREE"))
         }
         #expect(try await plan(Store.newEpisodeCountsSQL, [now])

@@ -237,6 +237,13 @@ nonisolated enum Migrations {
                 DELETE FROM feed_validators;
                 """)
         }
+        migrator.registerMigration("v37_search_index") { db in
+            // Search reads titles from the index, not from the rows, which hold each episode's whole description.
+            try db.execute(sql: """
+                DROP INDEX episodes_published;
+                CREATE INDEX episodes_published ON episodes(publishedDate DESC, podcastID, title, id);
+                """)
+        }
     }
 
     // MARK: - v25_seed_smart_playlists
