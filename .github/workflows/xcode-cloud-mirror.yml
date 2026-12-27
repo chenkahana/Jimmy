@@ -1,0 +1,61 @@
+name: Xcode Cloud mirror
+
+# Xcode Cloud can only build a project that exists in the repository, and this
+# repo deliberately keeps Jimmy.xcodeproj out of git: XcodeGen generates it from
+# project.yml, and the theme catalog is staged from a pinned lock.
+#
+# This job publishes that generated project to the `xcode-cloud` branch, one
+# commit on top of the main commit it was generated from, so Xcode Cloud has a
+# real project and a shared scheme to build. The app code on that branch is
+# exactly main.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: xcode-cloud-mirror
+  cancel-in-progress: true
+
+jobs:
+  mirror:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Generate the project
+        run: make project
+
+      - name: Publish the generated project to the xcode-cloud branch
+        env:
+          MIRROR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Xcode Cloud needs the project on disk with a shared scheme inside it.
+          test -d Jimmy.xcodeproj
+          find Jimmy.xcodeproj -name '*.xcscheme' -print
+          git config user.name 'xcode-cloud-mirror'
+          git config user.email 'actions@users.noreply.github.com'
+          git add -f Jimmy.xcodeproj Jimmy/Resources/catalog.generated.json Jimmy/Resources/catalog.receipt.json
+          if git diff --cached --quiet; then
+            echo 'Generated project is unchanged; publishing the same tree.'
+          else
+            git commit -m "Xcode Cloud mirror of ${GITHUB_SHA}"
+          fi
+          git push --force "https://x-access-token:${MIRROR_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/xcode-cloud"
