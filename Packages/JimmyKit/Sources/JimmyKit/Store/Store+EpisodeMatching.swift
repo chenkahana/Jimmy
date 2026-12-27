@@ -233,6 +233,14 @@ nonisolated extension Store {
             if rows.contains(where: { $0["isSeen"] }) {
                 try db.execute(sql: "UPDATE episodes SET isNew = 0 WHERE id = ?", arguments: [keptID])
             }
+            // The surviving row can also move to the current address. Another device may know
+            // its previous address from before it received the publisher GUID.
+            if let address {
+                try db.execute(sql: """
+                    INSERT OR IGNORE INTO episode_former_addresses (episodeID, audioURL)
+                    SELECT id, audioURL FROM episodes WHERE id = ? AND audioURL <> ?
+                    """, arguments: [keptID, address])
+            }
             for row in rows where row["id"] != keptID {
                 // Another device may know the episode only by this address.
                 try db.execute(sql: """
