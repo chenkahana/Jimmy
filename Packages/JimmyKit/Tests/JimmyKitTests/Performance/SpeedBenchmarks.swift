@@ -7,7 +7,7 @@ import Testing
 
 /// The numbers behind docs/performance.md that need no screen. They only run with `make bench`, which builds
 /// with optimization: in a debug build the audio loops are many times slower than in the app people use.
-@Suite("Speed benchmarks", .serialized, .enabled(if: Bench.isOn), .timeLimit(.minutes(5)))
+@Suite("Speed benchmarks", .serialized, .enabled(if: Bench.isOn), .timeLimit(.minutes(2)))
 struct SpeedBenchmarks {
     private func makeStore() throws -> Store {
         try Store(path: FileManager.default.temporaryDirectory.appendingPathComponent("bench-\(UUID().uuidString).sqlite").path)

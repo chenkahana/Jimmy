@@ -113,6 +113,8 @@ private nonisolated struct Seeded: RandomNumberGenerator {
 nonisolated enum Bench {
     static var isOn: Bool { ProcessInfo.processInfo.environment["JIMMY_BENCH"] == "1" }
 
+    private static let start = ContinuousClock.now
+
     static func report(_ name: String, _ samples: [Double], unit: String = "ms", note: String = "") {
         let sorted = samples.sorted()
         guard let first = sorted.first, let last = sorted.last else { return line("\(name) | no samples | \(note)") }
@@ -122,7 +124,7 @@ nonisolated enum Bench {
     }
 
     static func line(_ text: String) {
-        let text = "JIMMY_BENCH \(text)\n"
+        let text = "JIMMY_BENCH \(text) | at \(start.duration(to: .now).components.seconds) s\n"
         print(text, terminator: "")
         guard let path = ProcessInfo.processInfo.environment["JIMMY_BENCH_OUT"],
               let file = FileHandle(forWritingAtPath: path) else { return }
