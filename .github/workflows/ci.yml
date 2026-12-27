@@ -42,6 +42,7 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
           xcodebuild -version
+          echo "XCODE_BUILD=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_ENV"
 
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
@@ -52,11 +53,22 @@ jobs:
           path: build/DerivedData/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
 
+      # Compilation caching is on in this workflow only; TestFlight and release builds never see it.
+      # A push to main builds from scratch and saves, so the cache can't grow from one save to the next.
+      # Every other run restores the newest one.
+      - name: Restore Xcode compilation cache
+        if: github.event_name != 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/CompilationCache
+          key: xcode-cas-v4-${{ runner.os }}-${{ env.XCODE_BUILD }}-${{ github.sha }}
+          restore-keys: xcode-cas-v4-${{ runner.os }}-${{ env.XCODE_BUILD }}-
+
       - name: JimmyKit tests
         run: make kit
 
       - name: Build
-        run: make build
+        run: make build XCB="xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=$GITHUB_WORKSPACE/build/CompilationCache"
 
       - name: Check every text is in a string catalog
         run: Tools/check-strings
@@ -84,7 +96,7 @@ jobs:
           SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
           echo "Using simulator: $SIM"
           test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make test SIM="$SIM" XCB="xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet -resultBundlePath $RUNNER_TEMP/jimmy-ci.xcresult"
+          make test SIM="$SIM" XCB="xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet -resultBundlePath $RUNNER_TEMP/jimmy-ci.xcresult COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=$GITHUB_WORKSPACE/build/CompilationCache"
 
       - name: Preserve named Discover failure details
         if: ${{ failure() && steps.jimmy_tests.outcome == 'failure' }}
@@ -141,6 +153,13 @@ jobs:
           name: jimmy-queue-retry-evidence
           path: ${{ runner.temp }}/jimmy-queue-retry-evidence/
           retention-days: 7
+
+      - name: Save Xcode compilation cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/CompilationCache
+          key: xcode-cas-v4-${{ runner.os }}-${{ env.XCODE_BUILD }}-${{ github.sha }}
 
       - name: Record successful exact test receipt
         shell: bash
