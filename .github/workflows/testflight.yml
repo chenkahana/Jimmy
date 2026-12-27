@@ -2,9 +2,17 @@ name: TestFlight
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
+
+# One upload at a time per app: parallel uploads could compute the same
+# minute-resolution build number and one would be rejected by App Store Connect.
+concurrency:
+  group: testflight-main
+  cancel-in-progress: false
 
 jobs:
   upload:
@@ -66,7 +74,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           KEY="$PWD/build/private_keys/AuthKey_${ASC_KEY_ID}.p8"
-          BUILD_NUMBER=$(date -u +%Y%m%d%H%M)
+          BUILD_NUMBER=$(date -u +%Y%m%d%H%M%S)
           echo "Uploading build $BUILD_NUMBER"
           xcodebuild archive -project Jimmy.xcodeproj -scheme Jimmy -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/archives/Jimmy.xcarchive \
