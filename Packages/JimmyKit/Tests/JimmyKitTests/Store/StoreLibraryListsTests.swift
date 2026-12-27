@@ -124,6 +124,27 @@ struct StoreLibraryListsTests {
         #expect(listed.value == 1)
     }
 
+    @Test func aSavedPositionReachesItsShowsPageWithoutReadingTheEpisodesAgain() async throws {
+        let store = try makeStore()
+        let shown = show(), other = show()
+        let playing = episode(shown, daysAgo: 1), elsewhere = episode(other, daysAgo: 1)
+        try await save([shown, other], [playing, elsewhere], in: store)
+        var page = store.observeEpisodes(podcastID: shown.id).makeAsyncIterator()
+        #expect(try #require(try await page.next()).map(\.progress) == [nil])
+
+        // Another show's position changes nothing on this page.
+        try await store.saveProgress(Progress(episodeID: elsewhere.id, position: 5, duration: 100))
+        try await store.saveProgress(Progress(episodeID: playing.id, position: 7, duration: 100))
+        #expect(try #require(try await page.next()).map { $0.progress?.position } == [7])
+
+        let readsAgain = try await store.pool.read { db in
+            let episodes = try Store.episodesRequest(podcastID: shown.id).databaseRegion(db)
+            return [episodes.isModified(byEventsOfKind: .update(tableName: "progress", columnNames: ["position"])),
+                    episodes.isModified(byEventsOfKind: .insert(tableName: "episodes"))]
+        }
+        #expect(readsAgain == [false, true])
+    }
+
     @Test func aNewEpisodeReachesTheCountsAndTheList() async throws {
         let store = try makeStore()
         let show = show()

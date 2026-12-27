@@ -21,12 +21,66 @@ nonisolated extension Store {
     }
 
     /// An async sequence of `podcastID`'s episodes, newest first, each joined with its progress,
-    /// queue membership, and download state. Re-emitted whenever any of those change. Lists across
+    /// queue membership, and download state. Emits again whenever any of those change. Lists across
     /// shows are in `Store+LibraryLists.swift`; the whole library is too much to read on every change.
-    public func observeEpisodes(podcastID: UUID) -> AsyncValueObservation<[EpisodeListItem]> {
-        ValueObservation
-            .tracking { db in try Self.fetchEpisodeListItems(podcastID: podcastID, db: db) }
-            .values(in: pool)
+    ///
+    /// The episodes, with their long descriptions, and what the listener did with them are read apart. So the
+    /// position saved every few seconds during playback doesn't read every episode of the show again.
+    public func observeEpisodes(podcastID: UUID) -> AsyncThrowingStream<[EpisodeListItem], any Error> {
+        let pool = pool
+        return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let task = Task {
+                let (changes, input) = AsyncThrowingStream<ShowChange, any Error>.makeStream()
+                let readers = [
+                    Task {
+                        do {
+                            let observation = ValueObservation
+                                .tracking { db in try Self.episodesRequest(podcastID: podcastID).fetchAll(db) }
+                                .removeDuplicates()
+                            for try await episodes in observation.values(in: pool) { input.yield(.episodes(episodes)) }
+                        } catch {
+                            input.finish(throwing: error)
+                        }
+                    },
+                    Task {
+                        do {
+                            let observation = ValueObservation
+                                .tracking { db in try EpisodeStates(podcastID: podcastID, db: db) }
+                                .removeDuplicates()
+                            for try await states in observation.values(in: pool) { input.yield(.states(states)) }
+                        } catch {
+                            input.finish(throwing: error)
+                        }
+                    },
+                ]
+                defer { readers.forEach { $0.cancel() } }
+
+                var episodes: [Episode]?
+                var states: EpisodeStates?
+                do {
+                    for try await change in changes {
+                        switch change {
+                        case .episodes(let new): episodes = new
+                        case .states(let new): states = new
+                        }
+                        if let episodes, let states { continuation.yield(states.items(for: episodes)) }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private nonisolated enum ShowChange: Sendable {
+        case episodes([Episode])
+        case states(EpisodeStates)
+    }
+
+    static func episodesRequest(podcastID: UUID) -> QueryInterfaceRequest<Episode> {
+        Episode.filter(Column("podcastID") == podcastID.uuidString).order(Column("publishedDate").desc)
     }
 
     /// The queued episodes in play order, with progress, downloads, and their owners' artwork.
@@ -65,47 +119,49 @@ nonisolated extension Store {
         }
     }
 
-    private static func fetchEpisodeListItems(podcastID: UUID, db: Database) throws -> [EpisodeListItem] {
-        let episodes = try Episode
-            .filter(Column("podcastID") == podcastID.uuidString)
-            .order(Column("publishedDate").desc)
-            .fetchAll(db)
-        return try wrapAsListItems(episodes, db: db)
-    }
-
-    /// Joins `episodes` with their progress, queue membership, and download state — the common
-    /// tail of `fetchEpisodeListItems` above and the lists in `Store+LibraryLists.swift`,
-    /// which only differ in which episodes they start from.
+    /// Joins `episodes` with their progress, queue membership, and download state, for lists that
+    /// aren't one show's, such as those in `Store+LibraryLists.swift`.
     static func wrapAsListItems(_ episodes: [Episode], db: Database) throws -> [EpisodeListItem] {
         guard !episodes.isEmpty else { return [] }
+        let isListed = episodes.map(\.id.uuidString).contains(Column("episodeID"))
+        return try EpisodeStates(
+            progress: Progress.filter(isListed).fetchAll(db),
+            queue: QueueEntry.filter(isListed).fetchAll(db),
+            downloads: Download.filter(isListed).fetchAll(db)
+        ).items(for: episodes)
+    }
 
-        let episodeIDStrings = episodes.map(\.id.uuidString)
-        let progressByID = Dictionary(
-            uniqueKeysWithValues: try Progress
-                .filter(episodeIDStrings.contains(Column("episodeID")))
-                .fetchAll(db)
-                .map { ($0.episodeID, $0) }
-        )
-        let queuedIDs = Set(
-            try QueueEntry
-                .filter(episodeIDStrings.contains(Column("episodeID")))
-                .fetchAll(db)
-                .map(\.episodeID)
-        )
-        let downloadStateByID = Dictionary(
-            uniqueKeysWithValues: try Download
-                .filter(episodeIDStrings.contains(Column("episodeID")))
-                .fetchAll(db)
-                .map { ($0.episodeID, $0.state) }
-        )
+    /// What the listener did with some episodes.
+    nonisolated struct EpisodeStates: Sendable, Equatable {
+        private let progress: [UUID: Progress]
+        private let queuedIDs: Set<UUID>
+        private let downloads: [UUID: DownloadState]
 
-        return episodes.map { episode in
-            EpisodeListItem(
-                episode: episode,
-                progress: progressByID[episode.id],
-                isQueued: queuedIDs.contains(episode.id),
-                downloadState: downloadStateByID[episode.id]
+        init(progress: [Progress], queue: [QueueEntry], downloads: [Download]) {
+            self.progress = Dictionary(uniqueKeysWithValues: progress.map { ($0.episodeID, $0) })
+            queuedIDs = Set(queue.map(\.episodeID))
+            self.downloads = Dictionary(uniqueKeysWithValues: downloads.map { ($0.episodeID, $0.state) })
+        }
+
+        init(podcastID: UUID, db: Database) throws {
+            let isOfShow = "episodeID IN (SELECT id FROM episodes WHERE podcastID = ?)"
+            let show: StatementArguments = [podcastID.uuidString]
+            self.init(
+                progress: try Progress.filter(sql: isOfShow, arguments: show).fetchAll(db),
+                queue: try QueueEntry.filter(sql: isOfShow, arguments: show).fetchAll(db),
+                downloads: try Download.filter(sql: isOfShow, arguments: show).fetchAll(db)
             )
+        }
+
+        func items(for episodes: [Episode]) -> [EpisodeListItem] {
+            episodes.map { episode in
+                EpisodeListItem(
+                    episode: episode,
+                    progress: progress[episode.id],
+                    isQueued: queuedIDs.contains(episode.id),
+                    downloadState: downloads[episode.id]
+                )
+            }
         }
     }
 
