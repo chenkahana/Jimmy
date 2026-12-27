@@ -44,15 +44,20 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
 
+      # The first call can take minutes on a new Mac, so it isn't part of the measuring.
+      - name: Find a simulator
+        timeout-minutes: 5
+        run: |
+          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
+          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+
       - name: Measure
         # Never raise this: measure less instead. Tools/bench stops itself before it.
         timeout-minutes: 20
         env:
           PART: ${{ inputs.part || 'app' }}
-        run: |
-          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
-          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make bench SIM="$SIM" PART="$PART"
+        run: make bench SIM="$SIM" PART="$PART"
 
       - name: Show the numbers
         if: always()

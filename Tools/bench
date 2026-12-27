@@ -18,8 +18,9 @@ mkdir -p build
   echo "JIMMY_BENCH simulator | $sim"
 } | tee -a "$out"
 
-# CI allows 20 minutes. Stop before that, so that what was measured is always printed.
-deadline=$((SECONDS + 1140))
+# CI allows 20 minutes, from before this script started. Stop well before that, because stopping takes time on a busy
+# Mac, and what was measured must still be printed.
+deadline=1020
 failed=0
 overrun() {
   echo "JIMMY_BENCH phase | $1" | tee -a "$out"
@@ -48,7 +49,7 @@ limited() {
     if ((SECONDS - from >= limit || SECONDS >= deadline)); then
       stopped=1
       overrun "$name stopped after $((SECONDS - from)) s${waits_for:+, before the first one started}"
-      for found in $(pgrep -x "$process" || true); do
+      for found in $( ((SECONDS >= deadline)) || pgrep -x "$process" || true); do
         sample "$found" 3 -mayDie 2>/dev/null | sed '/^Binary Images/,$d' | head -120 || true
       done
       kill -TERM -- "-$pid" 2>/dev/null || true
@@ -84,7 +85,7 @@ exit "$failed"
 fi
 
 # The simulator boots during the build. On a CI Mac, xcodebuild then needs minutes to reach it.
-xcrun simctl boot "$device" 2>/dev/null || true
+limited 60 "simulator boot" zz bash -c 'xcrun simctl boot "$1" 2>/dev/null || true' boot "$device"
 limited 420 "app build" xcodebuild "${app_build[@]}" build
 limited 420 "test build" xcodebuild "${app_build[@]}" build-for-testing
 app="$derived/Build/Products/Debug-iphonesimulator/Jimmy.app"
