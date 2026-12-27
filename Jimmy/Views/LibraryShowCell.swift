@@ -46,7 +46,7 @@ struct LibraryShowCell: View {
         Color(uiColor: .secondarySystemFill)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                BulletproofAsyncImage(url: podcast.artworkURL) { image in
+                BulletproofAsyncImage(url: podcast.artworkURL, size: .tile) { image in
                     image
                         .resizable()
                         .aspectRatio(contentMode: .fill)

@@ -459,11 +459,11 @@ extension LibraryView {
         let priorityURLs = Set(visiblePodcasts.compactMap { $0.artworkURL })
 
         if !priorityURLs.isEmpty {
-            BulletproofImageCache.shared.preloadImages(urls: priorityURLs)
+            BulletproofImageCache.shared.preloadImages(urls: priorityURLs, size: .tile)
             let remainingURLs = Set(podcasts.compactMap { $0.artworkURL }).subtracting(priorityURLs)
             if !remainingURLs.isEmpty {
                 Task(priority: .background) {
-                    BulletproofImageCache.shared.preloadImages(urls: remainingURLs)
+                    BulletproofImageCache.shared.preloadImages(urls: remainingURLs, size: .tile)
                 }
             }
         }

@@ -8,13 +8,21 @@ struct EpisodeArtwork: View {
     let podcastArtworkURL: URL?
     let size: CGFloat
 
-    var queueEpisodeID: UUID? = nil
+    var queueEpisodeID: UUID?
 
     @Environment(QueueArtworkHandoff.self) private var queueArtworkHandoff: QueueArtworkHandoff?
     @Environment(\.scenePhase) private var scenePhase
-    @State private var loader = EpisodeArtworkLoader()
+    @State private var loader: EpisodeArtworkLoader
     @State private var anchorOwner = UUID()
     @State private var artworkFrame: CGRect?
+
+    init(episodeArtworkURL: URL?, podcastArtworkURL: URL?, size: CGFloat, queueEpisodeID: UUID? = nil) {
+        self.episodeArtworkURL = episodeArtworkURL
+        self.podcastArtworkURL = podcastArtworkURL
+        self.size = size
+        self.queueEpisodeID = queueEpisodeID
+        _loader = State(initialValue: EpisodeArtworkLoader(size: CoverSize(points: size)))
+    }
 
     private var candidates: [URL] {
         EpisodeArtworkLoader.candidates(episode: episodeArtworkURL, show: podcastArtworkURL)
@@ -85,18 +93,29 @@ final class EpisodeArtworkLoader {
     /// Failures in a row per URL, so a cover that keeps failing is asked for less and less often.
     @ObservationIgnored private var failures: [URL: Int] = [:]
     @ObservationIgnored private let load: Load
+    /// Sharp enough to stop there.
     @ObservationIgnored private let cached: Cached
+    /// Good enough to show until that one is ready.
+    @ObservationIgnored private let standIn: Cached
     @ObservationIgnored private let now: Now
     @ObservationIgnored private let sleep: Sleep
 
+    convenience init(size: CoverSize = .full) {
+        self.init(load: { await BulletproofImageCache.shared.loadImage(from: $0, size: size) },
+                  cached: { BulletproofImageCache.shared.memoryCachedImage(for: $0, size: size) },
+                  standIn: { BulletproofImageCache.shared.memoryCachedImage(for: $0) })
+    }
+
     init(
-        load: @escaping Load = { await BulletproofImageCache.shared.loadImage(from: $0) },
-        cached: @escaping Cached = { BulletproofImageCache.shared.memoryCachedImage(for: $0) },
+        load: @escaping Load,
+        cached: @escaping Cached,
+        standIn: Cached? = nil,
         now: @escaping Now = { ContinuousClock.now },
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
     ) {
         self.load = load
         self.cached = cached
+        self.standIn = standIn ?? cached
         self.now = now
         self.sleep = sleep
     }
@@ -118,7 +137,7 @@ final class EpisodeArtworkLoader {
     func displayImage(for candidates: [URL]) -> UIImage? {
         let loaded = image // read on every pass, so a cover that loads after the first draw redraws the row
         if candidates == self.candidates, let loaded { return loaded }
-        return candidates.lazy.compactMap { self.cached($0) }.first
+        return candidates.lazy.compactMap { self.standIn($0) }.first
     }
 
     /// Loads every candidate at once. A later candidate (the show's cover) can stand in while an

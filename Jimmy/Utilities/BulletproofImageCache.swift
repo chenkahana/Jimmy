@@ -5,6 +5,20 @@ import JimmyKit
 import SwiftUI
 import UIKit
 
+/// How large a cover is decoded. A few sizes, not one per view, so screens can share what is in memory.
+nonisolated enum CoverSize: Int, CaseIterable {
+    /// The short side in pixels. Decoded, a square one takes 0.3, 1.4 or 8.6 MB.
+    case row = 300, tile = 600, full = 1_500
+
+    /// The smallest that is sharp at `points` on a 3x screen.
+    init(points: CGFloat) {
+        self = Self.allCases.first { CGFloat($0.rawValue) >= points * 3 } ?? .full
+    }
+
+    /// This size and the larger ones, smallest first.
+    var orLarger: [CoverSize] { Self.allCases.filter { $0.rawValue >= rawValue } }
+}
+
 /// Bulletproof image caching system that combines the reliability of AsyncImage 
 /// with advanced caching, retry logic, and fallback mechanisms
 /// Based on the original working AsyncImage pattern but made bulletproof
@@ -15,7 +29,8 @@ final class BulletproofImageCache: ObservableObject {
     // MARK: - Configuration
     
     private nonisolated struct Config {
-        static let memoryCapacity = 50 * 1024 * 1024  // 50MB memory cache
+        static let memoryCapacity = 100 * 1024 * 1024  // Decoded covers
+        static let encodedCapacity = 30 * 1024 * 1024  // The files they are decoded from
         static let diskCapacity = 200 * 1024 * 1024   // 200MB disk cache
         static let maxRetries = 3
         static let baseRetryDelay: TimeInterval = 1.0
@@ -26,12 +41,15 @@ final class BulletproofImageCache: ObservableObject {
     // MARK: - Storage
     
     private let memoryCache = NSCache<NSString, UIImage>()
+    /// Covers as downloaded, so another size needs no second download.
+    private let encodedCache = NSCache<NSString, NSData>()
     private let diskCache: URLCache
     private let primarySession: URLSession
     private let fallbackConfiguration: @Sendable () -> URLSessionConfiguration
     
     // Track ongoing downloads to prevent duplicates
-    private var activeDownloads: [URL: Task<UIImage?, Never>] = [:]
+    private var activeDownloads: [URL: Task<Data?, Never>] = [:]
+    private var activeDecodes: [NSString: Task<UIImage?, Never>] = [:]
     
     // MARK: - Initialization
     
@@ -41,7 +59,7 @@ final class BulletproofImageCache: ObservableObject {
         self.fallbackConfiguration = fallbackConfiguration
         // Setup memory cache
         memoryCache.totalCostLimit = Config.memoryCapacity
-        memoryCache.countLimit = 200 // Reasonable number of images
+        encodedCache.totalCostLimit = Config.encodedCapacity
         
         // Setup disk cache using URLCache (proven reliable)
         self.diskCache = diskCache ?? URLCache(
@@ -57,50 +75,89 @@ final class BulletproofImageCache: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             // Delivered on `.main`, per the `queue:` argument.
-            MainActor.assumeIsolated { self?.memoryCache.removeAllObjects() }
+            MainActor.assumeIsolated {
+                self?.memoryCache.removeAllObjects()
+                self?.encodedCache.removeAllObjects()
+            }
             Self.logger.info("BulletproofImageCache: Cleared memory cache due to memory warning")
         }
     }
     
     // MARK: - Public API
     
-    /// The image if it's already in memory, so a view can show it on its first frame.
+    /// The best image already in memory, whatever its size, so a view can show it on its first frame.
     func memoryCachedImage(for url: URL) -> UIImage? {
-        memoryCache.object(forKey: cacheKeyForURL(url))
+        CoverSize.allCases.reversed().lazy.compactMap { self.memoryCache.object(forKey: self.cacheKey(url, $0)) }.first
     }
 
-    /// Load image with bulletproof caching and retry logic
-    func loadImage(from url: URL) async -> UIImage? {
-        // 1. Check memory cache first (fastest)
-        let cacheKey = cacheKeyForURL(url)
-        if let cachedImage = memoryCache.object(forKey: cacheKey) {
-            return cachedImage
+    /// The image in memory that is sharp at `size`.
+    func memoryCachedImage(for url: URL, size: CoverSize) -> UIImage? {
+        size.orLarger.lazy.compactMap { self.memoryCache.object(forKey: self.cacheKey(url, $0)) }.first
+    }
+
+    /// Load image with bulletproof caching and retry logic, decoded off the main thread to `size`.
+    func loadImage(from url: URL, size: CoverSize = .full) async -> UIImage? {
+        if let cachedImage = memoryCachedImage(for: url, size: size) { return cachedImage }
+
+        // Several rows can show the same cover.
+        let key = cacheKey(url, size)
+        if let existingTask = activeDecodes[key] { return await existingTask.value }
+        let task = Task<UIImage?, Never> {
+            guard let data = await self.encodedImage(from: url),
+                  let image = await Self.decode(data, size: size) else { return nil }
+            self.memoryCache.setObject(image, forKey: key, cost: Self.cost(of: image))
+            return image
         }
-        
-        // 2. Check if download is already in progress
-        if let existingTask = activeDownloads[url] {
-            return await existingTask.value
-        }
-        
-        // 3. Start new download task
+        activeDecodes[key] = task
+        let image = await task.value
+        activeDecodes.removeValue(forKey: key)
+        return image
+    }
+
+    /// The cover as downloaded: from memory, disk or the network.
+    private func encodedImage(from url: URL) async -> Data? {
+        let key = url.absoluteString as NSString
+        if let data = encodedCache.object(forKey: key) { return data as Data }
+        if let existingTask = activeDownloads[url] { return await existingTask.value }
+
         let request = Self.artworkRequest(for: url)
-        let downloadTask = Task<UIImage?, Never> {
-            if let image = await self.readDiskImage(for: request) {
-                self.cacheImage(image, for: url)
-                return image
-            }
+        let downloadTask = Task<Data?, Never> {
+            if let data = await self.readDiskImage(for: request) { return data }
             return await self.downloadImageWithRetries(for: request)
         }
         activeDownloads[url] = downloadTask
-        
-        // 4. Wait for download and cleanup
-        let result = await downloadTask.value
-        
+        let data = await downloadTask.value
         activeDownloads.removeValue(forKey: url)
-        
-        return result
+        if let data { encodedCache.setObject(data as NSData, forKey: key, cost: data.count) }
+        return data
     }
-    
+
+    /// Decodes only as many pixels as `size` needs. Drawing a `UIImage(data:)` decodes every pixel of a
+    /// cover that is often 3000 wide, on the way to the screen.
+    @concurrent
+    private nonisolated static func decode(_ data: Data, size: CoverSize) async -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+        else { return nil }
+        // ImageIO limits the long side. A cover that fills a square needs its short side to be sharp.
+        var longSide = Double(size.rawValue)
+        if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+           let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, min(width, height) > 0 {
+            longSide *= min(max(width, height) / min(width, height), 3)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(longSide.rounded(.up)),
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
+    }
+
+    private static func cost(of image: UIImage) -> Int {
+        image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+    }
+
     /// Load image with completion handler (for SwiftUI compatibility)
     func loadImage(from url: URL, completion: @escaping (UIImage?) -> Void) {
         Task {
@@ -113,10 +170,8 @@ final class BulletproofImageCache: ObservableObject {
     
     /// Check if image is cached (memory or disk)
     func isImageCached(url: URL) -> Bool {
-        let cacheKey = cacheKeyForURL(url)
-        
         // Check memory cache
-        if memoryCache.object(forKey: cacheKey) != nil {
+        if memoryCachedImage(for: url) != nil {
             return true
         }
         
@@ -127,15 +182,16 @@ final class BulletproofImageCache: ObservableObject {
     /// Clear all caches (memory and disk)
     func clearAllCaches() {
         memoryCache.removeAllObjects()
+        encodedCache.removeAllObjects()
         diskCache.removeAllCachedResponses()
         Self.logger.info("BulletproofImageCache: Cleared all caches")
     }
 
     /// Preload images in background
-    func preloadImages(urls: Set<URL>) {
+    func preloadImages(urls: Set<URL>, size: CoverSize) {
         guard !urls.isEmpty else { return }
         
-        let notInMemory = urls.filter { memoryCache.object(forKey: cacheKeyForURL($0)) == nil }
+        let notInMemory = urls.filter { memoryCachedImage(for: $0) == nil }
         guard !notInMemory.isEmpty else { return }
         let diskCache = diskCache
         Task(priority: .background) {
@@ -143,7 +199,7 @@ final class BulletproofImageCache: ObservableObject {
             await withTaskGroup(of: Void.self) { group in
                 for url in missing {
                     group.addTask {
-                        _ = await self.loadImage(from: url)
+                        _ = await self.loadImage(from: url, size: size)
                     }
                 }
             }
@@ -159,20 +215,14 @@ final class BulletproofImageCache: ObservableObject {
 
     // MARK: - Private Implementation
     
-    private func downloadImageWithRetries(for request: URLRequest) async -> UIImage? {
+    private func downloadImageWithRetries(for request: URLRequest) async -> Data? {
         guard let url = request.url else { return nil }
         var lastError: Error?
         
         for attempt in 0..<Config.maxRetries {
             do {
                 // Use the bulletproof approach: Multiple fallback strategies
-                let image = try await downloadImageWithFallbacks(for: request)
-                
-                // Cache successful download
-                if let image = image {
-                    cacheImage(image, for: url)
-                    return image
-                }
+                return try await downloadImageWithFallbacks(for: request)
             } catch {
                 lastError = error
                 
@@ -195,17 +245,19 @@ final class BulletproofImageCache: ObservableObject {
     }
 
     @concurrent
-    private nonisolated func readDiskImage(for request: URLRequest) async -> UIImage? {
+    private nonisolated func readDiskImage(for request: URLRequest) async -> Data? {
         guard let entry = Self.retainedResponse(in: diskCache, for: request) else { return nil }
-        guard let image = try? Self.validatedImage(data: entry.data, response: entry.response) else {
+        do {
+            try Self.validateImage(data: entry.data, response: entry.response)
+            return entry.data
+        } catch {
             diskCache.removeCachedResponse(for: request)
             return nil
         }
-        return image
     }
 
     @concurrent
-    private nonisolated func downloadImageWithFallbacks(for request: URLRequest) async throws -> UIImage? {
+    private nonisolated func downloadImageWithFallbacks(for request: URLRequest) async throws -> Data {
         do {
             return try await fetchImage(for: request, with: primarySession)
         } catch {
@@ -224,14 +276,14 @@ final class BulletproofImageCache: ObservableObject {
         }
     }
 
-    private nonisolated func fetchImage(for request: URLRequest, with session: URLSession) async throws -> UIImage {
+    private nonisolated func fetchImage(for request: URLRequest, with session: URLSession) async throws -> Data {
         let redirects = ArtworkRedirectTrace()
         let requestTime = ContinuousClock.now
         let (data, response) = try await session.data(for: request, delegate: redirects)
         let elapsed = requestTime.duration(to: ContinuousClock.now).components
         let responseTime = Date.now
         let responseDelay = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
-        let image = try Self.validatedImage(data: data, response: response)
+        try Self.validateImage(data: data, response: response)
         // A destination's headers do not authorize a disk alias for the original URL.
         if !redirects.didRedirect, let http = response as? HTTPURLResponse,
            Self.hasMatchingURL(http, request),
@@ -249,10 +301,10 @@ final class BulletproofImageCache: ObservableObject {
                 )
             }
         }
-        return image
+        return data
     }
 
-    private nonisolated static func validatedImage(data: Data, response: URLResponse) throws -> UIImage {
+    private nonisolated static func validateImage(data: Data, response: URLResponse) throws {
         if let http = response as? HTTPURLResponse {
             guard http.statusCode == 200, http.value(forHTTPHeaderField: "Content-Range") == nil else {
                 throw URLError(.badServerResponse)
@@ -270,7 +322,7 @@ final class BulletproofImageCache: ObservableObject {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetStatus(source) == .statusComplete,
               CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
-              let image = UIImage(data: data) else {
+              UIImage(data: data) != nil else {
             throw URLError(.cannotDecodeContentData)
         }
         // ImageIO can decode a partial PNG and even report it complete. Require IEND.
@@ -278,7 +330,6 @@ final class BulletproofImageCache: ObservableObject {
            !data.suffix(12).elementsEqual([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]) {
             throw URLError(.cannotDecodeContentData)
         }
-        return image
     }
 
     private nonisolated static func hasMatchingURL(_ response: HTTPURLResponse, _ request: URLRequest) -> Bool {
@@ -371,17 +422,8 @@ final class BulletproofImageCache: ObservableObject {
         return date
     }
 
-    private func cacheImage(_ image: UIImage, for url: URL) {
-        let cacheKey = cacheKeyForURL(url)
-        
-        // Cache in memory
-        memoryCache.setObject(image, forKey: cacheKey)
-        
-        Self.logger.debug("BulletproofImageCache: Cached image for \(url.absoluteString)")
-    }
-    
-    private nonisolated func cacheKeyForURL(_ url: URL) -> NSString {
-        return url.absoluteString as NSString
+    private func cacheKey(_ url: URL, _ size: CoverSize) -> NSString {
+        "\(size.rawValue) \(url.absoluteString)" as NSString
     }
     
     deinit {
@@ -407,6 +449,7 @@ private nonisolated final class ArtworkRedirectTrace: NSObject, URLSessionTaskDe
 /// Uses the original AsyncImage pattern but with bulletproof networking underneath
 struct BulletproofAsyncImage<Content: View, Placeholder: View>: View {
     private let url: URL?
+    private let size: CoverSize
     private let content: (Image) -> Content
     private let placeholder: () -> Placeholder
     
@@ -416,13 +459,16 @@ struct BulletproofAsyncImage<Content: View, Placeholder: View>: View {
     
     init(
         url: URL?,
+        size: CoverSize,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: @escaping () -> Placeholder
     ) {
         self.url = url
+        self.size = size
         self.content = content
         self.placeholder = placeholder
         // An image already in memory shows on the first frame instead of fading in over a placeholder.
+        // A smaller one, such as a row's on the page it opens, stands in until this size is decoded.
         _image = State(initialValue: url.flatMap { BulletproofImageCache.shared.memoryCachedImage(for: $0) })
     }
     
@@ -436,7 +482,7 @@ struct BulletproofAsyncImage<Content: View, Placeholder: View>: View {
                     .transition(.opacity)
             }
         }
-        .task(id: url) {
+        .task(id: CoverRequest(url: url, size: size)) {
             await loadImage()
         }
         .motionGated(.easeInOut(duration: 0.2), value: image != nil)
@@ -449,33 +495,16 @@ struct BulletproofAsyncImage<Content: View, Placeholder: View>: View {
         }
         
         isLoading = true
-        let loadedImage = await imageCache.loadImage(from: url)
+        let loadedImage = await imageCache.loadImage(from: url, size: size)
         
         await MainActor.run {
-            self.image = loadedImage
+            self.image = loadedImage ?? imageCache.memoryCachedImage(for: url)
             self.isLoading = false
         }
     }
 }
 
-// MARK: - Convenience Extensions
-
-extension BulletproofAsyncImage where Content == Image, Placeholder == Color {
-    init(url: URL?) {
-        self.init(
-            url: url,
-            content: { $0 },
-            placeholder: { Color.gray.opacity(0.3) }
-        )
-    }
-}
-
-extension BulletproofAsyncImage where Placeholder == Color {
-    init(url: URL?, @ViewBuilder content: @escaping (Image) -> Content) {
-        self.init(
-            url: url,
-            content: content,
-            placeholder: { Color.gray.opacity(0.3) }
-        )
-    }
+private nonisolated struct CoverRequest: Equatable {
+    let url: URL?
+    let size: CoverSize
 }

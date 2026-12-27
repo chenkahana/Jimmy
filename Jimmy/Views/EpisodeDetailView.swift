@@ -79,7 +79,7 @@ struct EpisodeDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: JimmyDesign.Spacing.md) {
-            BulletproofAsyncImage(url: episode.artworkURL ?? viewModel.podcast?.artworkURL) { image in
+            BulletproofAsyncImage(url: episode.artworkURL ?? viewModel.podcast?.artworkURL, size: .tile) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
                 JimmyDesign.Palette.fieldFill

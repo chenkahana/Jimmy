@@ -150,7 +150,7 @@ private struct ImportShowRow: View {
 
     var body: some View {
         HStack(spacing: JimmyDesign.Spacing.md) {
-            BulletproofAsyncImage(url: row.artworkURL) { image in
+            BulletproofAsyncImage(url: row.artworkURL, size: .row) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
                 Color(uiColor: .secondarySystemFill)
