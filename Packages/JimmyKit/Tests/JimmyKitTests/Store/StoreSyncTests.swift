@@ -365,6 +365,45 @@ import Testing
         }
     }
 
+    @Test func anAddressOnlyDeviceCanStillSyncWithTheRetainedCopyThatKnewTheGUID() async throws {
+        let (phone, pad, cloud) = (try Device(), try Device(), Cloud())
+        let date = Self.date(0)
+        let feedURL = try #require(URL(string: "https://example.com/copies.xml"))
+        let previousURL = try #require(URL(string: "https://example.com/previous.mp3"))
+        let currentURL = try #require(URL(string: "https://example.com/current.mp3"))
+        let previous = Episode(title: "Copy", audioURL: previousURL, publishedDate: date)
+        let show = try await phone.store.subscribe(feedURL: feedURL, parsed: ParsedFeed(
+            podcast: .init(title: "Copies"), episodes: [previous], publisherItemGUIDs: ["g"]
+        ))
+        _ = try await pad.store.subscribe(feedURL: feedURL, parsed: ParsedFeed(
+            podcast: .init(title: "Copies"), episodes: [previous], publisherItemGUIDs: [nil]
+        ))
+        let retained = try await phone.id("Copy")
+        let duplicate = Episode(podcastID: show.id, title: "Copy", audioURL: currentURL, publishedDate: date)
+        try await phone.store.pool.write { db in try duplicate.insert(db) }
+        try await phone.store.saveDownload(Download(episodeID: retained, relativePath: "Downloads/copy.mp3", state: .done))
+        try await phone.store.saveProgress(Progress(episodeID: retained, position: 700, updatedAt: Self.date(4)))
+
+        try await pad.add("Copy")
+        try await pad.listen("Copy", to: 200, at: 1)
+        try await pad.sync(cloud, at: 2)
+
+        let current = Episode(title: "Copy", audioURL: currentURL, publishedDate: date)
+        let refreshed = ParsedFeed(podcast: .init(title: "Copies"), episodes: [current], publisherItemGUIDs: ["g"])
+        _ = try await phone.store.apply(.init(podcastID: show.id, result: .success(.updated(refreshed, etag: nil, lastModified: nil))))
+        #expect(try await phone.store.allEpisodes().map(\.id) == [retained])
+        #expect(try await phone.store.episode(id: retained)?.audioURL == currentURL)
+        #expect(try await phone.store.downloads().map(\.episodeID) == [retained])
+        try await phone.sync(cloud, at: 5)
+        #expect(try await phone.queue() == ["Copy"])
+        #expect(try await phone.place("Copy") == 700, "An older address-only position must not roll back newer listening")
+
+        try await pad.listen("Copy", to: 900, at: 10)
+        try await pad.sync(cloud, at: 11)
+        try await phone.sync(cloud, at: 12)
+        #expect(try await phone.place("Copy") == 900, "Later listening from a client that only knows the old address is applied")
+    }
+
     /// Played before the copies were joined, so the document knew it only by the old address.
     @Test func unplayedAfterTheCopiesWereJoinedSyncs() async throws {
         let (phone, pad, cloud) = (try Device(), try Device(), Cloud())
