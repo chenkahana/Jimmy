@@ -147,7 +147,7 @@ nonisolated enum Bench {
 
     /// Runs `work` once to warm up, then `runs` times for the report.
     static func measure(
-        _ name: String, runs: Int = 5, note: String = "", isolation: isolated (any Actor)? = #isolation,
+        _ name: String, runs: Int = 3, note: String = "", isolation: isolated (any Actor)? = #isolation,
         _ work: () async throws -> Void
     ) async rethrows {
         try await work()

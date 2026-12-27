@@ -57,13 +57,13 @@ app_build=(xcodebuild -project Jimmy.xcodeproj -scheme Jimmy
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
 
 # Built before it is measured, never at the same time: a compiler would slow the measurements down.
-limited 480 "package build" swift-build swift build --build-tests "${package[@]}"
-limited 300 "package benchmarks" swiftpm-testing-helper \
+limited 300 "package build" swift-build swift build --build-tests "${package[@]}"
+limited 150 "package benchmarks" swiftpm-testing-helper \
   env JIMMY_BENCH=1 JIMMY_BENCH_OUT="$out" swift test --skip-build "${package[@]}" --filter SpeedBenchmarks
-limited 600 "app build" xcodebuild "${app_build[@]}" build-for-testing
+limited 420 "app build" xcodebuild "${app_build[@]}" build-for-testing
 xcrun simctl bootstatus "$device" -b > /dev/null
-limited 420 "app benchmarks" Jimmy env TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIMMY_BENCH_OUT="$out" "${app_build[@]}" \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 120 \
+limited 240 "app benchmarks" Jimmy env TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIMMY_BENCH_OUT="$out" "${app_build[@]}" \
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 60 -maximum-test-execution-time-allowance 60 \
   test-without-building
 
 # The tests left a big library in the app. Launch it for real, as a tap on the icon does.
@@ -81,6 +81,9 @@ launch() {
   for _ in $(seq 100); do grep -q interactive "$log" 2>/dev/null && break; sleep 0.2; done
   echo "JIMMY_BENCH launch.$1 | $(sed -n 's/^JIMMY_LAUNCH //p' "$log" 2>/dev/null | tr '\n' ',')" | tee -a "$out"
 }
-launch warm > /dev/null
-for kind in cold cold cold cold cold warm warm warm warm warm; do launch "$kind"; done
+launches() {
+  launch warm > /dev/null
+  for kind in cold cold cold warm warm warm; do launch "$kind"; done
+}
+limited 80 "launches" Jimmy launches
 exit "$failed"

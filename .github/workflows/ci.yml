@@ -89,8 +89,8 @@ jobs:
       # In the test job, not one of its own: only five Mac jobs can run at once.
       - name: Speed benchmarks
         if: ${{ startsWith(github.event.pull_request.title, 'Speed:') || github.event_name == 'workflow_dispatch' }}
-        # Below what the job has left, because GitHub keeps no log of a job that runs into its own limit.
-        timeout-minutes: 26
+        # Never raise this: measure less instead. The limits in Tools/bench add up to less than it.
+        timeout-minutes: 20
         run: |
           SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
           make bench SIM="$SIM"

@@ -7,7 +7,7 @@ import Testing
 
 /// The numbers behind docs/performance.md that need no screen. They only run with `make bench`, which builds
 /// with optimization: in a debug build the audio loops are many times slower than in the app people use.
-@Suite("Speed benchmarks", .serialized, .enabled(if: Bench.isOn), .timeLimit(.minutes(2)))
+@Suite("Speed benchmarks", .serialized, .enabled(if: Bench.isOn), .timeLimit(.minutes(1)))
 struct SpeedBenchmarks {
     private func makeStore() throws -> Store {
         try Store(path: FileManager.default.temporaryDirectory.appendingPathComponent("bench-\(UUID().uuidString).sqlite").path)
@@ -20,7 +20,7 @@ struct SpeedBenchmarks {
 
     // MARK: - Search
 
-    @Test(arguments: [40, 170, 580]) func search(usualCount: Int) async throws {
+    @Test(arguments: [40, 170]) func search(usualCount: Int) async throws {
         let library = BigLibrary(usualCount: usualCount)
         let store = try makeStore()
         let saving = try await Bench.time { try await library.save(in: store) }
@@ -28,7 +28,7 @@ struct SpeedBenchmarks {
         Bench.report("library.restore", [saving], note: size)
 
         // Each keystroke of two searches, a word that is nowhere, and one in Hebrew.
-        for text in ["", "g", "ga", "gar", "garden", "garden mystery", "zzqx", "שלום"] {
+        for text in ["", "g", "gar", "garden mystery", "zzqx"] {
             try await Bench.measure("search.today '\(text)'", note: size) {
                 _ = try await first(store.observeRecentEpisodeIDs(matching: text))
             }
@@ -50,7 +50,7 @@ struct SpeedBenchmarks {
             }
         }
         Bench.report("search.fts5 build", [building], note: size)
-        for text in ["gar", "garden", "garden mystery", "zzqx", "שלום"] {
+        for text in ["gar", "garden mystery", "zzqx"] {
             try await Bench.measure("search.fts5 '\(text)'", note: size) {
                 _ = try await store.pool.read { db in
                     try String.fetchAll(db, sql: """
@@ -159,7 +159,7 @@ struct SpeedBenchmarks {
     // MARK: - Audio
 
     @Test func audioAnalysis() async throws {
-        let minutes = 5.0
+        let minutes = 1.0
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("bench-\(UUID().uuidString).m4a")
         defer { try? FileManager.default.removeItem(at: url) }
         let sampleRate = 44_100.0
@@ -201,7 +201,7 @@ struct SpeedBenchmarks {
         try await report("audio.loudness with vDSP, prototype") { Self.filterWithVDSP(speech) }
 
         for (name, boost, clarity) in [("off", VolumeBoost.off, false), ("normal", .normal, false),
-                                       ("high", .high, false), ("high and voice clarity", .high, true)] {
+                                       ("high and voice clarity", .high, true)] {
             try await report("audio.while playing, boost \(name)") {
                 Self.play(speech, sampleRate: sampleRate, boost: boost, voiceClarity: clarity)
             }

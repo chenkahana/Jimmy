@@ -76,7 +76,7 @@ final class SpeedBenchmarks: XCTestCase {
     // MARK: - Covers
 
     func testDecodingCovers() async throws {
-        for side in [1_400, 3_000] {
+        for side in [1_400] {
             let data = Self.cover(side: side)
             let note = "\(side) px JPEG, \(data.count / 1_024) KB"
             await Bench.measure("cover.full size, as today", note: note + ", \(side * side * 4 / 1_048_576) MB decoded") {
@@ -110,7 +110,7 @@ final class SpeedBenchmarks: XCTestCase {
             shell.navigate(to: .queue)
             show(AppShell().environment(model).environment(shell).environment(InteractionLatencyTracker.shared).environment(JimmyThemeStore()))
             try await Task.sleep(for: .seconds(2))
-            for visit in ["first", "second", "third"] {
+            for visit in ["first", "second"] {
                 for (name, tab) in [("Library \(mode)", ShellTab.library), ("Search", .search), ("Queue", .queue)] {
                     let watch = FrameWatch()
                     shell.handleUserSelectedTab(tab)
@@ -194,7 +194,7 @@ final class SpeedBenchmarks: XCTestCase {
         for (name, boost) in [("boost off", VolumeBoost.off), ("boost on", .normal)] {
             engine.volumeBoost = boost
             var loaded: [Double] = [], heard: [Double] = []
-            for index in 0..<6 {
+            for index in 0..<4 {
                 var episode = library.episodes[6][index]
                 episode.audioURL = audio
                 let id = episode.id
