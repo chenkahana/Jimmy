@@ -114,7 +114,6 @@ extension FeedError: LocalizedError {
     }
 }
 
-// CI timing only: a changed file, to measure a warm cache on a real edit.
 /// Streaming RSS 2.0 / Atom parser.
 ///
 /// One Foundation `XMLParser` implementation for both formats. It uses SAX-style
