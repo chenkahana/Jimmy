@@ -42,6 +42,7 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
           xcodebuild -version
+          echo "XCODE_BUILD=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_ENV"
 
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
@@ -52,11 +53,32 @@ jobs:
           path: build/DerivedData/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
 
+      # Only this workflow turns compilation caching on; release builds never see it.
+      - name: Cache Xcode compilations
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/CompilationCache
+          key: xcode-cas-v1-${{ runner.os }}-${{ env.XCODE_BUILD }}-${{ hashFiles('**/*.swift', 'project.yml', 'Packages/JimmyKit/Package.resolved') }}
+          restore-keys: xcode-cas-v1-${{ runner.os }}-${{ env.XCODE_BUILD }}-
+
+      - name: Compilation cache before the build
+        run: du -sh build/CompilationCache 2>/dev/null || echo "Cold - nothing restored"
+
       - name: JimmyKit tests
         run: make kit
 
       - name: Build
-        run: make build
+        run: make build XCB="xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=$GITHUB_WORKSPACE/build/CompilationCache"
+
+      - name: Compilation cache after the build
+        run: |
+          du -sh build/CompilationCache || true
+          for log in build/DerivedData/Logs/Build/*.xcactivitylog; do
+            gunzip -c "$log" | strings | grep -oE '[0-9]+ hits? / [0-9]+ cacheable tasks?[^"]{0,12}' | sort -u || true
+          done
+          for target in Jimmy JimmyWidgets JimmyWatch JimmyKit-t; do
+            echo "$target stringsdata: $(find build/DerivedData/Build/Intermediates.noindex -path "*/$target.build/Objects-normal/*" -name '*.stringsdata' | wc -l)"
+          done
 
       - name: Check every text is in a string catalog
         run: Tools/check-strings
@@ -84,7 +106,7 @@ jobs:
           SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
           echo "Using simulator: $SIM"
           test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
-          make test SIM="$SIM" XCB="xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet -resultBundlePath $RUNNER_TEMP/jimmy-ci.xcresult"
+          make test SIM="$SIM" XCB="xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet -resultBundlePath $RUNNER_TEMP/jimmy-ci.xcresult COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=$GITHUB_WORKSPACE/build/CompilationCache"
 
       - name: Preserve named Discover failure details
         if: ${{ failure() && steps.jimmy_tests.outcome == 'failure' }}
