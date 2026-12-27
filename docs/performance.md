@@ -71,4 +71,5 @@ The Library also waits 250 ms after the last key before it searches.
 
 ## Baseline: the app
 
-Not measured yet: launch, scrolling, tabs, covers, sync on the main thread, importing 87 shows, and tap to sound.
+Not measured yet: launch, scrolling, tabs, covers, sync on the main thread, importing 87 shows, tap to sound, and the
+first launch after the update that builds the search index.

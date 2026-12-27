@@ -222,6 +222,36 @@ final class SpeedBenchmarks: XCTestCase {
 
     // MARK: - Launch
 
+    /// The first launch after the update that brought the search index builds it for the whole library.
+    func testFirstLaunchAfterTheSearchIndexUpdate() async throws {
+        for usualCount in [87, 170] {
+            let library = BigLibrary(usualCount: usualCount)
+            let path = AppModel.temporaryDatabasePath()
+            try await library.save(in: try Store(path: path))
+            var opening: [Double] = [], updating: [Double] = []
+            for _ in 0..<3 {
+                opening.append(try await Bench.time { _ = try Store(path: path) })
+                try await Self.undoSearchIndex(path)
+                updating.append(try await Bench.time { _ = try Store(path: path) })
+            }
+            Bench.report("update.open the library", opening, note: "\(library.count) episodes, nothing to update")
+            Bench.report("update.open the library and build the search index", updating, note: "\(library.count) episodes")
+        }
+    }
+
+    private static func undoSearchIndex(_ path: String) async throws {
+        let store = try Store(path: path)
+        let undone = try await store.pool.write { db in
+            try db.execute(sql: """
+                DROP INDEX episodes_published;
+                CREATE INDEX episodes_published ON episodes(publishedDate DESC);
+                """)
+            try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v37_search_index'")
+            return db.changesCount
+        }
+        XCTAssertEqual(undone, 1)
+    }
+
     /// Leaves a big library where the app looks for it. `Tools/bench` then launches the app itself.
     func testZLeaveALibraryForTheLaunch() async throws {
         let path = AppModel.defaultDatabasePath()
