@@ -58,8 +58,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/CompilationCache
-          key: xcode-cas-v1-${{ runner.os }}-${{ env.XCODE_BUILD }}-${{ hashFiles('**/*.swift', 'project.yml', 'Packages/JimmyKit/Package.resolved') }}
-          restore-keys: xcode-cas-v1-${{ runner.os }}-${{ env.XCODE_BUILD }}-
+          key: xcode-cas-v2-${{ runner.os }}-${{ env.XCODE_BUILD }}-${{ hashFiles('**/*.swift', 'project.yml', 'Packages/JimmyKit/Package.resolved') }}
+          restore-keys: xcode-cas-v2-${{ runner.os }}-${{ env.XCODE_BUILD }}-
 
       - name: Compilation cache before the build
         run: du -sh build/CompilationCache 2>/dev/null || echo "Cold - nothing restored"
