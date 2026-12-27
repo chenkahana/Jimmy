@@ -129,6 +129,7 @@ targets:
         excludes: [AudioFixtures]
       - path: Tests/JimmyTests/AudioFixtures
         buildPhase: resources
+      - path: Packages/JimmyKit/Tests/JimmyKitTests/Performance/BigLibrary.swift
     dependencies:
       - target: Jimmy
     settings:

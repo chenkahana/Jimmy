@@ -1,0 +1,49 @@
+#!/bin/bash
+# Runs the speed benchmarks and prints one JIMMY_BENCH line per number: Tools/bench "<simulator name>".
+# docs/performance.md explains them. Everything is built with optimization; the app keeps its debug hooks.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sim=${1:?Usage: Tools/bench "<simulator name>"}
+out="$PWD/build/bench.txt"
+derived=build/BenchDerivedData
+mkdir -p build
+: > "$out"
+{
+  echo "JIMMY_BENCH commit | $(git rev-parse HEAD)"
+  echo "JIMMY_BENCH host | $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) cores, macOS $(sw_vers -productVersion)"
+  echo "JIMMY_BENCH xcode | $(xcodebuild -version | tr '\n' ' ')"
+  echo "JIMMY_BENCH simulator | $sim"
+} | tee -a "$out"
+
+JIMMY_BENCH=1 JIMMY_BENCH_OUT="$out" swift test -c release -Xswiftc -enable-testing \
+  --package-path Packages/JimmyKit --filter SpeedBenchmarks
+
+device=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f' | grep -F "    $sim (" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1)
+test -n "$device" || { echo "No simulator named $sim"; exit 1; }
+xcrun simctl bootstatus "$device" -b > /dev/null
+TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIMMY_BENCH_OUT="$out" xcodebuild -project Jimmy.xcodeproj -scheme Jimmy \
+  -derivedDataPath "$derived" -clonedSourcePackagesDirPath build/DerivedData/SourcePackages -quiet \
+  -destination "id=$device" -parallel-testing-enabled NO -only-testing:JimmyTests/SpeedBenchmarks \
+  SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=s \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
+
+# The tests left a big library in the app. Launch it for real, as a tap on the icon does.
+app="$derived/Build/Products/Debug-iphonesimulator/Jimmy.app"
+bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+xcrun simctl bootstatus "$device" -b > /dev/null
+launch() {
+  local log="$PWD/build/launch.txt"
+  rm -f "$log"
+  xcrun simctl terminate "$device" "$bundle" 2>/dev/null || true
+  sleep 2
+  # A cold launch reads the app and its database from the disk again.
+  if [ "$1" = cold ]; then sync; sudo -n purge || echo "JIMMY_BENCH launch.cold | purge failed, so this one is warm" | tee -a "$out"; sleep 2; fi
+  SIMCTL_CHILD_JIMMY_LAUNCH_TIMELINE=1 xcrun simctl launch --stdout="$log" "$device" "$bundle" > /dev/null
+  for _ in $(seq 100); do grep -q interactive "$log" 2>/dev/null && break; sleep 0.2; done
+  echo "JIMMY_BENCH launch.$1 | $(sed -n 's/^JIMMY_LAUNCH //p' "$log" 2>/dev/null | tr '\n' ',')" | tee -a "$out"
+}
+launch warm > /dev/null
+for kind in cold cold cold cold cold warm warm warm warm warm; do launch "$kind"; done
+
+echo "----- $out"
+cat "$out"
