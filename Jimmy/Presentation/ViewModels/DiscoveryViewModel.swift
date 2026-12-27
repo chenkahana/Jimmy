@@ -146,7 +146,7 @@ class DiscoveryViewModel: ObservableObject {
         let urls = Set(charts.prefix(6).compactMap(\.artworkURL))
         await withTaskGroup(of: Void.self) { group in
             for url in urls {
-                group.addTask { _ = await BulletproofImageCache.shared.loadImage(from: url) }
+                group.addTask { _ = await BulletproofImageCache.shared.loadImage(from: url, size: .tile) }
             }
         }
     }

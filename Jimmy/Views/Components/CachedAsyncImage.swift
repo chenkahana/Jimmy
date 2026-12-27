@@ -184,7 +184,7 @@ struct PodcastArtworkView: View {
                 .fill(Color(.systemBackground))
                 .frame(width: size, height: size)
             
-            BulletproofAsyncImage(url: artworkURL) { image in
+            BulletproofAsyncImage(url: artworkURL, size: CoverSize(points: size)) { image in
                 image
                     .resizable()
                     .aspectRatio(contentMode: .fill)

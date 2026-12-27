@@ -84,7 +84,7 @@ struct PodcastHeader: View {
 
     /// The whole cover, fitted into a square on a neutral backing so a non-square image is never cropped.
     private func cover(side: CGFloat) -> some View {
-        BulletproofAsyncImage(url: podcast.artworkURL) { image in
+        BulletproofAsyncImage(url: podcast.artworkURL, size: CoverSize(points: side)) { image in
             image.resizable().scaledToFit()
         } placeholder: {
             Color.clear
@@ -102,7 +102,7 @@ struct PodcastHeader: View {
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: 480)
             .overlay {
-                BulletproofAsyncImage(url: podcast.artworkURL) { image in
+                BulletproofAsyncImage(url: podcast.artworkURL, size: .full) { image in
                     image.resizable().scaledToFill()
                 } placeholder: {
                     JimmyDesign.Palette.fieldFill
