@@ -1,3 +1,4 @@
+import GRDB
 @testable import JimmyKit
 import ImageIO
 import SwiftUI
@@ -265,7 +266,7 @@ final class SpeedBenchmarks: XCTestCase {
         }
         Bench.report("\(name): rows on screen after", [Bench.milliseconds(start.duration(to: .now))],
                      note: String(format: "worst frame %.1f ms", opening.stop().worstWork))
-        let page = try XCTUnwrap(list, "No long list on the page: \(window.lists.map(\.contentSize))")
+        let page = try XCTUnwrap(list, "No long list on the page: \(window.lists.map { $0.contentSize })")
         try await Task.sleep(for: .seconds(1))
 
         let speed = 8_000.0, flickTime = 0.5, decay = 0.998
@@ -423,13 +424,13 @@ private struct CollectionPage: UIViewRepresentable {
 }
 
 private extension UIView {
-    var lists: [UICollectionView] { (self as? UICollectionView).map { [$0] } ?? subviews.flatMap(\.lists) }
+    var lists: [UICollectionView] { (self as? UICollectionView).map { [$0] } ?? subviews.flatMap { $0.lists } }
 }
 
 private extension UICollectionView {
     /// Whether rows reach from the top to the bottom, wherever the page has content.
     var coversItsBounds: Bool {
-        let rows = visibleCells.map(\.frame).sorted { $0.minY < $1.minY }
+        let rows = visibleCells.map { $0.frame }.sorted { $0.minY < $1.minY }
         var reached = max(bounds.minY, rows.first.map { $0.minY <= bounds.minY + 1 ? bounds.minY : $0.minY } ?? .infinity)
         if reached > bounds.minY + 60 { return false }
         for row in rows where row.minY <= reached + 60 { reached = max(reached, row.maxY) }

@@ -79,7 +79,7 @@ struct SpeedBenchmarks {
                         FROM episodes e LEFT JOIN progress r ON r.episodeID = e.id
                         LEFT JOIN queue q ON q.episodeID = e.id LEFT JOIN downloads d ON d.episodeID = e.id
                         WHERE e.podcastID = ? ORDER BY e.publishedDate DESC
-                        """, arguments: [podcast.id.uuidString])
+                        """, arguments: [podcast.id.uuidString]).count
                 }
             }
             // While an episode plays, its place is saved every few seconds. The page then gets the whole show again.
@@ -129,7 +129,7 @@ struct SpeedBenchmarks {
         try await Bench.measure("sync.read the document", note: size) { _ = try SyncDocument(data: data) }
         let document = try SyncDocument(data: data)
         try await Bench.measure("sync.write the document", note: size) { _ = try document.written() }
-        try await Bench.measure("sync.merge two documents", note: size) {
+        await Bench.measure("sync.merge two documents", note: size) {
             _ = SyncDocument.merge(document, document, isFirstMeeting: false)
         }
 
