@@ -56,6 +56,8 @@ public nonisolated final class LoudnessProcessor: @unchecked Sendable {
     /// Window minimum of `required` per frame, for the last `window` frames.
     private let held: UnsafeMutablePointer<Float>
     private var heldSum = 0.0
+    /// The smallest gain in `required`.
+    private var minimum: Float = 1
 
     public init(
         sampleRate: Double,
@@ -107,6 +109,7 @@ public nonisolated final class LoudnessProcessor: @unchecked Sendable {
         required.update(repeating: 1, count: window)
         held.update(repeating: 1, count: window)
         heldSum = Double(window)
+        minimum = 1
     }
 
     /// Processes `frameCount` frames in place. Pass `right: nil` for mono. The strides let one
@@ -155,15 +158,21 @@ public nonisolated final class LoudnessProcessor: @unchecked Sendable {
             let next = slot + 1 == window ? 0 : slot + 1
             delayLeft[slot] = l
             delayRight[slot] = r
+            let expired = required[slot]
             required[slot] = needed
             // The slot after the newest one holds the input from `window - 1` frames ago: the
             // delay at which the averaged gain below is guaranteed to cover its peak.
             let outLeft = delayLeft[next]
             let outRight = delayRight[next]
 
-            // Minimum of `required` over the whole window, then averaged over the window.
-            var minimum = needed
-            for index in 0..<window where required[index] < minimum { minimum = required[index] }
+            // Minimum of `required` over the whole window, then averaged over the window. Only when the
+            // smallest gain leaves the window does the next smallest have to be looked for.
+            if needed <= minimum {
+                minimum = needed
+            } else if expired <= minimum {
+                minimum = needed
+                for index in 0..<window where required[index] < minimum { minimum = required[index] }
+            }
             heldSum += Double(minimum) - Double(held[slot])
             held[slot] = minimum
             let limiterGain = Float(heldSum / Double(window))
