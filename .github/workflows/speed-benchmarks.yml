@@ -1,0 +1,59 @@
+name: Speed benchmarks
+
+# Never make this a required check: it measures, it doesn't decide (docs/performance.md).
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      part:
+        description: What to measure
+        type: choice
+        options: [app, package]
+        default: app
+
+concurrency:
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  speed:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, 'Speed:') }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Restore Swift packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/DerivedData/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', 'Packages/JimmyKit/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Measure
+        # Never raise this: measure less instead. Tools/bench stops itself before it.
+        timeout-minutes: 20
+        env:
+          PART: ${{ inputs.part || 'app' }}
+        run: |
+          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
+          test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
+          make bench SIM="$SIM" PART="$PART"
+
+      - name: Show the numbers
+        if: always()
+        run: if [ -f build/bench.txt ]; then { echo '```'; cat build/bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi

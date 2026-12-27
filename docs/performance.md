@@ -10,8 +10,12 @@ make bench PART=app SIM="iPhone 18 Pro"
 ```
 
 Each number is printed as a `JIMMY_BENCH` line when it is measured, and again at the end from `build/bench.txt`.
-Everything is built with optimization. In CI the app part runs inside the test job, for pull requests whose title
-starts with `Speed:` and when the CI workflow is started by hand. It has 20 minutes. If it needs more, measure less.
+Everything is built with optimization.
+
+In CI, the Speed benchmarks workflow runs the app part for pull requests whose title starts with `Speed:`, or either
+part when started by hand. It is not a required check, so it can't hold up a merge. It has 20 minutes, and the
+measuring has 240 seconds from the first test. A run that takes longer prints what it has, says what is missing and
+passes. Never raise the limits: measure less, or split the part.
 
 The library is made up: 6,000 or 17,050 episodes with descriptions, and 5,000 of them started for the sync numbers.
 A CI Mac is a virtual machine, so compare its numbers with each other, not with a phone.

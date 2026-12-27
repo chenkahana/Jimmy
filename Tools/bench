@@ -18,20 +18,36 @@ mkdir -p build
   echo "JIMMY_BENCH simulator | $sim"
 } | tee -a "$out"
 
-# Runs a command for at most so many seconds: limited <seconds> <name> <process to look into> <command…>
-# One that takes longer is stopped, after a look at what it was doing, and the rest still runs.
+# CI allows 20 minutes. Stop before that, so that what was measured is always printed.
+deadline=$((SECONDS + 1140))
 failed=0
+overrun() {
+  echo "JIMMY_BENCH phase | $1" | tee -a "$out"
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning title=Speed benchmarks::$1"; fi
+}
+# Runs a command for at most so many seconds:
+#   limited <seconds> <name> <process to look into> <command…>
+# With starts_at="<text>", that many seconds to print the text to $out, and as many again to measure after it.
+# One that takes longer is stopped, after a look at what it was doing, and the rest still runs. That is no failure:
+# the numbers it has are right, and the ones it lacks are missing from the list.
 limited() {
-  local limit=$1 name=$2 process=$3 start=$SECONDS status=0 pid
+  local limit=$1 name=$2 process=$3 start=$SECONDS from=$SECONDS waits_for=${starts_at:-} stopped='' status=0 pid
   shift 3
+  if ((SECONDS >= deadline)); then overrun "$name not run: no time left"; return; fi
   # A process group of its own, so its children stop with it.
   set -m
   "$@" &
   pid=$!
   set +m
   while kill -0 "$pid" 2>/dev/null; do
-    if ((SECONDS - start >= limit)); then
-      echo "JIMMY_BENCH phase | $name stopped at its limit of $limit s" | tee -a "$out"
+    if [ -n "$waits_for" ] && grep -qF "$waits_for" "$out"; then
+      waits_for=''
+      from=$SECONDS
+      echo "JIMMY_BENCH phase | $name: $((SECONDS - start)) s before the first one" | tee -a "$out"
+    fi
+    if ((SECONDS - from >= limit || SECONDS >= deadline)); then
+      stopped=1
+      overrun "$name stopped after $((SECONDS - from)) s${waits_for:+, before the first one started}"
       for found in $(pgrep -x "$process" || true); do
         sample "$found" 3 -mayDie 2>/dev/null | sed '/^Binary Images/,$d' | head -120 || true
       done
@@ -43,8 +59,8 @@ limited() {
     sleep 1
   done
   wait "$pid" || status=$?
-  echo "JIMMY_BENCH phase | $name: $((SECONDS - start)) s, exit $status" | tee -a "$out"
-  if ((status != 0)); then failed=1; fi
+  echo "JIMMY_BENCH phase | $name: $((SECONDS - start)) s, exit $status${stopped:+ (stopped)}" | tee -a "$out"
+  if [ -z "$stopped" ] && ((status != 0)); then failed=1; fi
 }
 # Whatever happens, print what was measured.
 trap 'echo "----- $out"; cat "$out"' EXIT
@@ -55,7 +71,7 @@ test -n "$device" || { echo "No simulator named $sim"; exit 1; }
 package=(-c release -Xswiftc -enable-testing --package-path Packages/JimmyKit)
 app_build=(xcodebuild -project Jimmy.xcodeproj -scheme Jimmy
   -derivedDataPath "$derived" -clonedSourcePackagesDirPath build/DerivedData/SourcePackages -quiet
-  -destination "id=$device" -parallel-testing-enabled NO -only-testing:JimmyTests/SpeedBenchmarks
+  -destination "id=$device"
   SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=s
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
 
@@ -69,17 +85,17 @@ fi
 
 # The simulator boots during the build. On a CI Mac, xcodebuild then needs minutes to reach it.
 xcrun simctl boot "$device" 2>/dev/null || true
-limited 480 "app build" xcodebuild "${app_build[@]}" build-for-testing
-xcrun simctl bootstatus "$device" -b > /dev/null
-limited 520 "app benchmarks" Jimmy env TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIMMY_BENCH_OUT="$out" "${app_build[@]}" \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 60 -maximum-test-execution-time-allowance 60 \
+limited 420 "app build" xcodebuild "${app_build[@]}" build
+limited 420 "test build" xcodebuild "${app_build[@]}" build-for-testing
+app="$derived/Build/Products/Debug-iphonesimulator/Jimmy.app"
+if [ ! -d "$app" ]; then echo "JIMMY_BENCH phase | nothing measured: the app wasn't built" | tee -a "$out"; exit "$failed"; fi
+limited 120 "simulator start" zz xcrun simctl bootstatus "$device" -b
+starts_at="JIMMY_BENCH started" limited 240 "app benchmarks" Jimmy env TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIMMY_BENCH_OUT="$out" "${app_build[@]}" \
+  -parallel-testing-enabled NO -only-testing:JimmyTests/SpeedBenchmarks -test-timeouts-enabled YES -default-test-execution-time-allowance 60 -maximum-test-execution-time-allowance 60 \
   test-without-building
 
 # The tests left a big library in the app. Launch it for real, as a tap on the icon does.
-app="$derived/Build/Products/Debug-iphonesimulator/Jimmy.app"
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
-xcrun simctl bootstatus "$device" -b > /dev/null
-xcrun simctl install "$device" "$app"
 launch() {
   local log="$PWD/build/launch.txt"
   rm -f "$log"
@@ -92,6 +108,7 @@ launch() {
   echo "JIMMY_BENCH launch.$1 | $(sed -n 's/^JIMMY_LAUNCH //p' "$log" 2>/dev/null | tr '\n' ',')" | tee -a "$out"
 }
 launches() {
+  xcrun simctl install "$device" "$app"
   launch warm > /dev/null
   for kind in cold cold cold warm warm warm; do launch "$kind"; done
 }

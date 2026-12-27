@@ -98,15 +98,6 @@ jobs:
           test -n "$SIM" || { xcrun simctl list devices available; exit 1; }
           make test SIM="$SIM" XCB="xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet -resultBundlePath $RUNNER_TEMP/jimmy-ci.xcresult COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=$GITHUB_WORKSPACE/build/CompilationCache"
 
-      # In the test job, not one of its own: only five Mac jobs can run at once.
-      - name: Speed benchmarks
-        if: ${{ startsWith(github.event.pull_request.title, 'Speed:') || github.event_name == 'workflow_dispatch' }}
-        # Never raise this: measure less instead. The limits in Tools/bench add up to less than it.
-        timeout-minutes: 20
-        run: |
-          SIM=$(xcrun simctl list devices available | awk '/^-- iOS 27/{f=1;next} /^--/{f=0} f && /iPhone/{sub(/^ +/,""); sub(/ \(.*/,""); print; exit}')
-          make bench SIM="$SIM"
-
       - name: Preserve named Discover failure details
         if: ${{ failure() && steps.jimmy_tests.outcome == 'failure' }}
         shell: bash

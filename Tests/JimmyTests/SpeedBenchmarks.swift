@@ -17,6 +17,8 @@ final class SpeedBenchmarks: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         try XCTSkipUnless(Bench.isOn, "Only with `make bench`")
+        // Tools/bench starts its clock at the first of these. The last one tells where a run was stopped.
+        Bench.line("started | \(name)")
     }
 
     override func tearDown() async throws {
