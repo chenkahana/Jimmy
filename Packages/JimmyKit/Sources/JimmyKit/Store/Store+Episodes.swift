@@ -74,7 +74,7 @@ nonisolated extension Store {
         }
     }
 
-    private enum ShowChange: Sendable {
+    private nonisolated enum ShowChange: Sendable {
         case episodes([Episode])
         case states(EpisodeStates)
     }
@@ -132,7 +132,7 @@ nonisolated extension Store {
     }
 
     /// What the listener did with some episodes.
-    struct EpisodeStates: Sendable, Equatable {
+    nonisolated struct EpisodeStates: Sendable, Equatable {
         private let progress: [UUID: Progress]
         private let queuedIDs: Set<UUID>
         private let downloads: [UUID: DownloadState]
