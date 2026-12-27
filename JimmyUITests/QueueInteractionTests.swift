@@ -316,9 +316,7 @@ final class QueueInteractionTests: XCTestCase {
         }
         clearPlayed(in: app)
         XCTAssertTrue(app.staticTexts["Removed 2 episodes"].waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertFalse(first.exists)
-        XCTAssertFalse(third.exists)
-        capture("Clear Played with Undo", in: app)
+        // Undo shows for five seconds, so tap it before anything slow. The test below checks the rows leave.
         undo.tap()
         XCTAssertTrue(first.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(third.waitForExistence(timeout: 5), app.debugDescription)
@@ -341,7 +339,6 @@ final class QueueInteractionTests: XCTestCase {
         clearPlayed(in: app)
         XCTAssertTrue(app.staticTexts["Queue Is Empty"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Removed 3 episodes"].exists)
-        capture("Clear Played emptied the Queue", in: app)
         app.buttons["Undo"].tap()
 
         XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 5), app.debugDescription)

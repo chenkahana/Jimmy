@@ -33,7 +33,7 @@ concurrency:
 jobs:
   queue-ui:
     runs-on: xcode-27
-    timeout-minutes: 42
+    timeout-minutes: 56
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -55,12 +55,19 @@ jobs:
           xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -showdestinations 2>&1 | tee queue-proof/xcode-destinations.txt
           awk '/[Aa]vailable destinations|Destinations compatible/{ok=1;next} /[Ii]neligible destinations|Destinations incompatible/{ok=0} ok && /platform:iOS Simulator/ && /OS:27[.]2([,} ])+/ && /name:[ \t]*iPhone 18 Pro[ \t]*([,}]|$)/ {print;count++} END{exit count!=1}' \
             queue-proof/xcode-destinations.txt | tee queue-proof/destination.txt
-      - name: Run the full native Queue interaction suite unsigned
-        timeout-minutes: 28
+      - name: Boot the verified simulator so the first test doesn't launch into a cold one
+        timeout-minutes: 6
         shell: bash
         run: |
           set -euo pipefail
-          # Let Xcode build and boot the verified destination in one invocation. The full suite is
+          id=$(grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' queue-proof/destination.txt)
+          xcrun simctl bootstatus "$id" -b
+      - name: Run the full native Queue interaction suite unsigned
+        timeout-minutes: 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Let Xcode build and test the verified destination in one invocation. The full suite is
           # unchanged, including the Queue-to-Now-Playing case. Do not couple the gate to video recording.
           python3 Tools/QA/queue-ui-receipt.py queue-proof JimmyUITests/QueueInteractionTests.swift \
             xcodebuild -project Jimmy.xcodeproj -scheme JimmyQueueUI -derivedDataPath build/QueueUI \

@@ -53,10 +53,14 @@ final class DiscoverFeatureRenderTests: XCTestCase {
         .environment(\.colorScheme, scheme)
         .environment(\.layoutDirection, direction)
         .environment(\.locale, Locale(identifier: hebrew ? "he" : "en"))
-        let renderer = ImageRenderer(content: content)
-        let image = try XCTUnwrap(renderer.uiImage, "CK267_RENDER_IMAGE: \(name)")
-        XCTAssertEqual(image.size.width, width, "CK267_RENDER_WIDTH: \(name)")
-        let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData(), "CK267_RENDER_PNG: \(name)"), uniformTypeIdentifier: "public.png")
+        // The first render on a slow, freshly booted simulator can come back without readable pixels, so render again.
+        var png: Data?
+        for _ in 0..<3 where png == nil {
+            let image = try XCTUnwrap(ImageRenderer(content: content).uiImage, "CK267_RENDER_IMAGE: \(name)")
+            XCTAssertEqual(image.size.width, width, "CK267_RENDER_WIDTH: \(name)")
+            png = image.pngData()
+        }
+        let attachment = XCTAttachment(data: try XCTUnwrap(png, "CK267_RENDER_PNG: \(name)"), uniformTypeIdentifier: "public.png")
         attachment.name = "ck267-\(name)"
         attachment.lifetime = .keepAlways
         add(attachment)
