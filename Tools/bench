@@ -60,7 +60,9 @@ limited() {
     sleep 1
   done
   wait "$pid" || status=$?
-  echo "JIMMY_BENCH phase | $name: $((SECONDS - start)) s, exit $status${stopped:+ (stopped)}" | tee -a "$out"
+  echo "JIMMY_BENCH phase | $name: $((SECONDS - start)) s, exit $status${stopped:+ (stopped)}, at $SECONDS s" | tee -a "$out"
+  # A Mac short of memory makes every number after it worthless.
+  echo "JIMMY_BENCH mac | load$(uptime | sed 's/.*load average[s]*://'), $(sysctl -n vm.swapusage)" | tee -a "$out"
   if [ -z "$stopped" ] && ((status != 0)); then failed=1; fi
 }
 # Whatever happens, print what was measured.
@@ -84,12 +86,11 @@ limited 150 "package benchmarks" swiftpm-testing-helper \
 exit "$failed"
 fi
 
-# The simulator boots during the build. On a CI Mac, xcodebuild then needs minutes to reach it.
-limited 60 "simulator boot" zz bash -c 'xcrun simctl boot "$1" 2>/dev/null || true' boot "$device"
 limited 420 "app build" xcodebuild "${app_build[@]}" build
 limited 420 "test build" xcodebuild "${app_build[@]}" build-for-testing
 app="$derived/Build/Products/Debug-iphonesimulator/Jimmy.app"
 if [ ! -d "$app" ]; then echo "JIMMY_BENCH phase | nothing measured: the app wasn't built" | tee -a "$out"; exit "$failed"; fi
+# Not during the build: a CI Mac has too little memory for both.
 limited 120 "simulator start" zz xcrun simctl bootstatus "$device" -b
 starts_at="JIMMY_BENCH started" limited 240 "app benchmarks" Jimmy env TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIMMY_BENCH_OUT="$out" "${app_build[@]}" \
   -parallel-testing-enabled NO -only-testing:JimmyTests/SpeedBenchmarks -test-timeouts-enabled YES -default-test-execution-time-allowance 60 -maximum-test-execution-time-allowance 60 \

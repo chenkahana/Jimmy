@@ -59,6 +59,26 @@ jobs:
           PART: ${{ inputs.part || 'app' }}
         run: make bench SIM="$SIM" PART="$PART"
 
+      # GitHub drops the log of a job that hangs until its limit, so the numbers leave the Mac first.
+      - name: Stop what still runs
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          pkill -9 -x xcodebuild || true
+          pkill -9 -x swift-frontend || true
+          pkill -9 -f CoreSimulator || true
+
+      - name: Keep the numbers
+        if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: speed-benchmarks
+          path: build/bench.txt
+          if-no-files-found: warn
+
       - name: Show the numbers
         if: always()
+        timeout-minutes: 2
         run: if [ -f build/bench.txt ]; then { echo '```'; cat build/bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
