@@ -66,14 +66,26 @@ jobs:
       - name: Wait for the demo library to seed over the network
         run: sleep 90
 
-      - name: Send Jimmy to the background
+      - name: Send Jimmy to the background and wait for the refresh
+        # Usually done within 30 s. A busy runner can need much longer, so the limit is generous.
+        shell: bash
         run: |
+          set -euo pipefail
+          since=$(date '+%Y-%m-%d %H:%M:%S')
           xcrun simctl launch booted com.apple.mobilesafari
-          sleep 45
+          deadline=$((SECONDS + 180))
+          until xcrun simctl spawn booted log show --start "$since" --info --predicate 'subsystem == "com.chenkahana.Jimmy"' 2>/dev/null \
+            | grep "Background refresh completed"; do
+            if ((SECONDS >= deadline)); then echo "Not logged after 180 s. The next step decides."; break; fi
+            sleep 1
+          done
 
       - name: Verify that the shared refresh handler ran while the app was backgrounded
+        # `bash` turns on pipefail, so a line that isn't in the log fails the step.
+        shell: bash
         run: |
           xcrun simctl spawn booted log show --last 15m --info --predicate 'subsystem == "com.chenkahana.Jimmy"' > proof.log 2>&1 || true
+          tail -50 proof.log
           grep "Background refresh fetched" proof.log | tail -1
           grep "Background refresh completed" proof.log | tail -1
           echo "OS scheduling is unsupported on the simulator. This check verifies the handler, not OS wakes."
