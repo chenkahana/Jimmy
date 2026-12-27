@@ -43,6 +43,29 @@ struct LoudnessProcessorTests {
         #expect(LoudnessTestSignals.peak(right[...]) <= ceiling + 0.0001)
     }
 
+    /// Peaks of every size and distance, so the smallest gain leaves the window in every way it can.
+    @Test func limiterGainIsTheAverageOfEachWindowsSmallestGain() {
+        var generator = SystemRandomNumberGenerator()
+        var level: Float = 0.5
+        let input = (0..<20_000).map { frame -> Float in
+            if frame % 37 == 0 { level = Float.random(in: 0...2.5, using: &generator) }
+            return level * Float.random(in: -1...1, using: &generator)
+        }
+        let processor = LoudnessProcessor(sampleRate: sampleRate)
+        let window = processor.latencyFrames + 1
+        let output = run(processor, input)
+
+        let needed = [Float](repeating: 1, count: 2 * window) + input.map { abs($0) > ceiling ? ceiling / abs($0) : 1 }
+        let held = needed.indices.map { needed[max(0, $0 - window + 1)...$0].min()! }
+        var largestError: Float = 0
+        for frame in processor.latencyFrames..<input.count {
+            let end = frame + 2 * window
+            let gain = held[(end - window + 1)...end].reduce(0.0) { $0 + Double($1) } / Double(window)
+            largestError = max(largestError, abs(output[frame] - input[frame - processor.latencyFrames] * Float(gain)))
+        }
+        #expect(largestError < 0.0001)
+    }
+
     @Test func interleavedStereoMatchesPlanar() {
         let l = LoudnessTestSignals.sine(amplitude: 0.4, frequency: 300, seconds: 0.5)
         let r = LoudnessTestSignals.sine(amplitude: 0.2, frequency: 500, seconds: 0.5)
