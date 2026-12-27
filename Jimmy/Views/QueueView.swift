@@ -165,6 +165,9 @@ struct QueueView: View {
             .listSectionSeparator(.hidden)
         }
         .listStyle(.plain)
+        #if DEBUG
+        .onAppear { LaunchTimeline.contentAppeared() }
+        #endif
         .scrollContentBackground(.hidden)
         .background {
             QueueLight(urls: lightSources)

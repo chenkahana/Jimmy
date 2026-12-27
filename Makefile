@@ -10,7 +10,7 @@ UNSIGNED := CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 XCB      := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) -quiet
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap project kit build watch test run screenshots archive clean
+.PHONY: help bootstrap project kit build watch test bench run screenshots archive clean
 
 help: ## List the available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -36,6 +36,10 @@ watch: project ## Build the watch app alone for the simulator (unsigned)
 
 test: project ## Run the unit tests on $(SIM) (override with SIM="...")
 	$(XCB) -destination 'platform=iOS Simulator,name=$(SIM)' $(UNSIGNED) test
+
+PART ?= app
+bench: project ## Measure speed on $(SIM), optimized: PART=app or PART=package (docs/performance.md)
+	Tools/bench "$(SIM)" "$(PART)"
 
 run: ## Build, install, launch, and screenshot Jimmy in the simulator
 	./scripts/run_in_simulator.sh

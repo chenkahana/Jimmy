@@ -47,6 +47,10 @@ struct JimmyApp: App {
     private static let logger = Logger(subsystem: "com.chenkahana.Jimmy", category: "JimmyApp")
 
     init() {
+        #if DEBUG
+        LaunchTimeline.mark("init")
+        defer { LaunchTimeline.mark("init-done") }
+        #endif
         let initialThemeStore = JimmyThemeStore()
         #if DEBUG
         if let choice = ThemePreviewFixture.launchPreview { initialThemeStore.showPreview(choice) }
@@ -63,6 +67,9 @@ struct JimmyApp: App {
             // below), never from whatever legacy data happens to be on disk.
             legacyInput: (isRunningUnitTests || isDemoLibrary) ? { nil } : { AppModel.legacyInputFromDisk() }
         )
+        #if DEBUG
+        LaunchTimeline.mark("store-open")
+        #endif
         _appModel = State(initialValue: model)
         AppModel.current = model
         JimmyDesign.Typography.applyToSystemBars()
