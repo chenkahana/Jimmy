@@ -1,9 +1,12 @@
 #!/bin/bash
-# Runs the speed benchmarks and prints one JIMMY_BENCH line per number: Tools/bench "<simulator name>".
+# Runs the speed benchmarks and prints one JIMMY_BENCH line per number:
+#   Tools/bench "<simulator name>" package|app
+# One half at a time, because both together take more than the 20 minutes CI gives them.
 # docs/performance.md explains them. Everything is built with optimization; the app keeps its debug hooks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-sim=${1:?Usage: Tools/bench "<simulator name>"}
+sim=${1:?Usage: Tools/bench "<simulator name>" package|app}
+part=${2:?Usage: Tools/bench "<simulator name>" package|app}
 out="$PWD/build/bench.txt"
 derived=build/BenchDerivedData
 mkdir -p build
@@ -30,7 +33,7 @@ limited() {
     if ((SECONDS - start >= limit)); then
       echo "JIMMY_BENCH phase | $name stopped at its limit of $limit s" | tee -a "$out"
       for found in $(pgrep -x "$process" || true); do
-        sample "$found" 3 -mayDie 2>/dev/null | grep -v '^$' | head -150 || true
+        sample "$found" 3 -mayDie 2>/dev/null | sed '/^Binary Images/,$d' | head -120 || true
       done
       kill -TERM -- "-$pid" 2>/dev/null || true
       sleep 3
@@ -57,12 +60,18 @@ app_build=(xcodebuild -project Jimmy.xcodeproj -scheme Jimmy
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
 
 # Built before it is measured, never at the same time: a compiler would slow the measurements down.
+if [ "$part" = package ]; then
 limited 300 "package build" swift-build swift build --build-tests "${package[@]}"
 limited 150 "package benchmarks" swiftpm-testing-helper \
   env JIMMY_BENCH=1 JIMMY_BENCH_OUT="$out" swift test --skip-build "${package[@]}" --filter SpeedBenchmarks
-limited 420 "app build" xcodebuild "${app_build[@]}" build-for-testing
+exit "$failed"
+fi
+
+# The simulator boots during the build. On a CI Mac, xcodebuild then needs minutes to reach it.
+xcrun simctl boot "$device" 2>/dev/null || true
+limited 480 "app build" xcodebuild "${app_build[@]}" build-for-testing
 xcrun simctl bootstatus "$device" -b > /dev/null
-limited 240 "app benchmarks" Jimmy env TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIMMY_BENCH_OUT="$out" "${app_build[@]}" \
+limited 520 "app benchmarks" Jimmy env TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIMMY_BENCH_OUT="$out" "${app_build[@]}" \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 60 -maximum-test-execution-time-allowance 60 \
   test-without-building
 
@@ -70,6 +79,7 @@ limited 240 "app benchmarks" Jimmy env TEST_RUNNER_JIMMY_BENCH=1 TEST_RUNNER_JIM
 app="$derived/Build/Products/Debug-iphonesimulator/Jimmy.app"
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 xcrun simctl bootstatus "$device" -b > /dev/null
+xcrun simctl install "$device" "$app"
 launch() {
   local log="$PWD/build/launch.txt"
   rm -f "$log"

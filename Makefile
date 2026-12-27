@@ -37,8 +37,9 @@ watch: project ## Build the watch app alone for the simulator (unsigned)
 test: project ## Run the unit tests on $(SIM) (override with SIM="...")
 	$(XCB) -destination 'platform=iOS Simulator,name=$(SIM)' $(UNSIGNED) test
 
-bench: project ## Measure speed on $(SIM), optimized (docs/performance.md)
-	Tools/bench "$(SIM)"
+PART ?= app
+bench: project ## Measure speed on $(SIM), optimized: PART=app or PART=package (docs/performance.md)
+	Tools/bench "$(SIM)" "$(PART)"
 
 run: ## Build, install, launch, and screenshot Jimmy in the simulator
 	./scripts/run_in_simulator.sh
