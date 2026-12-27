@@ -1,0 +1,56 @@
+# TEMPORARY: reads the compilation cache settings out of Xcode and measures the size limit. Removed before review.
+name: Probe
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+      - run: command -v xcodegen || brew install xcodegen
+      - name: Settings Xcode knows
+        shell: bash
+        run: |
+          app=$(dirname "$(dirname "$(xcode-select -p)")")
+          grep -rlI "COMPILATION_CACHE" "$app/Contents" --include='*.xcspec' --include='*.strings' --include='*.plist' 2>/dev/null | tee specs.txt || true
+          while read -r f; do echo "== $f"; grep -n -B3 -A12 "COMPILATION_CACHE" "$f" | head -200; done < specs.txt
+          echo "== binaries"
+          find "$app/Contents" \( -name 'SWBCore' -o -name 'SWBTaskExecution' -o -name 'SWBBuildSystem' -o -name 'SWBBuildService*' -o -name 'libSWB*' \) -type f 2>/dev/null | while read -r b; do
+            strings -a "$b" | grep -oE '(COMPILATION_CACHE|CLANG_CACHE|SWIFT_CACHE)[A-Z_]*' | sort -u | sed "s|^|$(basename "$b") |"
+            strings -a "$b" | grep -iE 'size.?limit|limit.?size|prune' | sort -u | head -40
+          done
+      - name: Size limit in practice
+        shell: bash
+        run: |
+          set -uo pipefail
+          make project
+          b() { # label cas limit define
+            rm -rf build/DerivedData/Build build/DerivedData/Logs
+            start=$SECONDS
+            extra=(); [ -n "$3" ] && extra+=("COMPILATION_CACHE_LIMIT_SIZE=$3")
+            xcodebuild -project Jimmy.xcodeproj -scheme Jimmy -derivedDataPath build/DerivedData -quiet \
+              COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/$2" "${extra[@]}" \
+              "OTHER_SWIFT_FLAGS=\$(inherited) $4" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > "$1.txt" 2>&1
+            echo "RESULT $1 exit=$? seconds=$((SECONDS-start)) size=$(du -sk "build/$2" | cut -f1)K"
+            grep -iE 'cache|error' "$1.txt" | head -5
+            for log in build/DerivedData/Logs/Build/*.xcactivitylog; do gunzip -c "$log" | strings | grep -oE '[0-9]+ hits? / [0-9]+ cacheable tasks? \([0-9]+%\)' | sort -u; done
+            find "build/$2" -maxdepth 3 | head -12; du -sk "build/$2"/* | head
+          }
+          b small-cold A 500M ""
+          b small-warm A 500M ""
+          b two-0 B 2G ""
+          b two-1 B 2G "-DPROBE_ONE"
+          b two-2 B 2G "-DPROBE_TWO"
+          b two-2-warm B 2G "-DPROBE_TWO"
