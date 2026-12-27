@@ -13,9 +13,9 @@ struct SpeedBenchmarks {
         try Store(path: FileManager.default.temporaryDirectory.appendingPathComponent("bench-\(UUID().uuidString).sqlite").path)
     }
 
-    private func first<Value: Sendable>(_ observation: AsyncValueObservation<Value>) async throws -> Value {
-        var iterator = observation.makeAsyncIterator()
-        return try #require(try await iterator.next())
+    private func first<Values: AsyncSequence>(_ values: Values) async throws -> Values.Element {
+        for try await value in values { return value }
+        throw CancellationError()
     }
 
     // MARK: - Search
@@ -82,17 +82,21 @@ struct SpeedBenchmarks {
                         """, arguments: [podcast.id.uuidString]).count
                 }
             }
-            // While an episode plays, its place is saved every few seconds. The page then gets the whole show again.
+            // While an episode plays, its place is saved every few seconds. If it is of another show, the page gets
+            // nothing, and this read is all it costs.
+            try await Bench.measure("showpage.read after a saved position in another show", runs: 5, note: size) {
+                _ = try await store.pool.read { db in try Store.EpisodeStates(podcastID: podcast.id, db: db) }
+            }
             var iterator = store.observeEpisodes(podcastID: podcast.id).makeAsyncIterator()
             _ = try await iterator.next()
             var samples: [Double] = []
             for second in 1...5 {
                 let start = ContinuousClock.now
-                try await store.saveProgress(Progress(episodeID: library.episodes[5][0].id, position: Double(second)))
+                try await store.saveProgress(Progress(episodeID: episodes[0].id, position: Double(second * 100)))
                 _ = try await iterator.next()
                 samples.append(Bench.milliseconds(start.duration(to: .now)))
             }
-            Bench.report("showpage.reread after a saved position in another show", samples, note: size)
+            Bench.report("showpage.update after a saved position in this show", samples, note: size)
         }
     }
 
